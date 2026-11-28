@@ -1,0 +1,178 @@
+// zzqf: per term, log mid -> kernel smoother over a sthspan window -> ZigZag swings; outputs a / b / c1..c5 / d1..d5 / last.
+// Decoded from TermZZQF slots 5 / 7 and cte::DenoiSGraph (0x1070e0 smoother, 0x106920 swings). Per-term sthspan / sOrder /
+// jumpval come from the private constants (zzqf.q.sthspan ...; jumpval_int = 1 when cfg gives jumpval as an int).
+#pragma once
+
+#include <cmath>
+#include <cstdlib>
+#include <deque>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "base.hpp"
+#include "decoded.hpp"
+
+namespace eng {
+
+// The configured zzqf terms: every "<name>.sthspan" key of the private constants whose name starts with "zzqf".
+inline const std::vector<std::string>& zzqf_terms() {
+    static const std::vector<std::string> v = [] {
+        std::vector<std::string> out;
+        for (const auto& [k, x] : runtime_consts()) {
+            const std::string suf = ".sthspan";
+            if (k.rfind("zzqf", 0) == 0 && k.size() > suf.size() && k.compare(k.size() - suf.size(), suf.size(), suf) == 0)
+                out.push_back(k.substr(0, k.size() - suf.size()));
+        }
+        return out;
+    }();
+    return v;
+}
+
+constexpr int zzqf_nc = 5;  // ZZQF+0xf8: the fixed number of c / d outputs
+
+// cte::DenoiSGraph: a time window of (t, log mid), its kernel estimate at the newest time, and a ZigZag on that estimate.
+struct denoi_sgraph {
+    double h = qnan, thr = qnan;
+    int deg = 0;  // sOrder: 0 = kernel-weighted mean, 1 = local linear
+    std::deque<std::pair<double, double>> win;
+    std::vector<std::pair<double, double>> nodes;  // confirmed swings, oldest first
+    std::pair<double, double> pend{qnan, qnan};
+    bool has_pend = false, up = false;
+    double pos = 0, yhat = qnan;
+    long n_over = 0;  // output calls with more than 6 swing points (PM throws "invalid len")
+
+    // Epanechnikov weight of distance u (the "m1" tricube kernel is never configured)
+    static double kern(double u) { return u <= 1.0 ? 0.75 * (1.0 - u * u) : 0.0; }
+
+    void add(double t, double lv) {
+        win.emplace_back(t, lv);
+        while (!win.empty() && t - win.front().first > h) win.pop_front();
+        double s0 = 0, s1 = 0, s2 = 0, t0 = 0, t1 = 0;
+        for (const auto& [x, y] : win) {
+            double w = kern(std::fabs(x - t) / h);
+            s0 += w, s1 += w * x, s2 += w * x * x, t0 += w * y, t1 += w * x * y;
+        }
+        double d = s0 * s2 - s1 * s1;
+        if (deg == 1 && win.size() > 2 && !(std::fabs(d) < 1e-10))
+            yhat = ((s2 - s1 * t) * t0 + (s0 * t - s1) * t1) / d;
+        else
+            yhat = s0 != 0 ? t0 / s0 : qnan;
+        if (!std::isnan(yhat)) swing(t, yhat);
+    }
+
+    // 0x106920: extend the pending extreme, confirm it on a move of thr against it, else track the retracement position.
+    void swing(double t, double v) {
+        if (nodes.empty() && !has_pend) {
+            nodes.emplace_back(t, v);
+            pos = 0;
+            return;
+        }
+        if (!has_pend) {  // the second point sets the first direction (0x106f60 not read: assumed by sign)
+            if (v == nodes.front().second) {
+                pos = 0;
+                return;
+            }
+            up = v > nodes.front().second;
+            pend = {t, v};
+            has_pend = true;
+            pos = up ? 1.0 : -1.0;
+            return;
+        }
+        if (up) {
+            if (v > pend.second) {
+                pend = {t, v};
+                pos = 1.0;
+            } else if (pend.second - thr >= v) {
+                nodes.push_back(pend);
+                pend = {t, v};
+                up = false;
+                pos = -1.0;
+            } else {
+                pos = 1.0 - 2.0 * (pend.second - v) / thr;
+            }
+        } else {
+            if (pend.second > v) {
+                pend = {t, v};
+                pos = -1.0;
+            } else if (v >= pend.second + thr) {
+                nodes.push_back(pend);
+                pend = {t, v};
+                up = true;
+                pos = 1.0;
+            } else {
+                pos = 2.0 * (v - pend.second) / thr - 1.0;
+            }
+        }
+    }
+
+    // ZZQF slot 7: a, b, c1..c5, d1..d5, last; all 0 with fewer than 2 swing points, NaN with more than 6.
+    void outputs(double* o) {
+        const int n_out = 2 + 2 * zzqf_nc + 1;
+        for (int i = 0; i < n_out; ++i) o[i] = 0.0;
+        std::vector<std::pair<double, double>> l(nodes);
+        if (has_pend) l.push_back(pend);
+        const int n = static_cast<int>(l.size());
+        if (n - 1 > zzqf_nc) {
+            ++n_over;
+            for (int i = 0; i < n_out; ++i) o[i] = qnan;
+            return;
+        }
+        if (n >= 2) {
+            double mx = std::fabs(l[1].second - l[0].second);
+            for (int i = 2; i < n; ++i) mx = std::max(mx, std::fabs(l[i].second - l[i - 1].second));
+            o[0] = mx;
+            o[1] = pos;
+            for (int k = 1; k <= zzqf_nc; ++k) {
+                int j = k < n ? k : n - 1;  // short lists repeat the last difference
+                o[1 + k] = l[0].second - l[j].second;
+                o[1 + zzqf_nc + k] = l[0].first - l[j].first;
+            }
+        }
+        o[n_out - 1] = std::isnan(yhat) ? 0.0 : std::exp(yhat);
+    }
+};
+
+struct zzqf : family {
+    static constexpr const char* stem = "zzqf";
+    static constexpr status st = status::guessed;
+    std::vector<denoi_sgraph> g;
+    // the clock the smoother runs on: exchange time (record+0x20) by default; CRUCIBLE_ZZQF_CLOCK=local probes the receive time
+    bool local = [] { const char* s = std::getenv("CRUCIBLE_ZZQF_CLOCK"); return s && std::string(s) == "local"; }();
+    zzqf() {
+        for (const auto& nm : zzqf_terms()) {
+            denoi_sgraph d;
+            d.h = rc((nm + ".sthspan").c_str());
+            d.deg = static_cast<int>(rc((nm + ".sOrder").c_str()));
+            double jv = rc((nm + ".jumpval").c_str());
+            bool is_int = rc((nm + ".jumpval_int").c_str()) == 1.0;
+            d.thr = is_int ? (jv > 0 ? 0.01 / jv : 0.005) : jv;  // cfg int jumpval N -> 0.01 / N (0.005 when N <= 0)
+            g.push_back(d);
+        }
+    }
+    static double tc_of(double s) { return s <= 41400 ? s - 34200 : (s < 46800 ? 7200.0 : s - 46800 + 7200); }
+    void on_snap(const tape& tp, double t, double s, double lsod, double) {
+        if (g.empty() || !((34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150))) return;
+        double tt = local ? t : tc_of(s);
+        if (!(tt > 0)) return;
+        double a = tp.ask, b = tp.bid;  // NaN when not > 0
+        if (!(a >= 1e-10 && b >= 1e-10 && a >= b)) return;
+        double mid = (a + b) * 0.5;
+        if (!(mid > 0)) return;
+        double lv = std::log(mid);
+        for (auto& d : g) d.add(tt, lv);
+    }
+    void dump(std::string& o, const tape&) {
+        const auto& names = zzqf_terms();
+        double v[2 + 2 * zzqf_nc + 1];
+        for (std::size_t i = 0; i < g.size(); ++i) {
+            g[i].outputs(v);
+            put(o, names[i] + ".a", v[0]);
+            put(o, names[i] + ".b", v[1]);
+            for (int k = 1; k <= zzqf_nc; ++k) put(o, names[i] + ".c" + std::to_string(k), v[1 + k]);
+            put(o, names[i] + ".n_over", static_cast<double>(g[i].n_over));
+        }
+    }
+};
+
+}  // namespace eng

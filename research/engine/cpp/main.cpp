@@ -184,6 +184,11 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
                           "zzgh.nb|ord", "zzgh.nb|ordvol", "zzmh.hm", "zzgh.nsnap", "zzgh.ntrade", "zzgh.norder", "zzgh.ncancel",
                           "zzeg.c.high", "zzeg.c.low", "zzeg.c.span", "zzjb.b", "zzjb.a", "zzjb2.b", "zzjb.at", "zzhj.o1", "zzhj.o2", "zzhj.out1", "zzhj.out2"})
         k.emplace_back(x);
+    for (const auto& nm : zzqf_terms()) {  // ZZQF slot-7 outputs the model reads: a, b, c1..c5 per configured term
+        k.push_back(nm + ".a");
+        k.push_back(nm + ".b");
+        for (int i = 1; i <= zzqf_nc; ++i) k.push_back(nm + ".c" + std::to_string(i));
+    }
     return k;
 }
 
@@ -208,6 +213,11 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm) {
     *o++ = dz.hj_out_now();
     *o++ = dz.hj_out1();
     *o++ = dz.hj_out2();
+    double q[2 + 2 * zzqf_nc + 1];
+    for (auto g : std::get<zzqf>(st.fams).g) {  // a copy: outputs() counts overflows on the instance it runs on
+        g.outputs(q);
+        for (int i = 0; i < 2 + zzqf_nc; ++i) *o++ = q[i];
+    }
 }
 
 }  // namespace
