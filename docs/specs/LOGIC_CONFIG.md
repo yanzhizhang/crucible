@@ -27,3 +27,13 @@ Reading: transport only (a TCP emitter of the alpha). The model is sampler.regre
   strings are there. It belongs to the host (policyserver_bin), so the alpha's transport -- and any downstream logic -- sits
   outside PM's factor code.
 Open: how the 4 eHms strings are used (0x1550d0), the blend Σ w_i lgb_i and what alpha.1 is.
+
+## Where the trading logic sits (part 3)
+- policyserver_bin (vendor host, strings only): generic order-field names, none of the signal_cfg keys, no PM logic keys.
+- exec/lib/libregression.so (PM's creg:: module) holds every signal_cfg key: it loads the 3 boosters (LightGBM FastConfig
+  single-row prediction; lgbm_config is a LightGBM parameter string, not a file) and sends each signal over TCP / UDP
+  "to chrono" (optional CRC).
+- The receiver is the user's chrono (sht-demo): the executing plugin (strategy_plugins/hs300) takes side = sign(prediction),
+  qty = vol, price = px from each signal_v1 verbatim and cancels after cancel_ms (default 1000 ms); its only params are
+  cancel_ms / report_every_signals / verbose_callbacks. So every trading decision (which stock, px, vol, when) is made in
+  libregression's send path -- the next decode target.
