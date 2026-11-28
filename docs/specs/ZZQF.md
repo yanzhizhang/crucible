@@ -1,0 +1,28 @@
+# ZZQF (cte::TermZZQF + cte::DenoiSGraph): engine spec decoded from the runtime
+
+Sources: relay transcripts of 2026-11-28 (ZZQF slots 5 / 7, ctor 0x10caf0, DenoiSGraph vtable 0x1b3f00 = 0x105bf0 / 0x105cc0 /
+0x1070e0, add-point 0x106920; constants 1e-10, -1, 1, 0.75, 3, 0.005, 0.01). Engine: research/engine/cpp/families/zzqf.hpp.
+Status: decoded; not yet validated (ZZQF keeps no .jz state, so only through the feature matrix / alpha).
+
+## Terms and config
+10 terms (zzqf.q, zzqf2.q .. zzqf8.q, zzqf9, zzqf10), keys sthspan (int), sOrder (int), jumpval (float, or int on zzqf9 / 10),
+ptdata (ZZDS samplerS, read by a base class; not used by the computation below), forOut (zzqf2.q only). One DenoiSGraph per term.
+Values stay in the private constants file.
+
+## Per snapshot (slot 5)
+Session gate on the local time; t = trading clock of record+0x20 (exchange time, to confirm). Book: ask1 = [rec+0x48]->[+8],
+bid1 = [+0x20]; mid only when both >= 1e-10, ask >= bid, mid > 0. DenoiSGraph.add(t, log mid).
+
+## DenoiSGraph
+- Window: points older than t - h dropped, h = sthspan (s).
+- Estimate at x0 = the newest time: weights Epanechnikov 0.75(1 - u^2), u = |x - x0| / h <= 1 (kernel name "m1" = tricube
+  (1 - u^3)^3, never configured). sOrder 0: weighted mean; 1: local linear ((S2 - S1 x0) T0 + (S0 x0 - S1) T1) / D, D = S0 S2 - S1^2,
+  falling back to the mean when n <= 2 or |D| < 1e-10.
+- ZigZag on the estimate v with thr = jumpval (float) or 0.01 / N (int N; 0.005 if N <= 0): going up, v > extreme extends it
+  (t and v), extreme - v >= thr confirms it as a swing and reverses; else position = 1 - 2 (extreme - v) / thr. Mirrored going
+  down (position 2 (v - extreme) / thr - 1). A reversal sets position to -1 (from up) / +1 (from down).
+- Swings are kept all day (no cap); slot 7 throws "invalid len" above 6 points; never fired on 1127.
+
+## Outputs (slot 7), points = retained swings oldest first + the pending extreme
+a = max |v_i - v_{i-1}|; b = position; c_k = v_0 - v_k, k = 1..5, short lists repeat the last; d_k the same on t; last = exp(estimate).
+Fewer than 2 points: all 0. Model columns use a, b, c1..c4.
