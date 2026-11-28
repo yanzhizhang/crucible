@@ -18,14 +18,14 @@ weighted mean Σxw / Σw and a weighted median (the middle of the cumulative wei
 
 ## Bindings (ctor)
 ZZVC per-bin fields: f158 = ab, f160 = a, f168 = b, f180 = ef, f188 = e, f190 = f (c, d read but unused); day aggregates via
-0x1367b0 (exact aggregate open): [0x1b0] = cd, [0x1b8] = c, [0x1c0] = d. K[1760d0] = 1e-8: levels at the same price as the
-previous counted one are skipped (duplicates). S1 = asks (target this+0x300), S2 = bids (this+0x318), S3 = both -- UNVERIFIED: inferred from the ZZVC names (a / b / ab), the
-ctor pushes into 0x300 / 0x318 not read yet.
+0x1367b0 = the whole-day mean of the field over all bins of yesterday's file (absent stock: K[17aa20], likely NaN): [0x1b0] = cd, [0x1b8] = c, [0x1c0] = d. K[1760d0] = 1e-8: levels at the same price as the
+previous counted one are skipped (duplicates). S1 = asks (target this+0x300), S2 = bids (this+0x318), S3 = both (verified: ctor pushes S1 + S3 into the ask walk's
+targets, S2 + S3 into the bid walk's).
 Reading: ab / a / b = mean resting order size (both / ask / bid), ef / e / f = its median, cd / c / d = its dispersion.
 
 ## Outputs, clipped to [-10, 10], 0 when the divisor is 0
 a = mean_both / ab, b = mean_ask / a, c = mean_bid / b, d = med_both / ef, e = med_ask / e, f = med_bid / f,
 g = (mean_both - ab) / cd, h = (mean_ask - a) / c, i = (mean_bid - b) / d,
 j = (med_both - ef) / cd, k = (med_ask - e) / c, l = (med_bid - f) / d
-(per-bin values from the ZZVC row with label <= t; cd / c / d = the day aggregate). Open: 0x1367b0; that the level's two int
-arrays are (order size, count).
+(per-bin values from the ZZVC row with label <= t; cd / c / d = the day aggregate). Open: that the level's two int arrays are
+(order size, count).

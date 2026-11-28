@@ -1,7 +1,7 @@
 # ZZYJ (cte::TermZZYJ): engine spec decoded from the runtime
 
 Sources: relay transcripts of 2026-11-29 (slot 2, slot 7, ctor 0x137740, 135ec0, misc::hob 0x868c0). Status: decoded; open:
-[ZZUG table+0xa0] (the per-stock row test) and the clock of the order timestamp o+0x10.
+the clock of the order timestamp o+0x10.
 
 ## Config
 Terms zzyj, zzyj2..zzyj5: hl (int), lvlId (int; < 0 = all levels), ptdata = hstats ZZUG samplerS (previous day, one row per
@@ -13,7 +13,8 @@ running stats S.push(p) (min, max, mean by mean += (p - mean) / n, population va
 Ema_hl(clk, mean) -> m1 and Ema_hl(clk, ssqrt(var)) -> m2 (ssqrt = sign-preserving sqrt). With hl <= 0, m1 / m2 = the raw ones.
 
 ## Outputs (slot 7), clk <= 0: all 0
-Band: if the ZZUG table has the stock ([table+0xa0] >= 0): hi = ZZUG.m, lo = ZZUG.s; else hi = m1 + m2, lo = m1 - m2
+Band: with a ZZUG table loaded: if the stock is in it ([table+0xa0] = its row >= 0) hi = ZZUG.m, lo = ZZUG.s, else slot 7
+returns WITHOUT writing (outputs keep their previous values, 0 from init). Only with no table: hi = m1 + m2, lo = m1 - m2
 (m2 = 0 if its Ema has no weight; outputs unchanged when both are 0).
 Per side (asks = side 0, bids = side 1) over the first lvlId levels of the per-level ORDER-QUEUE book (misc::hob), every resting
 order o contributes age = t - o.time: ALL += age; ABOVE (o.price > hi) / IN (lo <= price <= hi) / BELOW (price < lo) += age.
