@@ -121,6 +121,21 @@ std::unordered_map<std::int32_t, band_record> read_band(const char* path) {
     return out;
 }
 
+// Per rule, the PM key a "<key>|<tag>" rule also dumps under: when it is the only rule with that base and no plain rule has it.
+const std::vector<std::string>& pm_alias(const std::vector<rule>& rules) {
+    static const std::vector<std::string> a = [&] {
+        std::map<std::string, int> n;
+        for (const auto& r : rules) ++n[r.name.substr(0, r.name.find('|'))];
+        std::vector<std::string> out(rules.size());
+        for (std::size_t i = 0; i < rules.size(); ++i) {
+            auto bar = rules[i].name.find('|');
+            if (bar != std::string::npos && n[rules[i].name.substr(0, bar)] == 1) out[i] = rules[i].name.substr(0, bar);
+        }
+        return out;
+    }();
+    return a;
+}
+
 // Stock::dump, under PM's key names: the averages, then each family's own keys.
 std::string dump(stock& st, const std::vector<rule>& rules) {
     std::string o;
@@ -130,6 +145,12 @@ std::string dump(stock& st, const std::vector<rule>& rules) {
         put(o, rules[i].name + ".sum", st.emas[i].s);
         put(o, rules[i].name + ".wgt", st.emas[i].w);
         if (st.emas[i].has_t) put(o, rules[i].name + ".t", st.emas[i].t);
+        const std::string& pm = pm_alias(rules)[i];  // a lone tagged rule is also PM's own key
+        if (!pm.empty()) {
+            put(o, pm + ".sum", st.emas[i].s);
+            put(o, pm + ".wgt", st.emas[i].w);
+            if (st.emas[i].has_t) put(o, pm + ".t", st.emas[i].t);
+        }
     }
     st.fams_dump(o);
     o.back() = '}';
@@ -282,7 +303,7 @@ int main(int argc, char** argv) {
                 const event& e = ev[i];
                 for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j]);  // every event at or before the mark is in
                 if (e.t >= 0 && e.kind >= 0 && e.kind < 4) cnt[e.kind] += 1;
-                if (e.kind == 0) on_snap(st, cr, e.t, e.s, e.lsod, e.price, e.f[0], e.f[1], e.f[2], e.f[3], e.f[4], e.f[5], e.f[6]);
+                if (e.kind == 0) on_snap(st, cr, e.t, e.s, e.lsod, e.price, e.f[0], e.f[1], e.f[2], e.f[3], e.f[4], e.f[5], e.f[6], e.f[7], e.f[8]);
                 else if (e.kind == 1) on_trade(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 else if (e.kind == 3) on_cancel(st, cr, e.t, e.s);
                 else on_order(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);

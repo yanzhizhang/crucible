@@ -1,6 +1,6 @@
 r"""Write the C++ engine's inputs: ``events.bin`` from the catalog, ``rules.tsv`` from ``rules.EMAS``, ``prev.bin`` from a state file.
 
-The event layout mirrors ``cpp/event.hpp`` (96 bytes, every number a double, sorted by sid, local receive stamp, kind);
+The event layout mirrors ``cpp/event.hpp`` (112 bytes, every number a double, sorted by sid, local receive stamp, kind);
 ``rules.tsv`` is the EMAS table one rule per line (name, clock, half-life, value kind, carry seconds or -1); ``prev.bin``
 holds yesterday's ``<base>.sum / .wgt`` for every seeded rule (``|c<N>`` / ``|w<N>`` / ``|wt<N>``) as (sid, rule index, sum,
 wgt), undecayed -- the engine applies the seed kind and ``exp(-N ln2 / half)`` itself, exactly as ``state.Stock`` does.
@@ -24,8 +24,8 @@ import dcp_build as B  # clocks
 from state import seed_of
 
 EVENT_DTYPE = np.dtype([("sid", "<i4"), ("mkt", "<i2"), ("kind", "<i2"), ("t", "<f8"), ("s", "<f8"), ("lsod", "<f8"),
-                        ("price", "<f8"), ("f", "<f8", (7,))])
-assert EVENT_DTYPE.itemsize == 96
+                        ("price", "<f8"), ("f", "<f8", (9,))])
+assert EVENT_DTYPE.itemsize == 112
 PREV_DTYPE = np.dtype([("sid", "<i4"), ("rule", "<i4"), ("sum", "<f8"), ("wgt", "<f8")])
 CHAN_DTYPE = np.dtype([("sid", "<i4"), ("pad", "<i4"), ("high", "<f8"), ("low", "<f8")])
 BAND_DTYPE = np.dtype([("sid", "<i4"), ("pad", "<i4"), ("upper", "<f8"), ("lower", "<f8"), ("dir", "<f8")])
@@ -129,6 +129,7 @@ def load_events(con: duckdb.DuckDBPyConnection, date: int, sids: list[int], stop
         out[c] = col(c).astype(np.float64)  # nulls arrive as NaN, as the Python stream's astype(float) made them
     for k in range(7):
         out["f"][:, k] = col(f"f{k}").astype(np.float64)
+    out["f"][:, 7:] = np.nan  # the catalog's snapshots carry no level-1 sizes here
     return out
 
 

@@ -50,6 +50,7 @@ def load_events_mp(cache: Path, sids: list[int], stop: float, consts: dict[int, 
         a["sid"], a["mkt"], a["kind"] = sid, code, 0
         a["t"], a["s"], a["lsod"] = _tc(recv[keep]), _sod(exch[keep]), _sod(recv[keep])
         a["price"] = q["last"].to_numpy()[keep]
+        a["f"][:] = np.nan  # the .mp cache has no level-1 sizes
         op = np.array([consts.get(int(s), (np.nan, np.nan))[0] for s in sid]); pc = np.array([consts.get(int(s), (np.nan, np.nan))[1] for s in sid])
         for k, v in enumerate((q["b1"].to_numpy()[keep], q["a1"].to_numpy()[keep], q["high"].to_numpy()[keep], q["low"].to_numpy()[keep], op, pc,
                                q["ca"].to_numpy()[keep])):

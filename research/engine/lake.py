@@ -41,6 +41,11 @@ def sod(ns: str) -> str:
     return f"(({ns} / 1e9 + 28800) % 86400)"
 
 
+def size(col: str, scale: float) -> str:
+    """A level-1 size as a double, absent as NULL (NaN in the engine: the source has no size, not an empty level)."""
+    return f"(CASE WHEN {col} = {ABSENT} THEN NULL ELSE {col} / {scale!r} END)::DOUBLE"
+
+
 def f(col: str, scale: float) -> str:
     """A fixed-point column as a double, INT64_MIN (absent) as 0."""
     return f"(CASE WHEN {col} = {ABSENT} THEN 0 ELSE {col} END / {scale!r})::DOUBLE"
@@ -97,18 +102,18 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
 
     def part(src: Path, mkt: int, kind: int, ls: str, tns: str, price: str, fs: list[str], sq: str, where: str) -> str:
         L, S = sod(ls), sod(tns)
-        cols = ", ".join(f"{x}::DOUBLE AS f{i}" for i, x in enumerate(fs + ["0.0"] * (7 - len(fs))))
+        cols = ", ".join(f"{x}::DOUBLE AS f{i}" for i, x in enumerate(fs + ["0.0"] * (9 - len(fs))))
         return (f"SELECT securityId::INT AS sid, {mkt}::SMALLINT AS mkt, {kind}::SMALLINT AS kind, ({B.tc(L)})::DOUBLE AS t, "
                 f"{S}::DOUBLE AS s, {L}::DOUBLE AS lsod, {ls} AS ls, {price} AS price, {cols}, {sq} AS sq "
                 f"FROM read_parquet('{src}') x JOIN want w ON w.sid = x.securityId "
                 f"WHERE stream LIKE '%_stock' AND {where} AND {L} <= {stop!r}")
 
     def quote(src: Path, mkt: int) -> str:
-        ps, pre, val = (1e3, 1e3, 1e5) if mkt == SSE else (1e6, 1e4, 1e4)
+        ps, pre, val, qs = (1e3, 1e3, 1e5, 1e3) if mkt == SSE else (1e6, 1e4, 1e4, 1e2)
         loc = "CASE WHEN localNs > 0 THEN localNs ELSE timeNs END"
         return part(src, mkt, 0, loc, "timeNs", f("lastPx", ps),
                     [f("bid1_price", ps), f("ask1_price", ps), f("highPx", ps), f("lowPx", ps), f("openPx", ps), f("preClosePx", pre),
-                     f("totalValue", val)], "NULL::DOUBLE", "TRUE")
+                     f("totalValue", val), size("bid1_qty", qs), size("ask1_qty", qs)], "NULL::DOUBLE", "TRUE")
 
     sql = " UNION ALL ".join([
         quote(qs, SSE), quote(qz, SZSE),
@@ -118,13 +123,13 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
         part(so, SZSE, 2, ls_so, "transactTimeNs", f("price", 1e4), [f("orderQty", 1e2), side_sz], "applSeqNum::DOUBLE", "TRUE"),
         part(st, SZSE, 3, ls_st, "transactTimeNs", "0.0::DOUBLE", [f("lastQty", 1e2)], "applSeqNum::DOUBLE", "execType = '4'"),
     ])
-    df = con.sql(f"SELECT sid, mkt, kind, t, s, lsod, price, f0, f1, f2, f3, f4, f5, f6 FROM ({sql}) ORDER BY sid, ls, kind, sq, s").pl()
+    df = con.sql(f"SELECT sid, mkt, kind, t, s, lsod, price, f0, f1, f2, f3, f4, f5, f6, f7, f8 FROM ({sql}) ORDER BY sid, ls, kind, sq, s").pl()
     con.close()
     out = np.empty(df.height, dtype=EVENT_DTYPE)
     out["sid"], out["mkt"], out["kind"] = df["sid"].to_numpy(), df["mkt"].to_numpy(), df["kind"].to_numpy()
     for c in ("t", "s", "lsod", "price"):
         out[c] = df[c].to_numpy().astype(np.float64)
-    for k in range(7):
+    for k in range(9):
         out["f"][:, k] = df[f"f{k}"].to_numpy().astype(np.float64)
     return out
 

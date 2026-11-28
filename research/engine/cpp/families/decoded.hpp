@@ -1,4 +1,4 @@
-// decoded: the averages read from the runtime's own update slots (zzhj.p, zztx.r, zzeb.r, zzui.k / zzui.r).
+// decoded: the averages read from the runtime's own update slots (zzhj.p, zztx.r, zzeb.r, zzui.k / zzui.r / zzui.er, zzcb.r).
 // Their constants (half-lives, slot steps and counts, the adaptive average's window) live in a private key<TAB>value file
 // named by $CRUCIBLE_RUNTIME_CONSTS, kept off git; without it the family is inert and dumps nothing.
 #pragma once
@@ -81,9 +81,12 @@ struct decoded : family {
     static constexpr const char* stem = "decoded";
     static constexpr status st = status::guessed;
     bool on = !runtime_consts().empty();
-    pm_ema hj, tx, eb1, eb2, ui;
+    pm_ema hj, tx, eb1, eb2, ui, cb;
     slot_first hj_slot, ui_slot;
-    double hj_prev = 0, hj_last = std::nan(""), amt_now = std::nan(""), kama = std::nan("");
+    double hj_prev = 0, hj_last = std::nan(""), amt_now = std::nan(""), kama = std::nan(""), ui_er = std::nan("");
+    // zzcb (slots 3 / 5 @ d2760 / d3a00): [+0xf8] summed level-1 size, [+0x100] its level-1 price, [+0x108] summed sell amount
+    double cb_q = 0, cb_px = std::nan(""), cb_sell = 0;
+    bool cb_bid = [] { const char* s = std::getenv("CRUCIBLE_ZZCB_SIDE"); return s && std::string(s) == "bid"; }();  // side probe; default ask
     double hj_cy[16] = {};      // yesterday's zzhj.c.0..15 (CRUCIBLE_HJ_PREV), read before today's overwrite
     double hj_acc1 = 0, hj_acc2 = 0;  // [+0x100]: sum of x * log(mid / c_yesterday[idx]); 1 = idx on the 30 s slot, 2 = quarter-hour index
     std::deque<double> ui_win;
@@ -98,6 +101,7 @@ struct decoded : family {
         ui.half = rc("zzui.r.half");
         ui_slot.step = rc("zzui.step");
         ui_slot.count = rc("zzui.count");
+        cb.half = rc("zzcb.r.half");
     }
     double am_lo = rc("window.am_open"), am_hi = rc("window.am_close"), pm_lo = rc("window.pm_open"), pm_hi = rc("window.pm_close");
     double t_max = rc("window.t_max");  // the same close on the trading clock, for the trade hook (it has no local time of day)
@@ -130,6 +134,14 @@ struct decoded : family {
             double p = eb1.s != 0 ? px / eb1.s : std::nan("");
             if (p > 0) eb2.update(t, -p * std::log2(p));
         }
+        double q = cb_bid ? tp.bid_q : tp.ask_q;  // zzcb.r: summed level-1 size x that level's price / summed sell amount
+        if (!std::isnan(q)) {
+            if (q > 0) {
+                cb_q += q;
+                cb_px = cb_bid ? tp.bid : tp.ask;
+            }
+            if (cb_sell != 0) cb.update(t, cb_q * cb_px / cb_sell);
+        }
         if (!std::isnan(px) && ui_slot.take(t)) {  // zzui: Kaufman adaptive average on the slot samples, then its average
             std::size_t n = static_cast<std::size_t>(rc("zzui.window"));
             double f = 2.0 / (rc("zzui.fast") + 1), sl = 2.0 / (rc("zzui.slow") + 1);
@@ -141,6 +153,7 @@ struct decoded : family {
                 double path = 0;
                 for (std::size_t i = 1; i < ui_win.size(); ++i) path += std::fabs(ui_win[i] - ui_win[i - 1]);
                 double er = path > 0 ? std::fabs(px - ui_win.front()) / path : 0.0;
+                ui_er = er;  // zzui.er = [+0x108], the efficiency ratio of the last step
                 double sc = er * (f - sl) + sl;
                 kama += sc * sc * (px - kama);
             }
@@ -149,6 +162,7 @@ struct decoded : family {
     }
     void on_trade(const tape& tp, double t, double, double amt, double side) {
         if (!on || !(t > 0) || !(t <= t_max) || !(tp.trade_px > 0)) return;  // zztx.r: the cumulative sell VWAP minus the buy VWAP
+        if (side < 0) cb_sell += amt;  // zzcb slot 3: side byte 0xff adds price x qty
         double q = amt / tp.trade_px;
         if (side > 0) {
             buy_q += q;
@@ -171,6 +185,8 @@ struct decoded : family {
         eb2.dump(o, "zzeb.r");
         ui.dump(o, "zzui.r");
         if (!std::isnan(kama)) put(o, "zzui.k", kama);
+        if (!std::isnan(ui_er)) put(o, "zzui.er", ui_er);
+        cb.dump(o, "zzcb.r");
     }
 };
 

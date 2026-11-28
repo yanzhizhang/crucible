@@ -120,6 +120,7 @@ struct tape {
     double ch_h = qnan, ch_l = qnan;  // zzeg.c: the previous 3 trading days' snapshot high / low (chan.bin)
     double snap_px = qnan, snap_prev = qnan, trade_px = qnan, trade_prev = qnan;
     double bid = qnan, ask = qnan, mid = qnan, hi_f = qnan, lo_f = qnan;
+    double bid_q = qnan, ask_q = qnan;  // level-1 sizes of the last snapshot (NaN = the source has none)
 
     int ix_zzxu_a = -1, ix_zzxu_ac = -1, ix_zzxu_ac1 = -1;  // "zzxu.a" and its carried twins "zzxu.a|c0" / "|c1" (the zzxu band's width)
     double band_seed[3] = {qnan, qnan, qnan};  // yesterday's zzxu.upper / lower / dir (band.bin), for the carried-band variants

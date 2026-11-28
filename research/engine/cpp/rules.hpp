@@ -139,8 +139,10 @@ struct compiled_rules {
 };
 
 inline void on_snap(stock& st, const compiled_rules& cr, double t, double s, double lsod, double price, double b1, double a1,
-                    double hi, double lo, double op, double pc, double amount) {
+                    double hi, double lo, double op, double pc, double amount, double bq = qnan, double aq = qnan) {
     st.snap_prev = st.snap_px;
+    st.bid_q = bq;
+    st.ask_q = aq;
     st.snap_px = price > 0 ? price : qnan;
     st.bid = b1 > 0 ? b1 : qnan;
     st.ask = a1 > 0 ? a1 : qnan;

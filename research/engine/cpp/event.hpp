@@ -22,10 +22,10 @@ struct event {
     double s;           // exchange second of day
     double lsod;        // local second of day
     double price;
-    double f[7];        // snapshot: b1 a1 hi lo op pc amount; trade: vol side 0 0 0 0 0
+    double f[9];        // snapshot: b1 a1 hi lo op pc amount bid1_qty ask1_qty (sizes NaN when the source has none); trade: vol side 0 ...
 };
 
 static_assert(sizeof(file_header) == 16, "header layout");
-static_assert(sizeof(event) == 96, "event layout mirrors export.py's numpy dtype");
+static_assert(sizeof(event) == 112, "event layout mirrors export.py's numpy dtype");
 
 }  // namespace eng
