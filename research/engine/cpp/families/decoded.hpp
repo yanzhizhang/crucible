@@ -83,13 +83,15 @@ struct decoded : family {
     bool on = !runtime_consts().empty();
     pm_ema hj, tx, eb1, eb2, ui, cb;
     slot_first hj_slot, ui_slot;
+    long ui_lp_k = -1;
     double hj_prev = 0, hj_last = std::nan(""), amt_now = std::nan(""), kama = std::nan(""), ui_er = std::nan("");
     // zzcb (slots 3 / 5 @ d2760 / d3a00): [+0xf8] summed level-1 size, [+0x100] its level-1 price, [+0x108] summed sell amount
     double cb_q = 0, cb_px = std::nan(""), cb_sell = 0;
     bool cb_bid = [] { const char* s = std::getenv("CRUCIBLE_ZZCB_SIDE"); return s && std::string(s) == "bid"; }();  // side probe; default ask
     double hj_cy[16] = {};      // yesterday's zzhj.c.0..15 (CRUCIBLE_HJ_PREV), read before today's overwrite
     double hj_acc1 = 0, hj_acc2 = 0;  // [+0x100]: sum of x * log(mid / c_yesterday[idx]); 1 = idx on the 30 s slot, 2 = quarter-hour index
-    std::deque<double> ui_win;
+    std::deque<double> ui_win, ui_lp;  // ui_lp: the |lp probe, the snapshot price instead of the mid
+    double kama_lp = std::nan(""), er_lp = std::nan(""), er_lp10 = std::nan("");
     double buy_q = 0, buy_a = 0, sell_q = 0, sell_a = 0;
     decoded() {
         hj.half = rc("zzhj.p.half");
@@ -159,6 +161,23 @@ struct decoded : family {
             }
             ui.update(t, kama);
         }
+        if (!std::isnan(tp.snap_px) && ui_slot.last >= 0 && ui_lp_k != ui_slot.last) {  // the same slots, the snapshot price
+            ui_lp_k = ui_slot.last;
+            std::size_t n = static_cast<std::size_t>(rc("zzui.window"));
+            double f = 2.0 / (rc("zzui.fast") + 1), sl = 2.0 / (rc("zzui.slow") + 1), px2 = tp.snap_px;
+            ui_lp.push_back(px2);
+            if (ui_lp.size() > n + 1) ui_lp.pop_front();
+            if (std::isnan(kama_lp)) kama_lp = px2;
+            if (ui_lp.size() == n + 1) {
+                double path = 0, path10 = 0;
+                for (std::size_t i = 1; i < ui_lp.size(); ++i) path += std::fabs(ui_lp[i] - ui_lp[i - 1]);
+                for (std::size_t i = 2; i < ui_lp.size(); ++i) path10 += std::fabs(ui_lp[i] - ui_lp[i - 1]);
+                er_lp = path > 0 ? std::fabs(px2 - ui_lp.front()) / path : 0.0;
+                er_lp10 = path10 > 0 ? std::fabs(px2 - ui_lp[1]) / path10 : 0.0;  // a 10-value window
+                double sc = er_lp * (f - sl) + sl;
+                kama_lp += sc * sc * (px2 - kama_lp);
+            }
+        }
     }
     void on_trade(const tape& tp, double t, double, double amt, double side) {
         if (!on || !(t > 0) || !(t <= t_max) || !(tp.trade_px > 0)) return;  // zztx.r: the cumulative sell VWAP minus the buy VWAP
@@ -186,6 +205,9 @@ struct decoded : family {
         ui.dump(o, "zzui.r");
         if (!std::isnan(kama)) put(o, "zzui.k", kama);
         if (!std::isnan(ui_er)) put(o, "zzui.er", ui_er);
+        if (!std::isnan(er_lp)) put(o, "zzui.er|lp", er_lp);
+        if (!std::isnan(er_lp10)) put(o, "zzui.er|lp10", er_lp10);
+        if (!std::isnan(kama_lp)) put(o, "zzui.k|lp", kama_lp);
         cb.dump(o, "zzcb.r");
     }
 };
