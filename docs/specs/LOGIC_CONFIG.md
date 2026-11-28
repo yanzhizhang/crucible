@@ -37,3 +37,13 @@ Open: how the 4 eHms strings are used (0x1550d0), the blend Σ w_i lgb_i and wha
   qty = vol, price = px from each signal_v1 verbatim and cancels after cancel_ms (default 1000 ms); its only params are
   cancel_ms / report_every_signals / verbose_callbacks. So every trading decision (which stock, px, vol, when) is made in
   libregression's send path -- the next decode target.
+
+## Correction (part 4): the decision logic is PM's runS plugin, not libregression
+- libregression's frame ("CHRN" v1 + 88-byte signal_v1, 104 bytes) carries only the alpha: prediction = model output,
+  name = the column ("alpha.1"), px / vol / confidence = 0. chrono's hs300 plugin (side = sign, qty = vol, px = px) would skip
+  such signals; it is not PM's consumer.
+- PM's consumer is its own chrono strategy plugin: 97 /data/sht-stg-lib/plugins/libcatchRun.so, class cts::qlive::runS
+  (not stripped, with debug info; so_probe stage 1). It turns the alpha into orders: thresholds, participation-capped
+  sizing, price choice, cancel / re-place, close unwind. crucible's rewrite is sht-demo chrono run_s; its evidence vs
+  guesses are in docs/RUN_S.md. Next: decode runS's open items from its own code (send gate, price rule, size formula,
+  tpub / adur / rvts / neg_nmvcst / tqub / nmvcst, vr / poscst, EMS windows, autoCxl, GVpen).
