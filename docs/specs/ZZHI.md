@@ -1,4 +1,4 @@
-# ZZHI (cte::TermZZHI): engine spec decoded from the runtime (in progress)
+# ZZHI (cte::TermZZHI): engine spec decoded from the runtime 
 
 Sources: relay transcripts of 2026-11-29 (slot 7 0xe68f0, 81f50 book walk, 85bb0 stats). Open: the constant K[1760d0] of the level
 skip test, which side feeds S1 / S2 / S3 (ctor pushes into this+0x300 / 0x318), the ZZVC field binding, [0x1b0 / 0x1b8 / 0x1c0].
@@ -16,7 +16,15 @@ merged into each target S (sorted x, w added on equal x). Three stat objects S1 
 weighted mean Σxw / Σw and a weighted median (the middle of the cumulative weight; the average of the two middle values when
 Σw is even; int32 arithmetic). A = mean3, B = mean1, C = mean2, D = median3, E = median1, F = median2.
 
+## Bindings (ctor)
+ZZVC per-bin fields: f158 = ab, f160 = a, f168 = b, f180 = ef, f188 = e, f190 = f (c, d read but unused); day aggregates via
+0x1367b0 (exact aggregate open): [0x1b0] = cd, [0x1b8] = c, [0x1c0] = d. K[1760d0] = 1e-8: levels at the same price as the
+previous counted one are skipped (duplicates). S1 = asks (target this+0x300), S2 = bids (this+0x318), S3 = both.
+Reading: ab / a / b = mean resting order size (both / ask / bid), ef / e / f = its median, cd / c / d = its dispersion.
+
 ## Outputs, clipped to [-10, 10], 0 when the divisor is 0
-a = A / f158, b = B / f160, c = C / f168, d = D / f180, e = E / f188, f = F / f190,
-g = (A - f158) / [0x1b0], h = (B - f160) / [0x1b8], i = (C - f168) / [0x1c0],
-j = (D - f180) / [0x1b0], k = (E - f188) / [0x1b8], l = (F - f190) / [0x1c0].
+a = mean_both / ab, b = mean_ask / a, c = mean_bid / b, d = med_both / ef, e = med_ask / e, f = med_bid / f,
+g = (mean_both - ab) / cd, h = (mean_ask - a) / c, i = (mean_bid - b) / d,
+j = (med_both - ef) / cd, k = (med_ask - e) / c, l = (med_bid - f) / d
+(per-bin values from the ZZVC row with label <= t; cd / c / d = the day aggregate). Open: 0x1367b0; that the level's two int
+arrays are (order size, count).
