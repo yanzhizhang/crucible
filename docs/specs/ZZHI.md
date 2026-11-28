@@ -19,7 +19,8 @@ weighted mean Σxw / Σw and a weighted median (the middle of the cumulative wei
 ## Bindings (ctor)
 ZZVC per-bin fields: f158 = ab, f160 = a, f168 = b, f180 = ef, f188 = e, f190 = f (c, d read but unused); day aggregates via
 0x1367b0 (exact aggregate open): [0x1b0] = cd, [0x1b8] = c, [0x1c0] = d. K[1760d0] = 1e-8: levels at the same price as the
-previous counted one are skipped (duplicates). S1 = asks (target this+0x300), S2 = bids (this+0x318), S3 = both.
+previous counted one are skipped (duplicates). S1 = asks (target this+0x300), S2 = bids (this+0x318), S3 = both -- UNVERIFIED: inferred from the ZZVC names (a / b / ab), the
+ctor pushes into 0x300 / 0x318 not read yet.
 Reading: ab / a / b = mean resting order size (both / ask / bid), ef / e / f = its median, cd / c / d = its dispersion.
 
 ## Outputs, clipped to [-10, 10], 0 when the divisor is 0
