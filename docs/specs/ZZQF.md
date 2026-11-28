@@ -21,8 +21,11 @@ bid1 = [+0x20]; mid only when both >= 1e-10, ask >= bid, mid > 0. DenoiSGraph.ad
 - ZigZag on the estimate v with thr = jumpval (float) or 0.01 / N (int N; 0.005 if N <= 0): going up, v > extreme extends it
   (t and v), extreme - v >= thr confirms it as a swing and reverses; else position = 1 - 2 (extreme - v) / thr. Mirrored going
   down (position 2 (v - extreme) / thr - 1). A reversal sets position to -1 (from up) / +1 (from down).
-- Swings are kept all day (no cap); slot 7 throws "invalid len" above 6 points; never fired on 1127.
+- Swings are kept all day inside the DG; slot 7 caps what it reads (below), so its "invalid len" guard (> 6) can never fire.
 
-## Outputs (slot 7), points = retained swings oldest first + the pending extreme
-a = max |v_i - v_{i-1}|; b = position; c_k = v_0 - v_k, k = 1..5, short lists repeat the last; d_k the same on t; last = exp(estimate).
-Fewer than 2 points: all 0. Model columns use a, b, c1..c4.
+## Outputs (slot 7)
+List = reverse([confirmed swings oldest -> newest] + [pending extreme]), truncated to DG+0x8 + 1 = 6 entries: the pending
+extreme, then the 5 newest swings. a = max |v_i - v_{i-1}| along that list; b = position; c_k = v_0 - v_k (v_0 = the pending
+extreme), k = 1..5, short lists repeat the last; d_k the same on t; last = exp(estimate). Fewer than 2 points: all 0.
+Model columns use a, b, c1..c4. Checked against the model's training ranges (feature_infos): no exact zeros in a, distinct
+c1 / c2 / c3 ranges -- consistent; the one-day grid (1126) rejected "drop swings older than h" and "thr x 100".

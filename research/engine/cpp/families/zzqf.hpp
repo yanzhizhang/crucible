@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <algorithm>
 #include <deque>
 #include <string>
 #include <utility>
@@ -111,12 +112,14 @@ struct denoi_sgraph {
         }
     }
 
-    // ZZQF slot 7: a, b, c1..c5, d1..d5, last; all 0 with fewer than 2 swing points, NaN with more than 6.
+    // ZZQF slot 7: a, b, c1..c5, d1..d5, last over [pending, newest swings] (anchor = the pending extreme); all 0 with < 2 points.
     void outputs(double* o) {
         const int n_out = 2 + 2 * zzqf_nc + 1;
         for (int i = 0; i < n_out; ++i) o[i] = 0.0;
         std::vector<std::pair<double, double>> l(nodes);
         if (has_pend) l.push_back(pend);
+        std::reverse(l.begin(), l.end());  // slot 7: newest first (pending extreme, then the newest swings) ...
+        if (static_cast<int>(l.size()) > zzqf_nc + 1) l.resize(zzqf_nc + 1);  // ... kept to DG+0x8 + 1 = 6
         const int n = static_cast<int>(l.size());
         if (n - 1 > zzqf_nc) {
             ++n_over;
