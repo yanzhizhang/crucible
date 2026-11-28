@@ -40,7 +40,9 @@ struct denoi_sgraph {
     std::pair<double, double> pend{qnan, qnan};
     bool has_pend = false, up = false;
     double pos = 0, yhat = qnan;
-    long n_over = 0;  // output calls with more than 6 swing points (PM throws "invalid len")
+    long n_over = 0;
+    int cap = 0;            // probe CRUCIBLE_ZZQF_CAP=N: keep only the newest N confirmed swings (0 = keep all, as decoded)
+    bool node_win = false;  // probe CRUCIBLE_ZZQF_NODE_WINDOW=1: drop confirmed swings older than now - h  // output calls with more than 6 swing points (PM throws "invalid len")
 
     // Epanechnikov weight of distance u (the "m1" tricube kernel is never configured)
     static double kern(double u) { return u <= 1.0 ? 0.75 * (1.0 - u * u) : 0.0; }
@@ -59,6 +61,9 @@ struct denoi_sgraph {
         else
             yhat = s0 != 0 ? t0 / s0 : qnan;
         if (!std::isnan(yhat)) swing(t, yhat);
+        if (node_win)
+            while (!nodes.empty() && t - nodes.front().first > h) nodes.erase(nodes.begin());
+        if (cap > 0 && static_cast<int>(nodes.size()) > cap) nodes.erase(nodes.begin(), nodes.end() - cap);
     }
 
     // 0x106920: extend the pending extreme, confirm it on a move of thr against it, else track the retracement position.
@@ -139,7 +144,12 @@ struct zzqf : family {
     std::vector<denoi_sgraph> g;
     // the clock the smoother runs on: exchange time (record+0x20) by default; CRUCIBLE_ZZQF_CLOCK=local probes the receive time
     bool local = [] { const char* s = std::getenv("CRUCIBLE_ZZQF_CLOCK"); return s && std::string(s) == "local"; }();
+    // unit probes: CRUCIBLE_ZZQF_THR_MULT / CRUCIBLE_ZZQF_H_MULT scale every term's threshold / window (default 1)
+    static double env_mult(const char* k) { const char* s = std::getenv(k); return s ? std::atof(s) : 1.0; }
     zzqf() {
+        const double tm = env_mult("CRUCIBLE_ZZQF_THR_MULT"), hm = env_mult("CRUCIBLE_ZZQF_H_MULT");
+        const char* cs = std::getenv("CRUCIBLE_ZZQF_CAP");
+        const char* nw = std::getenv("CRUCIBLE_ZZQF_NODE_WINDOW");
         for (const auto& nm : zzqf_terms()) {
             denoi_sgraph d;
             d.h = rc((nm + ".sthspan").c_str());
@@ -147,6 +157,10 @@ struct zzqf : family {
             double jv = rc((nm + ".jumpval").c_str());
             bool is_int = rc((nm + ".jumpval_int").c_str()) == 1.0;
             d.thr = is_int ? (jv > 0 ? 0.01 / jv : 0.005) : jv;  // cfg int jumpval N -> 0.01 / N (0.005 when N <= 0)
+            d.thr *= tm;
+            d.cap = cs ? std::atoi(cs) : 0;
+            d.node_win = nw && std::string(nw) == "1";
+            d.h *= hm;
             g.push_back(d);
         }
     }
@@ -171,6 +185,7 @@ struct zzqf : family {
             put(o, names[i] + ".b", v[1]);
             for (int k = 1; k <= zzqf_nc; ++k) put(o, names[i] + ".c" + std::to_string(k), v[1 + k]);
             put(o, names[i] + ".n_over", static_cast<double>(g[i].n_over));
+            put(o, names[i] + ".n_nodes", static_cast<double>(g[i].nodes.size() + (g[i].has_pend ? 1 : 0)));
         }
     }
 };
