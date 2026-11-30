@@ -20,7 +20,12 @@ Zero before the open. Each output is an Ema mean (sum / weight; 0 when the weigh
 - b = [0x158] / [0x150]  (Ema@0x140 mean: up moves U)
 - c = [0x188] / [0x180]  (Ema@0x170 mean: down moves D)
 - d = [0x1b8] / [0x1b0]  (Ema@0x1a0 mean)  ← the model column zzhx.d
+## Slot 5 rows 141-206 (decoded)
+RS = U / D; RSI = K1 - K1 / (K2 + RS) with K1 = 17b3d0 (100) and K2 = 17c3e0 (1): the classic RSI = 100 - 100 / (1 + RS)
+(the D == 0 case takes the K 17c3b8 branch → RSI = 100). Ema@0x1a0.push(clk, RSI) → d = EMA(RSI).
+Then the deviation |RSI - EMA(RSI)| (NaN / DBL_MAX masked) is pushed into Ema@0x1d0 and its last value kept at [0x258]
+(a = [0x250] · EMA(|dev|) — a scaled mean absolute deviation).
+
 ## Open
-1. What slot 5 (rows 141-254) pushes into Ema@0x1a0 (expected: the RSI-type ratio U / (U + D) or the clipped RS), and
-   [0x250].
+1. Confirm K1 = 100 / K2 = 1 by reading 17b3d0 / 17c3e0 as doubles, and [0x250] (scale).
 2. Slot 12 (538 rows): end-of-day state (likely carries the Emas / last bin to the next day's checkpoint).
