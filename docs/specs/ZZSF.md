@@ -1,4 +1,4 @@
-# ZZSF (cte::TermZZSF): engine spec decoded from the runtime (partial)
+# ZZSF (cte::TermZZSF): engine spec decoded from the runtime (near-complete)
 
 Sources: relay transcripts of 2026-11-30 (slot 4 0x10fdb0 rows 1-140 of 325, compact). Slot 7 (204) not paged.
 Status: **partial**. One term; the model uses zzsf.c and zzsf.d.
@@ -13,6 +13,13 @@ side = BYTE rec+0x50; p = the cancelled order's price (order node +0x10).
 - side 1: the mirrored branch (0x1101f0) with the other map, pushing into the second Ema.
 Reading: EMA of how far from the touch (in relative price) cancelled orders were resting, per side.
 
+## Slot 7 (outputs; rows 1-201 filtered)
+Four Ema objects (means [0x150]/[0x148], [0x180]/[0x178], [0x1b0]/[0x1a8], [0x1e8]/[0x1e0] …), each read as
+value / weight and decayed to now (exp(-ln2 · dt / hl), 0 past 20 half-lives):
+- out[0] = A1 (side 0xff cancel distance), out[1] = B1 (side 1), out[2]..: further per-side Emas (e.g. cancel counts /
+  sizes),
+- out[c] = (A - B) / (A + B) of a side pair (rows 115-126), out[d] = the same for the second pair; NaN → 0.
+Model columns c / d are thus side imbalances of the cancel-distance EMAs (and of the second pair).
+
 ## Open
-1. Rows 141-325 (the side-1 branch, empty-book paths) and slot 7 (204 rows): outputs c / d (expected: the two side EMAs and
-   their difference / ratio).
+1. Which Ema pair feeds c vs d (rows 26-71 register mapping) and slot 4 rows 141-325 (side-1 branch).
