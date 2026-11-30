@@ -6,4 +6,7 @@ Slot 7: zero before the open. n = DWORD [0xf8] bins; the current bin index k = D
 exist: dump flag BYTE [0x108] → out = -(n / 2) (a sentinel), else 0. Otherwise extract the last n bins of the binned
 series at [0x140] (0x133ca0) and accumulate Σ x_i and Σ i · x_i (i = 1..n) — an OLS slope / trend of the binned series
 over the last n bins.
-Open: rows 61-174 (slope normalisation: by mean, by sd of residuals, or a t-stat).
+Rows 61-174: out = -(Σ_i i · x_i) / (Σ_i x_i) — minus the x-weighted mean bin index of the window (the "centre of
+mass" in time of the binned quantity; NaN / zero sum → 0). When today has fewer than n bins, the window is completed with
+the tail of yesterday's series ([0x110], carried across days) followed by today's bins ([0x168]); the sentinel -(n/2)
+is the value for an empty / flat window. Status: **spec** for the output.
