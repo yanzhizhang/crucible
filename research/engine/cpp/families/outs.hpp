@@ -268,13 +268,14 @@ struct outs : family {
         for (const auto& nm : terms("zzkp", "hl")) o.push_back(nm);
         return o;
     }
-    void outputs(double* o, double t) const {
+    double* outputs(double* o, double t) const {  // returns the slot after the last value written
         for (const auto& v : vm) *o++ = v.out(t);
         for (const auto& h : ht) *o++ = h.out(t);
         for (const auto& e : eu) *o++ = e.out(t);
         for (const auto& f : fe) *o++ = f.out(t);
         for (const auto& a : av) *o++ = a.out(t);
         for (const auto& k : kp) *o++ = k.out(t);
+        return o;
     }
     void dump(std::string& o, const tape&) {
         for (const auto& v : vm) put(o, v.name + ".out", v.out(1.0));

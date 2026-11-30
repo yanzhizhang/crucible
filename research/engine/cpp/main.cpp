@@ -195,6 +195,17 @@ const std::map<int, std::array<double, 16>>& hj_prev_map() {
     return m;
 }
 
+int zzmh_rule = -1;  // index of zzmh.r in the rule table, set by mark_keys
+
+// ZZMH output: y = mean / m (cfg m, read as [+0x100]); sign(y) sqrt|y|, 0 before the open or with no weight.
+double zzmh_out(const stock& st, double tm) {
+    static const double m = rc("zzmh.m");
+    if (zzmh_rule < 0 || !(tm > 0)) return 0.0;
+    const auto& e = st.emas[static_cast<std::size_t>(zzmh_rule)];
+    double y = e.w != 0 ? (e.s / e.w) / m : 0.0;
+    return y == 0 ? 0.0 : std::copysign(std::sqrt(std::fabs(y)), y);
+}
+
 // Keys of one --marks row: each rule's value (sum / wgt), then the running scalars, then event counts from 09:30.
 std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     std::vector<std::string> k;
@@ -210,6 +221,10 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
         for (int i = 1; i <= zzqf_nc; ++i) k.push_back(nm + ".c" + std::to_string(i));
     }
     for (const auto& nm : outs::out_names()) k.push_back(nm);  // the decoded slot-7 outputs (families/outs.hpp)
+    zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
+    for (std::size_t i = 0; i < rules.size(); ++i)
+        if (rules[i].name == "zzmh.r") zzmh_rule = static_cast<int>(i);
+    k.emplace_back("zzmh");
     return k;
 }
 
@@ -239,7 +254,8 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm) {
         g.outputs(q);
         for (int i = 0; i < 2 + zzqf_nc; ++i) *o++ = q[i];
     }
-    std::get<outs>(st.fams).outputs(o, tm);
+    o = std::get<outs>(st.fams).outputs(o, tm);
+    *o++ = zzmh_out(st, tm);
 }
 
 }  // namespace

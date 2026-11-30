@@ -11,6 +11,14 @@ State check, corrected (engine 89c588d; seed = PM's end of D-1, reference = PM's
 - not comparable: zzcb (not produced); ZZOP, ZZZL, ZZEL not in the engine.
 - replay 2's dump.jz (/work/pmrun/20261127/out) = the LOADED state (end of 1126), not end of 1127: no PM end-of-1127 reference on 97.
 
+## Alpha grid and references (2026-12-01)
+- PM's live alpha (224 /tmp/o/sig/<D>/alpha.parquet; 97 copies in crucible_data/from224/20261117..20261120) holds only sid, date,
+  src_epoch, rec_epoch and alpha: no feature columns. 1119 has 1,364,989 rows and 300 sids, with about 4550 rows per sid, i.e. one row
+  per L2 snapshot (event-driven, not a fixed grid). src_epoch is the exchange second (09:30:00 .. 14:56:59 CST); rec_epoch is
+  0.6 s later on average (max 2.3 s). So PM's sampling grid = every snapshot in the window, keyed (sid, src_epoch).
+- Per-term references are therefore only the .jz end states. The sampler's "debug" branch (0x157080 / 0x157370) is the
+  logger-sink setup ("stderr" or a file), not a feature dump.
+
 ## Spec coverage (2026-11-30)
 Spec files in this folder, by the relay's grading (complete = every output formula and binding read; partial = open items listed
 in the spec):
@@ -32,7 +40,7 @@ Legend: **exact** = matches PM to feed precision; **spec** = decoded from the as
 | ZZJB / zzjb, zzjb2 | exact (948 / 1422 slots) | exact: zzjb.b / zzjb2.b = price / pre_close - 1 | |
 | ZZHJ / zzhj | exact (zzhj.c, zzhj.p) | partial: [+0x100] accumulates amount x log(mid / yesterday's same-slot mid), output = [+0x100] / mean(p) | multiplier / decay to confirm |
 | ZZGH / zzgh, zzgh2 | ~97% / 93% slot codes (trade set) | partial: zzgh.b = 25k + 5b + code, x = imbalance - [+0xf8] | members +0x100 / 0x140 / 0xf8 / 0x180 open |
-| ZZMH / zzmh | exact (hm, zzmh.r hl 10) | spec: sqrt(mean((s dd)^2) / m), m = 3, s = 2 | ZZMH.md; key binding inferred |
+| ZZMH / zzmh | exact (hm, zzmh.r hl 10) | coded: sqrt(mean((s dd)^2) / m), m = private const zzmh.m (3), s = 2 | ZZMH.md; key binding inferred |
 | ZZOP / zzop | not built | spec: 10 outputs; i / j = ZZSQ priors a / b (h unused by the model) | ZZOP.md; prior file day / I open |
 | ZZEL / zzel | constants | spec: zzel.a = ZZDS msr, zzel.b = barra SRisk (T-1) | helps s2 / s3 in rB |
 | ZZZL / zzzl, zzzl2 | not built | spec: 9 outputs; model uses zzzl2.c, zzzl2.g, zzzl.f | ZZZL.md complete |
