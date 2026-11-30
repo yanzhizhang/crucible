@@ -1,4 +1,4 @@
-# ZZJX (cte::TermZZJX): engine spec decoded from the runtime (partial)
+# ZZJX (cte::TermZZJX): engine spec decoded from the runtime (near-complete)
 
 Sources: relay transcripts of 2026-11-30 (slot 5 0xfaed0 rows 1-207 filtered, slot 7 0xfb290 rows 1-91 filtered).
 Status: **partial**. Three terms; no ptdata. Sibling of ZZSA (same binned sampler 0x133d50).
@@ -31,7 +31,14 @@ series' turning points).
   density by the matching normaliser in obj+0x50 (0 where that is 0) and returns the normalised density vector.
 So ZZJX = position of the current price within the recent log-price profile: the nearest grid level and its distance.
 
+## Slot 7 outputs (rows 84-118, decoded)
+Scan the window values v_i (the faba0 log-price vector): d_i = |v_i - [0x150]| (NaN-masked).
+- i_near = argmin d_i (initial bound K 17afb0), i_far = argmax d_i (initial floor K 17c9e0).
+- Map each to its grid cell via the int array at ([0x1c0] object)+0x18 (1-based cell index per value): c_near, c_far.
+- out[0] = D[c_near - 1], out[1] = D[c_far - 1], where D is the normalised kernel density from 0x134a10.
+Reading: how densely the recent price path visited the price level closest to now (a: "are we at a congested level") and
+the farthest one (b). Values are densities, not prices.
+
 ## Open
-1. The kernel used in 0x1348e0 (callbacks 0x13b0e0.. ; Gaussian vs Epanechnikov, bandwidth) and slot 7 rows 92-162:
-   which density statistic becomes each output (nearest density peak vs current price).
-2. Constants 17afa8 / 17afb0 / 17c9e0 meaning (scales or thresholds).
+1. The kernel in 0x1348e0 (callbacks 0x13b0e0 / 0x13b0d0 / 0x13b100 / 0x13c3e0; shape and bandwidth) and constants
+   17afa8 / 17afb0 / 17c9e0. Third term output (if any) for the 3 cfg terms.
