@@ -1,4 +1,4 @@
-# ZZUC (cte::TermZZUC): engine spec decoded from the runtime (partial)
+# ZZUC (cte::TermZZUC): engine spec decoded from the runtime (near-complete)
 
 Sources: relay transcripts of 2026-11-30 (slot 5 0x185d0 filtered 1-124, slot 7 0x189b0 filtered 1-83). Status: **partial**.
 One term; ptdata = hstats ZZUG samplerS (daily). Shares the stat objects of ZZHI (weighted mean / median, 0x85bb0).
@@ -10,7 +10,10 @@ One term; ptdata = hstats ZZUG samplerS (daily). Shares the stat objects of ZZHI
    - Object O = [0x108] holds three histogram stats S (dirty flags +0x40 / +0xa8 / +0x110, as ZZHI's S objects); refresh
      each with 0x85bb0 → values M0 = O+0x68, M1 = O+0xd0, M2 = O+0x138 (weighted means).
    - Push the deviations into two rolling objects (virtual call [obj]->push(x, ·)): R1 = [0x140] gets (M0 - F0), (M1 - F1),
-     (M2 - F2); R2 = [0x158] gets the same deviations scaled by 1 / [0x170] (a dispersion), clipped at -10 (K 17bd48).
+     (M2 - F2); R2 = [0x158] gets z_i = (M_i - F_i) / D_i with D_0 = [0x170], D_1 = [0x178], D_2 = [0x180] (three ZZUG
+     dispersion fields), each clipped to [-10, 10] (K 17bd48 / 17bd40); a zero / NaN dispersion skips the push.
+   - Afterwards the three histograms of O are cleared (counts [O+0x130] = 0, results zeroed): they are per-bin stats,
+     rebuilt from the book each bin (same S objects as ZZHI: order-size histograms of ask / bid / both).
 ## Slot 7 (outputs a..f)
 Seek ZZUG to t. With R1 = [0x140] (fields +0x10 / +0x40 / +0x70 = three running means) and R2 = [0x158] (fields +0x10 /
 +0x40 / +0x70), each output is 0 when its source is NaN:
