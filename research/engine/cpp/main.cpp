@@ -16,6 +16,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -120,6 +121,25 @@ std::unordered_map<std::int32_t, band_record> read_band(const char* path) {
     for (std::uint64_t i = 0; i < n; ++i) out[rec[i].sid] = rec[i];
     return out;
 }
+
+// levels.bin: 16-byte header "CRULV001" + count, then 40 doubles per snapshot (see tape::lv); kept mapped for the run.
+struct levels_file {
+    std::unique_ptr<mapped> m;
+    const double* rows = nullptr;
+    std::uint64_t n = 0;
+    explicit levels_file(const char* path) {
+        if (!path) return;
+        m = std::make_unique<mapped>(path);
+        if (m->n < 16 || std::memcmp(m->p, "CRULV001", 8) != 0) throw std::runtime_error("bad levels.bin header");
+        std::memcpy(&n, m->p + 8, 8);
+        rows = reinterpret_cast<const double*>(m->p + 16);
+    }
+    const double* row(double idx) const {
+        if (!rows || !(idx >= 0)) return nullptr;
+        auto i = static_cast<std::uint64_t>(idx);
+        return i < n ? rows + i * 40 : nullptr;
+    }
+};
 
 // Per rule, the PM key a "<key>|<tag>" rule also dumps under: when it is the only rule with that base and no plain rule has it.
 const std::vector<std::string>& pm_alias(const std::vector<rule>& rules) {
@@ -238,6 +258,7 @@ int main(int argc, char** argv) {
     const char* prev_path = nullptr;
     const char* chan_path = nullptr;
     const char* band_path = nullptr;
+    const char* levels_path = nullptr;
     const char* marks_out = nullptr;
     std::vector<double> marks;
     int threads = static_cast<int>(std::thread::hardware_concurrency());
@@ -245,6 +266,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--prev") && i + 1 < argc) prev_path = argv[++i];
         else if (!std::strcmp(argv[i], "--chan") && i + 1 < argc) chan_path = argv[++i];
         else if (!std::strcmp(argv[i], "--band") && i + 1 < argc) band_path = argv[++i];
+        else if (!std::strcmp(argv[i], "--levels") && i + 1 < argc) levels_path = argv[++i];
         else if (!std::strcmp(argv[i], "--threads") && i + 1 < argc) threads = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--marks-out") && i + 1 < argc) marks_out = argv[++i];
         else if (!std::strcmp(argv[i], "--marks") && i + 1 < argc) {
@@ -262,6 +284,7 @@ int main(int argc, char** argv) {
     auto prev = read_prev(prev_path);
     auto chan = read_chan(chan_path);
     auto bandseed = read_band(band_path);
+    const levels_file levels(levels_path);
     mapped m(argv[1]);
     if (m.n < sizeof(file_header) || std::memcmp(m.p, magic, 8) != 0) {
         std::fprintf(stderr, "bad events header\n");
@@ -315,6 +338,7 @@ int main(int argc, char** argv) {
                 const event& e = ev[i];
                 for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j]);  // every event at or before the mark is in
                 if (e.t >= 0 && e.kind >= 0 && e.kind < 4) cnt[e.kind] += 1;
+                if (e.kind == 0) st.lv = levels.row(e.f[9]);
                 if (e.kind == 0) on_snap(st, cr, e.t, e.s, e.lsod, e.price, e.f[0], e.f[1], e.f[2], e.f[3], e.f[4], e.f[5], e.f[6], e.f[7], e.f[8]);
                 else if (e.kind == 1) on_trade(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 else if (e.kind == 3) on_cancel(st, cr, e.t, e.s);

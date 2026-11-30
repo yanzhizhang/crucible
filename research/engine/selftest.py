@@ -65,6 +65,7 @@ def synth(rng: np.random.Generator, sid: int, n: int) -> np.ndarray:
     out["f"][:, 4] = np.where(snap, op, 0.0)
     out["f"][:, 5] = np.where(snap, pc, 0.0)
     out["f"][:, 6] = np.where(snap, amt, 0.0)
+    out["f"][:, 7:] = np.nan  # no sizes, no depth rows
     order = np.lexsort((kind, ls))
     return out[order]
 

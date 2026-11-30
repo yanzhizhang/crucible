@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pm_factors"))
 
 import dcp_build as B  # trading clock
-from export import EVENT_DTYPE
+from export import EVENT_DTYPE, LEVEL_N
 
 LAKE = Path("/work/tickaudit_lake")
 SSE, SZSE = 3553, 3554
@@ -100,8 +100,10 @@ def universe(date: int, snap_src: str, lake: Path = LAKE) -> list[int]:
 
 
 def load_events(date: int, sids: list[int], stop: float, snap_src: str = "datayes", local_src: str = "datayes",
-                lake: Path = LAKE) -> np.ndarray:
-    """Every snapshot, trade, order and cancel received by the stop, in the engine's order (as export.load_events)."""
+                lake: Path = LAKE, levels: list | None = None) -> np.ndarray:
+    """Every snapshot, trade, order and cancel received by the stop, in the engine's order (as export.load_events).
+    With ``levels`` (a list), the snapshots' 10-level depth is appended to it as one array (export.LEVEL_DTYPE rows) and each
+    snapshot event's f[9] is its row."""
     sh, so, st, qs, qz = check(date, snap_src, lake)
     con = duckdb.connect()
     con.register("want", pl.DataFrame({"sid": sids}))
@@ -113,9 +115,12 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
     # an SZSE trade's aggressor is the leg with the larger ApplSeqNum (decode_tdf_day's rule)
     side_tr = "CASE WHEN bidApplSeqNum > offerApplSeqNum THEN 1.0 ELSE -1.0 END"
 
+    nlv = 4 * LEVEL_N
+
     def part(src: Path, mkt: int, kind: int, ls: str, tns: str, price: str, fs: list[str], sq: str, where: str) -> str:
         L, S = sod(ls), sod(tns)
         cols = ", ".join(f"{x}::DOUBLE AS f{i}" for i, x in enumerate(fs + ["0.0"] * (9 - len(fs))))
+
         return (f"SELECT securityId::INT AS sid, {mkt}::SMALLINT AS mkt, {kind}::SMALLINT AS kind, ({B.tc(L)})::DOUBLE AS t, "
                 f"{S}::DOUBLE AS s, {L}::DOUBLE AS lsod, {ls} AS ls, {price} AS price, {cols}, {sq} AS sq "
                 f"FROM read_parquet('{src}') x JOIN want w ON w.sid = x.securityId "
@@ -128,6 +133,15 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
                     [f("bid1_price", ps), f("ask1_price", ps), f("highPx", ps), f("lowPx", ps), f("openPx", ps), f("preClosePx", pre),
                      f("totalValue", val), size("bid1_qty", qs), size("ask1_qty", qs)], "NULL::DOUBLE", "TRUE")
 
+    def depth(src: Path, mkt: int) -> str:  # the snapshots again, only their 10-level depth, ordered as in the event query
+        ps, qs = (1e3, 1e3) if mkt == SSE else (1e6, 1e2)
+        loc = "CASE WHEN localNs > 0 THEN localNs ELSE timeNs END"
+        lv = ([size(f"ask{k}_price", ps) for k in range(1, LEVEL_N + 1)] + [size(f"bid{k}_price", ps) for k in range(1, LEVEL_N + 1)]
+              + [size(f"ask{k}_qty", qs) for k in range(1, LEVEL_N + 1)] + [size(f"bid{k}_qty", qs) for k in range(1, LEVEL_N + 1)])
+        cols = ", ".join(f"{x} AS l{i}" for i, x in enumerate(lv))
+        return (f"SELECT securityId::INT AS sid, {loc} AS ls, {sod('timeNs')}::DOUBLE AS s, {cols} FROM read_parquet('{src}') x "
+                f"JOIN want w ON w.sid = x.securityId WHERE stream LIKE '%_stock' AND {sod(loc)} <= {stop!r}")
+
     sql = " UNION ALL ".join([
         quote(qs, SSE), quote(qz, SZSE),
         part(sh, SSE, 1, ls_sh, "tickTimeNs", f("price", 1e3), [f("qty", 1e3), side_sh_t], "bizIndex::DOUBLE", "type = 'T'"),
@@ -137,6 +151,10 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
         part(st, SZSE, 3, ls_st, "transactTimeNs", "0.0::DOUBLE", [f("lastQty", 1e2)], "applSeqNum::DOUBLE", "execType = '4'"),
     ])
     df = con.sql(f"SELECT sid, mkt, kind, t, s, lsod, price, f0, f1, f2, f3, f4, f5, f6, f7, f8 FROM ({sql}) ORDER BY sid, ls, kind, sq, s").pl()
+    dep = None
+    if levels is not None:
+        lcols = ", ".join(f"l{i}" for i in range(nlv))
+        dep = con.sql(f"SELECT {lcols} FROM ({depth(qs, SSE)} UNION ALL {depth(qz, SZSE)}) ORDER BY sid, ls, s").fetchnumpy()
     con.close()
     out = np.empty(df.height, dtype=EVENT_DTYPE)
     out["sid"], out["mkt"], out["kind"] = df["sid"].to_numpy(), df["mkt"].to_numpy(), df["kind"].to_numpy()
@@ -144,6 +162,14 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
         out[c] = df[c].to_numpy().astype(np.float64)
     for k in range(9):
         out["f"][:, k] = df[f"f{k}"].to_numpy().astype(np.float64)
+    out["f"][:, 9] = np.nan
+    if levels is not None:  # the depth rows of the snapshots, in event order
+        snap = (df["kind"] == 0).to_numpy()
+        rows = np.column_stack([np.ma.filled(np.ma.asarray(dep[f"l{i}"], dtype=np.float64), np.nan) for i in range(nlv)])
+        if len(rows) != int(snap.sum()):
+            raise SystemExit(f"depth rows {len(rows)} != snapshot events {int(snap.sum())}")
+        out["f"][snap, 9] = np.arange(int(snap.sum()), dtype=np.float64)
+        levels.append(rows)
     return out
 
 

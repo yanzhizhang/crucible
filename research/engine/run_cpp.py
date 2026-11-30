@@ -28,7 +28,7 @@ import polars as pl
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lake as L  # --lake: tickaudit's merged ticks
-from export import load_events, write_band, write_chan, write_events, write_prev, write_rules
+from export import load_events, write_band, write_chan, write_events, write_levels, write_prev, write_rules
 from rules import EMAS
 from run import CATALOG, DEFAULT_STOP, load_prev
 from stream import universe_from_state
@@ -144,13 +144,17 @@ def main() -> None:
     stop = stop or DEFAULT_STOP
     work = a.work / str(a.date)
     work.mkdir(parents=True, exist_ok=True)
+    (work / "levels.bin").unlink(missing_ok=True)  # depth rows only belong to this run's lake events
     names = write_rules(EMAS, work / "rules.tsv", a.seed_all)
     prev_state = load_prev(a.prev)
     n_prev = write_prev(prev_state, names, work / "prev.bin", a.seed_all)
     n_band = write_band(prev_state, work / "band.bin")
     if a.lake:
         print(f"{a.date}: lake {a.lake}, snapshots from {a.snap_source}; {L.missed(int(a.date), a.local_source, a.lake)}", flush=True)
-        ev = L.load_events(int(a.date), sids, stop, a.snap_source, a.local_source, a.lake)
+        lv: list = []
+        ev = L.load_events(int(a.date), sids, stop, a.snap_source, a.local_source, a.lake, levels=lv)
+        if lv:
+            write_levels(lv[0], work / "levels.bin")
     elif a.pm_mp:
         from export_mp import constants, load_events_mp  # noqa: PLC0415
         import os  # noqa: PLC0415
@@ -173,7 +177,7 @@ def main() -> None:
     t1 = time.perf_counter()
     print(f"{a.date}: {len(ev)} events, {len(sids)} stocks wanted, {len(names)} rules, {n_prev} carry seeds, {n_chan} channel rows exported ({t1 - t0:.0f}s)", flush=True)
     cmd = [str(exe), str(work / "events.bin"), str(work / "rules.tsv"), str(work / "state.json"), "--prev", str(work / "prev.bin"),
-           "--threads", str(a.threads)] + (["--chan", str(work / "chan.bin")] if n_chan else []) + (["--band", str(work / "band.bin")] if n_band else [])
+           "--threads", str(a.threads)] + (["--chan", str(work / "chan.bin")] if n_chan else []) + (["--band", str(work / "band.bin")] if n_band else [])         + (["--levels", str(work / "levels.bin")] if (work / "levels.bin").exists() else [])
     marks = mark_grid(a.marks) if a.marks else None
     if marks is not None:
         cmd += ["--marks", ",".join(repr(float(x)) for x in marks), "--marks-out", str(work / "marks.bin")]
@@ -195,6 +199,7 @@ def main() -> None:
         shutil.copyfileobj(f, g)
     if not a.keep:
         (work / "events.bin").unlink()
+        (work / "levels.bin").unlink(missing_ok=True)
     print(f"{a.date}: stop {stop:.3f} -> {dst} ({time.perf_counter() - t0:.0f}s total)")
 
 

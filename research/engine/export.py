@@ -1,6 +1,6 @@
 r"""Write the C++ engine's inputs: ``events.bin`` from the catalog, ``rules.tsv`` from ``rules.EMAS``, ``prev.bin`` from a state file.
 
-The event layout mirrors ``cpp/event.hpp`` (112 bytes, every number a double, sorted by sid, local receive stamp, kind);
+The event layout mirrors ``cpp/event.hpp`` (120 bytes, every number a double, sorted by sid, local receive stamp, kind);
 ``rules.tsv`` is the EMAS table one rule per line (name, clock, half-life, value kind, carry seconds or -1); ``prev.bin``
 holds yesterday's ``<base>.sum / .wgt`` for every seeded rule (``|c<N>`` / ``|w<N>`` / ``|wt<N>``) as (sid, rule index, sum,
 wgt), undecayed -- the engine applies the seed kind and ``exp(-N ln2 / half)`` itself, exactly as ``state.Stock`` does.
@@ -24,8 +24,8 @@ import dcp_build as B  # clocks
 from state import seed_of
 
 EVENT_DTYPE = np.dtype([("sid", "<i4"), ("mkt", "<i2"), ("kind", "<i2"), ("t", "<f8"), ("s", "<f8"), ("lsod", "<f8"),
-                        ("price", "<f8"), ("f", "<f8", (9,))])
-assert EVENT_DTYPE.itemsize == 112
+                        ("price", "<f8"), ("f", "<f8", (10,))])
+assert EVENT_DTYPE.itemsize == 120
 PREV_DTYPE = np.dtype([("sid", "<i4"), ("rule", "<i4"), ("sum", "<f8"), ("wgt", "<f8")])
 CHAN_DTYPE = np.dtype([("sid", "<i4"), ("pad", "<i4"), ("high", "<f8"), ("low", "<f8")])
 BAND_DTYPE = np.dtype([("sid", "<i4"), ("pad", "<i4"), ("upper", "<f8"), ("lower", "<f8"), ("dir", "<f8")])
@@ -131,6 +131,18 @@ def load_events(con: duckdb.DuckDBPyConnection, date: int, sids: list[int], stop
         out["f"][:, k] = col(f"f{k}").astype(np.float64)
     out["f"][:, 7:] = np.nan  # the catalog's snapshots carry no level-1 sizes here
     return out
+
+
+LEVEL_N = 10  # snapshot depth kept per side
+# levels.bin row: ask px[10], bid px[10], ask qty[10], bid qty[10] (NaN = no level)
+LEVEL_DTYPE = np.dtype([("v", "<f8", (4 * LEVEL_N,))])
+
+
+def write_levels(rows: np.ndarray, dst: Path) -> None:
+    """levels.bin: "CRULV001" + count, then one LEVEL_DTYPE row per snapshot that an event's f[9] points at."""
+    with dst.open("wb") as f:
+        f.write(b"CRULV001" + np.uint64(len(rows)).tobytes())
+        f.write(np.ascontiguousarray(rows, dtype=np.float64).tobytes())
 
 
 def write_events(arr: np.ndarray, dst: Path) -> None:
