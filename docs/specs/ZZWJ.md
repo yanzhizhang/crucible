@@ -17,6 +17,17 @@ current level arrays with the ones N snapshots back:
   multiplied (rows 229 / 241) into the outputs stored at [r12+0x28..] and [rdi].
 Reading: an order-flow-imbalance (OFI) family over the full snapshot depth with a lookback of N snapshots.
 
+## Slot 7 detail (rows 137-410, arithmetic view)
+Per ring slot pair (now vs N snapshots back) and per level j = 0..4 (5 price levels, +0x0..+0x20 in the level arrays), the
+standard Cont-style OFI case split:
+- bid side: p_now > p_then → +v_now; p_now == p_then → v_now - v_then; p_now < p_then → -v_then  (sum xmm4)
+- ask side: mirrored (p_now < p_then → +v_now; equal → v_now - v_then; higher → -v_then)          (sum xmm0)
+The pair (bidOFI, askOFI) and their squares are accumulated into running sums at [r12+0x28] (sum, sum of squares, as a
+16-byte pair), i.e. a rolling mean / variance of the per-step OFI over the window; a per-step normalised value
+(OFI - mean) / max(sd, eps) is stored into a vector [rdx + r14·8] (rows 296-314), NaN / DBL_MAX masked to 0.
+A temporary sorted copy (operator new / delete 0x1b1e0 / 0x1b200, maxsd) is used for a max / quantile scale.
+
 ## Open
-1. Rows 137-545 of slot 7: exact OFI formula per output, the normalisation (DBL_MAX guard at row 224), and the output count.
+1. Rows 411-545: which statistics of the stored normalised OFI vector become the four outputs (mean, last value,
+   quantile ratio?), and the window N.
 2. cfg key behind DWORD [0x110] (window) and which snapshot fields are copied (price vs volume arrays per side).
