@@ -16,7 +16,7 @@ Seek ZZUG to t. With R1 = [0x140] (fields +0x10 / +0x40 / +0x70 = three running 
 +0x40 / +0x70), each output is 0 when its source is NaN:
 - a, b, c = R1 means of the three deviations
 - d, e, f = R2 means (scaled deviations)
-Alternative path when the scale is present: out = cbrt(R.x / F) (libm cbrt, plt 1b4b0) for the three ratios (rows 52-83).
+Alternative path (rows 52-83): out = f(R.x / F) with f = plt 0x1b4b0, most likely exp (see ZZKP note), not cbrt.
 
 ## Open
 1. What the three histograms in O are (same as ZZHI S1 / S2 / S3: ask / bid / both order sizes?) and the R objects' class
