@@ -1,4 +1,4 @@
-# ZZRB (cte::TermZZRB): engine spec decoded from the runtime (partial)
+# ZZRB (cte::TermZZRB): engine spec decoded from the runtime (near-complete)
 
 Sources: relay transcripts of 2026-11-30 (slot 3 0x10340, 453 rows: compact pages 1-2, ≈ rows 1-280). Slot 7 (92 rows)
 not paged. Status: **partial**. One term zzrb (one output).
@@ -15,9 +15,10 @@ numbers, i.e. the later-arriving / aggressive order):
   erased from the map (rows 0x10610-0x107df), keeping the map bounded.
 Reading: EMA of how long it takes an aggressive order to accumulate N fills (fast multi-fill sweeps vs slow ones).
 
-## Slot 7 (one output) — not paged
-Expected: the Ema@0x110 mean decayed to now (as ZZAV / ZZSO).
+## Slot 7 (one output; decoded)
+Zero before the open (or outside the 5-s session guard bands). V = Ema value [0x128], last time t0 = [0x130],
+hl = [0x118]: V_now = V · exp(-ln2 · (t - t0) / hl) (0 at >= 20 half-lives; unchanged when t <= t0).
+out = min(V_now, 5.0) when V_now > K 17cee0, else V_now (a cap at 5.0, K 17bd68).
 
 ## Open
-1. Page slot 7 (92 rows) to confirm the output.
-2. N, the eviction window K and which order id (rec+0x28 vs +0x30) is the key.
+1. N, the eviction window K and which order id (rec+0x28 vs +0x30) is the key.
