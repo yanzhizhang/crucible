@@ -27,7 +27,7 @@ struct zzvm_term {
     }
 };
 
-// ZZHT (docs/specs/ZZHT.md): N-snapshot ring sums of the cumulative buy / sell notional; out = (ΣA - ΣB) / (ΣA + ΣB).
+// ZZHT (docs/specs/ZZHT.md): N-snapshot ring sums of the cumulative buy / sell notional; out = (sumA - sumB) / (sumA + sumB).
 struct zzht_term {
     std::string name;
     std::vector<double> ra, rb;
