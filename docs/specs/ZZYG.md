@@ -1,4 +1,4 @@
-# ZZYG (cte::TermZZYG): engine spec decoded from the runtime (partial)
+# ZZYG (cte::TermZZYG): engine spec decoded from the runtime (near-complete)
 
 Sources: relay transcripts of 2026-11-30 (slot 7 0x12af30 filtered rows 1-194 of 195; constants). Snapshot slot 5
 (1207 rows) not paged. Status: **partial**. Two terms.
@@ -39,6 +39,11 @@ half-lives (hl per output slot from [0x1c0]).
   each ratio to <= 1 (K 17aa40); a ratio r then enters the EMA bank as w = 2^(-r) (exp(-ln2 · r), plt exp). Two virtual
   pushes (call rax / rdx) feed the per-half-life entries H.
 
+- rows 923-1207: bookkeeping only — appends to the touch / ratio vectors (0x7e920), ring cursor DWORD [0x188] advanced,
+  ring rows zero-filled on empty snapshots, 1e-5 match tolerances, the session-end bound 17b8e8 (14400). No new formula.
+Slot 5 is now fully read.
+
 ## Open
-1. Slot 5 rows 923-1207 and the exact window lengths (cfg / constants) to pin which sums form each ratio.
+1. The window lengths of the six rolling sums and which pairs form each ratio (needs the raw rows 560-760 with register
+   tracking, ~1 page), plus the output count / hl list [0x1c0].
 2. Output count and the hl list ([0x1c0] vector), plus the clip window constants.
