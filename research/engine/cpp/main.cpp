@@ -189,6 +189,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
         k.push_back(nm + ".b");
         for (int i = 1; i <= zzqf_nc; ++i) k.push_back(nm + ".c" + std::to_string(i));
     }
+    for (const auto& nm : outs::out_names()) k.push_back(nm);  // the decoded slot-7 outputs (families/outs.hpp)
     return k;
 }
 
@@ -218,6 +219,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm) {
         g.outputs(q);
         for (int i = 0; i < 2 + zzqf_nc; ++i) *o++ = q[i];
     }
+    std::get<outs>(st.fams).outputs(o, tm);
 }
 
 }  // namespace
