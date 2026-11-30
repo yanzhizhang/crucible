@@ -179,6 +179,7 @@ inline void on_order(stock& st, const compiled_rules& cr, double t, double s, do
             double tt = clock_time(cr.mod[i], t, s);
             if (!std::isnan(tt)) st.emas[i].update(tt, snap_value(st, cr.kind[i]));
         }
+    st.fams_order(t, s, price, vol, side);
 }
 
 // A cancel record of the transaction stream: the bothc (5), tradec (6) and all (4) averages move, on the state as it stands.

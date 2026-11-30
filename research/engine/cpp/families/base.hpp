@@ -17,6 +17,7 @@ struct family {
     static void rules(std::vector<rule>&) {}
     void on_snap(const tape&, double /*t*/, double /*s*/, double /*lsod*/, double /*amount*/) {}
     void on_trade(const tape&, double /*t*/, double /*s*/, double /*amt*/, double /*side*/) {}
+    void on_order(const tape&, double /*t*/, double /*s*/, double /*price*/, double /*vol*/, double /*side*/) {}
     void dump(std::string&, const tape&) {}
 };
 

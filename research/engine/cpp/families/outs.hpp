@@ -2,6 +2,7 @@
 // Per-term settings come from the private constants (runtime_consts); a term without its keys is skipped.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -87,12 +88,87 @@ struct zzeu_term {
     }
 };
 
+// ZZFE (docs/specs/ZZFE.md): minus the t-statistic of the last N snapshot mid returns; -0.0 when undefined.
+struct zzfe_term {
+    std::string name;
+    std::vector<double> r;
+    std::size_t n = 0, cur = 0, fill = 0;
+    double s1 = 0, s2 = 0, prev = std::nan("");
+    void snap(double p) {
+        if (!(p > 0)) return;
+        if (!std::isnan(prev) && n > 0) {
+            double x = p / prev - 1.0;
+            if (std::isfinite(x)) {
+                s1 += x - r[cur];
+                s2 += x * x - r[cur] * r[cur];
+                r[cur] = x;
+                cur = (cur + 1) % n;
+                if (fill < n) ++fill;
+            }
+        }
+        prev = p;
+    }
+    double out(double t) const {
+        if (!(t > 0)) return 0.0;
+        double k = static_cast<double>(fill);
+        if (fill < 2) return -0.0;
+        double m = s1 / k, v = (s2 - k * m * m) / (k - 1), q = m / std::sqrt(v);
+        return std::isfinite(q) ? -q : -0.0;
+    }
+};
+
+// the shared Ema's value as the runtime reads it in slot 7: sum x decay since the last update, 0 past 20 half-lives
+inline double ema_decayed_sum(const pm_ema& e, double t) {
+    if (!e.has_t) return 0.0;
+    double dt = t - e.t;
+    if (dt <= 0) return e.s;
+    double r = dt / e.half;
+    return r >= 20.0 ? 0.0 : e.s * std::exp(-0.6931471805599453 * r);
+}
+
+// ZZAV (docs/specs/ZZAV.md): Ema of the cumulative order-notional imbalance since a start time; out = its decayed sum.
+struct zzav_term {
+    std::string name;
+    pm_ema e;
+    double start = 0, buy = 0, sell = 0, lo = -1e300, hi = 1e300;
+    void order(double t, double px, double qty, double side) {
+        if (t < start) buy = sell = 0;  // the accumulators restart until the start time
+        if (side > 0) buy += px * qty;
+        else if (side < 0) sell += px * qty;
+        else return;
+        double x = (buy - sell) / (buy + sell);
+        if (!std::isfinite(x)) x = 0;
+        e.update(t, std::min(hi, std::max(lo, x)));
+    }
+    double out(double t) const { return t > 0 ? ema_decayed_sum(e, t) : 0.0; }
+};
+
+// ZZKP (docs/specs/ZZKP.md): Emas of the cumulative order notional per side; out = (A - B) / (A + B), A / B = cbrt of the
+// decayed sums (the cbrt argument is the spec's open point).
+struct zzkp_term {
+    std::string name;
+    pm_ema eb, es;
+    double buy = 0, sell = 0;
+    void order(double t, double px, double qty, double side) {
+        if (side > 0) eb.update(t, buy += px * qty);
+        else if (side < 0) es.update(t, sell += px * qty);
+    }
+    double out(double t) const {
+        if (!(t > 0)) return 0.0;
+        double a = std::cbrt(ema_decayed_sum(eb, t)), b = std::cbrt(ema_decayed_sum(es, t)), s = a + b;
+        return s == 0 ? 0.0 : (a - b) / s;
+    }
+};
+
 struct outs : family {
     static constexpr const char* stem = "outs";
     static constexpr status st = status::guessed;
     std::vector<zzvm_term> vm;
     std::vector<zzht_term> ht;
     std::vector<zzeu_term> eu;
+    std::vector<zzfe_term> fe;
+    std::vector<zzav_term> av;
+    std::vector<zzkp_term> kp;
     double t_max = rc("window.t_max");
     // terms named by "<name>.<key>" constants: zzvm* with .hl, zzht* with .bts (its cfg key)
     static std::vector<std::string> terms(const char* prefix, const char* key) {
@@ -130,12 +206,45 @@ struct outs : family {
             e.rb.assign(e.n, 0.0);
             eu.push_back(e);
         }
+        for (const auto& nm : terms("zzfe", "bts")) {  // ring length under the cfg key bts (to confirm)
+            zzfe_term f;
+            f.name = nm;
+            f.n = static_cast<std::size_t>(rc((nm + ".bts").c_str()));
+            f.r.assign(f.n, 0.0);
+            fe.push_back(f);
+        }
+        for (const auto& nm : terms("zzav", "hl")) {  // optional <term>.start / .lo / .hi
+            zzav_term a;
+            a.name = nm;
+            a.e.half = rc((nm + ".hl").c_str());
+            double st0 = rc((nm + ".start").c_str()), lo = rc((nm + ".lo").c_str()), hi = rc((nm + ".hi").c_str());
+            if (!std::isnan(st0)) a.start = st0;
+            if (!std::isnan(lo)) a.lo = lo;
+            if (!std::isnan(hi)) a.hi = hi;
+            av.push_back(a);
+        }
+        for (const auto& nm : terms("zzkp", "hl")) {
+            zzkp_term k;
+            k.name = nm;
+            k.eb.half = k.es.half = rc((nm + ".hl").c_str());
+            kp.push_back(k);
+        }
+    }
+    // the best-level mid, or the side that quotes (PM's snapshot price rule)
+    static double mid_of(const tape& tp) {
+        bool a = tp.ask >= 1e-10, b = tp.bid >= 1e-10;
+        if (a && b) return (tp.ask + tp.bid) * 0.5;
+        return a ? tp.ask : (b ? tp.bid : std::nan(""));
     }
     static bool in_window(double lsod) { return (34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150); }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!in_window(lsod) || !(t > 0)) return;
         for (auto& h : ht) h.snap();
         for (auto& e : eu) e.snap(tp);
+        if (!fe.empty()) {
+            double p = mid_of(tp);
+            for (auto& f : fe) f.snap(p);
+        }
     }
     void on_trade(const tape& tp, double t, double, double amt, double side) {
         if (!(t > 0) || !(t <= t_max) || !(tp.trade_px > 0)) return;  // session gate (the trade hook has no local time)
@@ -143,23 +252,35 @@ struct outs : family {
         for (auto& v : vm) v.trade(t, tp.trade_px, qty);
         for (auto& h : ht) h.trade(tp.trade_px, qty, side);
     }
+    void on_order(const tape&, double t, double, double price, double vol, double side) {
+        if (!(t > 0) || !(t <= t_max) || !(price > 0)) return;
+        for (auto& a : av) a.order(t, price, vol, side);
+        for (auto& k : kp) k.order(t, price, vol, side);
+    }
     // the model columns this family emits, in a fixed order (mark_keys / mark_values)
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
         for (const auto& nm : terms("zzvm", "hl")) o.push_back(nm);
         for (const auto& nm : terms("zzht", "bts")) o.push_back(nm);
         for (const auto& nm : terms("zzeu", "bts")) o.push_back(nm);
+        for (const auto& nm : terms("zzfe", "bts")) o.push_back(nm);
+        for (const auto& nm : terms("zzav", "hl")) o.push_back(nm);
+        for (const auto& nm : terms("zzkp", "hl")) o.push_back(nm);
         return o;
     }
     void outputs(double* o, double t) const {
         for (const auto& v : vm) *o++ = v.out(t);
         for (const auto& h : ht) *o++ = h.out(t);
         for (const auto& e : eu) *o++ = e.out(t);
+        for (const auto& f : fe) *o++ = f.out(t);
+        for (const auto& a : av) *o++ = a.out(t);
+        for (const auto& k : kp) *o++ = k.out(t);
     }
     void dump(std::string& o, const tape&) {
         for (const auto& v : vm) put(o, v.name + ".out", v.out(1.0));
         for (const auto& h : ht) put(o, h.name + ".out", h.out(1.0));
         for (const auto& e : eu) put(o, e.name + ".out", e.out(1.0));
+        for (const auto& f : fe) put(o, f.name + ".out", f.out(1.0));
     }
 };
 
