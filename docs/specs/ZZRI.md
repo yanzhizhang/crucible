@@ -14,7 +14,12 @@ stateless (slot 7 only). Reads the full-depth price book misc::ob ([this+0x100] 
 Reading: depth-shape features in tick space: how many price levels / how wide the book is within K ticks on each side, and
 their imbalance.
 
+## Helper 0x1441d0 (first rows)
+Walks a list of level / order nodes (rsi), accumulating Σ int(node+0x20) · x with x from the node pair +0x28 / +0x30
+(string keys "s" 17656f / 17725fd used to pick fields): a count-weighted sum per node list; the result is rounded
+(roundsd mode 9) by the caller, i.e. it returns an integer-valued level statistic (e.g. order count or tick distance).
+
 ## Open
-1. 0x1441d0 (tick conversion: argument / tick size?), the K tick distances (code constants vs cfg), and the exact output list
+1. 0x1441d0 in full (which field "s" selects), the K tick distances (code constants vs cfg), and the exact output list
    (rows 285-337).
 2. Which output letters the model uses (zzri*.?) to prioritise the remaining rows.
