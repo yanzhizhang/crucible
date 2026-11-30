@@ -13,4 +13,6 @@ Rows 70-532 (arithmetic view):
   out[4] = (S10 - S18) / (S10 + S18); out[5] = (S20 - S8) / (S20 + S8)  (cross-pair imbalances).
 - Then two Emas are pushed with integer counts (Ema@0x108 ← r12d, Ema@0x138 ← ebp: e.g. level counts per side) and
   plt 0x1bd30 is applied to their means ([0x150]/[0x148], [0x120]/[0x118]) for further outputs.
+Callbacks 0xed5b0 / 0xed640 (one per side): per walked level, count += 1 and append level+0x08 (qty) and level+0x00
+(price) to two per-side vectors; the sums S8..S28 are then taken over those vectors.
 Status: **partial** — output shapes known; which sums are qty vs count and the plt 0x1bd30 function open.

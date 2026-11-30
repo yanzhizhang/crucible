@@ -16,4 +16,5 @@ Seek ZZHL to t (inline cursor over the table's time grid, flags +0x98 / +0x99 as
 m = Ema mean [0x130] / [0x128] (0 when the weight is 0); out = cbrt(m) (plt 0x1b4b0 = cbrt, verified).
 
 ## Open
-1. The book-walk callback (what v is) and the ZZHL field behind DWORD [0x108].
+1. The ZZHL field behind DWORD [0x108]. (Callback 0xd2440 decoded: v = Σ over walked bid levels of the int32 at
+   level+0x20 — the order count per level — i.e. v = total resting bid order count; so x = count − yesterday's per-bin count.)
