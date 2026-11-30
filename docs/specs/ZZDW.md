@@ -13,9 +13,7 @@ Status: **partial**. One term zzdw (one output); ptdata = hstats ZZHL samplerS (
 
 ## Slot 7 (one output)
 Seek ZZHL to t (inline cursor over the table's time grid, flags +0x98 / +0x99 as in 0x136170).
-m = Ema mean [0x130] / [0x128] (0 when the weight is 0); out = g(m) with g = plt 0x1b4b0.
+m = Ema mean [0x130] / [0x128] (0 when the weight is 0); out = cbrt(m) (plt 0x1b4b0 = cbrt, verified).
 
 ## Open
 1. The book-walk callback (what v is) and the ZZHL field behind DWORD [0x108].
-2. plt 0x1b4b0: exp vs cbrt is unresolved (the PLT index map names it cbrt; ZZKP's use looked like a decay → exp). Resolve
-   once with `objdump -d --start-address=0x1b4b0` + relocation name on 97.

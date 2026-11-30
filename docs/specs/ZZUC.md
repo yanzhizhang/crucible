@@ -16,9 +16,9 @@ Seek ZZUG to t. With R1 = [0x140] (fields +0x10 / +0x40 / +0x70 = three running 
 +0x40 / +0x70), each output is 0 when its source is NaN:
 - a, b, c = R1 means of the three deviations
 - d, e, f = R2 means (scaled deviations)
-Alternative path (rows 52-83): out = f(R.x / F) with f = plt 0x1b4b0, most likely exp (see ZZKP note), not cbrt.
+Alternative path (rows 52-83): out = f(R.x / F) with f = cbrt (plt 0x1b4b0, verified).
 
 ## Open
 1. What the three histograms in O are (same as ZZHI S1 / S2 / S3: ask / bid / both order sizes?) and the R objects' class
    (rolling mean vs EMA).
-2. Exact choice between the plain and cbrt paths (a flag), and ZZUG field names for [0x110..0x118] / [0x170].
+2. Exact choice between the plain and cbrt paths (cbrt verified) (a flag), and ZZUG field names for [0x110..0x118] / [0x170].
