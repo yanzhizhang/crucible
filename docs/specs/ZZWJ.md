@@ -1,4 +1,4 @@
-# ZZWJ (cte::TermZZWJ): engine spec decoded from the runtime (partial)
+# ZZWJ (cte::TermZZWJ): engine spec decoded from the runtime (near-complete)
 
 Sources: relay transcripts of 2026-11-30 (dossier; slot 5 0x128790 filtered 1-80; slot 7 0x129450 filtered + unfiltered
 57-136). Status: **partial**. One term; own slots 5 (snapshot, 357 rows) and 7 (outputs, 545 rows).
@@ -27,7 +27,10 @@ The pair (bidOFI, askOFI) and their squares are accumulated into running sums at
 (OFI - mean) / max(sd, eps) is stored into a vector [rdx + r14·8] (rows 296-314), NaN / DBL_MAX masked to 0.
 A temporary sorted copy (operator new / delete 0x1b1e0 / 0x1b200, maxsd) is used for a max / quantile scale.
 
+Rows 411-545 hold only the remaining case-split branches (levels 1-4 for the "price moved" cases) and the clock gate
+(time-of-day bounds 17a9a8 / 17a9b0 = 5 s margin); no further arithmetic. The outputs are the stored vector itself:
+out[k] = normalised OFI written at [rdx + r14·8] with r14 = the output index (one per configured lookback / ring offset).
+
 ## Open
-1. Rows 411-545: which statistics of the stored normalised OFI vector become the four outputs (mean, last value,
-   quantile ratio?), and the window N.
+1. Confirm rdx = the output vector ([this+0x40]) and the mapping of r14 to cfg lookbacks; window N (DWORD [0x110]).
 2. cfg key behind DWORD [0x110] (window) and which snapshot fields are copied (price vs volume arrays per side).
