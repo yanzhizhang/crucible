@@ -28,6 +28,12 @@ half-lives (hl per output slot from [0x1c0]).
   e.+0x18 = e.+0x18 · w + x, e.+0x10 = e.+0x10 · w + 1 (blendvpd NaN masking, 1e-10 guard), e.t = now.
   So H holds one EMA per configured half-life, all fed with the same per-snapshot value x.
 
+- rows 340-382: a second EMA bank on [rbx+0x1c0] fed with x = (A - B) / (A + B) of two EMA means (NaN / DBL_MAX masked).
+- rows 383-414: the current best bid / best ask values are appended to two growing vectors [0x158..0x168] / [0x170..0x180].
+- rows 415-559: for the current best bid (xmm4) and best ask (xmm5), search the previous snapshot's 10 level prices of the
+  same side for a match within 1e-5 (K 176b00) → the level index where today's touch sat one snapshot ago (0 = unchanged
+  touch, k = the book moved by k levels, none = new level).
+
 ## Open
-1. Slot 5 rows 340-1207: what x is (a book-derived return / imbalance from the 10×10 ring) and the base definition.
+1. Slot 5 rows 560-1207: how the matched level indices / volumes become the per-snapshot x and the history entries H.
 2. Output count and the hl list ([0x1c0] vector), plus the clip window constants.
