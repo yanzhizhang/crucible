@@ -1,7 +1,7 @@
-# ZZPZ (cte::TermZZPZ): engine spec decoded from the runtime (skeleton)
+# ZZPZ (cte::TermZZPZ): engine spec decoded from the runtime (near-complete)
 
 Sources: relay transcripts of 2026-11-30 (slot 5 0x1052a0 compact rows 1-140 of 363; slot 7 0x10aed0 call / store /
-constant overview of all 1382 rows). Status: **skeleton** — structure known, formulas not read. One term; the model uses
+constant overview of all 1382 rows). Status: **near-complete**; shares its algorithm with ZZYG. One term; the model uses
 zzpz.a, zzpz.b, zzpz.c, zzpz.d.
 
 ## Slot 5 (snapshot; session windows)
@@ -22,6 +22,17 @@ Ingredients visible in the overview:
 Reading: decay-weighted statistics of the last 10 snapshots' 10-level book (likely depth-change / OFI-type quantities per
 level with time decay), condensed into four outputs.
 
+## Slot 7 rows 1-554 (decoded): ZZYG's algorithm, evaluated at output time
+Rows 1-300 repeat ZZYG slot 5 step for step: lunch-free clock, append the current best bid / ask to the touch vectors
+[0x158..0x168] / [0x170..0x180], and match each against the previous snapshot's 10 level prices (|Δ| < 1e-5) to find
+how many levels the touch moved. Rows 300-450: two EMA banks (entries at [0x1a8] and [0x1c0], 0x28-byte records with
+hl +0x08, accumulators +0x10 / +0x18, time +0x20) are decayed (2^(-dt / hl) via exp, 20-half-life cutoff, NaN / 1e-10
+guards) and updated; each output entry is
+  out[k] = (E_a,k - E_b,k) / (E_a,k + E_b,k)
+stored into the output vector [r15 + k·8] (rows 395-412, NaN / DBL_MAX → 0), one per configured half-life k.
+Rows 450-554: the touch / ratio vectors are trimmed and re-appended (bookkeeping, as ZZYG rows 923-1207).
+So ZZPZ = ZZYG's touch-level-movement imbalance, sampled as outputs at several half-lives (zzpz.a..d = 4 half-lives).
+
 ## Open
-1. Everything quantitative: needs ~10 pages of slot 7 (rows 300-1382) plus slot 5 rows 141-363 (the time stamps stored per
-   ring slot). Estimated 1-2 hours of VDI paging; or read directly on 97 by the crucible session.
+1. The window lengths / which touch statistic feeds bank a vs b (shared open item with ZZYG) and the four hl values (cfg).
+2. Rows 555-1382 (expected: the same for the second side and NaN / empty-book paths) — skim to confirm no extra output.
