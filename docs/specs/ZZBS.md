@@ -1,4 +1,4 @@
-# ZZBS (cte::TermZZBS): engine spec decoded from the runtime (partial)
+# ZZBS (cte::TermZZBS): engine spec decoded from the runtime (near-complete)
 
 Sources: relay transcripts of 2026-11-30 (slot 3 0xcc0e0 40 rows, slot 5 0xcbe70 136 rows, slot 7 0xcc550 rows 1-110 of
 242). Status: **partial**. Terms zzbs, zzbs2; model uses zzbs.b / zzbs2.b. Same helper family as ZZJX (0x133ca0 window
@@ -21,5 +21,13 @@ k = round(clk / w) (bin of B1). Outputs are recomputed only when k > DWORD [0x20
 4. Outputs (rows 111-242, not yet read) are formed from those extremes (distance of the current price to the window high /
    low, scaled by notional?) and cached in [0x180] / [0x188].
 
+## Slot 7 rows 111-191 (decoded, filtered)
+- 0x1348e0 / 0x134a10 build the normalised kernel density D over the window (as ZZJX), with the notional bins as weights.
+- i_lo = argmin and i_hi = argmax of the mid window (minsd / maxsd scans, K 17afb0 bound).
+- a (cached [0x180]) = D[i_lo] / D[i_hi]-style density comparison of the low and high points (rows 178-182: D[r12] vs
+  D[rbp]);
+- b (cached [0x188]) = [0x1f8] (current price) / X[i_hi] (rows 185-190: price divided by the window extreme), i.e. the
+  current price relative to the window high (or low).
+
 ## Open
-1. Slot 7 rows 111-242 and 0x1348e0. 0x134470 is decoded in ZZJX.md (uniform grid over the window's min..max).
+1. Exact pairing in a (ratio vs difference) and whether b uses the high or the low (rbp's origin), rows 192-242. 0x134470 is decoded in ZZJX.md (uniform grid over the window's min..max).
