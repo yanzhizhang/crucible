@@ -26,9 +26,12 @@ series' turning points).
   obj+0x10; fills the object's grid vector (size fixed at construction) with evenly spaced points
   g_i = min + i · (max - min) / (n - 1) (vectorised); then resets the attached count object (obj+0x60). I.e. it sets up a
   uniform price grid over the window's log-price range — a price histogram / profile.
-- 0x134a10 (on this+0x1c0) presumably bins the values into that grid (counts per grid cell).
+- 0x134a10(obj, values): calls 0x1348e0 (per-grid-point density of the values; it builds std::function kernels —
+  the 0x13b0e0 / 0x13b0d0 / 0x13b100 / 0x13c3e0 callbacks — and sums kernel(value, grid point)), then divides each grid
+  density by the matching normaliser in obj+0x50 (0 where that is 0) and returns the normalised density vector.
 So ZZJX = position of the current price within the recent log-price profile: the nearest grid level and its distance.
 
 ## Open
-1. 0x134a10 and slot 7 rows 92-162 for the exact output formulas (which grid statistic: nearest high-count level?).
+1. The kernel used in 0x1348e0 (callbacks 0x13b0e0.. ; Gaussian vs Epanechnikov, bandwidth) and slot 7 rows 92-162:
+   which density statistic becomes each output (nearest density peak vs current price).
 2. Constants 17afa8 / 17afb0 / 17c9e0 meaning (scales or thresholds).
