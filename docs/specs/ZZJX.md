@@ -18,6 +18,17 @@ P = mid of the best levels (one side when the other is invalid; ask < 1e-10 = mi
 Outputs come from the selected index (price-level / support-resistance style distance of the current price to the
 series' turning points).
 
+## Helpers (decoded 2026-11-30)
+- faba0(this, x): if the binned series B@0xf8 has valid bins (finite, > 0, below K 17afa8), takes the window of the last
+  DWORD [0x1d8] bins (0x133ca0) and returns the vector of log(B_k) - x (log price of each bin relative to the current log
+  level x = [0x158]); new values are also appended to the member history [0x1e0..0x1f0] (count DWORD [0x1d4]).
+- 0x134470(grid object, values): min / max of the values, clamped to [K 17c9e0, K 17afb0]; stores max / min at obj+0x8 /
+  obj+0x10; fills the object's grid vector (size fixed at construction) with evenly spaced points
+  g_i = min + i · (max - min) / (n - 1) (vectorised); then resets the attached count object (obj+0x60). I.e. it sets up a
+  uniform price grid over the window's log-price range — a price histogram / profile.
+- 0x134a10 (on this+0x1c0) presumably bins the values into that grid (counts per grid cell).
+So ZZJX = position of the current price within the recent log-price profile: the nearest grid level and its distance.
+
 ## Open
-1. Read faba0, 0x134470, 0x134a10 and slot 7 rows 92-162 for the output formulas.
+1. 0x134a10 and slot 7 rows 92-162 for the exact output formulas (which grid statistic: nearest high-count level?).
 2. Constants 17afa8 / 17afb0 / 17c9e0 meaning (scales or thresholds).

@@ -22,4 +22,4 @@ k = round(clk / w) (bin of B1). Outputs are recomputed only when k > DWORD [0x20
    low, scaled by notional?) and cached in [0x180] / [0x188].
 
 ## Open
-1. Slot 7 rows 111-242; the 0x134470 / 0x1348e0 helpers (shared with ZZJX).
+1. Slot 7 rows 111-242 and 0x1348e0. 0x134470 is decoded in ZZJX.md (uniform grid over the window's min..max).
