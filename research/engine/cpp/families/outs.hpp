@@ -213,11 +213,11 @@ struct outs : family {
             f.r.assign(f.n, 0.0);
             fe.push_back(f);
         }
-        for (const auto& nm : terms("zzav", "hl")) {  // optional <term>.start / .lo / .hi
+        for (const auto& nm : terms("zzav", "hl")) {  // cfg keys hl, fxs (the start time); optional .lo / .hi clip
             zzav_term a;
             a.name = nm;
             a.e.half = rc((nm + ".hl").c_str());
-            double st0 = rc((nm + ".start").c_str()), lo = rc((nm + ".lo").c_str()), hi = rc((nm + ".hi").c_str());
+            double st0 = rc((nm + ".fxs").c_str()), lo = rc((nm + ".lo").c_str()), hi = rc((nm + ".hi").c_str());
             if (!std::isnan(st0)) a.start = st0;
             if (!std::isnan(lo)) a.lo = lo;
             if (!std::isnan(hi)) a.hi = hi;
@@ -281,6 +281,11 @@ struct outs : family {
         for (const auto& h : ht) put(o, h.name + ".out", h.out(1.0));
         for (const auto& e : eu) put(o, e.name + ".out", e.out(1.0));
         for (const auto& f : fe) put(o, f.name + ".out", f.out(1.0));
+        for (const auto& a : av) {  // the parameters each term actually runs with (to check the constants are per term)
+            put(o, a.name + ".p_hl", a.e.half);
+            put(o, a.name + ".p_fxs", a.start);
+            put(o, a.name + ".out", a.out(14400.0));
+        }
     }
 };
 
