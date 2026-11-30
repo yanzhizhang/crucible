@@ -20,3 +20,7 @@ The engine reads m (output divisor) and s (drawdown scale, 2 when absent); hl st
 t = trading clock; t <= 0 -> 0.
 m_r = zzmh.r.sum / zzmh.r.wgt (0 when wgt == 0); y = m_r / C.
 zzmh = y == 0 ? 0 : sign(y) * sqrt(|y|). With m = 3 and s = 2: sqrt(mean((2 dd)^2) / 3).
+Bit-exact detail (f763b..f76d0): the output divides the RAW stored sum / wgt ([+0x128] / [+0x120]), with no decay to t,
+then / m, then sqrtsd (or -sqrt|y| via andpd / xorpd). Edges: wgt == 0 -> 0, NaN -> NaN, t <= 0 -> 0. A checker must use the raw
+state; a value decayed to the mark time agrees only to 1 ulp. Engine check 1126 (zz12): the column is finite on all 14100 marks and
+matches the formula on raw state.
