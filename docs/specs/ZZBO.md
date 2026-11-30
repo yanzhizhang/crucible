@@ -20,7 +20,14 @@ Zero before the open (memset). With two shared Ema objects at 0x108 (weight [0x1
 - c = a - b
 Model columns: a and c.
 
+## Slot 5 (snapshot; rows 1-164 filtered)
+- Binned sampler B@0x1e8.push(clk, ·) (0x133d50); work happens once per new bin (index DWORD [0x1e0]).
+- Ema@0x198.push(clk, [0x1d8]) then [0x1d8] = 0 (the per-bin net added quantity of side 1 is reset each bin).
+- Visible depth: walk the first nlvl = DWORD [0x1c8] levels of each side of misc::ob (0x86cc0 / 0x86dc0 best level,
+  0x86d60 next level), summing level qty → D_1, D_2.
+- x_2 = cbrt([0x1d0] / D_2) (cbrt = plt 0x1b4b0), and the same for side 1, pushed into the Emas read by slot 7
+  (cube root of net added quantity relative to visible depth); [0x1d0] reset likewise.
+
 ## Open
-1. Slot 5 (227 rows): which values are pushed into Ema1 / Ema2 (expected: the side net-added quantities [0x1d8] / [0x1d0],
-   possibly normalised by visible depth).
+1. Exact pairing Ema1 ↔ side and the depth side used as denominator (own vs opposite side).
 2. Slot 5 (227 rows: snapshot) not paged: probably resets / anchors the sums to the visible book.
