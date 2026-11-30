@@ -34,6 +34,11 @@ half-lives (hl per output slot from [0x1c0]).
   same side for a match within 1e-5 (K 176b00) → the level index where today's touch sat one snapshot ago (0 = unchanged
   touch, k = the book moved by k levels, none = new level).
 
+- rows 560-922: rolling sums (unrolled by 2) over windows of the appended touch-value vectors [0x158] / [0x170] and the
+  [0x1a8] series, for several window lengths (6 sums: xmm12, xmm3, xmm11, xmm10, xmm1, xmm9); pairwise comparisons clip
+  each ratio to <= 1 (K 17aa40); a ratio r then enters the EMA bank as w = 2^(-r) (exp(-ln2 · r), plt exp). Two virtual
+  pushes (call rax / rdx) feed the per-half-life entries H.
+
 ## Open
-1. Slot 5 rows 560-1207: how the matched level indices / volumes become the per-snapshot x and the history entries H.
+1. Slot 5 rows 923-1207 and the exact window lengths (cfg / constants) to pin which sums form each ratio.
 2. Output count and the hl list ([0x1c0] vector), plus the clip window constants.
