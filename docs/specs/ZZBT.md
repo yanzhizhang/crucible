@@ -34,7 +34,14 @@ quantile price — a trade-side pressure / location measure.
   level's decayed volume; new levels are inserted (counter [0x120]); a periodic sweep (0x15b580) erases stale levels.
 So the list that 0x134b50 scans is the set of traded price levels with event-decayed volume.
 
+## Slot 7 output mapping (rows 1-128)
+- out[0], out[1] = 0x134b50(dir = +1) → (signed share above the mid, decayed level value)
+- out[2], out[3] = 0x134b50(dir = -1) → (share below, value)
+- out[4] (e) = log(P / q1), out[5] (f) = log(P / q2), out[6..7] (g, h) = further log ratios, where q_i = 0x135110(map,
+  P = [0xf8] mid, X_i): price quantiles of the decayed traded-volume map (ratio = 0 / skipped when q is 0 or NaN).
+So a = upside trade share, b = upside level value; h = log distance of the mid from a traded-volume quantile.
+
 ## Open
-1. Exact update formula per level (S = λ·S + (1-λ)·qty vs S = λ·S + qty) and the sweep rule; output-letter mapping
+1. 0x135110 (quantile definition and the X_i levels) and the per-level update formula (S = λ·S + (1-λ)·qty vs S = λ·S + qty) and the sweep rule; output-letter mapping
    (slot 7 rows 61-184).
 2. Slot 7 rows 61-184 and the output letter mapping (a, b, h are model columns; zzbt2.h suggests >= 8 outputs).
