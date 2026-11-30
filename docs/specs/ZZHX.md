@@ -1,4 +1,4 @@
-# ZZHX (cte::TermZZHX): engine spec decoded from the runtime (partial)
+# ZZHX (cte::TermZZHX): engine spec decoded from the runtime (near-complete)
 
 Sources: relay transcripts of 2026-11-30 (slot 5 0xee4e0 rows 1-140 of 254, compact). Slot 7 (86) and slot 12 (538)
 not paged. Status: **partial**. One term; the model uses zzhx.d only.
@@ -14,7 +14,13 @@ not paged. Status: **partial**. One term; the model uses zzhx.d only.
 3. U = [0x158] / [0x150], D = [0x188] / [0x180] (Ema means; 0 when the weight is 0); RS = U / D, clipped to the window
    [K1, K2] (constants at 17b…), then mapped (rows 140+) — an RSI-type oscillator on binned mid changes.
 
+## Slot 7 (outputs a..d; decoded)
+Zero before the open. Each output is an Ema mean (sum / weight; 0 when the weight is 0):
+- a = [0x250] · m(0x1e0) (a scale times the Ema at 0x1d0, falling back to the Ema at 0x208 when its weight is 0)
+- b = [0x158] / [0x150]  (Ema@0x140 mean: up moves U)
+- c = [0x188] / [0x180]  (Ema@0x170 mean: down moves D)
+- d = [0x1b8] / [0x1b0]  (Ema@0x1a0 mean)  ← the model column zzhx.d
 ## Open
-1. Rows 141-254 of slot 5 and slot 7 (86 rows): the final RSI mapping (e.g. 100 - 100 / (1 + RS) or U / (U + D)) and which
-   output letter d is.
+1. What slot 5 (rows 141-254) pushes into Ema@0x1a0 (expected: the RSI-type ratio U / (U + D) or the clipped RS), and
+   [0x250].
 2. Slot 12 (538 rows): end-of-day state (likely carries the Emas / last bin to the next day's checkpoint).
