@@ -18,6 +18,16 @@ Sources: relay transcripts of 2026-11-30 (slot 7 0x12af30 filtered rows 1-194 of
 Reading: decay-weighted average of returns of past snapshots relative to their own base, on a lunch-free clock, for several
 half-lives (hl per output slot from [0x1c0]).
 
+## Slot 5 (snapshot; rows 1-339 read)
+- Lunch-free session clock as in slot 7 (34200 / 41400 / 46800, 7200 / 14400 / 54000), 5-s guard bands (17a9a8 / 17a9b0).
+- Ring slot DWORD [0x188]: copies 10 level values (+0x00..+0x48) of seven per-level snapshot arrays (both sides' prices
+  and volumes, plus order counts) into the ring rows of the member matrices [0x110] / [0x128] / [0x140] / … — the same
+  10-snapshot × 10-level layout as ZZPZ.
+- Then for every history entry e in H = [0x190..0x198] (0x28-byte records: +0x08 hl, +0x10 / +0x18 accumulators,
+  +0x20 last time): age = (now - e.t) / e.hl; if age >= 20: reset; else decay w = exp(-ln2 · age) and update
+  e.+0x18 = e.+0x18 · w + x, e.+0x10 = e.+0x10 · w + 1 (blendvpd NaN masking, 1e-10 guard), e.t = now.
+  So H holds one EMA per configured half-life, all fed with the same per-snapshot value x.
+
 ## Open
-1. Slot 5 (1207 rows): what is pushed into H per snapshot (prices / VWAP points) and the base definition.
+1. Slot 5 rows 340-1207: what x is (a book-derived return / imbalance from the 10×10 ring) and the base definition.
 2. Output count and the hl list ([0x1c0] vector), plus the clip window constants.
