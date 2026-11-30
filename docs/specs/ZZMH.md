@@ -9,6 +9,9 @@ Status: complete. The key -> member binding is inferred (see below).
 - Binding, inferred: +0x100 <- "m" (= 3), +0x108 <- "s" (= 2). Evidence: the update's value was measured as 4 dd^2 = (2 dd)^2 (R124b: PM / dd^2 = 4.0000 on 294 stocks), i.e. (s * dd)^2 with s = 2. The key strings at f8d9b / f8df5 are not yet read byte-exact.
 - loadCp keys: r.wgt, r.sum, r.t, hm.
 
+Private constants on 97 (runtime_consts.tsv, from cfg term zzmh, added 2026-12-01): zzmh.hl, zzmh.m, zzmh.s, zzmh.loadCp.
+The engine reads m (output divisor) and s (drawdown scale, 2 when absent); hl stays the rule table's 10.
+
 ## State (already exact in the engine)
 - hm = highest snapshot price from 09:30 exchange time, with no end (the closing snapshot counts).
 - zzmh.r = the shared average (hl 10) of (s * (hm - p) / hm)^2 on every snapshot.

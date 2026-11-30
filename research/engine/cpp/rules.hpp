@@ -91,7 +91,11 @@ inline double snap_value(const tape& st, what w) {
     case what::rvwap: return st.vol > 0 ? st.amt / st.vol : qnan;
     case what::last_px: return st.last;
     case what::span: return chan_span(st);
-    case what::mh_dd2: { double d = (st.hm - st.snap_px) / st.hm; return 4.0 * d * d; }  // zzmh.r: (2 x drawdown from zzmh.hm)^2
+    case what::mh_dd2: {  // zzmh.r: (s x drawdown from zzmh.hm)^2, s = cfg zzmh.s (2 when the private file lacks it)
+        static const double k = [] { double v = rc("zzmh.s"); return std::isnan(v) ? 2.0 : v; }();
+        double d = k * (st.hm - st.snap_px) / st.hm;
+        return d * d;
+    }
     case what::hl_sp: return st.hm - st.lm;
     case what::hl_spall: return st.sp_hi - st.sp_lo;
     case what::hl_cont: return st.c_high - st.c_low;

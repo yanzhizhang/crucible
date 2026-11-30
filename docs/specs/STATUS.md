@@ -18,6 +18,9 @@ State check, corrected (engine 89c588d; seed = PM's end of D-1, reference = PM's
   0.6 s later on average (max 2.3 s). So PM's sampling grid = every snapshot in the window, keyed (sid, src_epoch).
 - Per-term references are therefore only the .jz end states. The sampler's "debug" branch (0x157080 / 0x157370) is the
   logger-sink setup ("stderr" or a file), not a feature dump.
+- dumpCpFile (init 0x1528aa..0x152aeb) is the policy-level checkpoint path; init only creates its parent directory. Per-term
+  "dumpCp" / "loadCp" flags are the checkpoint pair, and the checkpoint is the .jz we already parse. Nothing new for bit-exactness
+  (the slot-12 write body was not traced).
 
 ## Spec coverage (2026-11-30)
 Spec files in this folder, by the relay's grading (complete = every output formula and binding read; partial = open items listed
