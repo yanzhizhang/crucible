@@ -11,6 +11,20 @@ State check, corrected (engine 89c588d; seed = PM's end of D-1, reference = PM's
 - not comparable: zzcb (not produced); ZZOP, ZZZL, ZZEL not in the engine.
 - replay 2's dump.jz (/work/pmrun/20261127/out) = the LOADED state (end of 1126), not end of 1127: no PM end-of-1127 reference on 97.
 
+## Spec coverage (2026-11-30)
+Spec files in this folder, by the relay's grading (complete = every output formula and binding read; partial = open items listed
+in the spec):
+- complete: ZZQF, ZZWA, ZZYJ, ZZHI, ZZZL, ZZOP, ZZMH, ZZAL, ZZRO, ZZQO, ZZAG, ZZXT, ZZPP, ZZPE, ZZIE, ZZXC, ZZLK, ZZAV, ZZKP,
+  ZZMO, ZZLF, ZZHT, ZZFE, ZZEU, ZZAA, ZZAB, ZZVM.
+- partial: ZZWJ, ZZSA, ZZJX, ZZUC, ZZRI, ZZYG, ZZSO, ZZRB, ZZDW, ZZHX, ZZEF, ZZBS, ZZOR, ZZHO, ZZBO, ZZFQ, ZZSF, ZZXU, ZZGH, ZZBT.
+- in progress: ZZPZ (slot 7, 1382 rows).
+- no spec file here yet (model-column classes; some decoded in docs/reports_97 or in the engine): ZZJB, ZZHJ, ZZEG, ZZFB, ZZEL,
+  ZZPK, ZZUP, ZZVX, ZZXO, ZZBA, ZZCB, ZZTS, ZZKO, ZZJA, ZZHK, ZZZS, ZZWF, ZZRG, ZZOW, ZZOE.
+Coded in the engine: ZZQF (outputs), plus the state of the "exact" rows in the table below. Engine infrastructure still needed for the
+matrix: full-depth price book and order-queue book (with arrival times), prior-day table readers (ZZDS / ZZMS / ZZWA / ZZUG / ZZVC /
+ZZQI / ZZAL / ZZXC samplerS, CED SOD), PM's alpha sampling grid, the matrix writer in featFile order + lgbpred against out_r1.
+Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
+
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.
 
 | term / type | state | output (model columns) | notes |
