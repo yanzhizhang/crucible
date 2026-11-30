@@ -51,12 +51,25 @@ def f(col: str, scale: float) -> str:
     return f"(CASE WHEN {col} = {ABSENT} THEN 0 ELSE {col} END / {scale!r})::DOUBLE"
 
 
+def mic(table: str) -> str:
+    """ISO 10383 exchange of a lake table (tickaudit's layout since 94e43c6)."""
+    return "XSHG" if table.startswith("sse_") else "XSHE"
+
+
+# HS300 stock snapshot stream per old snapshot table, for the per-stream tick cache
+SNAP_STREAM = {"sse_snap": "sse_ua3202_stock", "szse_snap": "szse_300111_stock"}
+
+
 def merged(table: str, date: int, lake: Path = LAKE) -> Path:
-    return lake / "merged" / table / f"day={date}" / "data.parquet"
+    """merged/<MIC>/<table>/day=D (new layout), else the old merged/<table>/day=D."""
+    new = lake / "merged" / mic(table) / table / f"day={date}" / "data.parquet"
+    return new if new.exists() else lake / "merged" / table / f"day={date}" / "data.parquet"
 
 
 def snap(table: str, date: int, src: str, lake: Path = LAKE) -> Path:
-    return lake / "tick" / table / f"day={date}" / f"source={src}" / "data.parquet"
+    """tick/<MIC>/<stream>/day=D/source=S (new per-stream layout), else the old tick/<table>/day=D/source=S."""
+    new = lake / "tick" / mic(table) / SNAP_STREAM[table] / f"day={date}" / f"source={src}" / "data.parquet"
+    return new if new.exists() else lake / "tick" / table / f"day={date}" / f"source={src}" / "data.parquet"
 
 
 def recv(path: Path, local_src: str) -> str:
@@ -164,7 +177,8 @@ def day_hl(date: str, sids: list[int], lake: Path = LAKE) -> pl.DataFrame | None
 
 def prev_channel(date: str, sids: list[int], lake: Path = LAKE) -> dict[int, tuple[float, float]]:
     """sid -> (max high, min low) over the previous 3 merged days (run_cpp.prev_channel's lake twin)."""
-    days = sorted(p.name[4:] for p in (lake / "merged" / "sse_tick").glob("day=*") if p.name[4:] < date)
+    base = lake / "merged" / "XSHG" / "sse_tick"
+    days = sorted(p.name[4:] for p in (base if base.exists() else lake / "merged" / "sse_tick").glob("day=*") if p.name[4:] < date)
     got = []
     for d in reversed(days):
         hl = day_hl(d, sids, lake)
