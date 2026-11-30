@@ -18,10 +18,8 @@ clk = trading clock. Ema@0x180.push(clk, P). Then B1@0xf8.push(clk, P) and B2@0x
 ## Slot 7 (outputs a, b)
 k = round(clk / w) for B1 (bin width DWORD [0xfc] / n [0xf8]). If k is out of range or bins are empty, out = 0.
 With P_k = B1[k] ([0x120] vector), V_k = B2[k] ([0x160] vector) and R = [0x190] (reference price, see slot 12):
-- a = (P_k - R) / R
-- b = (V_k - R?) …: listing computes xmm0 = P_k / R? — exactly: when R is valid: a = (P_k - R) / R and b = (V_k - [0x198] / R?)
-Precise form from rows 57-76: q = [0x198] / R; a = (P_k - q) / q, b = (V_k - q) / q (each 0 / NaN-guarded). If R is NaN,
-out = (P_k, V_k) raw.
+Rows 57-76: q = [0x198] / R; a = (P_k - q) / q, b = (V_k - q) / q (each guarded: a NaN input keeps the raw value).
+If R is NaN, out = (P_k, V_k) raw. If k is out of range, out = (0, 0).
 
 ## Slot 12 (end of day / state dump)
 If [0x1b8] != 0 (a day-level value present), writes [0x190] into a shared map keyed by [0x1c8] (call 0xb6330) for the next
