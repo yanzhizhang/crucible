@@ -14,7 +14,11 @@ Status: **partial**. Terms zzef, zzef2 (one output each).
 4. [0x128] = P; the level arrays are copied for the next snapshot.
 Reading: EMA of multi-level order-flow imbalance (OFI) computed at mid-change events.
 
+## Slot 7 (one output; decoded)
+Lunch-free session clock t (34200 / 41400 / 46800, 7200 / 14400 / 54000). With the Ema value V = [0x160], last update
+time t0 = [0x168], hl = [0x150]: r = (t - t0) / hl; out = V · exp(-ln2 · r) when 0 < r < 20, V when t <= t0, 0 when
+r >= 20. (Same decay-to-now pattern as ZZAV.)
+
 ## Open
-1. Slot 5 rows 141-366 (the level-missing branches, the scale, the array copy) and slot 7 (73 rows; expected: Ema mean,
-   maybe decayed to now).
+1. Slot 5 rows 141-366: the level-missing branches and the scale (xmm5) of the OFI.
 2. cfg level list per term.
