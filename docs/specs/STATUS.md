@@ -21,6 +21,11 @@ State check, corrected (engine 89c588d; seed = PM's end of D-1, reference = PM's
 - Bit-exact targets once the 209 columns are covered (97's rings are the same feed as 224's, so no ring copies are needed):
   1126 = alpha + seed_probe .jz + engine run (best); 1130 = alpha (+ 224 end-of-day dcp if pulled; engine via the lake if it has the day);
   1117-1120, 1123 = alpha only.
+- 1130 sandbox replay of PM's runtime (2026-12-01, 97 rings still holding 11-30, seed = end of 1127, real barra 1130, all hstats):
+  1,406,900 rows = 224 live, all joined on (sid, src_epoch). 96.95% bit-identical, 98.14% within 1e-6, 99.95% within 1e-4; corr 0.99988,
+  max 2.3e-3. Mismatch share s1 15.8% / s2 5.0% / s3 2.4% / s4 1.2%, starting at 09:30 on all sids and fading: a decaying state
+  difference (likely live receive-time stamping of the time-decayed averages), not an input difference. So a replay done before
+  the rings flip is a valid truth source for a day's alpha. PM's cfg has dumpCpFile "" (empty), so the replay writes no end state.
 - dumpCpFile (init 0x1528aa..0x152aeb) is the policy-level checkpoint path; init only creates its parent directory. Per-term
   "dumpCp" / "loadCp" flags are the checkpoint pair, and the checkpoint is the .jz we already parse. Nothing new for bit-exactness
   (the slot-12 write body was not traced).
