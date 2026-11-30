@@ -35,4 +35,5 @@ So ZZPZ = ZZYG's touch-level-movement imbalance, sampled as outputs at several h
 
 ## Open
 1. The window lengths / which touch statistic feeds bank a vs b (shared open item with ZZYG) and the four hl values (cfg).
-2. Rows 555-1382 (expected: the same for the second side and NaN / empty-book paths) — skim to confirm no extra output.
+2. Rows 555-900 skimmed: per matched level, the level's value (entries +0x08..+0x40) is appended to the touch vectors,
+   then windowed sums form ratios clipped at 2 (17af90) — the same as ZZYG rows 560-922. Rows 900-1382 not skimmed.
