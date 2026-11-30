@@ -118,12 +118,12 @@ struct outs : family {
             h.rb.assign(h.n, 0.0);
             ht.push_back(h);
         }
-        for (const auto& nm : terms("zzeu", "n")) {  // <term>.n = ring length, <term>.lvl.<j> = the cfg level indices (0-based)
+        for (const auto& nm : terms("zzeu", "bts")) {  // <term>.bts = ring length, <term>.lvlIdxList.<j> = the cfg level indices (0-based)
             zzeu_term e;
             e.name = nm;
-            e.n = static_cast<std::size_t>(rc((nm + ".n").c_str()));
+            e.n = static_cast<std::size_t>(rc((nm + ".bts").c_str()));
             for (int j = 0; j < 10; ++j) {
-                double v = rc((nm + ".lvl." + std::to_string(j)).c_str());
+                double v = rc((nm + ".lvlIdxList." + std::to_string(j)).c_str());
                 if (!std::isnan(v) && v >= 0 && v < 10) e.lvl.push_back(static_cast<int>(v));
             }
             e.ra.assign(e.n, 0.0);
@@ -148,7 +148,7 @@ struct outs : family {
         std::vector<std::string> o;
         for (const auto& nm : terms("zzvm", "hl")) o.push_back(nm);
         for (const auto& nm : terms("zzht", "bts")) o.push_back(nm);
-        for (const auto& nm : terms("zzeu", "n")) o.push_back(nm);
+        for (const auto& nm : terms("zzeu", "bts")) o.push_back(nm);
         return o;
     }
     void outputs(double* o, double t) const {
