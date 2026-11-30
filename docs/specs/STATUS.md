@@ -12,12 +12,15 @@ State check, corrected (engine 89c588d; seed = PM's end of D-1, reference = PM's
 - replay 2's dump.jz (/work/pmrun/20261127/out) = the LOADED state (end of 1126), not end of 1127: no PM end-of-1127 reference on 97.
 
 ## Alpha grid and references (2026-12-01)
-- PM's live alpha (224 /tmp/o/sig/<D>/alpha.parquet; 97 copies in crucible_data/from224/20261117..20261120) holds only sid, date,
+- PM's live alpha (224 /tmp/o/sig/<D>/alpha.parquet; 97 copies in crucible_data/from224/<D> for 1117-1120, 1123, 1126, 1130) holds only sid, date,
   src_epoch, rec_epoch and alpha: no feature columns. 1119 has 1,364,989 rows and 300 sids, with about 4550 rows per sid, i.e. one row
   per L2 snapshot (event-driven, not a fixed grid). src_epoch is the exchange second (09:30:00 .. 14:56:59 CST); rec_epoch is
   0.6 s later on average (max 2.3 s). So PM's sampling grid = every snapshot in the window, keyed (sid, src_epoch).
 - Per-term references are therefore only the .jz end states. The sampler's "debug" branch (0x157080 / 0x157370) is the
   logger-sink setup ("stderr" or a file), not a feature dump.
+- Bit-exact targets once the 209 columns are covered (97's rings are the same feed as 224's, so no ring copies are needed):
+  1126 = alpha + seed_probe .jz + engine run (best); 1130 = alpha (+ 224 end-of-day dcp if pulled; engine via the lake if it has the day);
+  1117-1120, 1123 = alpha only.
 - dumpCpFile (init 0x1528aa..0x152aeb) is the policy-level checkpoint path; init only creates its parent directory. Per-term
   "dumpCp" / "loadCp" flags are the checkpoint pair, and the checkpoint is the .jz we already parse. Nothing new for bit-exactness
   (the slot-12 write body was not traced).
