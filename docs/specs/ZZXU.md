@@ -1,0 +1,17 @@
+# ZZXU (cte::TermZZXU): engine spec decoded from the runtime (outputs, partial)
+
+Sources: relay transcripts of 2026-11-30 (slot 7 0x12adc0, 84 rows; compact). Snapshot state (slot 5, 153 rows) is
+already in the engine (STATUS.md: zzxu at .75 match). Slot 12 (353) not paged. Status: **partial**.
+One term; the model uses zzxu.a and zzxu.b.
+
+## Slot 7 (outputs a, b)
+Zero before the open. With S2 = [0x170], W = [0x140] (a weight / count), M = [0x120], and the pair [0x110] / [0x118]:
+- if S2 == 0 or W == 0: outputs (0, 0) (or the NaN path);
+- x = S2 / W, y = ([0x118] if M <= 0 … else [0x110]) / W (the second accumulator chosen by the sign of M);
+- a = sqrt(x) (x < 0 → libm sqrt path; NaN → 0), b = y.
+Reading: a = root-mean-square of a slot-5 quantity (volatility-like), b = a signed mean (direction), both per unit weight W.
+
+## Open
+1. Slot 5 members [0x110] / [0x118] / [0x120] / [0x140] / [0x170]: already modelled in the engine — use those names to
+   label a / b, and compare the .75 mismatch against this output path (the M-sign selection is a likely culprit).
+2. Slot 12 (end-of-day carry).
