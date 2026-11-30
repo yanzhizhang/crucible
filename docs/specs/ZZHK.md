@@ -1,7 +1,16 @@
 # ZZHK (cte::TermZZHK): skeleton
 
-Sources: relay 2026-11-30 (slot 7 0xecac0, rows 1-70 of 567). Status: **skeleton**. One term (one model column).
+Sources: relay 2026-11-30 (slot 7 0xecac0, rows 1-70 of 567). Status: **partial**. One term (one model column).
 Slot 7 only (stateless): before the open → 0. Walks the full-depth book (misc::ob, [this+0xf8]) on both sides with
 0x89dc0 and three lambdas (invokers 0xed470 / 0xed5b0 / 0xed510) that fill per-side result structs on the stack
 (levels, quantities, counts), then combines them (rows 70-567, not read).
-Open: everything after the book walks; read the three lambdas and the combination.
+Rows 70-532 (arithmetic view):
+- Per side, the walk accumulates level sums on the stack: S8 / S10 / S18 / S20 / S28 (qty and count sums of each side
+  within the band [best, best ± [0x100]]), tracking the max level qty (maxsd).
+- Outputs (each NaN-guarded):
+  out[0] = (S8 - S10) / (S8 + S10); out[1] = (S18 - S20) / (S18 + S20);
+  out[2] = log(ratio of two level values), out[3] = log(…) (libm log at rows 372 / 395);
+  out[4] = (S10 - S18) / (S10 + S18); out[5] = (S20 - S8) / (S20 + S8)  (cross-pair imbalances).
+- Then two Emas are pushed with integer counts (Ema@0x108 ← r12d, Ema@0x138 ← ebp: e.g. level counts per side) and
+  plt 0x1bd30 is applied to their means ([0x150]/[0x148], [0x120]/[0x118]) for further outputs.
+Status: **partial** — output shapes known; which sums are qty vs count and the plt 0x1bd30 function open.
