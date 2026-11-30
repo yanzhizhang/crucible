@@ -11,6 +11,12 @@ Zero before the open. With S2 = [0x170], W = [0x140] (a weight / count), M = [0x
 - a = sqrt(x) (x < 0 → libm sqrt path; NaN → 0), b = y.
 Reading: a = root-mean-square of a slot-5 quantity (volatility-like), b = a signed mean (direction), both per unit weight W.
 
+## Slot 5 (snapshot; rows 1-96 filtered)
+- Ema@0x130.push(clk, rec+0x60) (last price); [0xf8] = rec+0x78 (a cumulative snapshot field), [0x100] / [0x108]
+  previous values; Ema@0x160.push(clk, increment of rec+0x78 / rec+0x80) when it changed.
+- [0x128] tracks a count with a K 17af80 (= 6) threshold; mid-type value 0.5 · (a + b) and a ratio
+  [0x198] · ([0x178] / [0x170]) feed the accumulators the outputs read ([0x110] / [0x118] / [0x120] / [0x140] / [0x170]).
+
 ## Open
 1. Slot 5 members [0x110] / [0x118] / [0x120] / [0x140] / [0x170]: already modelled in the engine — use those names to
    label a / b, and compare the .75 mismatch against this output path (the M-sign selection is a likely culprit).
