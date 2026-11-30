@@ -25,6 +25,16 @@ obj = a list of decayed entries (built in slot 3 from trades; entry value at +0x
 So slot 7's two calls give, for above and below the mid, the share of trades / volume on that side and a weighted
 quantile price — a trade-side pressure / location measure.
 
+## Slot 3 (per trade; session windows; pre-open if BYTE [0x178]) — read in filtered form
+- The trade goes into a virtual push on [0x160] (a rolling object) with (price rec+0x38? = [rbp+0x40], qty [rbp+0x38]).
+- A hash map keyed by trade price (std::_Hash_bytes on the double, buckets [0x128] / count [0x130], list nodes, rehash
+  policy) holds one entry per traded price level: {price, decayed qty sum, decay record}.
+- Decay is per EVENT, not per second: λ = pow(2, -1 / N) with N = [0x168] (cfg half-life in trades), stored at entry+0x08;
+  1 - λ at entry+0x28 (K 17b3e8 = -1.0, 17af90 = 2.0, 17aa40 = 1.0, pow = plt 0x1b500). Each trade updates its price
+  level's decayed volume; new levels are inserted (counter [0x120]); a periodic sweep (0x15b580) erases stale levels.
+So the list that 0x134b50 scans is the set of traded price levels with event-decayed volume.
+
 ## Open
-1. Slot 3 (475 rows: how trades fill the list and decay records) and the callbacks' exact weight (qty vs notional).
+1. Exact update formula per level (S = λ·S + (1-λ)·qty vs S = λ·S + qty) and the sweep rule; output-letter mapping
+   (slot 7 rows 61-184).
 2. Slot 7 rows 61-184 and the output letter mapping (a, b, h are model columns; zzbt2.h suggests >= 8 outputs).
