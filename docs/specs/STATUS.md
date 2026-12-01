@@ -52,6 +52,15 @@ Keys: zzpe.a..e (spec), zzel.a = ZZDS msr / zzel.b = barra SRisk (guessed: pm_fa
 ZZSQ ab / a / b (guessed: the I index is open), zzzl.beta = PBeta (ZZZL input). Not covered by this loader: ZZZL's refs (stsfile
 daily dict + ret_adj chain) and its live index feed (399300.SZ, not in the lake's events), ZZOP a..g (order ids / ages, step 3),
 ZZRO (per-level book, step 3, not a start-of-day input).
+Order-level book (2026-12-01): `research/engine/cpp/hob.hpp`, one per stock in `tape::book`, rebuilt from the lake's tick
+streams (lake.py now exports order numbers: trade f2/f3 = buy/sell order, order f2 = own number, f3 1 add / 2 delete, f4 SZ
+ordType 1 market / 2 limit / 3 best-own; SZ cancel f2). Full depth, FIFO queue per level, each order's arrival (trading clock
+of local receipt + exchange second). Entry / matching rules ported from tickaudit FastBook (SH A/D/T; SZ limit, floating
+market, best-own; price-cage hold in continuous trading). A fill or delete that sorts before its own order (same receive
+stamp, the event sort puts kind before sequence) is kept as a debt and applied when the order arrives. Not modelled: SH
+instrument status ticks (all stocks taken as trading). Open for the families: which clock PM's order time o+0x10 is (ZZYJ).
+Built on it: ZZRO (families/zzro.hpp; terms from <name>.hl / <name>.lvlId; guessed: level f0 = qty, f1 = price). Next on the
+book: ZZYJ (needs ZZUG samplerS), ZZAG, ZZIE, ZZLK, ZZXT, ZZAL, ZZWA, ZZHI, ZZAA.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

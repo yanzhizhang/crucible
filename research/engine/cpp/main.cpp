@@ -239,6 +239,20 @@ double zzmh_out(const stock& st, double tm) {
     return y == 0 ? 0.0 : std::copysign(std::sqrt(std::fabs(y)), y);
 }
 
+// Order numbers ride in f[2..4] (lake.py): trade f2 buy / f3 sell order; order f2 own number, f3 1 add / 2 delete,
+// f4 type 1 market / 2 limit / 3 best-own (0 = limit); cancel f2 the cancelled order. Number 0 = no book (catalog export).
+void book_event(hob& b, const event& e) {
+    const auto no = [](double x) { return std::isfinite(x) && x > 0 ? static_cast<std::int64_t>(x) : std::int64_t{0}; };  // NaN -> no book
+    if (e.kind == 1) b.trade(no(e.f[2]), no(e.f[3]), e.price, e.f[0]);
+    else if (e.kind == 3) b.remove(no(e.f[2]));
+    else if (e.kind == 2 && e.f[3] == 2) b.remove(no(e.f[2]));
+    else if (e.kind == 2 && e.f[3] == 1 && e.f[1] != 0) {
+        const int type = e.f[4] == 1 ? hob::market : e.f[4] == 3 ? hob::best_own : hob::limit;
+        b.add(no(e.f[2]), e.price, e.f[0], e.f[1] > 0, type, e.t, e.s, hob_cont(e.s) || hob_pause(e.s));
+    } else return;
+    if (hob_cont(e.s)) b.promote();
+}
+
 // Keys of one --marks row: each rule's value (sum / wgt), then the running scalars, then event counts from 09:30.
 std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     std::vector<std::string> k;
@@ -254,6 +268,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
         for (int i = 1; i <= zzqf_nc; ++i) k.push_back(nm + ".c" + std::to_string(i));
     }
     for (const auto& nm : outs::out_names()) k.push_back(nm);  // the decoded slot-7 outputs (families/outs.hpp)
+    for (const auto& nm : zzro::out_names()) k.push_back(nm);  // book-based outputs (families/zzro.hpp)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
         if (rules[i].name == "zzmh.r") zzmh_rule = static_cast<int>(i);
@@ -289,6 +304,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
         for (int i = 0; i < 2 + zzqf_nc; ++i) *o++ = q[i];
     }
     o = std::get<outs>(st.fams).outputs(o, tm);
+    o = std::get<zzro>(st.fams).outputs(o, st, tm);
     *o++ = zzmh_out(st, tm);
     for (std::size_t i = 0; i < sod_keys.size(); ++i) *o++ = !(tm > 0) ? 0.0 : sod ? (*sod)[i] : qnan;
 }
@@ -448,6 +464,7 @@ int main(int argc, char** argv) {
                 for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j], sodv);  // every event at or before the mark is in
                 if (e.t >= 0 && e.kind >= 0 && e.kind < 4) cnt[e.kind] += 1;
                 if (e.kind == 0) st.lv = levels.row(e.f[9]);
+                else book_event(st.book, e);  // the book moves first: the family hooks of this event see it after
                 if (e.kind == 0) on_snap(st, cr, e.t, e.s, e.lsod, e.price, e.f[0], e.f[1], e.f[2], e.f[3], e.f[4], e.f[5], e.f[6], e.f[7], e.f[8]);
                 else if (e.kind == 1) on_trade(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 else if (e.kind == 3) on_cancel(st, cr, e.t, e.s);

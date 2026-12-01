@@ -128,6 +128,11 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
     side_sz = "CASE side WHEN '1' THEN 1.0 WHEN '2' THEN -1.0 ELSE 0.0 END"
     # an SZSE trade's aggressor is the leg with the larger ApplSeqNum (decode_tdf_day's rule)
     side_tr = "CASE WHEN bidApplSeqNum > offerApplSeqNum THEN 1.0 ELSE -1.0 END"
+    # order numbers for the engine's order-level book (cpp/hob.hpp; main.cpp book_event reads f2..f4)
+    no_sh = "CASE flag WHEN 'S' THEN sellOrderNo ELSE buyOrderNo END"  # an add / delete carries its own side's number
+    ty_sh = "CASE type WHEN 'A' THEN 1 ELSE 2 END"  # 1 add, 2 delete
+    ot_sz = "CASE ordType::VARCHAR WHEN '1' THEN 1 WHEN '2' THEN 2 WHEN 'U' THEN 3 ELSE 0 END"  # market / limit / best-own
+    no_cx = "CASE WHEN bidApplSeqNum <> 0 THEN bidApplSeqNum ELSE offerApplSeqNum END"
 
     nlv = 4 * LEVEL_N
 
@@ -158,11 +163,11 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
 
     sql = " UNION ALL ".join([
         quote(qs, SSE), quote(qz, SZSE),
-        part(sh, SSE, 1, ls_sh, "tickTimeNs", f("price", 1e3), [f("qty", 1e3), side_sh_t], "bizIndex::DOUBLE", "type = 'T'"),
-        part(sh, SSE, 2, ls_sh, "tickTimeNs", f("price", 1e3), [f("qty", 1e3), side_sh], "bizIndex::DOUBLE", "type IN ('A', 'D')"),
-        part(st, SZSE, 1, ls_st, "transactTimeNs", f("lastPx", 1e4), [f("lastQty", 1e2), side_tr], "applSeqNum::DOUBLE", "execType = 'F'"),
-        part(so, SZSE, 2, ls_so, "transactTimeNs", f("price", 1e4), [f("orderQty", 1e2), side_sz], "applSeqNum::DOUBLE", "TRUE"),
-        part(st, SZSE, 3, ls_st, "transactTimeNs", "0.0::DOUBLE", [f("lastQty", 1e2)], "applSeqNum::DOUBLE", "execType = '4'"),
+        part(sh, SSE, 1, ls_sh, "tickTimeNs", f("price", 1e3), [f("qty", 1e3), side_sh_t, "buyOrderNo", "sellOrderNo"], "bizIndex::DOUBLE", "type = 'T'"),
+        part(sh, SSE, 2, ls_sh, "tickTimeNs", f("price", 1e3), [f("qty", 1e3), side_sh, no_sh, ty_sh], "bizIndex::DOUBLE", "type IN ('A', 'D')"),
+        part(st, SZSE, 1, ls_st, "transactTimeNs", f("lastPx", 1e4), [f("lastQty", 1e2), side_tr, "bidApplSeqNum", "offerApplSeqNum"], "applSeqNum::DOUBLE", "execType = 'F'"),
+        part(so, SZSE, 2, ls_so, "transactTimeNs", f("price", 1e4), [f("orderQty", 1e2), side_sz, "applSeqNum", "1", ot_sz], "applSeqNum::DOUBLE", "TRUE"),
+        part(st, SZSE, 3, ls_st, "transactTimeNs", "0.0::DOUBLE", [f("lastQty", 1e2), "0.0", no_cx], "applSeqNum::DOUBLE", "execType = '4'"),
     ])
     df = con.sql(f"SELECT sid, mkt, kind, t, s, lsod, price, f0, f1, f2, f3, f4, f5, f6, f7, f8 FROM ({sql}) ORDER BY sid, ls, kind, sq, s").pl()
     dep = None

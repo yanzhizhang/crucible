@@ -1,0 +1,249 @@
+// hob: one stock's order-level book rebuilt from the tick-by-tick streams (PM's misc::ob / misc::hob), full depth, with
+// every resting order's arrival time and its place in its level's queue. Entry and matching rules follow tickaudit's
+// FastBook (book/FastBook.cpp, cross-checked against exchange snapshots): SH A adds / D deletes / T fills both orders;
+// SZ limit at its price, market floats until its first fill prices it, best-own rests at its side's best on arrival,
+// cancels come in the trade stream; an order arriving outside the price cage in continuous trading is held until the
+// cage reference moves. Not modelled: SH instrument status ticks (every stock is taken as trading).
+// Fills and deletes may arrive before their order (ties on the receive stamp sort by kind): the book keeps them as a debt.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace eng {
+
+struct hob {
+    enum side_t { bid = 0, ask = 1 };
+    enum ord_t { limit = 0, market = 1, best_own = 2 };
+    struct order {
+        std::int64_t no = 0, px = 0;  // px in 1e-4 yuan ticks; 0 = not priced yet (a floating market order)
+        double qty = 0, rem = 0;
+        double t = 0, s = 0;          // arrival: trading clock of local receipt, exchange second of day
+        bool buy = false, held = false, floating = false, in_book = false;
+    };
+    struct level {
+        double qty = 0;
+        int cnt = 0;
+        std::vector<std::int64_t> q;  // order numbers in arrival order; stale entries are skipped and compacted lazily
+        std::size_t stale = 0;
+    };
+    using bid_map = std::map<std::int64_t, level, std::greater<std::int64_t>>;  // best (highest) first
+    using ask_map = std::map<std::int64_t, level>;                              // best (lowest) first
+
+    std::unordered_map<std::int64_t, order> orders;
+    std::unordered_map<std::int64_t, double> debt;  // fills seen before their order
+    std::unordered_set<std::int64_t> gone;          // deletes / cancels seen before their order
+    bid_map bids;
+    ask_map asks;
+    double total[2] = {0, 0};
+    std::int64_t last = 0;  // last trade price (ticks)
+    std::vector<std::int64_t> held_buy, held_sell;
+    std::int64_t ref_b_last = -1, ref_s_last = -1;
+    std::int64_t tick = 100;  // the price step in ticks (0.01 yuan); the cage's 10-tick floor
+    bool cage = true;
+    long n_orders = 0, n_fills = 0, n_cancels = 0, n_held = 0, n_debt = 0;
+
+    static std::int64_t ticks(double px) { return std::llround(px * 1e4); }
+    static double yuan(std::int64_t t) { return static_cast<double>(t) / 1e4; }
+
+    std::int64_t best(side_t sd) const {
+        if (sd == bid) return bids.empty() ? 0 : bids.begin()->first;
+        return asks.empty() ? 0 : asks.begin()->first;
+    }
+
+    // ---- price cage (tickaudit CrossCheck / FastBook): no reference -> no hold
+    std::int64_t buy_ref() const { return !asks.empty() ? best(ask) : !bids.empty() ? best(bid) : last; }
+    std::int64_t sell_ref() const { return !bids.empty() ? best(bid) : !asks.empty() ? best(ask) : last; }
+    bool outside_cage(bool buy, std::int64_t px) const {
+        if (px <= 0) return false;
+        const std::int64_t ref = buy ? buy_ref() : sell_ref();
+        if (ref <= 0) return false;
+        const std::int64_t ten = 10 * tick;
+        if (buy) return px * 100 > ref * 102 && px > ref + ten;
+        return px * 100 < ref * 98 && px < ref - ten;
+    }
+
+    template <class M>
+    static void put(M& m, order& o) {
+        auto& l = m[o.px];
+        l.qty += o.rem;
+        ++l.cnt;
+        l.q.push_back(o.no);
+    }
+    void enter(order& o) {
+        o.held = false;
+        o.in_book = true;
+        total[o.buy ? bid : ask] += o.rem;
+        if (o.buy) put(bids, o);
+        else put(asks, o);
+    }
+    template <class M>
+    void take(M& m, std::int64_t px, double qty, bool leaves) {
+        auto it = m.find(px);
+        if (it == m.end()) return;
+        it->second.qty -= qty;
+        if (!leaves) return;
+        ++it->second.stale;
+        if (--it->second.cnt <= 0) m.erase(it);
+        else if (it->second.stale * 2 > it->second.q.size()) {
+            it->second.stale = 0;
+            compact(it->second);
+        }
+    }
+    void reduce(order& o, double qty, bool leaves) {
+        total[o.buy ? bid : ask] -= qty;
+        if (leaves) o.in_book = false;  // before take(): a compaction there must see it gone
+        if (o.buy) take(bids, o.px, qty, leaves);
+        else take(asks, o.px, qty, leaves);
+    }
+    void compact(level& l) const {
+        auto alive = [&](std::int64_t no) {
+            auto it = orders.find(no);
+            return it != orders.end() && it->second.in_book;
+        };
+        l.q.erase(std::remove_if(l.q.begin(), l.q.end(), [&](std::int64_t no) { return !alive(no); }), l.q.end());
+    }
+
+    // An order arrives. px <= 0 and !floating = not booked (best-own with an empty own side). cage_now = continuous / pause.
+    void add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cage_now) {
+        ++n_orders;
+        if (no <= 0 || qty <= 0) return;
+        if (orders.count(no)) return;  // a duplicate number keeps the first
+        order o;
+        o.no = no;
+        o.qty = o.rem = qty;
+        o.buy = buy;
+        o.t = t;
+        o.s = s;
+        o.floating = type == market;
+        o.px = type == best_own ? best(buy ? bid : ask) : (o.floating ? 0 : ticks(px_yuan));
+        if (auto g = gone.find(no); g != gone.end()) {  // deleted before it arrived
+            gone.erase(g);
+            return;
+        }
+        if (auto d = debt.find(no); d != debt.end()) {  // filled before it arrived
+            o.rem -= d->second;
+            if (o.floating && o.rem > 0) o.px = last;  // its earlier fills priced it
+            debt.erase(d);
+            if (o.rem <= 1e-9) return;
+        }
+        const bool to_book = o.px > 0;
+        o.held = to_book && cage_now && cage && outside_cage(buy, o.px);
+        auto& slot = orders.emplace(no, o).first->second;
+        if (slot.held) {
+            (buy ? held_buy : held_sell).push_back(no);
+            ++n_held;
+        } else if (to_book) {
+            enter(slot);
+        }
+    }
+
+    void remove(std::int64_t no) {
+        ++n_cancels;
+        if (no <= 0) return;
+        auto it = orders.find(no);
+        if (it == orders.end()) {
+            gone.insert(no);
+            return;
+        }
+        if (it->second.in_book) reduce(it->second, it->second.rem, true);
+        orders.erase(it);
+    }
+
+    void fill(std::int64_t no, std::int64_t px, double qty) {
+        if (no <= 0) return;
+        auto it = orders.find(no);
+        if (it == orders.end()) {
+            debt[no] += qty;
+            ++n_debt;
+            return;
+        }
+        order& o = it->second;
+        if (o.held) enter(o);  // the exchange already booked it
+        const double q = std::min(qty, o.rem);
+        if (o.in_book) {
+            if (o.floating && o.px != px) {  // a market order's remainder follows the trade price
+                reduce(o, o.rem, true);
+                o.rem -= q;
+                o.px = px;
+                if (o.rem > 1e-9) enter(o);
+            } else {
+                o.rem -= q;
+                reduce(o, q, o.rem <= 1e-9);
+            }
+        } else {
+            o.rem -= q;
+            if (o.floating && o.rem > 1e-9) {
+                o.px = px;
+                enter(o);
+            }
+        }
+        if (o.rem <= 1e-9) orders.erase(it);
+    }
+
+    void trade(std::int64_t buy_no, std::int64_t sell_no, double px_yuan, double qty) {
+        ++n_fills;
+        const std::int64_t px = ticks(px_yuan);
+        fill(buy_no, px, qty);
+        fill(sell_no, px, qty);
+        last = px;
+    }
+
+    // Held orders enter (in arrival order) once the cage reference has moved enough.
+    void promote() {
+        if (held_buy.empty() && held_sell.empty()) return;
+        const std::int64_t rb = buy_ref(), rs = sell_ref();
+        if (rb == ref_b_last && rs == ref_s_last) return;
+        ref_b_last = rb;
+        ref_s_last = rs;
+        auto run = [&](std::vector<std::int64_t>& held, bool buy) {
+            std::size_t w = 0;
+            for (std::size_t i = 0; i < held.size(); ++i) {
+                auto it = orders.find(held[i]);
+                if (it == orders.end() || !it->second.held) continue;
+                if (outside_cage(buy, it->second.px)) {
+                    held[w++] = held[i];
+                    continue;
+                }
+                enter(it->second);
+            }
+            held.resize(w);
+        };
+        run(held_buy, true);
+        run(held_sell, false);
+    }
+
+    // Walk the first nlvl levels (nlvl < 0 = all) of one side, best first: f(price yuan, level qty, level count, orders).
+    template <class F>
+    void levels(side_t sd, int nlvl, F&& f) const {
+        auto go = [&](const auto& m) {
+            int k = 0;
+            for (const auto& [px, l] : m) {
+                if (nlvl >= 0 && k++ >= nlvl) break;
+                f(yuan(px), l.qty, l.cnt, l);
+            }
+        };
+        if (sd == bid) go(bids);
+        else go(asks);
+    }
+    // The live orders of one level, queue order: g(order).
+    template <class G>
+    void queue(const level& l, G&& g) const {
+        for (std::int64_t no : l.q) {
+            auto it = orders.find(no);
+            if (it != orders.end() && it->second.in_book) g(it->second);
+        }
+    }
+};
+
+// Session helpers on the exchange second of day (tickaudit base/Session.h).
+inline bool hob_cont(double s) { return (s >= 34200 && s < 41400) || (s >= 46800 && s < 53820); }
+inline bool hob_pause(double s) { return s >= 33900 && s < 34200; }  // 09:25-09:30
+
+}  // namespace eng
