@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lake as L  # --lake: tickaudit's merged ticks
 import matrix as MX  # --matrix: PM's model matrix on its snapshot grid
+import sod as SOD  # --sod-prod: start-of-day constants
 from export import load_events, write_band, write_chan, write_events, write_levels, write_prev, write_rules
 from rules import EMAS
 from run import CATALOG, DEFAULT_STOP, load_prev
@@ -130,6 +131,8 @@ def main() -> None:
     ap.add_argument("--matrix", type=Path, help="featFile csv (lgb_fn_v1_209_cte.csv): also write the model matrix + coverage report")
     ap.add_argument("--alias", type=Path, help="--matrix: 'featFile name<TAB>engine key' lines for a decoded name that differs")
     ap.add_argument("--gain", type=Path, help="--matrix: 'col<TAB>gain' per column, adds gain shares to the coverage report")
+    ap.add_argument("--sod-prod", type=Path, help="PM's prod root: load the start-of-day constants (sod.py) for the day")
+    ap.add_argument("--sod-i-slot", type=int, default=0, help="--sod-prod: I index read from samplerS (still open)")
     ap.add_argument("--pm-mp", type=Path, help="PM's own feed: the decoded .mp cache dir (mp_load.py) instead of the catalog's ticks")
     ap.add_argument("--lake", type=Path, help="read tickaudit's lake (e.g. /work/tickaudit_lake) instead of --catalog: merged ticks + one source's snapshots")
     ap.add_argument("--snap-source", default="datayes", help="--lake: the tick/ source the snapshots come from (not merged yet)")
@@ -189,6 +192,13 @@ def main() -> None:
     marks = mark_grid(a.marks) if a.marks else None
     if marks is not None:
         cmd += ["--marks", ",".join(repr(float(x)) for x in marks), "--marks-out", str(work / "marks.bin")]
+    if a.sod_prod:
+        keys, vals, notes = SOD.load(int(a.date), a.sod_prod, a.sod_i_slot)
+        for n in notes:
+            print(f"{a.date}: sod {n}", flush=True)
+        if keys:
+            SOD.write(keys, vals, work / "sod.bin")
+            cmd += ["--sod", str(work / "sod.bin")]
     names = MX.feature_names(a.matrix) if a.matrix else None
     if names is not None:
         MX.write_cols(names, MX.read_alias(a.alias), work / "cols.txt")

@@ -2,6 +2,7 @@
 //   engine <events.bin> <rules.tsv | -> <out.json> [--prev prev.bin] [--chan chan.bin] [--band band.bin] [--threads N] [--marks t1,t2,... --marks-out marks.bin]
 // rules.tsv "-" = the built-in table of the family classes (families/*.hpp); engine --print-rules prints it.
 // --marks also writes the state as of each trading-clock mark (every event with t <= mark applied) for the model scan.
+// --sod sod.bin: start-of-day constants (research/engine/sod.py), one extra column each.
 // --rows rows.bin --cols cols.txt [--rows-window a,b]: after every snapshot with exchange second in [a, b) (default
 // 09:30:00 .. 14:57:00), one row of the cols.txt keys (one mark key per line, in order; a key the engine lacks = NaN).
 #include <cstdlib>
@@ -144,6 +145,35 @@ struct levels_file {
     }
 };
 
+// sod.bin (research/engine/sod.py): "CRUSD001", n_keys (u32), pad, keys length (u64), keys, n_sids (u64), then sid (i64) + values.
+// Start-of-day constants under PM's output names; each is a --marks / --rows column, 0 before the open (slot 8), NaN for a missing stock.
+std::vector<std::string> sod_keys;
+std::unordered_map<std::int32_t, std::vector<double>> read_sod(const char* path) {
+    std::unordered_map<std::int32_t, std::vector<double>> out;
+    if (!path) return out;
+    mapped m(path);
+    if (m.n < 24 || std::memcmp(m.p, "CRUSD001", 8) != 0) throw std::runtime_error("bad sod.bin header");
+    std::uint32_t nk;
+    std::uint64_t kl, ns;
+    std::memcpy(&nk, m.p + 8, 4);
+    std::memcpy(&kl, m.p + 16, 8);
+    std::istringstream ks(std::string(m.p + 24, kl));
+    for (std::string x; std::getline(ks, x);) sod_keys.push_back(x);
+    if (sod_keys.size() != nk) throw std::runtime_error("sod.bin key count");
+    const char* p = m.p + 24 + kl;
+    std::memcpy(&ns, p, 8);
+    p += 8;
+    if (m.n != static_cast<std::size_t>(p - m.p) + ns * (8 + 8 * nk)) throw std::runtime_error("sod.bin size");
+    for (std::uint64_t i = 0; i < ns; ++i, p += 8 + 8 * nk) {
+        std::int64_t sid;
+        std::memcpy(&sid, p, 8);
+        std::vector<double> v(nk);
+        std::memcpy(v.data(), p + 8, 8 * nk);
+        out[static_cast<std::int32_t>(sid)] = std::move(v);
+    }
+    return out;
+}
+
 // Per rule, the PM key a "<key>|<tag>" rule also dumps under: when it is the only rule with that base and no plain rule has it.
 const std::vector<std::string>& pm_alias(const std::vector<rule>& rules) {
     static const std::vector<std::string> a = [&] {
@@ -228,13 +258,14 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (std::size_t i = 0; i < rules.size(); ++i)
         if (rules[i].name == "zzmh.r") zzmh_rule = static_cast<int>(i);
     k.emplace_back("zzmh");
+    for (const auto& s : sod_keys) k.push_back(s);  // start-of-day constants (--sod)
     return k;
 }
 
 double ratio(const double* v) { return v[0] + v[1] ? (v[0] - v[1]) / (v[0] + v[1]) : qnan; }
 
 // One --marks row in mark_keys order; cnt = events per kind with t >= 0.
-void mark_values(const stock& st, const double* cnt, double* o, double tm) {
+void mark_values(const stock& st, const double* cnt, double* o, double tm, const std::vector<double>* sod) {
     for (const auto& e : st.emas) *o++ = e.w != 0 ? e.s / e.w : qnan;
     const double buy_sell[2] = {st.buy, st.sell};
     for (double x : {st.high, st.high, st.high, st.low, st.low, st.low, st.open, st.last, st.last, st.last, st.vol, st.vol, st.amt, st.amt,
@@ -259,6 +290,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm) {
     }
     o = std::get<outs>(st.fams).outputs(o, tm);
     *o++ = zzmh_out(st, tm);
+    for (std::size_t i = 0; i < sod_keys.size(); ++i) *o++ = !(tm > 0) ? 0.0 : sod ? (*sod)[i] : qnan;
 }
 
 }  // namespace
@@ -278,6 +310,7 @@ int main(int argc, char** argv) {
     const char* chan_path = nullptr;
     const char* band_path = nullptr;
     const char* levels_path = nullptr;
+    const char* sod_path = nullptr;
     const char* marks_out = nullptr;
     const char* rows_out = nullptr;
     const char* cols_path = nullptr;
@@ -289,6 +322,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--chan") && i + 1 < argc) chan_path = argv[++i];
         else if (!std::strcmp(argv[i], "--band") && i + 1 < argc) band_path = argv[++i];
         else if (!std::strcmp(argv[i], "--levels") && i + 1 < argc) levels_path = argv[++i];
+        else if (!std::strcmp(argv[i], "--sod") && i + 1 < argc) sod_path = argv[++i];
         else if (!std::strcmp(argv[i], "--threads") && i + 1 < argc) threads = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--marks-out") && i + 1 < argc) marks_out = argv[++i];
         else if (!std::strcmp(argv[i], "--rows") && i + 1 < argc) rows_out = argv[++i];
@@ -318,6 +352,7 @@ int main(int argc, char** argv) {
     auto prev = read_prev(prev_path);
     auto chan = read_chan(chan_path);
     auto bandseed = read_band(band_path);
+    const auto sod = read_sod(sod_path);  // sets sod_keys, which mark_keys appends
     const levels_file levels(levels_path);
     mapped m(argv[1]);
     if (m.n < sizeof(file_header) || std::memcmp(m.p, magic, 8) != 0) {
@@ -399,6 +434,8 @@ int main(int argc, char** argv) {
             if (it != prev.end())
                 for (const auto& p : it->second) st.seed(p.rule, rules[p.rule].seed, p.sum, p.wgt);
             double cnt[4] = {0, 0, 0, 0};
+            const std::vector<double>* sodv = nullptr;
+            if (auto s = sod.find(ev[ranges[r].first].sid); s != sod.end()) sodv = &s->second;
             std::size_t j = 0;
             double* mrow = nullptr;
             if (nm) {
@@ -408,7 +445,7 @@ int main(int argc, char** argv) {
             std::vector<double> all(rows_out ? nk : 0), rbuf;  // one full mark row, then this stock's selected rows
             for (std::uint64_t i = ranges[r].first; i < ranges[r].second; ++i) {
                 const event& e = ev[i];
-                for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j]);  // every event at or before the mark is in
+                for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j], sodv);  // every event at or before the mark is in
                 if (e.t >= 0 && e.kind >= 0 && e.kind < 4) cnt[e.kind] += 1;
                 if (e.kind == 0) st.lv = levels.row(e.f[9]);
                 if (e.kind == 0) on_snap(st, cr, e.t, e.s, e.lsod, e.price, e.f[0], e.f[1], e.f[2], e.f[3], e.f[4], e.f[5], e.f[6], e.f[7], e.f[8]);
@@ -416,7 +453,7 @@ int main(int argc, char** argv) {
                 else if (e.kind == 3) on_cancel(st, cr, e.t, e.s);
                 else on_order(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 if (rows_out && e.kind == 0 && e.s >= row_lo && e.s < row_hi) {  // the row PM scores on this snapshot, after it is applied
-                    mark_values(st, cnt, all.data(), e.t);
+                    mark_values(st, cnt, all.data(), e.t, sodv);
                     const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
                     rbuf.push_back(0.0);
                     std::memcpy(&rbuf.back(), &sid64, 8);
@@ -426,7 +463,7 @@ int main(int argc, char** argv) {
                     for (int c : col_at) rbuf.push_back(c >= 0 ? all[static_cast<std::size_t>(c)] : qnan);
                 }
             }
-            for (; j < nm; ++j) mark_values(st, cnt, mrow + j * nk, marks[j]);
+            for (; j < nm; ++j) mark_values(st, cnt, mrow + j * nk, marks[j], sodv);
             if (!rbuf.empty()) {
                 std::lock_guard<std::mutex> g(rows_mu);
                 rows_f.write(reinterpret_cast<const char*>(rbuf.data()), static_cast<std::streamsize>(rbuf.size() * 8));

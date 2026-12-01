@@ -45,6 +45,13 @@ ZZQI / ZZAL / ZZXC samplerS, CED SOD), lgbpred against out_r1. Done 2026-12-01: 
 (`run_cpp.py --matrix <featFile>` -> matrix_<D>.parquet keyed (sid, src_epoch), one row per snapshot with exchange time
 09:30:00 .. 14:56:59, featFile order, NaN for a column the engine has no key of that exact name; coverage_<D>.tsv per column).
 Coverage by exact name on 1126 (97, gain_share over the 12 tk5m/202611 files): 34 of 209 columns, 11.79% of gain.
+Start-of-day constants (2026-12-01): `research/engine/sod.py` reads PM's own prod layout with {D} = the trading day (sod naming)
+-- CEDxr4d/sod/barra/{D}_stats.nc, hstats/sod/HS300/{ZZSQ,ZZDS}/{D}/samplerS.nc -- into sod.bin; engine `--sod` (run_cpp
+`--sod-prod <prod root>`) adds one column per key, 0 while the trading clock is <= 0 (slot 8), NaN for a stock not in the file.
+Keys: zzpe.a..e (spec), zzel.a = ZZDS msr / zzel.b = barra SRisk (guessed: pm_factors/decoded.py has them swapped), zzop.h/i/j =
+ZZSQ ab / a / b (guessed: the I index is open), zzzl.beta = PBeta (ZZZL input). Not covered by this loader: ZZZL's refs (stsfile
+daily dict + ret_adj chain) and its live index feed (399300.SZ, not in the lake's events), ZZOP a..g (order ids / ages, step 3),
+ZZRO (per-level book, step 3, not a start-of-day input).
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

@@ -1,0 +1,98 @@
+r"""Start-of-day constants for the engine (sod.bin): the per-stock values PM's terms read once at start-up, under PM's output names.
+
+Files are opened the way PM's cfg names them, under its prod root, with {D} = the trading day (sod naming: a file named D
+holds what was known at the end of D-1):
+  barra   <prod>/CEDxr4d/sod/barra/{D}_stats.nc          (ZZPE styles, ZZEL SRisk, ZZZL PBeta)
+  ZZSQ    <prod>/hstats/sod/HS300/ZZSQ/{D}/samplerS.nc   (ZZOP's order-age priors ab / a / b)
+  ZZDS    <prod>/hstats/sod/HS300/ZZDS/{D}/samplerS.nc   (ZZEL's msr)
+Each output is one row of TABLE: (engine key, source, variable, status). status 'spec' = the source and variable are decoded;
+'guessed' = something about the source is still open (see docs/specs). The engine exposes every key as a --marks / --rows
+column, 0 before the open (PM's slot 8 gate), and NaN for a stock the file does not have.
+
+    python research/engine/sod.py --date 20261126 --prod /work/crucible_data/prodfiles_224 --out work/20261126/sod.bin
+"""
+
+from __future__ import annotations
+
+import argparse
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pm_factors"))
+from decoded import _nc_table  # noqa: E402  (x[S, 0, I, V] by S code -> {V: value})
+
+SOURCES = {
+    "barra": "CEDxr4d/sod/barra/{D}_stats.nc",
+    "ZZSQ": "hstats/sod/HS300/ZZSQ/{D}/samplerS.nc",
+    "ZZDS": "hstats/sod/HS300/ZZDS/{D}/samplerS.nc",
+}
+
+# engine key, source, variable in that file, status (docs/specs/<FAM>.md)
+TABLE = [
+    ("zzpe.a", "barra", "STREVRS", "spec"),
+    ("zzpe.b", "barra", "RESVOL", "spec"),
+    ("zzpe.c", "barra", "MOMENTUM", "spec"),
+    ("zzpe.d", "barra", "LIQUIDTY", "spec"),
+    ("zzpe.e", "barra", "EARNYILD", "spec"),
+    ("zzel.a", "ZZDS", "msr", "guessed"),  # STATUS.md / ZZEL.md; pm_factors/decoded.py has a and b the other way round
+    ("zzel.b", "barra", "SRisk", "guessed"),
+    ("zzop.h", "ZZSQ", "ab", "guessed"),  # ZZOP.md open: the I index inside ZZSQ (r230's I = 0 of D-1 did not match)
+    ("zzop.i", "ZZSQ", "a", "guessed"),
+    ("zzop.j", "ZZSQ", "b", "guessed"),
+    ("zzzl.beta", "barra", "PBeta", "spec"),  # input of ZZZL (not an output; ZZZL also needs the live index, not built)
+]
+
+
+def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, list[float]], list[str]]:
+    """(keys, sid -> values in key order, notes): every TABLE row whose file exists; a missing file is a note, not an error."""
+    tabs, notes = {}, []
+    for src, tmpl in SOURCES.items():
+        p = prod / tmpl.format(D=date)
+        if p.exists():
+            tabs[src] = _nc_table(p, i_slot if src != "barra" else 0)
+            notes.append(f"{src}: {p} ({len(tabs[src])} stocks)")
+        else:
+            notes.append(f"{src}: MISSING {p}")
+    keys = [k for k, src, _, _ in TABLE if src in tabs]
+    sids = sorted({s for t in tabs.values() for s in t})
+    vals = {}
+    for s in sids:
+        row = []
+        for k, src, var, _ in TABLE:
+            if src in tabs:
+                kv = tabs[src].get(s)
+                if kv is not None and var not in kv:
+                    raise SystemExit(f"{SOURCES[src]}: no variable {var!r} (has {sorted(kv)[:12]} ...)")
+                row.append(kv[var] if kv is not None else float("nan"))
+        vals[s] = row
+    return keys, vals, notes
+
+
+def write(keys: list[str], vals: dict[int, list[float]], dst: Path) -> int:
+    """sod.bin: "CRUSD001", n_keys (u32), pad, keys length (u64), keys (newline-joined), n_sids (u64), then sid (i64) + values."""
+    text = "".join(k + "\n" for k in keys).encode()
+    with dst.open("wb") as f:
+        f.write(b"CRUSD001" + struct.pack("<II", len(keys), 0) + struct.pack("<Q", len(text)) + text + struct.pack("<Q", len(vals)))
+        for s, row in vals.items():
+            f.write(struct.pack("<q", s) + np.asarray(row, "<f8").tobytes())
+    return len(vals)
+
+
+def main() -> None:
+    """CLI entry point."""
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--date", type=int, required=True)
+    ap.add_argument("--prod", type=Path, required=True, help="PM's prod root (the cfg's prod_root, or 97's copy of it)")
+    ap.add_argument("--i-slot", type=int, default=0, help="I index read from the samplerS files (ZZOP.md: still open)")
+    ap.add_argument("--out", type=Path, required=True)
+    a = ap.parse_args()
+    keys, vals, notes = load(a.date, a.prod, a.i_slot)
+    print("\n".join(notes))
+    print(f"{write(keys, vals, a.out)} stocks x {len(keys)} keys -> {a.out}")
+
+
+if __name__ == "__main__":
+    main()
