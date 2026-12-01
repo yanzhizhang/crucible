@@ -18,6 +18,7 @@ the row; ``--local-source first`` uses first_local_ns throughout. Only ``*_stock
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -82,8 +83,21 @@ def recv(path: Path, local_src: str) -> str:
     return f"coalesce(local_{local_src}, first_local_ns)"
 
 
+def ready(date: int, tables: tuple[str, ...], lake: Path = LAKE) -> None:
+    """Stop unless tickaudit's day marker _ready/day=D.json exists and lists tick data and each merged table we read."""
+    mk = lake / "_ready" / f"day={date}.json"
+    if not mk.exists():
+        raise SystemExit(f"{mk} missing: tickaudit has not finished {date} (or it failed)")
+    t = json.loads(mk.read_text()).get("tables") or {}
+    merged_t = [str(x) for x in t.get("merged") or []]
+    lack = [n for n in tables if not any(n in x for x in merged_t)]
+    if not t.get("tick") or lack:
+        raise SystemExit(f"{mk}: tick {len(t.get('tick') or [])} entries, merged {merged_t}; missing {lack}")
+
+
 def check(date: int, snap_src: str, lake: Path = LAKE) -> list[Path]:
     """Every input file of the day, or stop naming the missing ones."""
+    ready(date, ("sse_tick", "szse_order", "szse_trade"), lake)
     need = [merged(t, date, lake) for t in ("sse_tick", "szse_order", "szse_trade")] + \
            [snap(t, date, snap_src, lake) for t in ("sse_snap", "szse_snap")]
     miss = [str(p) for p in need if not p.exists()]
