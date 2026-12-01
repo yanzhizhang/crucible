@@ -41,7 +41,10 @@ in the spec):
   ZZPK, ZZUP, ZZVX, ZZXO, ZZBA, ZZCB, ZZTS, ZZKO, ZZJA, ZZHK, ZZZS, ZZWF, ZZRG, ZZOW, ZZOE.
 Coded in the engine: ZZQF (outputs), plus the state of the "exact" rows in the table below. Engine infrastructure still needed for the
 matrix: full-depth price book and order-queue book (with arrival times), prior-day table readers (ZZDS / ZZMS / ZZWA / ZZUG / ZZVC /
-ZZQI / ZZAL / ZZXC samplerS, CED SOD), PM's alpha sampling grid, the matrix writer in featFile order + lgbpred against out_r1.
+ZZQI / ZZAL / ZZXC samplerS, CED SOD), lgbpred against out_r1. Done 2026-12-01: PM's alpha grid + the matrix writer
+(`run_cpp.py --matrix <featFile>` -> matrix_<D>.parquet keyed (sid, src_epoch), one row per snapshot with exchange time
+09:30:00 .. 14:56:59, featFile order, NaN for a column the engine has no key of that exact name; coverage_<D>.tsv per column).
+Coverage by exact name on 1126 (97, gain_share over the 12 tk5m/202611 files): 34 of 209 columns, 11.79% of gain.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

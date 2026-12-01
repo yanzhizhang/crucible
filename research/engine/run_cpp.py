@@ -9,6 +9,10 @@ into ``<work>/<date>/``, build ``cpp/build/engine`` if it is missing or older th
 ``--marks five`` (or a comma list of trading-clock seconds) also writes the state as of each 5-minute mark (09:35 ... 14:55,
 every event received by the mark applied) to ``<out>/marks_<date>.parquet``: one row per (sid, mark), each rule as
 ``<name>.sum`` with ``<name>.wgt`` = 1, the running scalars, and event counts since 09:30 -- ``ic_score``'s state input.
+
+``--matrix <featFile csv>`` also writes PM's model matrix (``matrix.py``): the featFile's columns in order at every snapshot
+with exchange time 09:30:00 .. 14:56:59, keyed (sid, src_epoch), NaN where the engine has no such key, to
+``<out>/matrix_<date>.parquet`` + ``<out>/coverage_<date>.tsv``.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ import polars as pl
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lake as L  # --lake: tickaudit's merged ticks
+import matrix as MX  # --matrix: PM's model matrix on its snapshot grid
 from export import load_events, write_band, write_chan, write_events, write_levels, write_prev, write_rules
 from rules import EMAS
 from run import CATALOG, DEFAULT_STOP, load_prev
@@ -122,6 +127,9 @@ def main() -> None:
     ap.add_argument("--chan-hist", default="auto", help="where the previous days' highs / lows come from (zzeg.c): auto = the catalog's source first, "
                     "or a comma list of raw dirs under /work/crucible_data; 'none' = no channel")
     ap.add_argument("--marks", help="'five' (09:35 ... 14:55), 'rand:N[:seed]' or trading-clock seconds a,b,...: also the state at each mark")
+    ap.add_argument("--matrix", type=Path, help="featFile csv (lgb_fn_v1_209_cte.csv): also write the model matrix + coverage report")
+    ap.add_argument("--alias", type=Path, help="--matrix: 'featFile name<TAB>engine key' lines for a decoded name that differs")
+    ap.add_argument("--gain", type=Path, help="--matrix: 'col<TAB>gain' per column, adds gain shares to the coverage report")
     ap.add_argument("--pm-mp", type=Path, help="PM's own feed: the decoded .mp cache dir (mp_load.py) instead of the catalog's ticks")
     ap.add_argument("--lake", type=Path, help="read tickaudit's lake (e.g. /work/tickaudit_lake) instead of --catalog: merged ticks + one source's snapshots")
     ap.add_argument("--snap-source", default="datayes", help="--lake: the tick/ source the snapshots come from (not merged yet)")
@@ -181,7 +189,14 @@ def main() -> None:
     marks = mark_grid(a.marks) if a.marks else None
     if marks is not None:
         cmd += ["--marks", ",".join(repr(float(x)) for x in marks), "--marks-out", str(work / "marks.bin")]
+    names = MX.feature_names(a.matrix) if a.matrix else None
+    if names is not None:
+        MX.write_cols(names, MX.read_alias(a.alias), work / "cols.txt")
+        cmd += ["--rows", str(work / "rows.bin"), "--cols", str(work / "cols.txt")]
     subprocess.run(cmd, check=True)
+    if names is not None:
+        MX.build(work / "rows.bin", int(a.date), names, a.out, a.gain)
+        (work / "rows.bin").unlink()
     if marks is not None:
         a.out.mkdir(parents=True, exist_ok=True)
         mk = read_marks(work / "marks.bin")

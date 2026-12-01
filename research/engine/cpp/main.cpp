@@ -2,6 +2,8 @@
 //   engine <events.bin> <rules.tsv | -> <out.json> [--prev prev.bin] [--chan chan.bin] [--band band.bin] [--threads N] [--marks t1,t2,... --marks-out marks.bin]
 // rules.tsv "-" = the built-in table of the family classes (families/*.hpp); engine --print-rules prints it.
 // --marks also writes the state as of each trading-clock mark (every event with t <= mark applied) for the model scan.
+// --rows rows.bin --cols cols.txt [--rows-window a,b]: after every snapshot with exchange second in [a, b) (default
+// 09:30:00 .. 14:57:00), one row of the cols.txt keys (one mark key per line, in order; a key the engine lacks = NaN).
 #include <cstdlib>
 #include <array>
 #include <fcntl.h>
@@ -17,6 +19,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -276,6 +279,9 @@ int main(int argc, char** argv) {
     const char* band_path = nullptr;
     const char* levels_path = nullptr;
     const char* marks_out = nullptr;
+    const char* rows_out = nullptr;
+    const char* cols_path = nullptr;
+    double row_lo = 34200.0, row_hi = 53820.0;  // exchange seconds 09:30:00 .. 14:57:00 (PM's alpha window ends 14:56:59)
     std::vector<double> marks;
     int threads = static_cast<int>(std::thread::hardware_concurrency());
     for (int i = 4; i < argc; ++i) {
@@ -285,6 +291,14 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--levels") && i + 1 < argc) levels_path = argv[++i];
         else if (!std::strcmp(argv[i], "--threads") && i + 1 < argc) threads = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--marks-out") && i + 1 < argc) marks_out = argv[++i];
+        else if (!std::strcmp(argv[i], "--rows") && i + 1 < argc) rows_out = argv[++i];
+        else if (!std::strcmp(argv[i], "--cols") && i + 1 < argc) cols_path = argv[++i];
+        else if (!std::strcmp(argv[i], "--rows-window") && i + 1 < argc) {
+            if (std::sscanf(argv[++i], "%lf,%lf", &row_lo, &row_hi) != 2) {
+                std::fprintf(stderr, "--rows-window wants a,b (exchange seconds of day)\n");
+                return 2;
+            }
+        }
         else if (!std::strcmp(argv[i], "--marks") && i + 1 < argc) {
             std::istringstream ss(argv[++i]);
             for (std::string x; std::getline(ss, x, ',');) marks.push_back(std::stod(x));
@@ -292,6 +306,10 @@ int main(int argc, char** argv) {
     }
     if (marks.empty() != (marks_out == nullptr)) {
         std::fprintf(stderr, "--marks and --marks-out go together\n");
+        return 2;
+    }
+    if ((rows_out == nullptr) != (cols_path == nullptr)) {
+        std::fprintf(stderr, "--rows and --cols go together\n");
         return 2;
     }
     auto t0 = std::chrono::steady_clock::now();
@@ -325,6 +343,43 @@ int main(int argc, char** argv) {
     const std::vector<std::string> mkeys = mark_keys(rules);
     const std::size_t nk = mkeys.size(), nm = marks.size();
     std::vector<std::vector<double>> mout(nm ? ranges.size() : 0);
+    // --rows: each requested column's index into mark_keys (-1 = the engine has no such key, written as NaN).
+    std::vector<std::string> cols;
+    std::vector<int> col_at;
+    std::ofstream rows_f;
+    std::mutex rows_mu;
+    std::uint64_t n_rows = 0;
+    if (rows_out) {
+        std::ifstream cf(cols_path);
+        if (!cf) throw std::runtime_error(std::string("cannot open ") + cols_path);
+        for (std::string x; std::getline(cf, x);) {
+            if (!x.empty() && x.back() == '\r') x.pop_back();
+            cols.push_back(x);
+        }
+        std::unordered_map<std::string, int> at;
+        for (std::size_t i = 0; i < nk; ++i) at.emplace(mkeys[i], static_cast<int>(i));
+        for (const auto& c : cols) {
+            auto it = at.find(c);
+            col_at.push_back(it == at.end() ? -1 : it->second);
+        }
+        // "CRURW001", n_cols (u32), pad (u32), keys length (u64), keys (newline-joined), resolved flag per column (u8, padded
+        // to 8); then records until EOF: sid (i64), exchange second, trading clock, local second, the n_cols values.
+        rows_f.open(rows_out, std::ios::binary);
+        std::string keys;
+        for (const auto& c : cols) keys += c + '\n';
+        const std::uint32_t nc = static_cast<std::uint32_t>(cols.size()), pad = 0;
+        const std::uint64_t kl = keys.size();
+        rows_f.write("CRURW001", 8);
+        rows_f.write(reinterpret_cast<const char*>(&nc), 4);
+        rows_f.write(reinterpret_cast<const char*>(&pad), 4);
+        rows_f.write(reinterpret_cast<const char*>(&kl), 8);
+        rows_f.write(keys.data(), static_cast<std::streamsize>(kl));
+        std::string flags(cols.size(), '\0');
+        for (std::size_t i = 0; i < cols.size(); ++i) flags[i] = col_at[i] >= 0 ? 1 : 0;
+        flags.resize((flags.size() + 7) / 8 * 8, '\0');
+        rows_f.write(flags.data(), static_cast<std::streamsize>(flags.size()));
+    }
+    const std::size_t nc = cols.size(), rec_len = 4 + nc;
     std::atomic<std::size_t> next{0};
     auto work = [&] {
         for (std::size_t r; (r = next.fetch_add(1)) < ranges.size();) {
@@ -350,6 +405,7 @@ int main(int argc, char** argv) {
                 mout[r].assign(nm * nk, qnan);
                 mrow = mout[r].data();
             }
+            std::vector<double> all(rows_out ? nk : 0), rbuf;  // one full mark row, then this stock's selected rows
             for (std::uint64_t i = ranges[r].first; i < ranges[r].second; ++i) {
                 const event& e = ev[i];
                 for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j]);  // every event at or before the mark is in
@@ -359,8 +415,23 @@ int main(int argc, char** argv) {
                 else if (e.kind == 1) on_trade(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 else if (e.kind == 3) on_cancel(st, cr, e.t, e.s);
                 else on_order(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
+                if (rows_out && e.kind == 0 && e.s >= row_lo && e.s < row_hi) {  // the row PM scores on this snapshot, after it is applied
+                    mark_values(st, cnt, all.data(), e.t);
+                    const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
+                    rbuf.push_back(0.0);
+                    std::memcpy(&rbuf.back(), &sid64, 8);
+                    rbuf.push_back(e.s);
+                    rbuf.push_back(e.t);
+                    rbuf.push_back(e.lsod);
+                    for (int c : col_at) rbuf.push_back(c >= 0 ? all[static_cast<std::size_t>(c)] : qnan);
+                }
             }
             for (; j < nm; ++j) mark_values(st, cnt, mrow + j * nk, marks[j]);
+            if (!rbuf.empty()) {
+                std::lock_guard<std::mutex> g(rows_mu);
+                rows_f.write(reinterpret_cast<const char*>(rbuf.data()), static_cast<std::streamsize>(rbuf.size() * 8));
+                n_rows += rbuf.size() / rec_len;
+            }
             out[r] = dump(st, rules);
         }
     };
@@ -394,6 +465,11 @@ int main(int argc, char** argv) {
             g.write(reinterpret_cast<const char*>(&sid), 8);
             g.write(reinterpret_cast<const char*>(mout[r].data()), static_cast<std::streamsize>(nm * nk * 8));
         }
+    }
+    if (rows_out) {
+        std::size_t hit = 0;
+        for (int c : col_at) hit += c >= 0;
+        std::printf("engine: %llu rows x %zu columns (%zu known to the engine) -> %s\n", static_cast<unsigned long long>(n_rows), nc, hit, rows_out);
     }
     double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("engine: %zu stocks, %llu events, %zu rules, %d threads, %.2fs\n", ranges.size(),
