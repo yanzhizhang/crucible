@@ -1,10 +1,12 @@
 r"""Grade every model column: PM's own input rows (lgbm_capture.so's capture.bin) against the engine's matrix_<D>.parquet.
 
-1. capture.bin -> one input row per scored snapshot, grouped by call structure (--fits predictions per row; batch calls
-   paired row by row), never by content. Each row's ensemble = the plain mean of its fits' predictions (w = 1/3 each).
-2. Align with PM's alpha.parquet of the same run: rows are taken in file order and the ensemble is checked against the
-   parquet's alpha (bit-identical share and max |diff| are reported; the grading refuses to go on below --min-align).
-   Each captured row thus gets (sid, src_epoch).
+1. capture.bin -> PM's input rows. PM predicts from ~20 threads (one PredictForMat call per row and fit), so records of
+   different rows interleave: the --fits predictions of a row are grouped by identical input CONTENT (every record carries
+   its booster handle, row and prediction), and each group's ensemble is matched to the replay's alpha.parquet BY VALUE,
+   bit for bit; the ensemble formula (order and form of the 1/3-weighted sum) is the one that reproduces alpha on a sample.
+   Identical-input snapshots have identical predictions and map to every alpha row with that value. Each matched row thus
+   gets (sid, src_epoch); the grading refuses to go on below --min-align matched. (--by-order: the old order-based
+   grouping for single-threaded captures.)
 3. Join the engine's matrix on (sid, src_epoch) and grade each featFile column (Column_i = featFile data row i):
    exact = bit-identical (NaN == NaN), close = |diff| <= --close (relative to max(1, |PM|)), then max / median |diff|,
    PM-NaN vs engine-finite counts. Writes grade_<D>.tsv; a column the engine does not build is 'not built'.
@@ -91,6 +93,94 @@ def read_capture(path: Path, nfit: int = 3) -> tuple[np.ndarray, list[list[float
     return (np.vstack(rows) if rows else np.zeros((0, 0))), preds
 
 
+def read_by_content(path: Path, nfit: int, alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray, str]:
+    """For captures whose threads interleave (PM predicts from ~20 worker threads, so a call's marker and row are not adjacent):
+    every row record carries (booster handle, row, prediction) atomically, so the nfit fits of a row are grouped by identical
+    input CONTENT, and each group's ensemble is matched to the alpha values bit for bit. Identical-input snapshots get identical
+    predictions and map to every alpha row with that value. The ensemble formula is chosen on a sample: the one that
+    reproduces alpha exactly. Returns (alpha row index per matched row, feature rows, formula)."""
+    import hashlib
+    import itertools
+    import mmap
+
+    f = path.open("rb")
+    b = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+    groups: dict[bytes, list] = {}  # key -> [offset of a full copy of the row, [(handle, pred), ...]]
+    o, ncol, last_key, last_off = 0, None, None, None
+    n = len(b)
+    while o < n:
+        tag = struct.unpack_from("<Q", b, o)[0]
+        if tag in (11, 12, 13):
+            h, out = struct.unpack_from("<Qd", b, o + 8)
+            groups[last_key][1].append((h, out))
+            o += 24
+            continue
+        if tag == 4:
+            o += 32
+            continue
+        if tag not in (1, 2, 3):
+            raise SystemExit(f"{path}: bad record tag {tag} at byte {o}")
+        h, _dt, nc, out = struct.unpack_from("<QiId", b, o + 8)
+        if o + 32 + 8 * nc > n:
+            break
+        ncol = ncol or nc
+        last_off = o + 32
+        last_key = hashlib.blake2b(b[last_off:last_off + 8 * nc], digest_size=16).digest()
+        g = groups.get(last_key)
+        if g is None:
+            groups[last_key] = [last_off, [(h, out)]]
+        else:
+            g[1].append((h, out))
+        o += 32 + 8 * nc
+    keys = list(groups)
+    print(f"capture: {len(keys)} distinct input rows, ncol {ncol}; records per row {sorted({len(groups[k][1]) for k in keys})[:8]}")
+    aval = {}
+    for i, v in enumerate(alpha.tolist()):
+        aval.setdefault(v, []).append(i)
+    w = 1.0 / nfit
+
+    def fits_of(g):  # the first prediction of each distinct handle, in handle order
+        seen = {}
+        for h, out in g[1]:
+            seen.setdefault(h, out)
+        return [seen[h] for h in sorted(seen)]
+
+    forms = {}
+    for perm in itertools.permutations(range(nfit)):
+        forms[f"sum/{nfit} {perm}"] = (lambda p, perm=perm: sum(p[i] for i in perm) / nfit)
+        def wsum(p, perm=perm):
+            acc = 0.0
+            for i in perm:
+                acc += p[i] * w
+            return acc
+        forms[f"sum w*p {perm}"] = wsum
+    sample = [fits_of(groups[k]) for k in keys[:: max(1, len(keys) // 20000)]]
+    sample = [p for p in sample if len(p) == nfit]
+    score = {nm: sum(fn(p) in aval for p in sample) / max(1, len(sample)) for nm, fn in forms.items()}
+    best = max(score, key=score.get)
+    print("ensemble formulas, share of sampled rows found in alpha bit for bit: " + ", ".join(f"{k} {v:.4f}" for k, v in sorted(score.items(), key=lambda x: -x[1])[:4]))
+    fn = forms[best]
+    idx, offs, miss, odd = [], [], 0, 0
+    for k in keys:
+        p = fits_of(groups[k])
+        if len(p) != nfit:
+            odd += 1
+            continue
+        rows = aval.get(fn(p))
+        if not rows:
+            miss += 1
+            continue
+        for r in rows:
+            idx.append(r)
+            offs.append(groups[k][0])
+    print(f"matched {len(set(idx))} of {len(alpha)} alpha rows; {miss} input rows whose ensemble is not an alpha value; "
+          f"{odd} with a fit count != {nfit}")
+    X = np.empty((len(offs), ncol))
+    for i, off in enumerate(offs):
+        X[i] = np.frombuffer(b, "<f8", ncol, off)
+    return np.asarray(idx), X, best
+
+
 def main() -> None:
     """CLI entry point."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -99,27 +189,43 @@ def main() -> None:
     ap.add_argument("--matrix", type=Path, required=True)
     ap.add_argument("--feature-csv", type=Path, default=Path("/work/crucible_data/prod_models/lgb_fn_v1_209_cte.csv"))
     ap.add_argument("--date", type=int, required=True)
+    ap.add_argument("--by-order", action="store_true", help="group fits by call order and align rows to alpha by position "
+                    "(single-threaded captures only); default: group by input content and match alpha by value")
     ap.add_argument("--fits", type=int, default=3, help="predictions per row (the ensemble's fits)")
     ap.add_argument("--close", type=float, default=1e-9, help="'close' tolerance, relative to max(1, |PM|)")
     ap.add_argument("--min-align", type=float, default=0.99, help="required share of rows whose ensemble equals the alpha")
     ap.add_argument("--out", type=Path, default=Path("."))
     a = ap.parse_args()
     names = feature_names(a.feature_csv)
-    X, preds = read_capture(a.capture, a.fits)
+    al = pl.read_parquet(a.alpha)
+    by_content = not a.by_order
+    if not by_content:
+        try:
+            X, preds = read_capture(a.capture, a.fits)
+        except SystemExit as e:
+            print(f"structural grouping failed ({e}); grouping by content")
+            by_content = True
+    if by_content:
+        idx, X, form = read_by_content(a.capture, a.fits, al["alpha"].to_numpy())
+        print(f"ensemble formula: {form}")
+        if len(set(idx.tolist())) < a.min_align * al.height:
+            raise SystemExit("too few alpha rows matched: inspect before grading")
+        key = al.select("sid", "src_epoch")[idx.tolist()]
+    else:
+        nfit = sorted({len(p) for p in preds})
+        ens = np.array([sum(p) / len(p) for p in preds])
+        print(f"capture: {len(X)} rows, fits per row {nfit}; alpha.parquet: {al.height} rows")
+        n = min(len(X), al.height)
+        pa = al["alpha"].to_numpy()[:n]
+        same = float(np.mean(ens[:n] == pa)) if n else 0.0
+        print(f"alignment by order: {same:.4%} bit-identical ensemble vs alpha, max |diff| {np.nanmax(np.abs(ens[:n] - pa)) if n else 0:.3g}")
+        if same < a.min_align:
+            raise SystemExit("rows do not line up with alpha.parquet in order: inspect before grading (fits per row, order)")
+        X = X[:n]
+        key = al.select("sid", "src_epoch").head(n)
     if X.shape[1] != len(names):
         raise SystemExit(f"capture has {X.shape[1]} columns, featFile {len(names)}")
-    nfit = sorted({len(p) for p in preds})
-    ens = np.array([sum(p) / len(p) for p in preds])
-    al = pl.read_parquet(a.alpha)
-    print(f"capture: {len(X)} rows, fits per row {nfit}; alpha.parquet: {al.height} rows")
-    n = min(len(X), al.height)
-    pa = al["alpha"].to_numpy()[:n]
-    same = float(np.mean(ens[:n] == pa)) if n else 0.0
-    print(f"alignment by order: {same:.4%} bit-identical ensemble vs alpha, max |diff| {np.nanmax(np.abs(ens[:n] - pa)) if n else 0:.3g}")
-    if same < a.min_align:
-        raise SystemExit("rows do not line up with alpha.parquet in order: inspect before grading (fits per row, order)")
-    key = al.select("sid", "src_epoch").head(n)
-    pm = key.with_columns([pl.Series(nm, X[:n, i]) for i, nm in enumerate(names)])
+    pm = key.with_columns([pl.Series(nm, X[:, i]) for i, nm in enumerate(names)])
     en = pl.read_parquet(a.matrix)
     j = pm.join(en.select(["sid", "src_epoch"] + [c for c in names if c in en.columns]), on=["sid", "src_epoch"], how="left", suffix="_eng")
     print(f"joined {j.height} PM rows to the engine matrix ({en.height} rows)")

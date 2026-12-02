@@ -10,7 +10,8 @@
 // batch PredictForMat call (handle = the Booster; every row of the matrix is recorded, in row order). A prediction whose
 // input row is byte-identical to the previous record's (the 3 fits of one row) is written short: tag + 10 (11 / 12 / 13),
 // handle, f64 out, no row (a storage saving only: the reader expands it back into its own entry). Each batch call is preceded
-// by a marker record: tag 4 | u64 handle | i32 nrow | i32 ncol | f64 0. Only the first output value is kept (one number per row for a regression model).
+// by a marker record: tag 4 | u64 handle | i32 nrow | i32 ncol | f64 calling thread id; a call's marker and rows are written
+// under one lock (from bcf751a on they were not: PM's ~20 threads interleaved them; grade.py --by-content reads such files). Only the first output value is kept (one number per row for a regression model).
 // Flushed every 4096 records and at exit; a process killed hard can lose the last block.
 // Signatures: PM's libregression imports ...SingleRowFastInit, which exists only from LightGBM 3.1; start_iteration is in every
 // predict call since 3.0, so the start_iteration forms below are the ones that library was built against.
@@ -21,6 +22,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 #define C_API_DTYPE_FLOAT32 0
 #define C_API_DTYPE_FLOAT64 1
@@ -51,17 +54,15 @@ static FILE* out_file(void) {
     return out_f;
 }
 
-static void put(uint64_t tag, void* h, int dtype, int64_t ncol, const void* data, double out) {
+// put_locked: the caller holds mu (a batch call writes its marker and all its rows under ONE lock, so threads cannot
+// interleave inside a call).
+static void put_locked(uint64_t tag, void* h, int dtype, int64_t ncol, const void* data, double out) {
     if (ncol <= 0 || ncol > 100000) return;
-    pthread_mutex_lock(&mu);
     FILE* f = out_file();
     if (f) {
         uint64_t hh = (uint64_t)(uintptr_t)h;
         double* row = (double*)malloc((size_t)ncol * 8);
-        if (!row) {
-            pthread_mutex_unlock(&mu);
-            return;
-        }
+        if (!row) return;
         for (int64_t i = 0; i < ncol; ++i)
             row[i] = dtype == C_API_DTYPE_FLOAT32 ? (double)((const float*)data)[i] : ((const double*)data)[i];
         if (prev && prev_n == ncol && memcmp(prev, row, (size_t)ncol * 8) == 0) {
@@ -84,6 +85,11 @@ static void put(uint64_t tag, void* h, int dtype, int64_t ncol, const void* data
         }
         if ((++n_rec & 4095) == 0) fflush(f);
     }
+}
+
+static void put(uint64_t tag, void* h, int dtype, int64_t ncol, const void* data, double out) {
+    pthread_mutex_lock(&mu);
+    put_locked(tag, h, dtype, ncol, data, out);
     pthread_mutex_unlock(&mu);
 }
 
@@ -168,21 +174,20 @@ int LGBM_BoosterPredictForMat(void* h, const void* data, int dtype, int32_t nrow
     if (r != 0 || nrow <= 0 || ncol <= 0 || !out_result) return r;
     const int64_t per = (out_len && *out_len >= nrow && *out_len % nrow == 0) ? *out_len / nrow : 1;  // outputs per row
     const size_t w = dtype == C_API_DTYPE_FLOAT32 ? 4 : 8;
-    pthread_mutex_lock(&mu);
+    char* row = (char*)malloc((size_t)ncol * w);
+    if (!row) return r;
+    pthread_mutex_lock(&mu);  // marker + rows of this call under one lock (PM predicts from many threads)
     FILE* f = out_file();
-    if (f) {  // the call marker, so the reader can pair row i of the fits' calls
+    if (f) {  // the call marker; its f64 field carries the calling thread's id
         uint64_t tag = 4, hh = (uint64_t)(uintptr_t)h;
         int32_t nr = nrow, nc = ncol;
-        double z = 0;
+        double tid = (double)syscall(SYS_gettid);
         fwrite(&tag, 8, 1, f);
         fwrite(&hh, 8, 1, f);
         fwrite(&nr, 4, 1, f);
         fwrite(&nc, 4, 1, f);
-        fwrite(&z, 8, 1, f);
+        fwrite(&tid, 8, 1, f);
     }
-    pthread_mutex_unlock(&mu);
-    char* row = (char*)malloc((size_t)ncol * w);
-    if (!row) return r;
     for (int32_t i = 0; i < nrow; ++i) {
         if (row_major) {
             memcpy(row, (const char*)data + (size_t)i * (size_t)ncol * w, (size_t)ncol * w);
@@ -190,8 +195,9 @@ int LGBM_BoosterPredictForMat(void* h, const void* data, int dtype, int32_t nrow
             for (int32_t j = 0; j < ncol; ++j)
                 memcpy(row + (size_t)j * w, (const char*)data + ((size_t)j * (size_t)nrow + (size_t)i) * w, w);
         }
-        put(3, h, dtype, ncol, row, out_result[(size_t)i * (size_t)per]);
+        put_locked(3, h, dtype, ncol, row, out_result[(size_t)i * (size_t)per]);
     }
+    pthread_mutex_unlock(&mu);
     free(row);
     return r;
 }
