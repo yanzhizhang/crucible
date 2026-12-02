@@ -402,6 +402,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : zzxt::out_names()) k.push_back(nm);  // ZZXT (families/zzxt.hpp)
     for (const auto& nm : zzpz::out_names()) k.push_back(nm);  // ZZPZ (families/zzpz.hpp)
     for (const auto& nm : zzwj::out_names()) k.push_back(nm);  // ZZWJ (families/zzwj.hpp)
+    for (const auto& nm : zzho::out_names()) k.push_back(nm);  // ZZHO (families/zzho.hpp)
   // ZZRG / ZZZS (families/zzrg.hpp)  // ZZGH slot 7 (families/zzgh.hpp)  // ZZJX / ZZSF (families/zzjx.hpp)  // ZZYJ / ZZLK (families/zzyj.hpp): book vs ZZUG band  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
@@ -427,7 +428,7 @@ double ratio(const double* v) { return v[0] + v[1] ? (v[0] - v[1]) / (v[0] + v[1
 // One --marks row in mark_keys order; cnt = events per kind with t >= 0.
 // Families HELD until every guessed detail is confirmed from the asm (user, 2026-12-03: "no guesses, just facts"): their
 // columns are NaN (= not built in the grade). Remove a stem here once its confirm-list items are read exactly.
-const char* const held_families[] = {"zzqo", "zzoe", "zzso", "zzbs", "zzwf", "zzxt",
+const char* const held_families[] = {"zzqo", "zzoe", "zzso", "zzho", "zzbs", "zzwf", "zzxt",
                                      // flagged guesses in older families (user 2026-12-03: "flagged guess till solved")
                                      "zzbo", "zzwa", "zzzl", "zzow", "zzhi", "zzpp", "zzuc", "zzro", "zzag", "zzaa", "zzal",
                                      "zzgh", "zzdw", "zzie", "zzxo", "zzyj", "zzlk", "zzfb", "zzui", "zzqf", "zzmh",
@@ -513,6 +514,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     o = std::get<zzxt>(st.fams).outputs(o, st, tm);
     o = std::get<zzpz>(st.fams).outputs(o, tm);
     o = std::get<zzwj>(st.fams).outputs(o, st, tm);
+    o = std::get<zzho>(st.fams).outputs(o, st, tm);
     *o++ = std::get<zzxu_pm>(st.fams).mh_out(tm);  // ZZMH from the carried PM Ema (families/zzxu_pm.hpp), not the rule
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);
