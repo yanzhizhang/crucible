@@ -238,10 +238,10 @@ struct outs : family {
         return a ? tp.ask : (b ? tp.bid : std::nan(""));
     }
     static bool in_window(double lsod) { return (34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150); }
-    // PM's rec+0x20 (epoch s, the clock of ZZSO / ZZOE / ZZRB / ZZPZ): which feed stamp it is is UNREAD (a qtapi struct
-    // field); CRUCIBLE_REC20=exchange takes the exchange second, default the local one. The final grade runs both.
+    // PM's rec+0x20 (epoch s; the clock of ZZSO / ZZOE / ZZRB and the slot-5 gate of ZZPZ / ZZYG / ZZWJ) = the EXCHANGE
+    // stamp: settled by grade (1202, A vs B: zzrb .048 -> .498, zzwj up on all four). CRUCIBLE_REC20=local for the old variant.
     static bool rec20_exchange() {
-        static const bool x = [] { const char* v = std::getenv("CRUCIBLE_REC20"); return v && std::string(v) == "exchange"; }();
+        static const bool x = [] { const char* v = std::getenv("CRUCIBLE_REC20"); return !(v && std::string(v) == "local"); }();
         return x;
     }
     static double rec20_tod(double lsod, double s) { return rec20_exchange() ? s : lsod; }

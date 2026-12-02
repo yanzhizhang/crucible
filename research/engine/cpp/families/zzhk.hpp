@@ -36,13 +36,14 @@ struct zzhk : family {
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
-        if (!std::isnan(rc("zzhk.hl")) && !std::isnan(rc("zzhk.lvlId"))) o.emplace_back("zzhk");
+        if (!std::isnan(rc("zzhk.hl")) && !std::isnan(rc("zzhk.lvlId")))  // out[0..5] = zzhk.a..f; the model reads zzhk.d
+            for (const char* c : {"a", "b", "c", "d", "e", "f"}) o.push_back(std::string("zzhk.") + c);
         return o;
     }
     double* outputs(double* o, const tape& tp, double t) const {
         if (!on) return o;
         if (!(t > 0)) {
-            *o++ = 0.0;
+            for (int i = 0; i < 6; ++i) *o++ = 0.0;
             return o;
         }
         double ca, cb;
@@ -66,8 +67,25 @@ struct zzhk : family {
         double sa = 0, sb = 0;
         for (long i = 0; i < na && i < static_cast<long>(qa.size()); ++i) sa += qa[static_cast<std::size_t>(i)];
         for (long i = 0; i < nb && i < static_cast<long>(qb.size()); ++i) sb += qb[static_cast<std::size_t>(i)];
-        const double x = (sb - sa) / (sb + sa);  // bid minus ask, qty sums (0xed07a..0xed0a7)
+        const double x = (sb - sa) / (sb + sa);  // out[0]: bid minus ask, qty sums (0xed07a..0xed0a7)
         *o++ = (std::isnan(x) || std::fabs(x) > 1.7976931348623157e308) ? 0.0 : x;
+        *o++ = std::nan("");  // out[1], out[2]: not read (unused by the model)
+        *o++ = std::nan("");
+        double best_ask = std::nan("");  // 0x89970: levels priced exactly 1e-6 or with qty 0 skipped
+        tp.book.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
+            if (std::isnan(best_ask) && px != 1e-6 && q != 0) best_ask = px;
+        });
+        double pb = std::nan(""), qmax = -1;  // j_b = argmax of the walked bid levels' qty, first max wins
+        tp.book.levels(hob::bid, -1, [&](double px, double q, int, const hob::level&) {
+            if (q > qmax) {
+                qmax = q;
+                pb = px;
+            }
+        });
+        const double d = std::log(pb / best_ask);  // out[3] = the model's zzhk.d (0xed152..0xed193)
+        *o++ = std::isfinite(d) ? d : 0.0;
+        *o++ = std::nan("");  // out[4], out[5]: not read (unused by the model)
+        *o++ = std::nan("");
         return o;
     }
 };
