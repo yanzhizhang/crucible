@@ -3,8 +3,8 @@
 // += qty (truncated), last = clk, flag -1. Once cum >= min(thrB, thrS) and flag < 0: a buy pushes when cum >= thrB, a sell
 // when cum >= thrS; push = flag 0 + Ema.push(clk, s). Entries with clk - last >= 5 s are evicted. Thresholds = ZZCR
 // samplerR (per stock) column q50 / q90 / q95 / q98 by lq of the BUY / SELL pair; no entry -> 0. Out = the decayed Ema sum
-// clipped to [-5, 5], 0 before the open. cfg zzwf.hl / lq. GUESSED: the pair = ps / pb (engine switch zzwf.pair_ab = 1 ->
-// as / ab); eviction runs before each trade; the push clock = the trade's local trading clock.
+// clipped to [-5, 5], 0 before the open. cfg zzwf.hl / lq. Pair from the ZZCR loader's read order: BUY = ps.q*, SELL =
+// as.q* (inferred; engine switch zzwf.pair 1 / 2 for the alternatives). GUESSED: eviction before each trade, the clock.
 #pragma once
 
 #include <algorithm>
@@ -37,10 +37,10 @@ struct zzwf : family {
         e.half = h;
         const int q = static_cast<int>(l);
         const std::string c = q == 50 ? "q50" : q == 90 ? "q90" : q == 95 ? "q95" : "q98";
-        const double ab = rc("zzwf.pair_ab");
-        const bool a = !std::isnan(ab) && ab != 0;
-        colb = (a ? "ab." : "pb.") + c;
-        cols = (a ? "as." : "ps.") + c;
+        const double pv = rc("zzwf.pair");  // engine-only switch: absent = ps / as (ZZCR read order, 792a9ab), 1 = pb / ps, 2 = ab / as
+        const int pr = std::isnan(pv) ? 0 : static_cast<int>(pv);
+        colb = (pr == 1 ? "pb." : pr == 2 ? "ab." : "ps.") + c;
+        cols = (pr == 1 ? "ps." : "as.") + c;
     }
     void thresholds(const tape& tp) {
         have = true;

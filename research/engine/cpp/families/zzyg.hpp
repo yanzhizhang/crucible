@@ -1,9 +1,9 @@
 // ZZYG (docs/specs/ZZYG.md formula-first 1826cdf) and ZZQO.e (docs/specs/ZZQO.md formula-first 880082c).
 // ZZYG: per snapshot (session windows) best bid / ask are appended; for entry i (hl = hls.i, window = btsList.i), the last
 // 3m of min(n, bts) entries (m = n / 3) are cut into three sums S1 < S2 < S3 -> up, S1 > S2 > S3 -> down, per side;
-// bank1[i].push((U - D) / (U + D)) (0 / 0 skipped). Out <term>.i.a = bank1[i] sum decayed to now; <term>.i.b = NaN (bank2's
+// bank1[i].push((bidUp - askUp) / (bidUp + askUp)) (neither rising: NaN, no push; 414b9d0). Out <term>.i.a = bank1[i] sum decayed to now; <term>.i.b = NaN (bank2's
 // A / B: GUESSED from 194c9c8 -- per entry bid1 / ask1 qty Emas (hls.i), A / B = sums of their means, x2 = (A - B) / (A + B)
-// pushed into every bank-2 entry; .b = decayed sum). GUESSED: U / D = bid + ask indicators, btsList bounds the window.
+// pushed into every bank-2 entry; .b = decayed sum). GUESSED: btsList bounds the window.
 // ZZQO.e: per new order, notional q * p by side (sell = -1 side), e = buy - sell over the interval since the last output
 // (reset after each output). GUESSED from the store survey (which entries, which reset) -- grade to confirm.
 #pragma once
@@ -74,7 +74,7 @@ struct zzyg : family {
             int ub, db, ua, da;
             trend(vb, e.bts, ub, db);
             trend(va, e.bts, ua, da);
-            const double U = ub + ua, D = db + da, x = (U - D) / (U + D);
+            const double x = static_cast<double>(ub - ua) / static_cast<double>(ub + ua);  // x1 (414b9d0): (bidUp - askUp) / (bidUp + askUp)
             if (std::isfinite(x)) e.b1.update(t, x);
         }
         double A = 0, B = 0;  // bank 2 (194c9c8): H updated from the first-level qty, A / B = sums of its means
