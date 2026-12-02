@@ -6,12 +6,14 @@
 //   LGBM_CAPTURE_OUT=/work/pmrun/<D>/capture.bin LD_PRELOAD=/work/.../lgbm_capture.so <PM's usual command>
 //
 // capture.bin: records of  u64 tag | u64 handle | i32 data_type | i32 ncol | f64 out | ncol values (f64; float32 rows are
-// widened) ; tag = 1 fast path (handle = the FastConfig), 2 plain single-row path (handle = the Booster). A prediction whose
-// input row is byte-identical to the previous record's (the 3 fits of one row) is written short: tag + 10 (11 / 12),
-// handle, f64 out, no row. Only the first output value is kept (one number per row for a regression model).
+// widened) ; tag = 1 fast path (handle = the FastConfig), 2 plain single-row path (handle = the Booster), 3 one row of a
+// batch PredictForMat call (handle = the Booster; every row of the matrix is recorded, in row order). A prediction whose
+// input row is byte-identical to the previous record's (the 3 fits of one row) is written short: tag + 10 (11 / 12 / 13),
+// handle, f64 out, no row (a storage saving only: the reader expands it back into its own entry). Each batch call is preceded
+// by a marker record: tag 4 | u64 handle | i32 nrow | i32 ncol | f64 0. Only the first output value is kept (one number per row for a regression model).
 // Flushed every 4096 records and at exit; a process killed hard can lose the last block.
-// BEFORE USE check the LightGBM version and imports (nm -D --undefined-only on PM's libregression.so | grep LGBM_):
-// the FastInit signature below (with start_iteration) is LightGBM >= 3.2; older versions differ.
+// Signatures: PM's libregression imports ...SingleRowFastInit, which exists only from LightGBM 3.1; start_iteration is in every
+// predict call since 3.0, so the start_iteration forms below are the ones that library was built against.
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pthread.h>
@@ -128,6 +130,46 @@ int LGBM_BoosterPredictForMatSingleRow(void* h, const void* data, int dtype, int
     if (!real) real = (single_t)dlsym(RTLD_NEXT, "LGBM_BoosterPredictForMatSingleRow");
     int r = real(h, data, dtype, ncol, row_major, ptype, start, niter, param, out_len, out_result);
     if (r == 0) put(2, h, dtype, ncol, data, out_result ? out_result[0] : 0.0);
+    return r;
+}
+
+// int LGBM_BoosterPredictForMat(BoosterHandle, const void* data, int data_type, int32_t nrow, int32_t ncol, int is_row_major,
+//                               int predict_type, int start_iteration, int num_iteration, const char* parameter,
+//                               int64_t* out_len, double* out_result)
+typedef int (*mat_t)(void*, const void*, int, int32_t, int32_t, int, int, int, int, const char*, int64_t*, double*);
+int LGBM_BoosterPredictForMat(void* h, const void* data, int dtype, int32_t nrow, int32_t ncol, int row_major, int ptype,
+                              int start, int niter, const char* param, int64_t* out_len, double* out_result) {
+    static mat_t real = NULL;
+    if (!real) real = (mat_t)dlsym(RTLD_NEXT, "LGBM_BoosterPredictForMat");
+    int r = real(h, data, dtype, nrow, ncol, row_major, ptype, start, niter, param, out_len, out_result);
+    if (r != 0 || nrow <= 0 || ncol <= 0 || !out_result) return r;
+    const int64_t per = (out_len && *out_len >= nrow && *out_len % nrow == 0) ? *out_len / nrow : 1;  // outputs per row
+    const size_t w = dtype == C_API_DTYPE_FLOAT32 ? 4 : 8;
+    pthread_mutex_lock(&mu);
+    FILE* f = out_file();
+    if (f) {  // the call marker, so the reader can pair row i of the fits' calls
+        uint64_t tag = 4, hh = (uint64_t)(uintptr_t)h;
+        int32_t nr = nrow, nc = ncol;
+        double z = 0;
+        fwrite(&tag, 8, 1, f);
+        fwrite(&hh, 8, 1, f);
+        fwrite(&nr, 4, 1, f);
+        fwrite(&nc, 4, 1, f);
+        fwrite(&z, 8, 1, f);
+    }
+    pthread_mutex_unlock(&mu);
+    char* row = (char*)malloc((size_t)ncol * w);
+    if (!row) return r;
+    for (int32_t i = 0; i < nrow; ++i) {
+        if (row_major) {
+            memcpy(row, (const char*)data + (size_t)i * (size_t)ncol * w, (size_t)ncol * w);
+        } else {  // column-major: element (i, j) at j * nrow + i
+            for (int32_t j = 0; j < ncol; ++j)
+                memcpy(row + (size_t)j * w, (const char*)data + ((size_t)j * (size_t)nrow + (size_t)i) * w, w);
+        }
+        put(3, h, dtype, ncol, row, out_result[(size_t)i * (size_t)per]);
+    }
+    free(row);
     return r;
 }
 
