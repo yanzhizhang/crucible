@@ -1,10 +1,10 @@
-// ZZHK (docs/specs/ZZHK.md, formula-first ed462ad): book qty imbalance over an EMA-adapted depth, computed in slot 7.
-// Per output call (t > 0): count each side's levels inside the band, push the counts into two Emas (hl); n_side =
-// round(Ema mean) (weight 0 -> 0); S_side = qty of the first n_side levels; zzhk = (S_bid - S_ask) / (S_bid + S_ask), NaN
-// -> 0. cfg zzhk.hl, zzhk.lvlId. GUESSED (open in the spec): the band = levels within lvlId ticks (0.01) of the side's best,
-// the count -> depth pairing bid -> bid, S = level qty, bid-first sign.
+// ZZHK (docs/specs/ZZHK.md, confirm reads): per output call the WHOLE ask and bid sides are walked (0x89dc0, no band):
+// level counts (clipped to [0x168] when > 0); if [0x100] > 0, Emas of the counts and n = round(Ema mean), else n = the
+// counts; S = qty of the first n levels per side; zzhk = (S_bid - S_ask) / (S_bid + S_ask), NaN -> 0. HELD: the ctor
+// bindings of [0x100] / [0x168] (coded as hl / lvlId) are unread.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -15,23 +15,23 @@ namespace eng {
 
 struct zzhk : family {
     bool on = false;
-    double band = 0;
+    double d100 = 0;  // double [0x100] (> 0 -> the EMA path)
+    int clip = 0;     // DWORD [0x168] (> 0 -> counts clipped)
     mutable pm_ema eb, ea;
     zzhk() {
         const double h = rc("zzhk.hl"), l = rc("zzhk.lvlId");
         on = !std::isnan(h) && !std::isnan(l);
         if (!on) return;
         eb.half = ea.half = h;
-        band = l * 0.01;
+        d100 = h;                     // UNREAD binding: [0x100] <- hl
+        clip = static_cast<int>(l);   // UNREAD binding: [0x168] <- lvlId
     }
-    static void walk(const tape& tp, hob::side_t sd, double band, double& cnt, std::vector<double>& q) {
+    static void walk(const tape& tp, hob::side_t sd, double& cnt, std::vector<double>& q) {  // 0x89dc0: the whole side
         cnt = 0;
         q.clear();
-        double best = std::nan("");
-        tp.book.levels(sd, -1, [&](double px, double qty, int, const hob::level&) {
-            if (std::isnan(best)) best = px;
+        tp.book.levels(sd, -1, [&](double, double qty, int, const hob::level&) {
+            cnt += 1;
             q.push_back(qty);
-            if (std::fabs(px - best) <= band + 1e-9) cnt += 1;
         });
     }
     static std::vector<std::string> out_names() {
@@ -45,17 +45,28 @@ struct zzhk : family {
             *o++ = 0.0;
             return o;
         }
-        double cb, ca;
-        std::vector<double> qb, qa;
-        walk(tp, hob::bid, band, cb, qb);
-        walk(tp, hob::ask, band, ca, qa);
-        eb.update(t, cb);
-        ea.update(t, ca);
-        const long nb = eb.w != 0 ? std::lround(eb.s / eb.w) : 0, na = ea.w != 0 ? std::lround(ea.s / ea.w) : 0;
-        double sb = 0, sa = 0;
-        for (long i = 0; i < nb && i < static_cast<long>(qb.size()); ++i) sb += qb[static_cast<std::size_t>(i)];
+        double ca, cb;
+        std::vector<double> qa, qb;
+        walk(tp, hob::ask, ca, qa);  // walk 1 = side 0xff (asks), walk 2 = side 1 (bids)
+        walk(tp, hob::bid, cb, qb);
+        if (clip > 0) {
+            ca = std::min(ca, static_cast<double>(clip));
+            cb = std::min(cb, static_cast<double>(clip));
+        }
+        long na, nb;
+        if (d100 > 0) {
+            ea.update(t, ca);
+            eb.update(t, cb);
+            na = ea.w != 0 ? std::lround(ea.s / ea.w) : 0;
+            nb = eb.w != 0 ? std::lround(eb.s / eb.w) : 0;
+        } else {
+            na = static_cast<long>(ca);
+            nb = static_cast<long>(cb);
+        }
+        double sa = 0, sb = 0;
         for (long i = 0; i < na && i < static_cast<long>(qa.size()); ++i) sa += qa[static_cast<std::size_t>(i)];
-        const double x = (sb - sa) / (sb + sa);
+        for (long i = 0; i < nb && i < static_cast<long>(qb.size()); ++i) sb += qb[static_cast<std::size_t>(i)];
+        const double x = (sb - sa) / (sb + sa);  // bid minus ask, qty sums (0xed07a..0xed0a7)
         *o++ = (std::isnan(x) || std::fabs(x) > 1.7976931348623157e308) ? 0.0 : x;
         return o;
     }

@@ -2,8 +2,8 @@
 // Slot 5: the 10-level book goes into ring row c, c advances. Slot 7, per entry i (lag L_i, hl_i): prev = (c + 9) % 10,
 // row_b = (prev - L_i + 10) % 10; V_side = [level-0 qty of row_b (needs level-0 px > 0)] + for k = 1..L_i further back the
 // qty of the level priced at row_b's level-0 price (1e-5; a row with no match ends the walk); n > 1: m = n >> 1, r = S2 /
-// S1 with S1 = v[0..m), S2 = v[m..n); ind = r >= 2.0; n <= 1: r = 1, ind = 0. bank1[i].push(clk, ind_ask), bank2[i].push(clk,
-// ind_bid); out[2i] = (r_a - r_b) / (r_a + r_b), out[2i+1] = bank1 decayed sum - bank2 decayed sum; NaN / DBL_MAX -> 0.
+// S1 with S1 = v[0..m), S2 = v[m..n); ind = r >= 2.0; n <= 1: r = 1, ind = 0. bank1[i].push(clk, ind_bid), bank2[i].push(clk,
+// ind_ask); out[2i] = (r_b - r_a) / (r_b + r_a) (sides by member offset, LEVELS.md), out[2i+1] = bank1 decayed sum - bank2 decayed sum; NaN / DBL_MAX -> 0.
 // zzpz.a..d = entry 0 (a, b), entry 1 (c, d). The lag / hl values have no cfg key (relay): private constants zzpz.lag.<i>
 // / zzpz.hl.<i> filled on 97 from the read values; off without them. Slot 5 gate: session windows on rec+0x20 (read); rec+0x20's stamp UNREAD (CRUCIBLE_REC20).
 #pragma once
@@ -96,9 +96,9 @@ struct zzpz : family {
             double ra, ia, rbid, ib;
             side(e.lag, apx, aq, ra, ia);
             side(e.lag, bpx, bq, rbid, ib);
-            e.b1.update(t, ia);
-            e.b2.update(t, ib);
-            *o++ = fin((ra - rbid) / (ra + rbid));
+            e.b1.update(t, ib);  // bank1 <- the BID indicator, bank2 <- the ASK one (LEVELS.md)
+            e.b2.update(t, ia);
+            *o++ = fin((rbid - ra) / (rbid + ra));
             *o++ = fin(ema_decayed_sum(e.b1, t) - ema_decayed_sum(e.b2, t));
         }
         return o;

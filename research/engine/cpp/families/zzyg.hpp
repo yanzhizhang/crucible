@@ -1,8 +1,9 @@
 // ZZYG (docs/specs/ZZYG.md, instruction-level 44d0e42 + ec31608): per snapshot (session windows) the 10-level book goes into
 // row c of a 50-row ring; for entry i (lag L = btsList.i, hl = hls.i), V = the queue qty at the CURRENT touch price in rows
 // k = 1..L back (k = 1 = previous snapshot; first level within 1e-5; stops at no match), newest first; n > 2: m = n / 3, S1 /
-// S2 / S3 = sums of v[0..m) / [m..2m) / [2m..n); up = S2 > S1 && S2 < S3, down = !(S1 < S2) && !(S3 > S2); x1 = (bidUp -
-// askUp) / (bidUp + askUp), x2 = (askDown - bidDown) / (askDown + bidDown), NaN -> 0 and still pushed; bank1 / bank2 push at
+// S2 / S3 = sums of v[0..m) / [m..2m) / [2m..n); up = S2 > S1 && S2 < S3, down = !(S1 < S2) && !(S3 > S2); x1 = (askUp -
+// bidUp) / (askUp + bidUp), x2 = (bidDown - askDown) / (bidDown + askDown) (sides by member offset, LEVELS.md), NaN -> 0
+// and still pushed; bank1 / bank2 push at
 // clk; c advances last. Out <term>.i.a / .b = the decayed sums.
 // ZZQO.e: per new order, notional q * p by side (sell = -1 side), e = buy - sell over the interval since the last output
 // (reset after each output). GUESSED from the store survey (which entries, which reset) -- grade to confirm.
@@ -98,8 +99,8 @@ struct zzyg : family {
             int bu, bd, au, ad;
             updown(vb, bu, bd);
             updown(va, au, ad);
-            const double x1 = fin(static_cast<double>(bu - au) / static_cast<double>(bu + au));
-            const double x2 = fin(static_cast<double>(ad - bd) / static_cast<double>(ad + bd));
+            const double x1 = fin(static_cast<double>(au - bu) / static_cast<double>(au + bu));  // (askUp - bidUp) / (...) (LEVELS.md)
+            const double x2 = fin(static_cast<double>(bd - ad) / static_cast<double>(bd + ad));  // (bidDown - askDown) / (...)
             e.b1.update(t, x1);
             e.b2.update(t, x2);
         }

@@ -4,7 +4,7 @@
 // when cum >= thrS; push = flag 0 + Ema.push(clk, s). Entries with clk - last >= 5 s are evicted. Thresholds = ZZCR
 // samplerR (per stock) column q50 / q90 / q95 / q98 by lq of the BUY / SELL pair; no entry -> 0. Out = the decayed Ema sum
 // clipped to [-5, 5], 0 before the open. cfg zzwf.hl / lq. Pair from the ZZCR loader's read order: BUY = ps.q*, SELL =
-// as.q* (inferred; engine switch zzwf.pair 1 / 2 for the alternatives). GUESSED: eviction before each trade, the clock.
+// as.q* (inferred; engine switch zzwf.pair 1 / 2 for the alternatives). Eviction after the update / push (read); mlc unused (read). Open: the pair stores, rec+0x20.
 #pragma once
 
 #include <algorithm>
@@ -53,10 +53,6 @@ struct zzwf : family {
     void on_trade(const tape& tp, double t, double, double, double) {
         if (!on || !outs::in_window(tp.ev_lsod)) return;
         if (!have) thresholds(tp);
-        for (auto it = m.begin(); it != m.end();) {
-            if (t - it->second.last >= 5.0) it = m.erase(it);
-            else ++it;
-        }
         const double bno = tp.tr_bno, ano = tp.tr_ano;
         const bool sell = ano >= bno;
         const std::int64_t key = static_cast<std::int64_t>(sell ? ano : bno);
@@ -71,6 +67,10 @@ struct zzwf : family {
                 x.flag = 0;
                 e.update(t, -1.0);
             }
+        }
+        for (auto it = m.begin(); it != m.end();) {  // the 5 s sweep runs AFTER the update and push (0x1235c8)
+            if (t - it->second.last >= 5.0) it = m.erase(it);
+            else ++it;
         }
     }
     static std::vector<std::string> out_names() {

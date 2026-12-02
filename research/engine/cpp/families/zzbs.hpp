@@ -59,7 +59,7 @@ struct zzbs : family {
         if (v > 0) P = v;
         else {
             const bool hb = tp.bid >= 1e-10, ha = tp.ask >= 1e-10;
-            if (hb && ha) P = tp.bid < tp.ask ? tp.pc : 0.5 * (tp.bid + tp.ask);
+            if (hb && ha) P = tp.ask >= tp.bid ? 0.5 * (tp.bid + tp.ask) : tp.pc;  // normal -> mid, crossed -> rec+0x58 (LEVELS.md)
             else P = hb ? tp.bid : (ha ? tp.ask : std::nan(""));
         }
         if (ok(P)) p = P;

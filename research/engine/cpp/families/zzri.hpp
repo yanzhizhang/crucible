@@ -1,7 +1,8 @@
 // ZZRI (docs/specs/ZZRI.md, closed add9243): weighted mean depth level of each side of the full-depth book.
 // D(side) = floor(sum w_i i / sum w_i) over levels i = 1.. from the touch outward; w_i = log1p(level qty) (dir "s") or the
 // level's order count (dir "ns"). Slot 7 (t <= 0 -> 0): A, B = D(ask), D(bid); a / b = (p[A-1] - ref) / ref, p[k] = the k-th level
-// by count (read b1f0c8a); ref = the OTHER side's best is a SAMPLE FIT, unread -- HELD (0 when
+// by count (read b1f0c8a); ref = the OTHER side's best (read 0x111cf8 / 0x111d74), computed only when both bests > 0
+// and ask > bid (0 when
 // A <= 0 or the level is missing); out = (a, b, A, B, 0, (B - A) / (A + B)). zzri = "s", zzri2 = "ns" (cfg <name>.ns overrides).
 #pragma once
 
@@ -68,8 +69,9 @@ struct zzri : family {
             }
             const int A = depth(aq, ac, x.ns), B = depth(bq, bc, x.ns);
             // reference = the OTHER side's best (rings5 samples: PM's zzri2.a = (p_ask[A-1] - bid1) / bid1, e.g. (6.00 - 5.74) / 5.74)
-            const double a = (A > 0 && static_cast<std::size_t>(A) <= ap.size() && !bp.empty()) ? (ap[A - 1] - bp[0]) / bp[0] : 0.0;
-            const double b = (B > 0 && static_cast<std::size_t>(B) <= bp.size() && !ap.empty()) ? (bp[B - 1] - ap[0]) / ap[0] : 0.0;
+            const bool ok = !ap.empty() && !bp.empty() && ap[0] > 0 && bp[0] > 0 && ap[0] > bp[0];  // 0x111b0f, else a = b = 0
+            const double a = (ok && A > 0 && static_cast<std::size_t>(A) <= ap.size()) ? (ap[A - 1] - bp[0]) / bp[0] : 0.0;
+            const double b = (ok && B > 0 && static_cast<std::size_t>(B) <= bp.size()) ? (bp[B - 1] - ap[0]) / ap[0] : 0.0;
             *o++ = a;
             *o++ = b;
             *o++ = A;

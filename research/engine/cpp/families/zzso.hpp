@@ -3,7 +3,7 @@
 // m (1 -+ delta); grid cursor on the ZZAC samplerR bins (advance while clk > grid[cur + 1], never back); q = the side's
 // quantile at the cursor (lsq 50 / 90 / 95 / other -> q50 / q90 / q95 / q98; buy -> bs.*, sell -> as.*); require q > 0 and
 // qty > q; buy: N >= 0 -> price >= lo, push +1; sell: N >= 0 -> price <= up, push -1. Out = the Ema sum decayed to now.
-// cfg zzso.lsq / lvlId / hl. GUESSED: the table mapping (bs = buy, q98 = other), clk = the order's trading clock.
+// cfg zzso.lsq / lvlId / hl. Table mapping read (0x7fbb0); mid read (0x1337e0). Open: rec+0x20's stamp (CRUCIBLE_REC20).
 #pragma once
 
 #include <cmath>
@@ -35,12 +35,14 @@ struct zzso : family {
         fs = tb->field("as." + col);
         k_vr = sod_index("zzso.vr");
     }
-    static double book_mid(const tape& tp) {
+    static double book_mid(const tape& tp) {  // 0x1337e0 (read): best of each map, levels priced exactly 1e-6 skipped
         double b = std::nan(""), a = std::nan("");
-        tp.book.levels(hob::bid, 1, [&](double px, double, int, const hob::level&) { b = px; });
-        tp.book.levels(hob::ask, 1, [&](double px, double, int, const hob::level&) { a = px; });
-        if (!std::isnan(a) && !std::isnan(b)) return 0.5 * (a + b);
-        return std::isnan(a) ? b : a;
+        tp.book.levels(hob::bid, -1, [&](double px, double, int, const hob::level&) { if (std::isnan(b) && px != 1e-6) b = px; });
+        tp.book.levels(hob::ask, -1, [&](double px, double, int, const hob::level&) { if (std::isnan(a) && px != 1e-6) a = px; });
+        if (!std::isnan(a) && !std::isnan(b)) return (a < b || !(b > 0.0)) ? std::nan("") : 0.5 * (a + b);
+        if (!std::isnan(a)) return a > 0 ? a : std::nan("");
+        if (!std::isnan(b)) return b > 0 ? b : std::nan("");
+        return std::nan("");
     }
     void on_order(const tape& tp, double t_loc, double s_ex, double price, double vol, double side) {
         const double t = outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
