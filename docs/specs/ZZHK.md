@@ -30,3 +30,19 @@ STATE (stateful despite the "stateless" note above): per call the book walk coun
 OPEN (not chased): the exact pairing n1 <-> side, S18 / S20 (counts or notional), whether the band test uses [0x100] in
   price ticks or levels, out[0] store row (stored without offset).
 INPUTS: runtime-only (full-depth order book; cfg hl, lvlId).
+
+## Confirm reads (97, 2026-12-03; 0x89dc0, callbacks 0xed5b0 / 0xed640, slot 7 rows 1-350) -- facts, supersede the block above
+WALK 0x89dc0(ob, side, cb): side 0xff -> ask map [impl+0xf8], else bid map [impl+0x100]; starts at the best level ([map+0x38]),
+calls cb(level) per level moving outward, stops when cb returns nonzero. ZZHK's callbacks (0xed5b0 / 0xed640) return 0 (never stop):
+count += 1, push_back level qty (+0x08) and level price (+0x00) -> EVERY level of the side is visited (no band in the walk).
+Slot 7: walk 1 side = 0xffffffff (ASK): count c_a [rsp+0x4c], qty vector [rsp+0xb0]; walk 2 side = 1 (BID): count c_b [rsp+0x48],
+qty vector [rsp+0x90]. Counts clipped: if DWORD [0x168] > 0, c = min(c, [0x168]) (0xeccb6..0xecce0).
+If double [0x100] > 0 (comisd 0 < [0x100], 0xecdab -> 0xed308): Ema@0x108.push(clk, (double) c_a), Ema@0x138.push(clk, (double) c_b);
+  n_a = (int) round(Ema@0x108 mean), n_b = (int) round(Ema@0x138 mean) (0xed34b..0xed3d5; weight 0 -> 0), then back to the sums.
+  Else n = the clipped counts directly.
+Sums: S_ask = [rsp+0x8] = sum of the first n_a entries of the ASK qty vector; S_bid = [rsp+0x10] = sum of the first n_b entries of
+the BID qty vector (0xece04..0xecec0).
+OUTPUT zzhk = out[0] = (S_bid - S_ask) / (S_bid + S_ask)  (0xed07a..0xed0a7; stored at [[this+0x40]]). NOTE the sign: bid minus ask
+(the earlier "(S8 - S10)" text had the operands unnamed). Qty = level qty (+0x08), so S is a quantity sum (not counts / notional).
+OPEN (not needed for the model column): what [0x100] is (cfg hl of the Emas or a separate double), argmax scans (0xecd11..) for
+other outputs.
