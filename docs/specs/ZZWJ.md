@@ -68,3 +68,6 @@ calls 0x133a70(obj, esi = 0x3c = 60) and appends a 0x38-byte rolling-window obje
 (fixed, not the lookback). Outputs are registered by name with 0xf16d0 and suffix chars 'a', 'b', ... (BYTE [rsp+0x4f] = 0x61,
 0x62, ...) -> zzwj.a..d in lookback order. 0x1354c0 is a duplicate-name check (throws when found) on a sampler registry, not a
 lookup. Lookback VALUES: k-scan vs the capture (ring cap 60, N = max + 1).
+LOOKBACKS READ FROM THE BINARY (97, 2026-12-03; values in the private tsv only): zzwj's cfg entry is empty; the ctor loads 4 x int32
+from rodata 0x17e720 (movdqa at 0x12d827 -> 0x144da0, the default list of the cfg getter) -> private keys zzwj.lb.0 .. zzwj.lb.3
+(outputs a..d in that order). Only literal-block load in the ctor besides the 2.0 constants.

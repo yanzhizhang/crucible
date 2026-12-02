@@ -88,3 +88,8 @@ CFG CORRECTION (2026-12-03): ZZPZ has NO zzpz.* key in runtime_consts.tsv, and i
 (three uses: 0x10a9d7, 0x10aa53, 0x10aacf). [0x190] (lag list) is stored at 0x10a5d7 and the bank vectors at 0x10ac2e ([0x1b0]) /
 0x10acbd ([0x1c8]). So L_i and the bank hl values come from "{}.{}"-formatted lookups (name-keyed defaults), NOT from ZZYG-style
 btsList / hls cfg lists. Their values / source: UNREAD.
+PARAMETERS READ FROM THE BINARY (97, 2026-12-03; values in the private tsv only): the cfg entry of zzpz is empty, so the ctor's
+default literals apply. [0x190] lag list = 2 x int32 at rodata 0x17d330 (8-byte load at 0x10a8fb -> 0x144da0 into r15 = rbp+0x190)
+-> private keys zzpz.lag.0, zzpz.lag.1. Bank hl list [0x1d8] = 2 x double at rodata 0x17d340 (movapd at 0x10a91d -> 0x15aa40 into
+rbp+0x1d8), consumed by both bank builders (0x10abf1 bank1 [0x1a8], 0x10ac67 / 0x10ae82 bank2 [0x1c0]) -> zzpz.hl.0, zzpz.hl.1.
+These are the only rip-relative literal-block loads in the ctor (no second, per-universe block exists).
