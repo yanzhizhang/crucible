@@ -145,15 +145,32 @@ def read_by_content(path: Path, nfit: int, alpha: np.ndarray) -> tuple[np.ndarra
             seen.setdefault(h, out)
         return [seen[h] for h in sorted(seen)]
 
+    # The fits' weight is searched, never assumed: 1/nfit and 1/nfit rounded to 3..17 decimals (a cfg weight written with
+    # d decimals, e.g. 1/3 as 0.33..3); evaluation orders: sum(p) / nfit, sum of w * p_i left to right, w * sum(p).
+    weights = {"1/n": w}
+    for dec in range(3, 18):
+        weights.setdefault(f"round(1/n, {dec})", round(w, dec))
     forms = {}
     for perm in itertools.permutations(range(nfit)):
-        forms[f"sum/{nfit} {perm}"] = (lambda p, perm=perm: sum(p[i] for i in perm) / nfit)
-        def wsum(p, perm=perm):
+        def plain(p, perm=perm):
             acc = 0.0
             for i in perm:
-                acc += p[i] * w
-            return acc
-        forms[f"sum w*p {perm}"] = wsum
+                acc += p[i]
+            return acc / nfit
+        forms[f"sum/{nfit} {perm}"] = plain
+        for wn, wv in weights.items():
+            def wsum(p, perm=perm, wv=wv):
+                acc = 0.0
+                for i in perm:
+                    acc += p[i] * wv
+                return acc
+            def wtot(p, perm=perm, wv=wv):
+                acc = 0.0
+                for i in perm:
+                    acc += p[i]
+                return wv * acc
+            forms[f"sum w*p {perm} w={wn}"] = wsum
+            forms[f"w*sum {perm} w={wn}"] = wtot
     sample = [fits_of(groups[k]) for k in keys[:: max(1, len(keys) // 20000)]]
     sample = [p for p in sample if len(p) == nfit]
     score = {nm: sum(fn(p) in aval for p in sample) / max(1, len(sample)) for nm, fn in forms.items()}
