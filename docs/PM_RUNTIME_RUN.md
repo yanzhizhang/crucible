@@ -151,3 +151,11 @@ m x"
 (archive mtimes can be older than an old binary, so run_cpp would not rebuild). Python:
 /opt/anaconda3/envs/crucible/bin/python. Files pasted into the VDI must be ASCII (the RDP clipboard rewrites other
 characters); check md5s.
+
+## The engine's private constants (runtime_consts.tsv)
+/work/crucible_data/private/runtime_consts.tsv (CRUCIBLE_RUNTIME_CONSTS) holds the cfg values the engine reads, one
+`key<TAB>value` per line, numbers only; it never enters git. List-valued cfg keys (lvlIdxList, btsList, hls, ...) are
+NOT in the original tsv: /work/crucible_data/private/flatten_lists.py appends them from /work/exec/cfg.json as one line
+per element, `<term>.<key>.<i>` (0-based, list order), skipping keys already present (idempotent; backup
+runtime_consts.tsv.pre_lists). Rerun it after any cfg change. String lists (zzqf2.q.forOut) are not flattened yet.
+Messages out of the VDI carry key names and list lengths only, never values.
