@@ -145,3 +145,19 @@ Arguments: obj = level list (this+0x110), P = mid, X = cutoff, t = trading clock
 - D = [0x160] total Ema s decayed to t (exp(-ln2 * (t - t_last) / hl), 0 beyond 20 half-lives); v = S / D if D > 0 else 0.
 Returns (r, v). So zzbt.a = share of all traded levels that lie below the mid before the buy volume below the mid
 (newest first) reaches `cutoff` of the total buy volume; zzbt.b = that buy volume over the decayed total volume.
+
+## CORRECTION 2026-12-03 (one-instruction-per-line read of 0x134c40..0x134dca) -- supersedes "0x134b50 exact" above
+Pass 1 (0x134cae / 0x134c48 loop), starting at the sentinel and taking node = r12->prev each step:
+  check pred(level price, P) FIRST; if TRUE -> stop pass 1; if FALSE -> W += weight(level), n += 1, step to the next node.
+  So pass 1 sums the levels from the walk's start UNTIL the first level that satisfies the side predicate.
+Pass 2 (0x134d0f..0x134d94), restarting from the same end, NO predicate: S += weight; if S < cutoff * W: n_sel += 1 and
+  step; else stop (crossing level not counted in n_sel, included in S).
+r = n_sel / n (negated for dir == -1); v = S / D.
+List order: the slot-3 MISS path (0xd3290..0xd32c4) walks the list comparing the new price with each node's price
+(comisd new, [node+0x10]; jb -> next) and hooks the new level before the first node that stops the walk. The level list
+is therefore PRICE-SORTED (not first-trade order); the orientation (which end is the highest price) must be pinned:
+with "walk from the end where pred is false first", pass 1 covers the levels on the side OPPOSITE to the predicate,
+i.e. for dir +1 (pred = P > price, below mid) pass 1 sums the levels at or ABOVE the mid when walking from the top.
+PM's captured zzbt.a values are ~0.87-0.97 on most rows (ours 0.01-0.5), consistent with r = (levels from the top needed
+to reach cutoff of the above-mid weight) / (number of above-mid levels). Also 0x135110's "first node" corner is then the
+lowest- or highest-price level, not the oldest. Earlier answer "pass 1 = ALL levels" was wrong.
