@@ -161,3 +161,17 @@ i.e. for dir +1 (pred = P > price, below mid) pass 1 sums the levels at or ABOVE
 PM's captured zzbt.a values are ~0.87-0.97 on most rows (ours 0.01-0.5), consistent with r = (levels from the top needed
 to reach cutoff of the above-mid weight) / (number of above-mid levels). Also 0x135110's "first node" corner is then the
 lowest- or highest-price level, not the oldest. Earlier answer "pass 1 = ALL levels" was wrong.
+
+## FINAL 0x134b50 (2026-12-03, after pinning the list order) -- supersedes both earlier 0x134b50 sections
+Level list: sorted by price DESCENDING (slot-3 miss path walks while new < node.price, equal price = hit at 0xd3213,
+otherwise the new level is hooked BEFORE the first node with a lower price). Forward (next) = high -> low.
+dir == +1 (block 0x134ea8): walk FORWARD (high -> low); pred = 0x13b080 (P > price, "below mid"); weight = record B (buy).
+dir != +1 (block 0x134c09): walk BACKWARD (low -> high); pred = 0x13b0d0 (price > P, "above mid"); weight = record A (sell).
+Pass 1: for each level in walk order: if pred(level) -> stop; else W += weight, n += 1.
+  => dir +1: W, n over the levels ABOVE (or at) the mid, from the top; dir -1: over the levels BELOW (or at) the mid, from
+  the bottom.
+Pass 2: restart at the same end, no predicate: S += weight; if S < cutoff * W: n_sel += 1, continue; else stop.
+r = n_sel / n (dir -1: negated), n <= 0 -> 0;  v = S / D (D = [0x160] total Ema decayed to clk), D <= 0 -> 0.
+zzbt.a = r(+1): the share of the above-mid levels (counted from the top) that the cumulative buy volume needs to reach
+`cutoff` of the above-mid buy volume; zzbt.b = v(+1).
+0x135110 iterates FORWARD (high -> low); its "first node" corner = the HIGHEST-price level.
