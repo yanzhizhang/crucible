@@ -82,7 +82,8 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
 
 
 # Prior-day time tables (samplerS with an I axis of 'HH:MM:SS' local labels): read per stock at the current time.
-CUBES = {f: f"hstats/sod/HS300/{f}/{{D}}/samplerS.nc" for f in ("ZZWA", "ZZMS", "ZZAL", "ZZQI", "ZZUG", "ZZVC", "ZZDS")}
+CUBES = {f: f"hstats/sod/HS300/{f}/{{D}}/samplerS.nc" for f in ("ZZWA", "ZZMS", "ZZAL", "ZZQI", "ZZUG", "ZZVC", "ZZDS", "ZZXC")}
+CUBES["ZZUGSS"] = "hstats/sod/HS300/ZZUG/{D}/samplerSS.nc"  # the daily ZZUG cube (V ab cd s m a c b d) zzyj / zzxt / zzlk read
 
 
 def hms(x: str) -> float:

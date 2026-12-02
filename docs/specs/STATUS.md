@@ -94,6 +94,11 @@ seeded from yesterday's slot-12 save via seed.bin (run_cpp writes it from --prev
 zzxu.high / low / lower / upper / last / dir -- the .jz key names are assumed, to confirm on 97). Checked in WSL against an
 independent Python port of the spec: 5096 values, seeded and unseeded, exact. Index snapshots (399300) now reach the engine
 as event kind 4 (lake merged szse_index), for ZZZL.
+ZZYJ / ZZLK (families/zzyj.hpp): cfg ptdata of zzyj* / zzxt* / zzlk* = hstats ZZUG/<D>/samplerSS.nc (a daily cube, V ab cd s m
+a c b d; table ZZUGSS). ZZYJ a..d = per-side resting-age sums (all / below s / inside / above m) over the first lvlId levels,
+ask - bid imbalance; ZZLK = order counts inside [s, m], bid - ask. Guessed: ages in exchange seconds; ZZLK's fields taken
+as ZZYJ's s / m. Without the table (or a stock missing from it) both output 0; ZZYJ's EMA-band fallback is not built.
+ZZXC's cube (V q, n; 5-min) is loaded but ZZXC is not built: its per-interval sums reset after every output call.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

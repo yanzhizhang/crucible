@@ -1,0 +1,88 @@
+// ZZYJ (docs/specs/ZZYJ.md) and ZZLK (docs/specs/ZZLK.md): resting orders of the first lvlId book levels bucketed by price
+// against yesterday's ZZUG band (ZZUG/<D>/samplerSS.nc, cube ZZUGSS: hi = m, lo = s). Computed at output time (slot 7).
+// ZZYJ: age sums per bucket (age = now - order record time, exchange seconds; spec open: the clock), imbalance ask - bid.
+// ZZLK (guessed: its ZZUG fields taken as ZZYJ's s / m; side A = bids): order counts inside the band, bid - ask.
+// A stock missing from the table keeps its outputs at 0 (PM: slot 7 returns without writing). Without the table: 0 (the
+// EMA band of ZZYJ slot 2 is not built).
+#pragma once
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+#include "outs.hpp"
+
+namespace eng {
+
+struct zzyj : family {
+    struct term {
+        std::string name;
+        int nlvl = -1;
+    };
+    std::vector<term> yj, lk;
+    const day_table* tug = nullptr;
+    int f_m = -1, f_s = -1;
+    zzyj() {
+        if ((tug = find_table("ZZUGSS"))) {
+            f_m = tug->field("m");
+            f_s = tug->field("s");
+        }
+        for (const auto& nm : outs::terms("zzyj", "lvlId")) {
+            const double l = rc((nm + ".lvlId").c_str());
+            yj.push_back({nm, std::isnan(l) || l < 0 ? -1 : static_cast<int>(l)});  // ZZYJ: < 0 = all levels
+        }
+        for (const auto& nm : outs::terms("zzlk", "lvlId")) {
+            const double l = rc((nm + ".lvlId").c_str());
+            lk.push_back({nm, std::isnan(l) || l <= 0 ? -1 : static_cast<int>(l)});  // ZZLK: 0 = all levels
+        }
+    }
+    static std::vector<std::string> out_names() {
+        std::vector<std::string> o;
+        for (const auto& nm : outs::terms("zzyj", "lvlId"))
+            for (const char* x : {".a", ".b", ".c", ".d"}) o.push_back(nm + x);
+        for (const auto& nm : outs::terms("zzlk", "lvlId")) o.push_back(nm);
+        return o;
+    }
+    static double imb(double x, double y) { return (x + y) == 0 ? 0.0 : (x - y) / (x + y); }
+    double* outputs(double* o, const tape& tp, double t) const {
+        const double hi = tug ? tug->at(tp.sid, f_m, 0) : qnan, lo = tug ? tug->at(tp.sid, f_s, 0) : qnan;
+        const bool band = !std::isnan(hi) && !std::isnan(lo) && t > 0;
+        const double now = tp.book.now_s;
+        for (const auto& z : yj) {
+            if (!band) {
+                for (int i = 0; i < 4; ++i) *o++ = 0.0;
+                continue;
+            }
+            double all[2] = {0, 0}, below[2] = {0, 0}, in[2] = {0, 0}, above[2] = {0, 0};  // [0] asks, [1] bids
+            for (int sd = 0; sd < 2; ++sd)
+                tp.book.levels(sd == 0 ? hob::ask : hob::bid, z.nlvl, [&](double px, double, int, const hob::level& l) {
+                    tp.book.queue(l, [&](const hob::order& od) {
+                        const double age = now - od.s;
+                        all[sd] += age;
+                        if (px > hi) above[sd] += age;
+                        else if (px < lo) below[sd] += age;
+                        else in[sd] += age;
+                    });
+                });
+            *o++ = imb(all[0], all[1]);
+            *o++ = imb(below[0], below[1]);
+            *o++ = imb(in[0], in[1]);
+            *o++ = imb(above[0], above[1]);
+        }
+        for (const auto& z : lk) {
+            if (!band) {
+                *o++ = 0.0;
+                continue;
+            }
+            double c[2] = {0, 0};  // [0] bids (side A), [1] asks
+            for (int sd = 0; sd < 2; ++sd)
+                tp.book.levels(sd == 0 ? hob::bid : hob::ask, z.nlvl, [&](double px, double, int cnt, const hob::level&) {
+                    if (lo <= px && px <= hi) c[sd] += cnt;
+                });
+            *o++ = imb(c[0], c[1]);
+        }
+        return o;
+    }
+};
+
+}  // namespace eng
