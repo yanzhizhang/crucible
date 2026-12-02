@@ -120,7 +120,8 @@ sum, window completed with yesterday's zzxo.r.* tail (seed.bin). Guessed: w = 10
 sentinel flag from cfg zzxo.dump. Both checked in WSL (ZZDW hand-worked, ZZXO vs a Python port, 2009 values) exact.
 Relay asm (2026-12-02): ZZPP's ZZQI fields are ab, a, b, cd, c, d (the guess, now confirmed). ZZXO: n = 30 hard-coded, cfg blen
 = the bin width w (the engine now reads it), the sentinel flag is never set. ZZXC F1 / F2 = q / n; ZZQO f = q; ZZIE Hi = m, Lo = s
-(both confirmed); ZZLK binds a whole-day mean of a 2-character ZZUG key (open; the engine's s / m guess stands).
+(both confirmed); ZZLK (ctor fbc40): lo = [0x108] = day mean of 'm', hi = [0x110] = day mean of 's' of yesterday's ZZUG
+samplerSS ([0x148] = mean of 'ab', its NaN test = absent stock) -- the engine's earlier s / m guess was the wrong way round, fixed.
 ZZIE (families/zzie.hpp: zzie*.a..c, ptb = qty weights) and ZZXC (zzxc.a..f; interval reset on each scored-window snapshot,
 as ZZJX; e = (Ab - As) / F1 guessed). Checked in WSL on hand-worked books / trades: exact.
 Standard (user, 2026-12-02): a column is good only if bit-exact vs PM's own values, or close with a sound stated reason;
