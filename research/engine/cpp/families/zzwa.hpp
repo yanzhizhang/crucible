@@ -84,7 +84,7 @@ struct zzwa : family {
         });
         double A = sa, Q = sq;
         if (ta > sa) A = ta, Q = tq;
-        const double fs = tp.wa_fs, now = tp.book.now_s;
+        const double fs = tp.wa_fs, now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         const double aq = t1->at(tp.sid, f_aq, now), bq = t1->at(tp.sid, f_bq, now), bn = t1->at(tp.sid, f_bn, now),
                      an = t1->at(tp.sid, f_an, now), n = t2->at(tp.sid, f_n, now);
         const double fq = fs - Q, fp = fs * p;

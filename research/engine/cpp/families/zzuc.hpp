@@ -69,7 +69,7 @@ struct zzuc : family {
             buc.push(t, tp.snap_px > 0 ? tp.snap_px : std::nan(""));
             if (buc.last > kuc) {
                 kuc = buc.last;
-                const double now = tp.book.now_s;
+                const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
                 for (int i = 0; i < 3; ++i) {
                     const double F = tug ? tug->at(tp.sid, fF[i], now) : std::nan(""), D = tug ? tug->at(tp.sid, fD[i], now) : std::nan("");
                     const double dev = wmean(tp, i) - F;

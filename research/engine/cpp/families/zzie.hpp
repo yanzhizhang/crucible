@@ -67,7 +67,7 @@ struct zzie : family {
             for (double& x : xc_out) x = 0.0;
             return;
         }
-        const double f1 = txc->at(tp.sid, f_q, tp.book.now_s), f2 = txc->at(tp.sid, f_n, tp.book.now_s);
+        const double f1 = txc->at(tp.sid, f_q, tp.ev_lsod), f2 = txc->at(tp.sid, f_n, tp.ev_lsod);  // table seek on the local second (rec+0x18; TABLES.md)
         auto dv = [](double a, double b) { return b == 0 ? 0.0 : a / b; };
         xc_out[0] = cb - cs;
         xc_out[1] = dv(cb - cs, cb + cs);
@@ -85,8 +85,8 @@ struct zzie : family {
         return o;
     }
     double* outputs(double* o, const tape& tp, double t) const {
-        const double now = tp.book.now_s;
-        const double lo = tqi ? tqi->at(tp.sid, f_lo, now) : qnan, hi = tqi ? tqi->at(tp.sid, f_hi, now) : qnan;
+        const double now = tp.book.now_s, seek = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
+        const double lo = tqi ? tqi->at(tp.sid, f_lo, seek) : qnan, hi = tqi ? tqi->at(tp.sid, f_hi, seek) : qnan;
         for (const auto& z : ts) {
             if (!(t > 0) || std::isnan(lo) || std::isnan(hi)) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;

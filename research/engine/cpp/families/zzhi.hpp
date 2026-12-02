@@ -75,7 +75,7 @@ struct zzhi_term {
         };
         walk(hob::ask, s1);
         walk(hob::bid, s2);
-        const double now = tp.book.now_s;
+        const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         auto f = [&](const char* nm) { return tv ? tv->at(tp.sid, tv->field(nm), now) : qnan; };
         const double ab = f("ab"), a = f("a"), b = f("b"), ef = f("ef"), e = f("e"), ff = f("f");
         const double mb = s3.mean(), ma = s1.mean(), mbid = s2.mean();
@@ -111,7 +111,7 @@ struct zzpp_term {
         double da = 0, db = 0;
         tp.book.levels(hob::bid, nlvl, [&](double, double, int cnt, const hob::level&) { da += cnt; });
         tp.book.levels(hob::ask, nlvl, [&](double, double, int cnt, const hob::level&) { db += cnt; });
-        const double now = tp.book.now_s;
+        const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         double F[6];
         const char* nm[6] = {"ab", "a", "b", "cd", "c", "d"};
         for (int i = 0; i < 6; ++i) F[i] = tq ? tq->at(tp.sid, tq->field(nm[i]), now) : qnan;

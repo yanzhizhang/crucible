@@ -55,7 +55,7 @@ struct zzts : family {
             *o++ = 0.0;
             return o;
         }
-        const long r = static_cast<long>(tb->row_at(tp.book.now_s));
+        const long r = static_cast<long>(tb->row_at(tp.ev_lsod));
         const double q = tb->at_row(tp.sid, fq, r);  // one seek, "q" read twice (0x117768..0x1177dd): F1 = F2
         *o++ = (q == 0 || std::isnan(q)) ? 0.0 : (buy - q) / q;
         return o;

@@ -92,7 +92,7 @@ struct zzfq : family {
             V[4] += a * x;
             V[5] += b * x;
         }
-        const long r = static_cast<long>(tg->row_at(tp.book.now_s));
+        const long r = static_cast<long>(tg->row_at(tp.ev_lsod));
         for (int i = 0; i < 6; ++i) {
             const double F = tg->at_row(tp.sid, f[i], r), v = (V[i] - F) / (i < 3 ? s0 : s1);
             *o++ = std::isnan(v) ? v : std::min(10.0, std::max(-10.0, v));
