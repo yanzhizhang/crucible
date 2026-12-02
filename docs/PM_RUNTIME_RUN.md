@@ -78,7 +78,7 @@ Found originally by strace ENOENT loops on a dry run; rsync -L (224 uses symlink
   /work/pmrun/<D>/prodfiles. That covers prod_root, every term's ptdata*, the init_load paths and loadCpFile (check that no
   /tmp/data path is left). sampler.out stays ./alpha.parquet, relative to exec/.
 - Fill /work/pmrun/<D>/prodfiles with symlinks to the already-copied 224 files (`cp -as`), then fetch what PM fails to open:
-  run under `strace -f --seccomp-bpf -Z -e trace=openat` (or -e trace=openat,stat,newfstatat,access), collect the ENOENT
+  run under `strace -f --seccomp-bpf -Z -e trace=open,openat` (or add stat,newfstatat,access), collect the ENOENT
   paths under the mirror, `rsync -aLR --files-from` from 224 /tmp/data/prodfiles/ (never *.json5), repeat.
 - PM HALTS at its first missing input instead of exiting, so a missing-file probe finds only one file per run. Faster:
   bulk-stage every 224 prodfiles path containing the run date or D-1 (1202 run: 170 files, 363 MB) and chase the rest.
@@ -92,6 +92,9 @@ Found originally by strace ENOENT loops on a dry run; rsync -L (224 uses symlink
   up in a full run, so trace the full run too.
 - On 97 (Docker, root) `unshare -n` and `unshare -m` both work and strace is installed; no connect() call was seen in the
   first 90 s of a run.
+- Trace BOTH open and openat: netCDF / HDF5 open their files with open(), so an openat-only trace (1202 run) listed almost
+  only .so files. A full traced replay takes ~25 min (vs ~12 plain).
+- PM's replay is deterministic: two plain replays of 1202 on the same inputs gave the same alpha md5.
 
 - Models: tk5m/<YYYYMM> must hold all 12 files (livev1_fit{1,2,3} x model_s{1..4}); a missing one is
   "[LightGBM] [Fatal] Could not open ...".
