@@ -1,6 +1,6 @@
-# ZZUC (cte::TermZZUC): engine spec decoded from the runtime (near-complete)
+# ZZUC (cte::TermZZUC): engine spec decoded from the runtime (complete)
 
-Sources: relay transcripts of 2026-11-30 (slot 5 0x185d0 filtered 1-124, slot 7 0x189b0 filtered 1-83). Status: **partial**.
+Sources: relay transcripts of 2026-11-30 (slot 5 0x185d0 filtered 1-124, slot 7 0x189b0 filtered 1-83). Status: **complete** (97 listings 2026-12-02: slot 7 0x1189b0, 86 instr; ctor around 0x11eac9).
 One term; ptdata = hstats ZZUG samplerS (daily). Shares the stat objects of ZZHI (weighted mean / median, 0x85bb0).
 
 ## Slot 5 (snapshot)
@@ -8,8 +8,8 @@ One term; ptdata = hstats ZZUG samplerS (daily). Shares the stat objects of ZZHI
 2. When the bin index DWORD [0x1b8] advances past [0x190] (a new bin):
    - seek ZZUG ([0x100]) to rec time; F0 = [0x120], F1 = [0x128], F2 = [0x130] (fields DWORD [0x110] / [0x114] / [0x118]).
    - Object O = [0x108] holds three histogram stats S (dirty flags +0x40 / +0xa8 / +0x110, as ZZHI's S objects); refresh
-     each with 0x85bb0 → values M0 = O+0x68, M1 = O+0xd0, M2 = O+0x138 (weighted means).
-   - Push the deviations into two rolling objects (virtual call [obj]->push(x, ·)): R1 = [0x140] gets (M0 - F0), (M1 - F1),
+     each with 0x85bb0 -> values M0 = O+0x68, M1 = O+0xd0, M2 = O+0x138 (weighted means).
+   - Push the deviations into two rolling objects (virtual call [obj]->push(x, *)): R1 = [0x140] gets (M0 - F0), (M1 - F1),
      (M2 - F2); R2 = [0x158] gets z_i = (M_i - F_i) / D_i with D_0 = [0x170], D_1 = [0x178], D_2 = [0x180] (three ZZUG
      dispersion fields), each clipped to [-10, 10] (K 17bd48 / 17bd40); a zero / NaN dispersion skips the push.
    - Afterwards the three histograms of O are cleared (counts [O+0x130] = 0, results zeroed): they are per-bin stats,
@@ -19,9 +19,16 @@ Seek ZZUG to t. With R1 = [0x140] (fields +0x10 / +0x40 / +0x70 = three running 
 +0x40 / +0x70), each output is 0 when its source is NaN:
 - a, b, c = R1 means of the three deviations
 - d, e, f = R2 means (scaled deviations)
-Alternative path (rows 52-83): out = f(R.x / F) with f = cbrt (plt 0x1b4b0, verified).
-
-## Open
-1. What the three histograms in O are (same as ZZHI S1 / S2 / S3: ask / bid / both order sizes?) and the R objects' class
-   (rolling mean vs EMA).
-2. Exact choice between the plain and cbrt paths (cbrt verified) (a flag), and ZZUG field names for [0x110..0x118] / [0x170].
+Alternative path (## Closed 2026-12-02 (97 listings)
+cfg keys: type, hl, blen, ptdata -> hstats/sod/HS300/ZZUG/YYYYMMDD/samplerS.nc (V = ab, a, b, cd, c, d).
+Ctor field lookups (0x136230, names from 0x161de0 defaults, tail-shared strings): F0 / F1 / F2 = 'ab' / 'a' / 'b'
+(DWORD [0x110] / [0x114] / [0x118]); D0 / D1 / D2 = 'cd' / 'c' / 'd' (the dispersion fields read into [0x170..0x180]).
+blen = bin width of the binned sampler B@0x198 (new-bin trigger); hl = half-life of all six Ema below.
+Histograms of O: M0 / M1 / M2 pair with ab / a / b, i.e. the weighted mean order size of both sides / asks / bids
+(ZZHI's S3 / S1 / S2: (x = order size in lots, w = orders of that size) over the full-depth book), rebuilt each bin.
+R1 = [0x140] and R2 = [0x158] are each three Ema objects (stride 0x30: weight +0x10, sum +0x18); R1 gets
+M_i - F_i, R2 gets clip((M_i - F_i) / D_i, -10, 10) (zero / NaN D_i: no push).
+Slot 7 (seek ZZUG to t first; each output 0 when its weight is 0):
+- a, b, c = cbrt(s / w) of R1's three Ema (always cube root -- there is no plain-vs-cbrt flag);
+- d, e, f = s / w of R2's three Ema (plain).
+Model columns: zzuc.c = cbrt(EMA of M_bid - F_b), zzuc.d = EMA of z_both, zzuc.f = EMA of z_bid. No open items.
