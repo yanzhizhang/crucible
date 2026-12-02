@@ -65,3 +65,4 @@ STATE (slot 5, per snapshot, session windows): best bid / best ask appended to v
   Each push: s = s * 2^(-age) + x, w = w * 2^(-age) + 1, t = clk (shared Ema rule).
 OPEN (not chased): exact numerator / sign of x1, the A / B of x2, how btsList bounds the vectors, the 1e-5 level-match
   index (rows 415-559) -- whether it feeds x1 or is bookkeeping.
+INPUTS: runtime-only (snapshot best bid / ask; cfg lists hls / btsList).

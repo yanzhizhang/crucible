@@ -46,3 +46,4 @@ the ZZYG touch statistics (rows 1-300: append best bid / ask, 1e-5 level match v
 windowed sums, ratios clipped at 2). State: 10-snapshot x 10-level ring (slot 5).
 OPEN (not chased): bank a vs b inputs (same open item as ZZYG x1 / x2), the 4 hl values (cfg), whether E is the decayed
 sum or the mean (ZZYG slot 7 outputs the decayed sum).
+INPUTS: runtime-only (10-level snapshot ring; cfg hl list).

@@ -35,3 +35,14 @@ After every output call the per-interval accumulators are zeroed: [0x158], [0x11
 1. Slot 8 (143 rows): not paged; likely the clock gate plus the reset of the running copies.
 2. Field name bound to DWORD [0x1a0] (ctor), and what the book's impl+0xf0 lists hold (orders vs fills).
 3. Side meaning: 0xff = sell (per ZZWA / misc::ob), so "f" = sell side, "o" = buy side.
+
+## Formula-first block (97 store survey 2026-12-03)
+Model column: zzqo.e only. OUTPUT: zzqo.e = No - Nf = [0x108] - [0x110] (sum of q*p over the book-list entries touched by
+records of the non-0xff side minus the 0xff side, slot 2 lambda 0x10f2b0).
+RESETS: slot 7 (rows 18-24) and slot 8 (rows 87-92) zero the interval set [0x100], [0x108], [0x110], [0x128], [0x130],
+[0x148], [0x150], [0x158], [0x170], [0x178]; [0x118], [0x120], [0x138], [0x140], [0x160], [0x168], [0x180], [0x188] are never
+reset (running day totals). So No / Nf are per-interval sums.
+OPEN (not chased): whether the slot-7 reset sits on the pre-open path only or runs after every output (rows 18-24 are near
+the top: likely the before-open branch; then slot 8 is the per-interval reset -- check which event drives slot 8);
+what the impl+0xf0 lists hold (entries touched by the record: q = e+8, p = e+0x10); field [0x1a0] (only d uses it).
+INPUTS: zzqo.e runtime-only (order book). d alone needs ptdata hstats ZZQO samplerS field [0x1a0] (V = 'q', 48 bins).

@@ -27,3 +27,9 @@ base SOD slot via that name binding -- not from the .jz (the 20261201 .jz has no
 Candidate: H = per-minute cumulative volume profile averaged over prevDays previous days (ZZMS 'q' has the matching
 241-bin I axis 09:30..15:00). Empirical test: H[k+15] = [0x128] * scale / zzja^2 per row from the capture; compare with
 cumsum of ZZMS.q over the last prevDays day folders.
+
+## Back-solve result (97, 2026-12-03; capture 1202, 20 SSE sids, 94420 rows, cum = datayes ua3202 totalVolume asof)
+y = cum / zzja^2 vs candidates (ZZMS q / n, intraday 1130, sod 1130 / 1201, cum / raw, sum / mean / normalised, index
+shift 0..40): NO candidate is constant -- best med(max|r/med - 1|) = 0.36 (raw q, shift 0); all cumulative variants 0.61.
+So either H is not a ZZMS profile, or [0x128] is not totalVolume, or the out formula differs. Needs the base-SOD binding read.
+INPUTS: snapshot rec+0x30 (runtime) + H (source OPEN, filled by the base SOD slot via the 'zzja' name binding) + [0x130].

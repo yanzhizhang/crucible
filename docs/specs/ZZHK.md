@@ -29,3 +29,4 @@ STATE (stateful despite the "stateless" note above): per call the book walk coun
   So the depth used adapts to the EMA of the visible level count.
 OPEN (not chased): the exact pairing n1 <-> side, S18 / S20 (counts or notional), whether the band test uses [0x100] in
   price ticks or levels, out[0] store row (stored without offset).
+INPUTS: runtime-only (full-depth order book; cfg hl, lvlId).
