@@ -8,7 +8,7 @@ Status: **partial**. One term zzso (one output); ptdata = hstats ZZDS (daily).
 
 ## Slot 2 (per order record; session windows)
 1. Gate: [0x198] > 0 and finite.
-2. 0x1337e0(book) (best levels of the book [0xf8]) → mid m; band = m ± N · [0x198] · K (K = 17bd40 ... constants: the band is
+2. 0x1337e0(book) (best levels of the book [0xf8]) -> mid m; band = m +- N * [0x198] * K (K = 17bd40 ... constants: the band is
    N "ticks" scaled by the reference price; stored at [0x1a0] / [0x1a8]).
 3. clk = trading clock; a sorted time grid [0x150..0x158] with cursor DWORD [0x148] advanced to the bin containing clk.
 4. Order side BYTE rec+0x41 (1 / 0xff), order price rec+0x30, and a type code DWORD [0x108]-indexed table of 0x18-byte
@@ -23,3 +23,5 @@ Reading: EMA of the share of new orders arriving near the mid (within N referenc
 ## Open
 1. The order-type codes 50 / 90 / 95 and the entry fields (verify against the feed's order record layout).
 2. Exact band formula (constants at 17bd..., 699e0) and the ZZDS field behind [0x198].
+
+ZZDS field behind [0x198] (97 ctor 0x116f8a..0x117005, 2026-12-02): 'vr' (2-char key ending at 17aff2; value via 0x1362c0). Order-type codes still open.
