@@ -180,7 +180,7 @@ def zzzl_refs(date: int, prod: Path, lags: int = 3):
 
 
 # Prior-day time tables (samplerS with an I axis of 'HH:MM:SS' local labels): read per stock at the current time.
-CUBES = {f: f"hstats/sod/HS300/{f}/{{D}}/samplerS.nc" for f in ("ZZWA", "ZZMS", "ZZAL", "ZZQI", "ZZUG", "ZZVC", "ZZDS", "ZZXC", "ZZHL", "ZZTS")}
+CUBES = {f: f"hstats/sod/HS300/{f}/{{D}}/samplerS.nc" for f in ("ZZWA", "ZZMS", "ZZAL", "ZZQI", "ZZUG", "ZZVC", "ZZDS", "ZZXC", "ZZHL", "ZZTS", "ZZGW")}
 CUBES["ZZUGSS"] = "hstats/sod/HS300/ZZUG/{D}/samplerSS.nc"  # the daily ZZUG cube (V ab cd s m a c b d) zzyj / zzxt / zzlk read
 
 

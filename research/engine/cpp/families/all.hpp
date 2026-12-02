@@ -46,10 +46,11 @@
 #include "zzuc.hpp"
 #include "zzbo.hpp"
 #include "zzts.hpp"
+#include "zzfq.hpp"
 
 namespace eng {
 
-using family_set = std::tuple<zzpk, zzab, zzup, zzxu, zzvx, zzbd, zzeb, zzba, zzqj, zzeg, zzmh, zzvm, zzxo, zzui, zzhj, zzfb, zzjb, zzjb2, zzgh, zzgh2, cdc, zzcb, zztx, decoded, zzqf, outs, zzro, zzag, zzal, zzhi, zzxu_pm, zzyj, zzjx, zzdw, zzie, zzor, zzrg, zzbt, zzwa, zzri, zzzl, zzko, zzuc, zzbo, zzts>;
+using family_set = std::tuple<zzpk, zzab, zzup, zzxu, zzvx, zzbd, zzeb, zzba, zzqj, zzeg, zzmh, zzvm, zzxo, zzui, zzhj, zzfb, zzjb, zzjb2, zzgh, zzgh2, cdc, zzcb, zztx, decoded, zzqf, outs, zzro, zzag, zzal, zzhi, zzxu_pm, zzyj, zzjx, zzdw, zzie, zzor, zzrg, zzbt, zzwa, zzri, zzzl, zzko, zzuc, zzbo, zzts, zzfq>;
 
 // The built-in rule table: every family's averages, registry order (must equal Python's families.EMAS; selftest checks).
 inline std::vector<rule> builtin_rules() {
