@@ -97,3 +97,21 @@ SLOT 7 PAIRING (one instruction at a time): xmm4 = case-split sum over PRICES [0
 equal-price branch 0x1295b4..0x1295ce); xmm0 = over PRICES [0x150] with QUANTITIES [0x180] (0x1295d2..0x129607).
 => xmm4 side = (price L+0x08, qty L+0x38); xmm0 side = (price L+0x50, qty L+0x20). out = (xmm0 - xmm4) / M.
 Bid / ask naming follows the L layout (the same rec+0x48 arrays ZZPZ / ZZYG copy as +0x08 / +0x38 / +0x20 / +0x50).
+
+## CORRECTION + case-split directions (97, 2026-12-03; slot 7 0x129548..0x129bc5, every branch read)
+LOOP: ecx runs from then = (now - L_k + N) mod N .. then + L_k; each iteration compares the consecutive pair (ecx mod N, (ecx+1) mod N)
+(0x129614..0x129631: two idiv by N). So v = SUM over the last L_k consecutive snapshot steps of the step case splits -- NOT a single
+now-vs-(L_k back) comparison (earlier text wrong).
+Per step (old = earlier row, new = later row), over levels j = 0..4:
+ xmm4 (compares [0x138] = L+0x08, adds [0x168] = L+0x38) -- ASK convention:
+   P_old[0] == P_new[0]: + (Q_new[0] - Q_old[0])
+   P_old[0] >  P_new[0]: + Q_new[j] for new levels with P_new[j] < P_old[0]; at P_new[j] == P_old[0]: + (Q_new[j] - Q_old[0])
+   P_new[0] >  P_old[0]: - Q_old[j] for old levels with P_old[j] < P_new[0]; at P_old[j] == P_new[0]: + (Q_new[0] - Q_old[j])
+ xmm0 (compares [0x150] = L+0x50, adds [0x180] = L+0x20) -- BID convention:
+   X_old[0] == X_new[0]: + (Y_new[0] - Y_old[0])
+   X_new[0] >  X_old[0]: + Y_new[j] for new levels with X_new[j] > X_old[0]; at X_new[j] == X_old[0]: + (Y_new[j] - Y_old[0])
+   X_old[0] >  X_new[0]: - Y_old[j] for old levels with X_old[j] > X_new[0]; at X_old[j] == X_new[0]: + (Y_new[0] - Y_old[j])
+ (equality = ucomisd ZF without PF; ordering = comisd ja / jbe.)
+LAYOUT NOTE: ordering tests only make sense on prices, so these reads say L+0x50 is compared like a BID PRICE and L+0x20 is added like
+a BID QTY (and L+0x08 / L+0x38 = ask px / ask qty). If another spec reads L+0x20 = bid px / L+0x50 = bid qty, one of the two is wrong:
+re-check that read before coding a "PM quirk".
