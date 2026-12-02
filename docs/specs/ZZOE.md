@@ -32,3 +32,6 @@ r14 = [impl+0xf8] (a side level map; this block uses +0xf8 only -- the twin for 
 -> ebx = -1 (0x8828a). DWORD [r15+0x4] = ebx (0x88299). So c = 0-based level index of the record's price on that side's map
 (-1 = price not in the book). Elsewhere c is reset to 0 (0x89163). ZZOE gate "N < 0 or N >= c": the order's price is within the
 first N+1 levels (index <= N) or is a new price level.
+c TWIN / TIMING (2026-12-03): the c loop (0x88230..0x88299) lies in a book function starting ~0x87fdb that has NO direct callers (reached
+indirectly); no +0x100 access within +-60 instructions of the loop, so the bid-side twin (if any) and whether the book applies an order
+before the terms' slot 2 runs are UNREAD (needs the dispatcher trace).

@@ -61,3 +61,13 @@ cfg: zzbs.blen (bin width), zzbs.qbt (grid); zzbs2 the same.
   So X (slot 7 window prices) = per-bin last rec+0x60, Y = per-bin last trade notional.
 Caveat: the rec+0x58 / rec+0x60 field names are by offset (map them with the snapshot layout); the gap-fill rule of 0x133d50
 is inferred, not read.
+CONFIRMS (97, 2026-12-03, facts):
+(a) WINDOW: 0x133ca0(dst, B, start, end) copies bins [start, end) with one memcpy (end = B.last + 1 when -1 is passed); no per-bin
+    test inside. Slot 7 picks s = the FIRST B1 bin (index 0 upward) that is finite with 0 < x < 1e20 (0xcc607..0xcc658: NaN, |x| <=
+    DBL_MAX, x > 0, x < 1e20 K 17afa8), requires s < m - 2, and copies X = B1[s, m-1), Y = B2[s, m-1). Bins inside the window are NOT
+    filtered (a never-pushed / non-finite bin inside the window is copied as is).
+(b) VALIDITY: (k, valid) = 0x133790 on B2 (lea rbp,[this+0x138] at 0xcc5bc -- the NOTIONAL sampler, not B1), k = floor(clk /
+    DWORD [0xf8]) and k < DWORD [0xfc] (0xcc57b..0xcc5b6); invalid -> cached outputs. B1 last index DWORD [0x118] >= 0 and B2 last index
+    DWORD [0x158] >= 0 else zeros (0xcc5da..0xcc5f0). m = min(k, last1, last2) (cmovle); m <= 0 -> 0.
+(c) CELL PAIRING: the grid / sum / mean helpers 0x134470 / 0x1348e0 / 0x134a10 are the ones read for ZZJX (see ZZJX.md): cells built on
+    X (window prices), V = per-cell SUM of Y (notional), D = per-cell MEAN of X. Not re-read in this pass.
