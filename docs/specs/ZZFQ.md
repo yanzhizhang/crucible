@@ -62,3 +62,9 @@ ZZGW samplerS (shifted mirror, 20261202 name): x (300, 1, 236, 6), V = qab, qa, 
 s0 = -qa(row0) / zzfq.b and s1 = -na(row0) / zzfq.e match EXACTLY (max |rel diff| 0.0) the per-stock MEAN over all 236
 rows of ZZGW "qab" (s0 = [0x140]) and of "nab" (s1 = [0x148]). Next best candidates were far off (max qb 0.53, max nb
 0.54). So the divisors are the day-means of the ab columns of the prior table, set outside the slot code (table load).
+
+## Bucket key and cfg (97 listing 2026-12-03) -- supersedes "tick [0x108]"
+0xded50(map, price, hl) = unordered_map<double, bucket>::find-or-insert keyed by the EXACT trade price (std::hash<double>,
+exact compare; no rounding, no tick). [0x108] = cfg "hl" (ctor 0xe9443 -> 0xe9487), used to construct a new bucket's two
+Emas. cfg "blen" -> cvttsd2si -> 0x133bc0: the binned sampler's bin width; slot 5's pushes run once per new bin.
+Ordered iteration in slot 7 uses the std::map at [0x160] (key = price); V4 = sum(a_bucket * price).

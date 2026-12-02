@@ -51,3 +51,6 @@ Object: W at +0x00, value vector +0x08..+0x18, time vector +0x20..+0x30. Call R_
 2. push_back time t and value x.
 3. return values[0] (the OLDEST kept entry; equals x when everything older was evicted).
 So R_W = the oldest pushed value with time > t - W (non-strict eviction at exactly W), including the current push.
+
+## R_W call sites (2026-12-03): all seven 0x142780 calls are in slot 7 (0x1228a2 .. 0x122b40), unconditional, one push per
+output call; time = 0x132aa0(slot 7's second argument) = the trading clock of the record time; value in xmm0.
