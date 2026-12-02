@@ -1,7 +1,7 @@
 # ZZBO (cte::TermZZBO): engine spec decoded from the runtime (near-complete)
 
 Sources: relay transcripts of 2026-11-30 (slots 2 / 3 / 4 complete, slot 7 0xcb0b0 first rows; compact).
-Status: **complete** except the slot-4 cancel side check (2026-12-03). One term; the model uses zzbo.a and zzbo.c.
+Status: **complete** (2026-12-03). One term; the model uses zzbo.a and zzbo.c.
 
 ## State: outstanding order quantity per side (accumulators on [r8] = this)
 - slot 2 (new order, side BYTE rec+0x41): side 1 → [0x1d8] += rec+0x38; side 0xff → [0x1d0] += rec+0x38
@@ -47,3 +47,9 @@ So with slots 2 / 3 / 4: [0x1d0] = SELL-side net added qty in the bin (new sell 
 [0x1d8] = BUY-side. Outputs (slot 7): a = Ema1 mean = EMA of cbrt(sell net added / ask depth(nlvl)),
 b = Ema2 mean = EMA of cbrt(buy net added / bid depth(nlvl)), c = a - b. Model: zzbo.a, zzbo.c.
 Still to verify from slot 4: the cancel side mapping ("both side values branch to the same store").
+
+## Slot 4 verified (97 listing 0xc9f50, 44 instr) and cfg
+Cancel (side BYTE rec+0x50): side 1 AND side 0xff both jump to the same store: [0x1d8] -= rec+0x48. Sell cancels
+therefore reduce the BUY-side sum, and [0x1d0] is never reduced by cancels (a PM quirk; reproduce it). Other side codes:
+return. Session tod windows as in slot 5.
+cfg keys (runtime_consts.tsv names): zzbo.hl (both Emas), zzbo.lvlId (nlvl = DWORD [0x1c8]), zzbo.blen (bin width).
