@@ -51,6 +51,11 @@ struct hob {
     double now_s = 0;  // exchange second of the stock's latest event (the "now" of a slot-7 walk)
     // ZZAA slot 4 (docs/specs/ZZAA.md): per side (0 = buy, 1 = sell) all-day cancelled qty, count and resting-time sum
     double cx_qty[2] = {0, 0}, cx_cnt[2] = {0, 0}, cx_age[2] = {0, 0};
+    struct cx_info {
+        bool buy = false;
+        double px = 0;  // the cancelled order's price (yuan)
+    } last_cx;
+    long cx_hits = 0;  // cancels that hit a live order (ZZSF's slot-4 trigger)
 
     static std::int64_t ticks(double px) { return std::llround(px * 1e4); }
     static double yuan(std::int64_t t) { return static_cast<double>(t) / 1e4; }
@@ -157,6 +162,9 @@ struct hob {
                 cx_qty[sd] += q;
                 cx_cnt[sd] += 1;
                 cx_age[sd] += s - o.s;
+                last_cx.buy = o.buy;
+                last_cx.px = yuan(o.px);
+                ++cx_hits;
             }
         }
         remove(no);

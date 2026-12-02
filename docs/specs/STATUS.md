@@ -99,6 +99,13 @@ a c b d; table ZZUGSS). ZZYJ a..d = per-side resting-age sums (all / below s / i
 ask - bid imbalance; ZZLK = order counts inside [s, m], bid - ask. Guessed: ages in exchange seconds; ZZLK's fields taken
 as ZZYJ's s / m. Without the table (or a stock missing from it) both output 0; ZZYJ's EMA-band fallback is not built.
 ZZXC's cube (V q, n; 5-min) is loaded but ZZXC is not built: its per-interval sums reset after every output call.
+ZZJX / ZZSF (families/zzjx.hpp; keys zzjx*.blen / .qbt, zzsf.hl), from the relay's closed specs (661ee5a): ZZJX's history
+append (faba0, in PM's output call) runs on every snapshot of the scored-row window, which equals PM only if PM scores
+exactly those snapshots (the open ~28.5k extra rows); bins = ceil(14400 / blen). ZZSF c / d = EMA means of the cancelled
+order's distance from the best ask / bid, the best read after the order left the book (hob::cancel -> on_cancel_hit).
+Checked in WSL: ZZJX vs an independent Python port (3972 values) exact; ZZSF on a hand-worked book exact.
+97 confirmed (2026-12-02): the 1130 .jz zzxu keys are exactly the names seed.bin uses; 399300 is in the lake on 1202
+(merged szse_index, 4562 rows, 08:55:33-15:39:33).
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

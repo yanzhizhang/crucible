@@ -379,7 +379,8 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : zzal::out_names()) k.push_back(nm);
     for (const auto& nm : zzhi::out_names()) k.push_back(nm);
     for (const auto& nm : zzxu_pm::out_names()) k.push_back(nm);
-    for (const auto& nm : zzyj::out_names()) k.push_back(nm);  // ZZYJ / ZZLK (families/zzyj.hpp): book vs ZZUG band  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
+    for (const auto& nm : zzyj::out_names()) k.push_back(nm);
+    for (const auto& nm : zzjx::out_names()) k.push_back(nm);  // ZZJX / ZZSF (families/zzjx.hpp)  // ZZYJ / ZZLK (families/zzyj.hpp): book vs ZZUG band  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
         if (rules[i].name == "zzmh.r") zzmh_rule = static_cast<int>(i);
@@ -432,6 +433,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     o = std::get<zzhi>(st.fams).outputs(o, st, tm);
     o = std::get<zzxu_pm>(st.fams).outputs(o, tm);
     o = std::get<zzyj>(st.fams).outputs(o, st, tm);
+    o = std::get<zzjx>(st.fams).outputs(o, tm);
     *o++ = zzmh_out(st, tm);
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);
@@ -610,7 +612,9 @@ int main(int argc, char** argv) {
                     st.lv = levels.row(e.f[9]);
                     st.book.now_s = e.s;
                 } else if (e.kind != 4) {  // index records do not touch the stock's book or its clock
+                    const long hits = st.book.cx_hits;
                     book_event(st.book, e);
+                    if (st.book.cx_hits != hits) std::get<zzjx>(st.fams).on_cancel_hit(st, e.t, e.lsod);  // ZZSF slot 4
                 }  // the book moves first: the family hooks of this event see it after
                 if (e.kind == 0) on_snap(st, cr, e.t, e.s, e.lsod, e.price, e.f[0], e.f[1], e.f[2], e.f[3], e.f[4], e.f[5], e.f[6], e.f[7], e.f[8]);
                 else if (e.kind == 1) on_trade(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
