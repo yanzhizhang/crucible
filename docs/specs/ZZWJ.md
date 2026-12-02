@@ -71,3 +71,18 @@ lookup. Lookback VALUES: k-scan vs the capture (ring cap 60, N = max + 1).
 LOOKBACKS READ FROM THE BINARY (97, 2026-12-03; values in the private tsv only): zzwj's cfg entry is empty; the ctor loads 4 x int32
 from rodata 0x17e720 (movdqa at 0x12d827 -> 0x144da0, the default list of the cfg getter) -> private keys zzwj.lb.0 .. zzwj.lb.3
 (outputs a..d in that order). Only literal-block load in the ctor besides the 2.0 constants.
+
+## Slot 7 instruction-level facts (97, 2026-12-03, rows 60-290) -- supersedes the "(mean - v) / M" reading
+r15 = K 174a08 = 0.0 (0x12950f): M's start value AND the NaN / DBL_MAX replacement.
+Per output k (r14 index; L_k = DWORD [0xf8][k] = zzwj.lb.k; window object r12 = [0x118] + 0x38 k):
+  N = DWORD [0x110] (ring size = max(L) + 1), c = DWORD [0x198];
+  now  = (c + N - 1) mod N   (0x12954e..0x129555: latest snapshot)
+  then = (now - L_k + N) mod N (0x129555..0x12955e)   -> compares NOW vs L_k snapshots back (not consecutive snapshots).
+  Two 5-level Cont case-split sums (0x1295b0..0x129702; equality ucomisd, ordering comisd, p_now vs p_then, v_now - v_then):
+    xmm4 over member matrices [0x138] / [0x150], xmm0 over [0x168] / [0x180]  (which is bid / ask: slot-5 copy order, UNREAD here).
+  v = |xmm4| + |xmm0| (0x1297dd / 0x1297e5 andpd abs, 0x1297ed addsd); NaN / > DBL_MAX -> skip (0x129c48).
+  Ring (cap 60): buf[cur] = v; (sum, sumsq) += (v, v^2) - (old, old^2); count / cursor update (idiv cap). sum / sumsq are NOT read
+  on the output path.
+  M = max(r15 = 0.0, max over a copy of the ring) (maxsd loop 0x129900..).
+  out[k] = (xmm0 - xmm4) / M  ([rsp+0x10] = xmm4, [rsp+8] = xmm0 saved at 0x12989e / 0x1298a4 and reloaded after the copy),
+  NaN / |.| > DBL_MAX -> 0.0.
