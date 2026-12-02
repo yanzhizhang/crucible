@@ -2,7 +2,8 @@ r"""Start-of-day constants for the engine (sod.bin): the per-stock values PM's t
 
 Files are opened the way PM's cfg names them, under its prod root, with {D} = the trading day (sod naming: a file named D
 holds what was known at the end of D-1):
-  barra   <prod>/CEDxr4d/sod/barra/{D}_stats.nc          (ZZPE styles, ZZEL SRisk, ZZZL PBeta)
+  barra   <prod>/CEDxr4d/sod/barra/{D}_stats.nc          (ZZEL SRisk, ZZZL PBeta)
+  barexp  <prod>/CEDxr4d/sod/barra/{D}_exp.nc            (ZZPE style exposures)
   ZZSQ    <prod>/hstats/sod/HS300/ZZSQ/{D}/samplerS.nc   (ZZOP's order-age priors ab / a / b)
   ZZDS    <prod>/hstats/sod/HS300/ZZDS/{D}/samplerS.nc   (ZZEL's msr)
 Each output is one row of TABLE: (engine key, source, variable, status). status 'spec' = the source and variable are decoded;
@@ -26,17 +27,18 @@ from decoded import _nc_table  # noqa: E402  (x[S, 0, I, V] by S code -> {V: val
 
 SOURCES = {
     "barra": "CEDxr4d/sod/barra/{D}_stats.nc",
+    "barexp": "CEDxr4d/sod/barra/{D}_exp.nc",
     "ZZSQ": "hstats/sod/HS300/ZZSQ/{D}/samplerS.nc",
     "ZZDS": "hstats/sod/HS300/ZZDS/{D}/samplerS.nc",
 }
 
 # engine key, source, variable in that file, status (docs/specs/<FAM>.md)
 TABLE = [
-    ("zzpe.a", "barra", "STREVRS", "spec"),
-    ("zzpe.b", "barra", "RESVOL", "spec"),
-    ("zzpe.c", "barra", "MOMENTUM", "spec"),
-    ("zzpe.d", "barra", "LIQUIDTY", "spec"),
-    ("zzpe.e", "barra", "EARNYILD", "spec"),
+    ("zzpe.a", "barexp", "STREVRS", "spec"),  # the style exposures are in _exp.nc (97 relay, 2026-12-02), not _stats.nc
+    ("zzpe.b", "barexp", "RESVOL", "spec"),
+    ("zzpe.c", "barexp", "MOMENTUM", "spec"),
+    ("zzpe.d", "barexp", "LIQUIDTY", "spec"),
+    ("zzpe.e", "barexp", "EARNYILD", "spec"),
     ("zzel.a", "ZZDS", "msr", "guessed"),  # STATUS.md / ZZEL.md; pm_factors/decoded.py has a and b the other way round
     ("zzel.b", "barra", "SRisk", "guessed"),
     ("zzop.h", "ZZSQ", "ab", "guessed"),  # ZZOP.md open: the I index inside ZZSQ (r230's I = 0 of D-1 did not match)
@@ -52,7 +54,7 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
     for src, tmpl in SOURCES.items():
         p = prod / tmpl.format(D=date)
         if p.exists():
-            tabs[src] = _nc_table(p, i_slot if src != "barra" else 0)
+            tabs[src] = _nc_table(p, i_slot if not src.startswith("bar") else 0)
             notes.append(f"{src}: {p} ({len(tabs[src])} stocks)")
         else:
             notes.append(f"{src}: MISSING {p}")
