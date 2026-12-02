@@ -35,3 +35,8 @@ first N+1 levels (index <= N) or is a new price level.
 c TWIN / TIMING (2026-12-03): the c loop (0x88230..0x88299) lies in a book function starting ~0x87fdb that has NO direct callers (reached
 indirectly); no +0x100 access within +-60 instructions of the loop, so the bid-side twin (if any) and whether the book applies an order
 before the terms' slot 2 runs are UNREAD (needs the dispatcher trace).
+DISPATCH ORDER (2026-12-03): no plain virtual-call loop over terms (call [vptr+0x10..0x38] with +8 step) and no std::function vector
+loop exists in libCtePolicyBTE; the term dispatch is elsewhere (policyserver_bin or a per-type path) -- NOT read. Structural evidence
+(not a read): the book-update code fills per-record state that slot 2 consumes for the SAME record (ZZOE's c at [impl+0xf0]+4 and
+ZZQO's obj+0x48 / +0x90 order lists, reset per book event at 0x89163), which only makes sense if the book applies the record before
+the terms' slot 2/3/4 run. The final grade can confirm (book-first is the engine's order).

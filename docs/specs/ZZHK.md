@@ -46,3 +46,5 @@ OUTPUT zzhk = out[0] = (S_bid - S_ask) / (S_bid + S_ask)  (0xed07a..0xed0a7; sto
 (the earlier "(S8 - S10)" text had the operands unnamed). Qty = level qty (+0x08), so S is a quantity sum (not counts / notional).
 OPEN (not needed for the model column): what [0x100] is (cfg hl of the Emas or a separate double), argmax scans (0xecd11..) for
 other outputs.
+CTOR BINDINGS (0xf1ff5..0xf2148, facts): double [0x100] = cfg 'hl' (2-char key via the cfg getter, stored 0xf206a) -> the EMA-depth
+path runs when hl > 0; DWORD [0x168] = cfg 'lvlId' (key 0x17a38a, stored 0xf2148) -> counts clipped to lvlId when lvlId > 0.

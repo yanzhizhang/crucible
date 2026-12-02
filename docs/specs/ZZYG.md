@@ -124,3 +124,4 @@ entries (pairs unrolled), S2 over the next m. So "up" (S1 < S2 < S3) = the queue
    [0x1c0..0x1d0] end stored 0x12d4a5) -> bank hl = hls.i (per-element loop not traced; one object per hls entry).
 Push path: every push goes through the inlined copy when the object's vtable push == 0x1329d0, else the virtual call with the
 same (clk, x); 0x131fe0 is the exp branch of the inlined copy (w = 2^-age, as 0x1329d0).
+SLOT 5 GATE TIME (fact): slot 5 reads rec+0x20 for its session tod gate (0x130fc3 movsd xmm1,[rsi+0x20]), as ZZPZ / ZZWJ.

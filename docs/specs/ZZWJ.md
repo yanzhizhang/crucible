@@ -115,3 +115,6 @@ Per step (old = earlier row, new = later row), over levels j = 0..4:
 LAYOUT NOTE: ordering tests only make sense on prices, so these reads say L+0x50 is compared like a BID PRICE and L+0x20 is added like
 a BID QTY (and L+0x08 / L+0x38 = ask px / ask qty). If another spec reads L+0x20 = bid px / L+0x50 = bid qty, one of the two is wrong:
 re-check that read before coding a "PM quirk".
+EARLY ROWS (slot 7 head 0x129440..0x12950f, facts): the output vector [this+0x40..0x48] is memset to 0 first; then the session tod
+windows are tested on slot 7's time argument (K 17a998 / 17a9a0 ...); outside them -> return 0x129c60 with all outputs 0, no ring push,
+no M update. Inside -> the per-lookback loop (ring push happens only there).
