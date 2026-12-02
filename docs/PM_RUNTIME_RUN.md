@@ -20,7 +20,9 @@ boot_bte.sh, cfg.json, config/ (BTE_MD.xml, futuresinfo.csv), lib/, libCtePolicy
 policyserver_bin, signal.json, tradinghour.xml.
 - policyserver.xml: md type "bte" (config ./config/BTE_MD.xml); policy "cte" = libCtePolicyBTE.so, autostart,
   config_path ./cfg.json.
-- boot_bte.sh = `LD_LIBRARY_PATH=./lib ./policyserver_bin`. Copies may lose the exec bit: chmod +x in the copy.
+- boot_bte.sh does `cd "${SCRIPT_DIR}"/exec` (it expects a deployment dir with an exec/ subfolder), so it fails when run
+  from /work/exec itself. Start the host directly: `cd <copy>/exec && LD_LIBRARY_PATH=./lib ./policyserver_bin`.
+  Copies may lose the exec bit: chmod +x in the copy.
 - ldd: libqtapi.so and libstdc++.so.6 come from ./lib (the bundled libstdc++ matters).
 
 ## Market data: the shm rings, not cfg's streams
@@ -29,7 +31,8 @@ policyserver_bin, signal.json, tradinghour.xml.
   streams; those only describe PM's recording.
 - The rings hold ONE trading day and restart from slot 0 each day: a day can only be replayed while it is still in the
   rings (before the next day's feed overwrites them). 97's rings carry the same feed as 224's: never copy 224's rings.
-- BTE_MD.xml arranges by local (receive) time, speed 0 (as fast as possible).
+- BTE_MD.xml: type bte, mode 0, speed 0, force true, arranged by local (receive) time. The "replay" is PM's own backtest
+  mode reading the ring FILES at full speed, so it must finish before the next pre-open rewrites the rings.
 
 ## cfg.json and the date
 - prod_root points at PM's prod tree (on 97: the copied subset); univ HS300; regressor = 3 LightGBM fits x 4 session
@@ -57,10 +60,25 @@ Found originally by strace ENOENT loops on a dry run; rsync -L (224 uses symlink
 - Stand-ins change the result: the 1127 replay used 1126's barra under 1127's names (corr 0.9856 vs live instead of
   ~0.9999). Record every stand-in with the run.
 
+## Staging the prod mirror (2026-12-02 rebuild)
+- Copy /work/exec to /work/pmrun/<D>/exec; in the COPY's cfg.json rewrite every "/tmp/data/prodfiles" to
+  /work/pmrun/<D>/prodfiles. That covers prod_root, every term's ptdata*, the init_load paths and loadCpFile (check that no
+  /tmp/data path is left). sampler.out stays ./alpha.parquet, relative to exec/.
+- Fill /work/pmrun/<D>/prodfiles with symlinks to the already-copied 224 files (`cp -as`), then fetch what PM fails to open:
+  run under `strace -f --seccomp-bpf -Z -e trace=openat` (or -e trace=openat,stat,newfstatat,access), collect the ENOENT
+  paths under the mirror, `rsync -aLR --files-from` from 224 /tmp/data/prodfiles/ (never *.json5), repeat.
+- The first input PM misses at start-up is CEDxr4d/index/<date>.nc (cfg stockid_path).
+- Start-up ends with "reg term: ZZAG / ZZAC / ZZAB / ZZAA" and "BTESHMMDImpl - Subscribe 399300.SZ"; after that PM replays
+  silently (no progress lines). A short probe only exercises the start-up loads; files opened later in the day only show
+  up in a full run, so trace the full run too.
+- On 97 (Docker, root) `unshare -n` and `unshare -m` both work and strace is installed; no connect() call was seen in the
+  first 90 s of a run.
+
 ## Running
-1. Copy /work/exec to /work/pmrun/<D>/exec, set the copy's cfg.json paths to the staged inputs and its date (see above).
+1. Copy and remap as above; set the copy's date (see "cfg.json and the date").
 2. In `unshare -n`: lo up; a dummy listener for the signal sender (signal.json: tcp 127.0.0.1:19845, need_connect true):
-   `ncat -lk 127.0.0.1 19845 > /work/pmrun/<D>/signals.bin &`; then `TZ=Asia/Shanghai` boot_bte.sh from the copy.
+   `ncat -lk 127.0.0.1 19845 > /work/pmrun/<D>/signals.bin &`; then `TZ=Asia/Shanghai` and start policyserver_bin from
+   <copy>/exec with LD_LIBRARY_PATH=./lib (not boot_bte.sh, see above).
 3. Expect: ~20 worker threads (~2000 % CPU), about 7.5x real time; "send to chrono failed!" on signal sends with the dummy
    peer (harmless); "[ERR] Global trading day cannot be initialized! []" (non-fatal, the calendar comes from mysql, which
    the sandbox blocks and the HS300 policy never needs: no lib imports qtapi::IKBarSeries); it ends with "Offline
@@ -80,7 +98,8 @@ Found originally by strace ENOENT loops on a dry run; rsync -L (224 uses symlink
   API; nothing of PM's or LightGBM's code is read or changed, calls are forwarded unchanged. User-approved 2026-12-02.
 - libregression.so imports LGBM_BoosterCreateFromModelfile, ..Free, ..PredictForMat, ..PredictForMatSingleRowFast,
   ..PredictForMatSingleRowFastInit, ..ResetParameter, LGBM_FastConfigFree (no plain ..SingleRow). lib_lightgbm.so carries
-  no version string; FastInit's presence pins LightGBM >= 3.1, so the start_iteration signatures apply. Check the imports
+  no version string; it exports 75 LGBM_ symbols including all three predict entry points. FastInit's presence pins
+  LightGBM >= 3.1, so the start_iteration signatures apply. Check the imports
   again before every capture run (`nm -D --undefined-only lib/libregression.so | grep LGBM_`); stop on any change.
 - Run: `LGBM_CAPTURE_OUT=/work/pmrun/<D>/capture.bin LD_PRELOAD=/work/pmrun/<D>/lgbm_capture.so` added to the replay
   (about 2.4 GB per day). Grade with grade.py against the engine's matrix_<D>.parquet for the same day and inputs: it checks
