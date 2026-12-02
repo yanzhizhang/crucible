@@ -39,3 +39,15 @@ OPEN: the pushed x. The listing loads xmm1 = +-1 at key selection, but the after
 K 17a9b0 = 54150) reuses xmm1 before the push with no reload, so either x = the +-1 side (morning) or a
 compiler artifact; the old "age clk - first_clk" reading is NOT supported by these rows. Resolve empirically: PM's
 captured zzrb (clipped to [-5, 5]) vs EMA of +-1 sides vs other candidates.
+
+## Pushed value closed + formula-first block (97 listing 2026-12-03, slot 3 rows 36-52 / 144-168 / 302-305)
+The 54150 load (0x11059a) is the afternoon-window test; that branch jumps back to 0x1103c7, ABOVE the sign set
+(0x1103d9 xmm1 = +1.0; 0x1103ec xmm1 = -1.0), and no later instruction writes xmm1 -> the pushed value is +-1.
+OUTPUT (slot 7): as ZZOE / ZZWF -- Ema@0x110 value decayed to now, 0 beyond 20 half-lives, clipped to [-5, 5].
+STATE (slot 3, per trade, session windows on t = rec+0x18; clk = 0x132aa0(rec+0x20)):
+  key = rec+0x30, s = +1; if rec+0x30 <= rec+0x28 (signed, jg) key = rec+0x28, s = -1.
+  entry (map [0x150..0x180]): count DWORD +0x08 += 1, last clk +0x10 = clk; if count >= mlc (DWORD [0x108]) and the
+  flag DWORD +0x18 is negative (new entries start at -1): flag = 0, Ema@0x110.push(clk, s) -- once per aggressive order.
+  Eviction: entries idle >= 1.0 s (see above).
+So zzrb = EMA of +-1 per aggressive order reaching mlc fills (ZZWF is the same with cum qty vs a ZZCR quantile).
+cfg: zzrb.hl, zzrb.mlc. INPUTS: runtime-only.
