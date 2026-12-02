@@ -35,3 +35,6 @@ as.q90, ps.q90, ab.q90, pb.q90, as.q95, ps.q95, ..., as.q98 (interleaved by quan
 four 0x18-byte vectors +0x00 as, +0x18 ps, +0x30 ab, +0x48 pb (q50, q90, q95, q98 each). ZZWF reads entry+0x18 -> [0x148] BUY
 threshold and entry+0x00 -> [0x150] SELL threshold, i.e. BUY = ps.q*, SELL = as.q* (member order inferred from read order;
 the stores at 0x80ed4 / 0x81402 lea [rbx+0x10] / [r12+0x30] were not traced).
+CONFIRMS (97, 2026-12-03, facts): the 5.0 s eviction sweep (0x1235c8.., compare K 17bd68 at 0x123608, erase via 0x15b580 at 0x1239b8)
+runs AFTER the trade's own update / push (0x12355b..0x1235c8) on every trade. cfg mlc is read in the ctor into double [0x140]
+(0x122ebe) and NO ZZWF slot reads [0x140] (slots 2 / 4 / 5 / 7 / 8 bodies: 0 references) -> mlc has no effect.

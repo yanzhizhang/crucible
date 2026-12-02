@@ -69,3 +69,8 @@ q5..q80) -- read 0x7afc0 / 0x7ecd0 if the grade disagrees. ZZOE uses the same ta
 ENTRY LAYOUT CONFIRMED (loader 0x7fbb0.. string refs, 2026-12-03): the ZZAC loader references exactly as.q5, as.q10, as.q20, as.q50,
 as.q90, as.q95, as.q98 (and the same bs.*): 7 doubles = the 56-byte entry, +0x00 q5, +0x08 q10, +0x10 q20, +0x18 q50, +0x20 q90,
 +0x28 q95, +0x30 q98 -- q70 / q80 are not loaded. lsq 50 / 90 / 95 / other -> q50 / q90 / q95 / q98 is therefore right.
+MID HELPER 0x1337e0 READ (97, 2026-12-03, facts): ask = best level of map [impl+0xf8], bid = best level of map [impl+0x100]; on each
+side levels whose price == K 176490 (1e-6, exact) are skipped (walk to the next level). Both sides present: ask < bid (jb) -> NaN
+(K 17aa20); bid <= 0.0 (K 17aa38) -> NaN; else mid = 0.5 * (ask + bid) (K 176480). Only the ask side present: returns the ask price
+(when > 0); only the bid side: returns the bid price (when > 0); neither: NaN / 0 path (0x1339f0 loads NaN). ZZSO's gate then needs
+m > 0 and finite through vr (band = m * (1 +- N vr / 10)): a NaN mid makes both band tests false.
