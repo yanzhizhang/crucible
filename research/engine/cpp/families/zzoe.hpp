@@ -2,7 +2,8 @@
 // Per new order in the local session windows: grid cursor on the ZZAC bins, q = the side's quantile (lsq 50 / 90 / 95 / other
 // -> q50 / q90 / q95 / q98; buy -> bs.*, sell -> as.*); require q > 0 and qty > q; gate: proceed if N >= c or N < 0; push +1
 // (buy) / -1 (sell). Out = the decayed Ema sum clipped to [-5, 5], 0 before the open. cfg zzoe.lsq / lvlId / hl.
-// GUESSED: c = [[[ob+0x30]+0xf0]+4] read as the book's total price-level count (open); table mapping as ZZSO.
+// c = the level index of the order's price on that side (0x88230, read for the +0xf8 map); UNREAD: the +0x100 twin
+// (= the other side?), whether the book already holds the order, rec+0x20's stamp. Table mapping confirmed (0x7fbb0).
 #pragma once
 
 #include <algorithm>
@@ -33,7 +34,7 @@ struct zzoe : family {
         fb = tb->field("bs." + col);
         fs = tb->field("as." + col);
     }
-    void on_order(const tape& tp, double t_loc, double s_ex, double, double vol, double side) {
+    void on_order(const tape& tp, double t_loc, double s_ex, double price, double vol, double side) {
         const double t = outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
         if (!on || tp.order_del || !outs::in_window(tp.ev_lsod)) return;
         const auto& g = tb->lab;
@@ -44,8 +45,12 @@ struct zzoe : family {
         else return;
         const double q = tb->at_row(tp.sid, f, cur);
         if (!(q > 0) || !(vol > q)) return;
-        const int c = static_cast<int>(tp.book.bids.size() + tp.book.asks.size());
-        if (!(n >= c || n < 0)) return;
+        int c = -1, k = 0;  // 0x88230: the 0-based level index of the order's price on its side, -1 when not in the book
+        tp.book.levels(side > 0 ? hob::bid : hob::ask, -1, [&](double px, double, int, const hob::level&) {
+            if (c < 0 && std::fabs(px - price) < 1e-9) c = k;
+            ++k;
+        });
+        if (!(n < 0 || n >= c)) return;
         e.update(t, side > 0 ? 1.0 : -1.0);
     }
     static std::vector<std::string> out_names() {

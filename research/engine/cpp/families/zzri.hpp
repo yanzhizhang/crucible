@@ -1,6 +1,7 @@
 // ZZRI (docs/specs/ZZRI.md, closed add9243): weighted mean depth level of each side of the full-depth book.
 // D(side) = floor(sum w_i i / sum w_i) over levels i = 1.. from the touch outward; w_i = log1p(level qty) (dir "s") or the
-// level's order count (dir "ns"). Slot 7 (t <= 0 -> 0): A, B = D(ask), D(bid); a / b = (p[A-1] - other best) / other best (0 when
+// level's order count (dir "ns"). Slot 7 (t <= 0 -> 0): A, B = D(ask), D(bid); a / b = (p[A-1] - ref) / ref, p[k] = the k-th level
+// by count (read b1f0c8a); ref = the OTHER side's best is a SAMPLE FIT, unread -- HELD (0 when
 // A <= 0 or the level is missing); out = (a, b, A, B, 0, (B - A) / (A + B)). zzri = "s", zzri2 = "ns" (cfg <name>.ns overrides).
 #pragma once
 
