@@ -24,3 +24,8 @@ wall time. (The per-call-site time choice of each family: read the movsd / movq 
 (3) A separate "HH:MM:SS" -> seconds-of-day parser exists (0x89fbe: substr / stoi, H*3600 + M*60 + S), with no direct callers;
     sod.py's HH:MM:SS parse is consistent with the files. Engine equivalence: compare tod(label) with the tod of the seek time
     (local, rec+0x18) on day D.
+DATE-STRING ORIGIN (partial, 2026-12-03): ZZSO's ctor (0x116850) takes the date string as its 5th argument (r8 -> [rsp+0x10], later
+passed as rdx to the ZZAC loader 0x7f400 and concatenated with " 09:35:00"). Its only caller is the registered factory invoker 0x117230,
+which forwards its own 4th argument (rcx -> [rcx] / r8) unchanged; the invoker is reached through the term registry (indirect call),
+so the value is supplied by the framework's create-term call (same signature for every term type). Not traced further: whether it
+is cfg 'date' or the system date. The engine is unaffected as long as it equals the replay day (all matching is by time of day).
