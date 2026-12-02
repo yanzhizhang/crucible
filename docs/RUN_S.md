@@ -55,7 +55,7 @@ The sizing parameters, from the binary (R133 .rodata) and PM's decision logs on 
 | alpha combination | `qLive::qAlp {alphaName, alphaIdx, dur, weight, ...}`, `qAlpEngine {..., adur}` | pmref step 4: each named alpha has a duration and a weight. This matches `fac`'s alpha_dur 0.03. The reading to carry: fa = weighted sum over named alphas. sc.p3.json's `adur` is the alpha engine's field (lead). |
 | cancel | ~5.3 s median, retry on failure | 224 orders (6 s was one sample in R33); OnFCM retries |
 | re-place | ~0.7 s after the cancel, 95 % same side, often before the ack | 224 orders |
-| send gate | only ~2.6 % of gated rows send (classifier AUC 0.65) | rule unknown |
+| send gate | only ~2.6 % of gated rows send (classifier AUC 0.65) | rule unknown. User, 2026-12-02: many of runS's orders are triggered by market data (its on_lv2 hook), not by a signal. So the 2.6 % was measured on the wrong denominator if those rows are signal rows only: next fit the send decision on lv2 events as well, and split PM's 224 place_order lines by whether a signal or an lv2 tick preceded them |
 | stale book | skip if book age > 10 s | "book->epoch {} - book->srcEpoch {} > 10" (R136) |
 | odd lots / rounding | 100 | `round100`, `roundBy` (stage 1) |
 
