@@ -1,14 +1,14 @@
 // ZZBT (docs/specs/ZZBT.md, closed 2026-12-03, 8a0e373 + 6f76b33): traded price levels with per-side decayed volume.
 // Terms zzbt, zzbt2; cfg <name>.cutoff = X, <name>.hl = the total Ema's hl, <name>.lhl = the level Emas' hl ([0x168]).
 // Slot 5: P = best-level mid (kept when invalid). Slot 3: total Ema.push(qty) for every trade, then by side the level's
-// buy (B) or sell (A) Ema.push(qty); levels kept in first-trade order, never erased.
+// buy (B) or sell (A) Ema.push(qty); levels price-sorted (522c49a), never erased.
 // Slot 7 (t <= 0 -> 0): a, b = F(+1); c, d = F(-1); e..h = log(P / q) for q = the max-weight level (below B, below A,
 // above B, above A).
 #pragma once
 
 #include <cmath>
 #include <string>
-#include <unordered_map>
+#include <map>
 #include <vector>
 
 #include "outs.hpp"
@@ -17,14 +17,12 @@ namespace eng {
 
 struct zzbt_term {
     struct level {
-        double price = 0;
         pm_ema b, a;  // buy / sell volume Emas (0x1329d0)
     };
     std::string name;
     double cut = std::nan(""), lhl = std::nan("");
     pm_ema tot;  // [0x160]
-    std::vector<level> lv;  // the std::list, oldest first
-    std::unordered_map<double, size_t> at;
+    std::map<double, level> lv;  // the level list, price-sorted (PM: descending, forward = high -> low; 39d96de)
     double p = 0;  // [0xf8]
 
     static double decayed(const pm_ema& e, double clk) {  // s decayed to clk (0 past 20 half-lives)
@@ -35,30 +33,29 @@ struct zzbt_term {
     void trade(double clk, double px, double q, double side) {
         tot.update(clk, q);
         if (!(side > 0) && !(side < 0)) return;
-        auto it = at.find(px);
-        size_t i;
-        if (it == at.end()) {
-            i = lv.size();
-            lv.push_back(level{});
-            lv[i].price = px;
-            lv[i].b.half = lv[i].a.half = lhl;
-            at.emplace(px, i);
-        } else {
-            i = it->second;
+        auto it = lv.find(px);
+        if (it == lv.end()) {
+            it = lv.emplace(px, level{}).first;
+            it->second.b.half = it->second.a.half = lhl;
         }
-        (side > 0 ? lv[i].b : lv[i].a).update(clk, q);
+        (side > 0 ? it->second.b : it->second.a).update(clk, q);
     }
-    // 0x134b50: dir +1 = levels below P with the buy weight, dir -1 = above P with the sell weight; both passes newest first
-    void f(int dir, double clk, double& r, double& v) const {
-        const bool up = dir > 0;
-        double w_all = 0;
-        for (size_t k = lv.size(); k-- > 0;) w_all += decayed(up ? lv[k].b : lv[k].a, clk);
-        const double n = static_cast<double>(lv.size()), thr = cut * w_all;
+    // 0x134b50 (39d96de): dir +1 walks high -> low (pred P > price, buy weight), dir -1 low -> high (pred price > P, sell
+    // weight). Pass 1 sums levels until the first pred-true one; pass 2 from the same end, unfiltered, counts while S < cut W.
+    template <class It>
+    void passes(It b0, It e0, bool up, double clk, double& r, double& v) const {
+        auto pred = [&](double price) { return up ? p > price : price > p; };
+        auto wt = [&](const level& l) { return decayed(up ? l.b : l.a, clk); };
+        double w_all = 0, n = 0;
+        for (It it = b0; it != e0; ++it) {
+            if (pred(it->first)) break;
+            w_all += wt(it->second);
+            n += 1;
+        }
+        const double thr = cut * w_all;
         double s = 0, nsel = 0;
-        for (size_t k = lv.size(); k-- > 0;) {
-            const level& l = lv[k];
-            if (!(up ? p > l.price : l.price > p)) continue;
-            s += decayed(up ? l.b : l.a, clk);
+        for (It it = b0; it != e0; ++it) {
+            s += wt(it->second);
             if (s < thr) nsel += 1;
             else break;
         }
@@ -66,20 +63,24 @@ struct zzbt_term {
         const double d = decayed(tot, clk);
         v = d > 0 ? s / d : 0.0;
     }
-    // 0x135110: the price of the side's level with the max decayed weight (strict >, first wins, oldest first)
+    void f(int dir, double clk, double& r, double& v) const {
+        if (dir > 0) passes(lv.rbegin(), lv.rend(), true, clk, r, v);
+        else passes(lv.begin(), lv.end(), false, clk, r, v);
+    }
+    // 0x135110: forward (high -> low), the side's level with the max decayed weight (strict >, first wins); no positive
+    // weight -> the first node = the highest price
     double best(bool above, bool buy, double clk) const {
         if (lv.empty()) return 0.0;
-        double bw = 0;
-        const level* hit = nullptr;
-        for (const level& l : lv) {
-            if (!(above ? l.price > p : p > l.price)) continue;
-            const double w = decayed(buy ? l.b : l.a, clk);
+        double bw = 0, hit = lv.rbegin()->first;
+        for (auto it = lv.rbegin(); it != lv.rend(); ++it) {
+            if (!(above ? it->first > p : p > it->first)) continue;
+            const double w = decayed(buy ? it->second.b : it->second.a, clk);
             if (w > bw) {
                 bw = w;
-                hit = &l;
+                hit = it->first;
             }
         }
-        return hit ? hit->price : lv.front().price;
+        return hit;
     }
     double lg(double q) const { return (q == 0 || std::isnan(q) || p == 0 || std::isnan(p)) ? 0.0 : std::log(p / q); }
 };

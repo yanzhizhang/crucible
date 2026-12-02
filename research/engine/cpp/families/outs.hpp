@@ -126,18 +126,20 @@ inline double ema_decayed_sum(const pm_ema& e, double t) {
     return r >= 20.0 ? 0.0 : e.s * std::exp(-0.6931471805599453 * r);
 }
 
-// ZZAV (docs/specs/ZZAV.md): Ema of the cumulative order-notional imbalance since a start time; out = its decayed sum.
+// ZZAV (docs/specs/ZZAV.md + relay 2026-12-03): order-notional imbalance over the first fxs s of each minute; out = decayed sum.
 struct zzav_term {
     std::string name;
     pm_ema e;
-    double start = 0, buy = 0, sell = 0, lo = -1e300, hi = 1e300;
-    void order(double t, double px, double qty, double side) {
-        if (t < start) buy = sell = 0;  // the accumulators restart until the start time
+    double start = 60, buy = 0, sell = 0, lo = -3.0, hi = 3.0;  // start = fxs; clip constants 17af70 / 17af78
+    void order(double t, double lsod, double px, double qty, double side) {  // slot 2 (confirmed 0xca5be..0xca790)
+        if (std::fmod(lsod, 60.0) > start) {  // only the first fxs seconds of each minute (local time); later: clear, no push
+            buy = sell = 0;
+            return;
+        }
         if (side > 0) buy += px * qty;
         else if (side < 0) sell += px * qty;
-        else return;
-        double x = (buy - sell) / (buy + sell);
-        if (!std::isfinite(x)) x = 0;
+        double x = (buy - sell) / (sell + buy);
+        if (std::isnan(x) || std::fabs(x) > 1.7976931348623157e308) x = 0;
         e.update(t, std::min(hi, std::max(lo, x)));
     }
     double out(double t) const { return t > 0 ? ema_decayed_sum(e, t) : 0.0; }
@@ -213,14 +215,12 @@ struct outs : family {
             f.r.assign(f.n, 0.0);
             fe.push_back(f);
         }
-        for (const auto& nm : terms("zzav", "hl")) {  // cfg keys hl, fxs (the start time); optional .lo / .hi clip
+        for (const auto& nm : terms("zzav", "hl")) {  // cfg keys hl, fxs (seconds into each minute); clip fixed at [-3, 3]
             zzav_term a;
             a.name = nm;
             a.e.half = rc((nm + ".hl").c_str());
-            double st0 = rc((nm + ".fxs").c_str()), lo = rc((nm + ".lo").c_str()), hi = rc((nm + ".hi").c_str());
+            const double st0 = rc((nm + ".fxs").c_str());
             if (!std::isnan(st0)) a.start = st0;
-            if (!std::isnan(lo)) a.lo = lo;
-            if (!std::isnan(hi)) a.hi = hi;
             av.push_back(a);
         }
         for (const auto& nm : terms("zzkp", "hl")) {
@@ -252,9 +252,10 @@ struct outs : family {
         for (auto& v : vm) v.trade(t, tp.trade_px, qty);
         for (auto& h : ht) h.trade(tp.trade_px, qty, side);
     }
-    void on_order(const tape&, double t, double, double price, double vol, double side) {
+    void on_order(const tape& tp, double t, double, double price, double vol, double side) {
         if (!(t > 0) || !(t <= t_max) || !(price > 0)) return;
-        for (auto& a : av) a.order(t, price, vol, side);
+        if (!tp.order_del)
+            for (auto& a : av) a.order(t, tp.ev_lsod, price, vol, side);
         for (auto& k : kp) k.order(t, price, vol, side);
     }
     // the model columns this family emits, in a fixed order (mark_keys / mark_values)

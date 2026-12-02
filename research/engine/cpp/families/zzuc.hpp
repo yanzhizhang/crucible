@@ -3,7 +3,7 @@
 // ZZUC: at a new bin, M = weighted mean order size (lots) over the full-depth book (both sides / asks / bids, as ZZHI);
 //       F = ZZUG samplerS ab / a / b and D = cd / c / d at the record time; R1_i.push(M_i - F_i), R2_i.push(clip((M_i -
 //       F_i) / D_i, -10, 10)) unless D_i is 0 / NaN. Out a..c = cbrt(R1 mean), d..f = R2 mean. cfg zzuc.hl, zzuc.blen.
-// ZZHX: at a new bin with a finite mid, d = B[k] - B[k-1]; U / D Emas (hl) of max(d, 0) / max(-d, 0); RSI = 100 - 100 /
+// ZZHX: at a new bin k >= 2 with 0 < mid < 1e20, d = B[k-1] - B[k-2] (the last two completed bins); U / D Emas (hl) of max(d, 0) / max(-d, 0); RSI = 100 - 100 /
 //       (1 + U / D) (D < 1e-7 -> 100); Ema_hlf(RSI); zzhx.d = its mean. cfg zzhx.hl, zzhx.hlf, zzhx.blen.
 #pragma once
 
@@ -83,9 +83,10 @@ struct zzuc : family {
             if (std::isnan(p)) return;
             bhx.push(t, p);
             const long k = bhx.last;
-            if (k > khx && k >= 1 && std::isfinite(p) && p > 0) {
-                khx = k;
-                const double d = bhx.v[static_cast<std::size_t>(k)] - bhx.v[static_cast<std::size_t>(k - 1)];
+            if (k <= khx) return;
+            khx = k;  // [0x260] = the new bin, before the checks (ZZHX caller of 0x133790, 0xee647..0xee768)
+            if (std::isfinite(p) && p > 0 && p < 1e20 && k >= 2) {
+                const double d = bhx.v[static_cast<std::size_t>(k - 1)] - bhx.v[static_cast<std::size_t>(k - 2)];  // completed bins
                 if (std::isnan(d)) return;
                 hu.update(t, std::max(d, 0.0));
                 hd.update(t, std::max(-d, 0.0));
