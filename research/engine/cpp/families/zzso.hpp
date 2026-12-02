@@ -42,7 +42,8 @@ struct zzso : family {
         if (!std::isnan(a) && !std::isnan(b)) return 0.5 * (a + b);
         return std::isnan(a) ? b : a;
     }
-    void on_order(const tape& tp, double t, double, double price, double vol, double side) {
+    void on_order(const tape& tp, double t_loc, double s_ex, double price, double vol, double side) {
+        const double t = outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
         if (!on || tp.order_del || !outs::in_window(tp.ev_lsod)) return;
         const double vr = tp.sod_at(k_vr);
         if (!(vr > 0)) return;

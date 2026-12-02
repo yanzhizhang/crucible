@@ -3,6 +3,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdlib>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -237,6 +238,14 @@ struct outs : family {
         return a ? tp.ask : (b ? tp.bid : std::nan(""));
     }
     static bool in_window(double lsod) { return (34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150); }
+    // PM's rec+0x20 (epoch s, the clock of ZZSO / ZZOE / ZZRB / ZZPZ): which feed stamp it is is UNREAD (a qtapi struct
+    // field); CRUCIBLE_REC20=exchange takes the exchange second, default the local one. The final grade runs both.
+    static bool rec20_exchange() {
+        static const bool x = [] { const char* v = std::getenv("CRUCIBLE_REC20"); return v && std::string(v) == "exchange"; }();
+        return x;
+    }
+    static double rec20_tod(double lsod, double s) { return rec20_exchange() ? s : lsod; }
+    static double rec20_clk(double t, double s) { return rec20_exchange() ? (s < 46800.0 ? s - 34200.0 : s - 39600.0) : t; }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!in_window(lsod) || !(t > 0)) return;
         for (auto& h : ht) h.snap();

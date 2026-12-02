@@ -35,8 +35,9 @@ struct zzrb : family {
         e.half = h;
         mlc = static_cast<int>(c);
     }
-    void on_trade(const tape& tp, double t, double, double, double) {
+    void on_trade(const tape& tp, double t_loc, double s_ex, double, double) {
         if (!on || !outs::in_window(tp.ev_lsod)) return;
+        const double t = outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
         const bool buy = tp.tr_bno > tp.tr_ano;
         const std::int64_t key = static_cast<std::int64_t>(buy ? tp.tr_bno : tp.tr_ano);
         auto it = m.find(key);

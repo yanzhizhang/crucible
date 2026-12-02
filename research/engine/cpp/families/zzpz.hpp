@@ -5,7 +5,7 @@
 // S1 with S1 = v[0..m), S2 = v[m..n); ind = r >= 2.0; n <= 1: r = 1, ind = 0. bank1[i].push(clk, ind_ask), bank2[i].push(clk,
 // ind_bid); out[2i] = (r_a - r_b) / (r_a + r_b), out[2i+1] = bank1 decayed sum - bank2 decayed sum; NaN / DBL_MAX -> 0.
 // zzpz.a..d = entry 0 (a, b), entry 1 (c, d). The lag / hl values have no cfg key (relay): private constants zzpz.lag.<i>
-// / zzpz.hl.<i> filled on 97 from the read values; off without them. Ring-write gating in slot 5: UNREAD (HELD in main.cpp).
+// / zzpz.hl.<i> filled on 97 from the read values; off without them. Slot 5 gate: session windows on rec+0x20 (read); rec+0x20's stamp UNREAD (CRUCIBLE_REC20).
 #pragma once
 
 #include <cmath>
@@ -40,8 +40,8 @@ struct zzpz : family {
             ents.push_back(e);
         }
     }
-    void on_snap(const tape& tp, double, double, double lsod, double) {
-        if (ents.empty() || !outs::in_window(lsod)) return;
+    void on_snap(const tape& tp, double, double s_ex, double lsod, double) {
+        if (ents.empty() || !outs::in_window(outs::rec20_tod(lsod, s_ex))) return;  // slot 5 gate on rec+0x20
         for (int j = 0; j < 10; ++j) {
             bpx[c][j] = tp.lv_bid_px(j);
             apx[c][j] = tp.lv_ask_px(j);
