@@ -53,11 +53,6 @@ TABLE = [
 ]
 
 
-def f32(v: float) -> float:
-    """PM's 4D loader stores cube values as float32 (97, 1202 capture: every start-of-day constant == float32(file value))."""
-    return float(np.float32(v))
-
-
 def pm_field(names, var: str) -> str | None:
     """PM's field lookup by name (0x136230 -> 0x8cb60): unordered_map<string, int>::find on the cube's V labels, an EXACT
     match (relay asm read 2026-12-03); a miss is PM's error path."""
@@ -88,7 +83,7 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
                     continue
                 if kv is not None and fld is None:
                     raise SystemExit(f"{SOURCES[src]}: no variable {var!r} (has {sorted(kv)[:12]} ...)")
-                row.append(f32(kv[fld]) if kv is not None else float("nan"))
+                row.append(kv[fld] if kv is not None else float("nan"))  # double, as PM's loader (NcVar::getVar(double*))
         vals[s] = row
     return keys, vals, notes
 
@@ -110,7 +105,7 @@ def nc_cube(path: Path) -> tuple[list[float], list[str], dict[int, np.ndarray]]:
     with h5netcdf.File(path, "r") as f:
         lab = lambda k: [x.decode() if isinstance(x, bytes) else str(x) for x in np.asarray(f.variables[k][...]).ravel().tolist()]  # noqa: E731
         S, I, V = lab("S"), lab("I"), lab("V")
-        x = np.asarray(f.variables["x"][...], dtype=np.float64)[:, 0, :, :].astype(np.float32).astype(np.float64)  # PM: float32
+        x = np.asarray(f.variables["x"][...], dtype=np.float64)[:, 0, :, :]  # double, as PM (the model input is float32, not this)
     out = {}
     for i, sc in enumerate(S):
         code = sc.split(".")[0]

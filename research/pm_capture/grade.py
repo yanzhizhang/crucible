@@ -93,6 +93,19 @@ def read_capture(path: Path, nfit: int = 3) -> tuple[np.ndarray, list[list[float
     return (np.vstack(rows) if rows else np.zeros((0, 0))), preds
 
 
+def capture_dtype(path: Path) -> int:
+    """The data_type of the capture's first full row record (0 = float32, 1 = float64), or -1 if there is none."""
+    with path.open("rb") as f:
+        b = f.read(1 << 20)
+    o = 0
+    while o + 32 <= len(b):
+        tag = struct.unpack_from("<Q", b, o)[0]
+        if tag in (1, 2, 3):
+            return struct.unpack_from("<i", b, o + 16)[0]
+        o += 24 if tag > 10 else 32 if tag == 4 else 32 + 8 * struct.unpack_from("<i", b, o + 20)[0]
+    return -1
+
+
 def read_by_content(path: Path, nfit: int, alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray, str]:
     """For captures whose threads interleave (PM predicts from ~20 worker threads, so a call's marker and row are not adjacent):
     every row record carries (booster handle, row, prediction) atomically, so the nfit fits of a row are grouped by identical
@@ -268,14 +281,18 @@ def main() -> None:
     hit = int(j.select(pl.any_horizontal([pl.col(c + "_eng").is_not_null() for c in names if c + "_eng" in j.columns])).to_series().sum())         if any(c + "_eng" in j.columns for c in names) else 0
     print(f"rows with an engine match: {hit} of {j.height}")
     print(f"joined {j.height} PM rows to the engine matrix ({en.height} rows)")
-    lines = ["col\tname\tgrade\tn\texact_share\tclose_share\tmax_abs\tmed_abs\tpm_nan_eng_finite\tpm_finite_eng_nan\texact_f32"]
+    pm_f32 = capture_dtype(a.capture) == 0
+    print(f"capture data_type: {'float32 (exact = float32(engine) == PM)' if pm_f32 else 'float64 (exact = engine == PM)'}")
+    lines = ["col\tname\tgrade\tn\texact_share\tclose_share\tmax_abs\tmed_abs\tpm_nan_eng_finite\tpm_finite_eng_nan\texact_f64"]
     for i, nm in enumerate(names):
         p = j[nm].to_numpy()
         ec = nm + "_eng"
         if ec not in j.columns:
             lines.append(f"Column_{i}\t{nm}\tnot built\t{len(p)}\t\t\t\t\t\t\t")
             continue
-        e = j[ec].to_numpy()
+        e_dbl = j[ec].to_numpy()
+        # PM feeds LightGBM a float32 matrix (capture data_type 0): what PM saw of our double is float32(ours)
+        e = e_dbl.astype(np.float32).astype(np.float64) if pm_f32 else e_dbl
         both_nan = np.isnan(p) & np.isnan(e)
         exact = (p == e) | both_nan
         fin = np.isfinite(p) & np.isfinite(e)
@@ -285,9 +302,8 @@ def main() -> None:
         grade = "exact" if ex == 1.0 else "close" if cl == 1.0 else "differs"
         mx = float(d[fin].max()) if fin.any() else float("nan")
         md = float(np.median(d[fin])) if fin.any() else float("nan")
-        # exact_f32: PM's value equals ours rounded to float32 and back (a float32 store on PM's side, e.g. its 4D loader)
-        e32 = e.astype(np.float32).astype(np.float64)
-        ex32 = float(((p == e32) | both_nan).mean())
+        # exact_f64: PM's (widened float32) value equals our raw double -- informational only when the capture is float32
+        ex32 = float(((p == e_dbl) | (np.isnan(p) & np.isnan(e_dbl))).mean())
         lines.append(f"Column_{i}\t{nm}\t{grade}\t{len(p)}\t{ex:.6f}\t{cl:.6f}\t{mx:.3g}\t{md:.3g}\t"
                      f"{int((np.isnan(p) & np.isfinite(e)).sum())}\t{int((np.isfinite(p) & np.isnan(e)).sum())}\t{ex32:.6f}")
         if nm in samples:  # a few (pm, engine) pairs: the first mismatches, then random rows

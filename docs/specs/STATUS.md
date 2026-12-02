@@ -150,13 +150,16 @@ ACCEPTANCE (user, 2026-12-03, "按照这个做"), both must pass before calling 
 Statistics for "how sure": 0 mismatches over n rows bounds a column's error rate at confidence c by (1-p)^n >= 1-c (one day =
 1.38M rows -> < 6.7e-6 at 99.99 %); coverage needs several capture days chosen for variety (limit / halt / ex-div days).
 First capture grade, 1202 (engine on the same rings, run_cpp --rings; 121 / 209 built): no column exact yet. Findings:
- - PM's 4D loader stores every cube value as float32: all start-of-day constants (zzpe, zzel, zzop.i / j) equal float32 of
-   the file value (exact_f32 ~1); sod.py now rounds through float32 (b338b93).
+ - The capture's values are float32: PM calls LightGBM's PredictForMat with a FLOAT32 matrix (data_type 0 in every capture
+   record; the shim widens to f64). The loader and all state stay double (only NcVar::getVar(double*); no float path in the
+   per-record state). So the per-column verdict is float32(engine double) == PM, and the start-of-day constants are already
+   exact under it. A float32 rounding of the cubes (b338b93) was wrong and is reverted; the final alpha must cast the
+   209-column row to float32 before predicting, as PM does.
  - PM's field lookup is EXACT (0x136230 -> 0x8cb60: unordered_map<string, int>::find; a miss is an error). zzpe.a ==
    float32(STREVRSL) on every sample, so ZZPE's name is STREVRSL; "STREVRS" was a misread of the rodata spacing. A short-lived
    prefix rule (b338b93) was reverted in the next commit.
- - Many state columns move a lot under float32 rounding (zzfe, zzzs, zzcb, zzeg, zzro, zzqf, zzmh): a float store somewhere in
-   PM's per-record path (record struct / book / tape / Ema) -- asm read requested.
+ - Under that verdict: zzfe .997, zzzs.a .948, zzcb .919, zzeg .70, zzro* .6-.88, zzqf* .5-.62, zzmh .33 agree; the rest of
+   each is a real logic or input difference.
  - The engine emits 0 on some 09:30:00 rows where PM has a value (zzxc.a, zzqf.*): the output clock at the open is open.
  - The ring feed fixed zzxc.a (.15 -> .998) and moved the zzro columns markedly: feed identity matters.
 ZZOR (families/zzor.hpp, zzor*.a..c), from the relay's closed spec (c34cff6): running mean / sd of today's order prices, zone

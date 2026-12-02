@@ -17,8 +17,8 @@ struct day_table {
     std::vector<double> lab;  // label seconds of day, file order
     std::vector<std::string> fields;
     std::unordered_map<std::int32_t, std::vector<double>> v;  // sid -> x[row][field]
-    // PM's lookup by name: an exact label match (0x8cb60, unordered_map<string, int>::find). Values are already
-    // float32-rounded by sod.py, as PM's 4D loader stores them.
+    // PM's lookup by name: an exact label match (0x8cb60, unordered_map<string, int>::find). Values are doubles, as PM's
+    // loader keeps them (NcVar::getVar(double*)).
     int field(const std::string& f) const {
         for (std::size_t i = 0; i < fields.size(); ++i)
             if (fields[i] == f) return static_cast<int>(i);
