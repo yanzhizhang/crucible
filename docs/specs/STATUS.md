@@ -149,6 +149,15 @@ ACCEPTANCE (user, 2026-12-03, "按照这个做"), both must pass before calling 
      baseline (1130: PM's own replay matched live 96.95 % bit-identical, the residual early in the session and decaying).
 Statistics for "how sure": 0 mismatches over n rows bounds a column's error rate at confidence c by (1-p)^n >= 1-c (one day =
 1.38M rows -> < 6.7e-6 at 99.99 %); coverage needs several capture days chosen for variety (limit / halt / ex-div days).
+First capture grade, 1202 (engine on the same rings, run_cpp --rings; 121 / 209 built): no column exact yet. Findings:
+ - PM's 4D loader stores every cube value as float32: all start-of-day constants (zzpe, zzel, zzop.i / j) equal float32 of
+   the file value (exact_f32 ~1); sod.py now rounds through float32 (b338b93).
+ - PM's field lookup matches by prefix: ZZPE's "STREVRS" reads STREVRSL (zzpe.a == float32(STREVRSL) on every sample). The
+   engine uses "exact label, else first label with the prefix" until 0x136230's compare is read (one-letter fields!).
+ - Many state columns move a lot under float32 rounding (zzfe, zzzs, zzcb, zzeg, zzro, zzqf, zzmh): a float store somewhere in
+   PM's per-record path (record struct / book / tape / Ema) -- asm read requested.
+ - The engine emits 0 on some 09:30:00 rows where PM has a value (zzxc.a, zzqf.*): the output clock at the open is open.
+ - The ring feed fixed zzxc.a (.15 -> .998) and moved the zzro columns markedly: feed identity matters.
 ZZOR (families/zzor.hpp, zzor*.a..c), from the relay's closed spec (c34cff6): running mean / sd of today's order prices, zone
 counts per side, (asks - bids) / (asks + bids), a = above mean + sd. Open checks for the capture: whether PM's slot 2 sees
 SH delete records (the engine's order hook does), and the var <= 0 fallback -- both answered by the relay: sd = sign(var) sqrt|var| (var < 0 inverts the band; var NaN, e.g.
