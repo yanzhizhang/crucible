@@ -56,3 +56,13 @@ to neighbouring functions (0xc4a70..0xc6eb0 range = several functions; 0xc4a70 i
 Open: the key (what "{}" formats) and the loader inside 0x7afc0 / 0x7ecd0 -- most likely an hstats ptdata variable set
 (the term's ptdata is ZZDS, which also supplies 'vr'): look for per-time-bin order-size quantile arrays (cols 50/90/95/+1
 per side) in the ZZDS files. ZZOE uses the same layout (grid + [0x168] / [0x180]).
+
+## Table source found (97 prod mirror, 2026-12-03) -- parquet samplerR, not netCDF
+<mirror>/hstats/HS300/ZZAC/<D-1>/samplerR.parquet (file of 20261130 used for the 1202 run): 14400 rows = 300 sids x 48
+time bins (rec_epoch), columns sid, as.q5 as.q10 as.q20 as.q50 as.q70 as.q80 as.q90 as.q95 as.q98, the same bs.*, rec_epoch.
+<mirror>/hstats/HS300/ZZCR/<D-1>/samplerR.parquet: 300 rows (per sid, no time axis): as/ps/ab/pb . q50/q90/q95/q98.
+No hstats .nc (sod or intraday) has any as.* / bs.* column.
+Mapping (inferred, verify): grid [0x150] = ZZAC's 48 rec_epoch bins (as trading clock); SELL [0x168] = as.*, BUY [0x180]
+= bs.* (as = ask / sell orders, bs = bid / buy orders); entry +0x18 / +0x20 / +0x28 / +0x30 = q50 / q90 / q95 / q98
+(lsq 50 / 90 / 95 / other). The 56-byte entry holds 7 doubles, so 3 more columns precede q50 (likely t and two of
+q5..q80) -- read 0x7afc0 / 0x7ecd0 if the grade disagrees. ZZOE uses the same tables.
