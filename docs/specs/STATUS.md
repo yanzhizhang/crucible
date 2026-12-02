@@ -152,8 +152,9 @@ Statistics for "how sure": 0 mismatches over n rows bounds a column's error rate
 First capture grade, 1202 (engine on the same rings, run_cpp --rings; 121 / 209 built): no column exact yet. Findings:
  - PM's 4D loader stores every cube value as float32: all start-of-day constants (zzpe, zzel, zzop.i / j) equal float32 of
    the file value (exact_f32 ~1); sod.py now rounds through float32 (b338b93).
- - PM's field lookup matches by prefix: ZZPE's "STREVRS" reads STREVRSL (zzpe.a == float32(STREVRSL) on every sample). The
-   engine uses "exact label, else first label with the prefix" until 0x136230's compare is read (one-letter fields!).
+ - PM's field lookup is EXACT (0x136230 -> 0x8cb60: unordered_map<string, int>::find; a miss is an error). zzpe.a ==
+   float32(STREVRSL) on every sample, so ZZPE's name is STREVRSL; "STREVRS" was a misread of the rodata spacing. A short-lived
+   prefix rule (b338b93) was reverted in the next commit.
  - Many state columns move a lot under float32 rounding (zzfe, zzzs, zzcb, zzeg, zzro, zzqf, zzmh): a float store somewhere in
    PM's per-record path (record struct / book / tape / Ema) -- asm read requested.
  - The engine emits 0 on some 09:30:00 rows where PM has a value (zzxc.a, zzqf.*): the output clock at the open is open.

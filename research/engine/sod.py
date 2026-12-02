@@ -36,8 +36,9 @@ SOURCES = {
 
 # engine key, source, variable in that file, status (docs/specs/<FAM>.md)
 TABLE = [
-    # ZZPE's names go through pm_field: "STREVRS" (7 chars in rodata) reads STREVRSL (verified on the 1202 capture)
-    ("zzpe.a", "barexp", "STREVRS", "spec"),  # the style exposures are in _exp.nc (97 relay, 2026-12-02), not _stats.nc
+    # ZZPE's first field is STREVRSL (zzpe.a == float32(STREVRSL) on every sampled stock of the 1202 capture; the lookup is
+    # exact, so that is the name PM passes -- the earlier "STREVRS" came from a misread rodata spacing)
+    ("zzpe.a", "barexp", "STREVRSL", "spec"),  # the style exposures are in _exp.nc (97 relay, 2026-12-02), not _stats.nc
     ("zzpe.b", "barexp", "RESVOL", "spec"),
     ("zzpe.c", "barexp", "MOMENTUM", "spec"),
     ("zzpe.d", "barexp", "LIQUIDTY", "spec"),
@@ -58,13 +59,9 @@ def f32(v: float) -> float:
 
 
 def pm_field(names, var: str) -> str | None:
-    """PM's field lookup by name (0x136230): the exact label if present, else the first label (file order) starting with it
-    -- "STREVRS" reads STREVRSL (97, 1202 capture: zzpe.a == float32(STREVRSL) on every sampled stock). Exact-first keeps
-    one-letter names like 'a' off 'ab'; the precise compare in 0x136230 is still to be read."""
-    names = list(names)
-    if var in names:
-        return var
-    return next((n for n in names if n.startswith(var)), None)
+    """PM's field lookup by name (0x136230 -> 0x8cb60): unordered_map<string, int>::find on the cube's V labels, an EXACT
+    match (relay asm read 2026-12-03); a miss is PM's error path."""
+    return var if var in names else None
 
 
 def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, list[float]], list[str]]:
@@ -86,7 +83,7 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
             if src in tabs:
                 kv = tabs[src].get(s)
                 fld = pm_field(kv, var) if kv is not None else None
-                if k.startswith("zzpe.") and fld is None:  # no such field (or stock): the output keeps its initial 0
+                if k.startswith("zzpe.") and kv is None:  # a stock not in the file: the output keeps its initial 0
                     row.append(0.0)
                     continue
                 if kv is not None and fld is None:
