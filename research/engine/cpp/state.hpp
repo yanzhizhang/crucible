@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "daytab.hpp"
 #include "hob.hpp"
 
 namespace eng {
@@ -123,6 +124,7 @@ struct tape {
     double snap_px = qnan, snap_prev = qnan, trade_px = qnan, trade_prev = qnan;
     double bid = qnan, ask = qnan, mid = qnan, hi_f = qnan, lo_f = qnan;
     double bid_q = qnan, ask_q = qnan;  // level-1 sizes of the last snapshot (NaN = the source has none)
+    std::int32_t sid = 0;  // the stock this tape belongs to (prior-day table lookups)
     hob book;  // the order-level book from the tick-by-tick streams (empty when the events carry no order numbers)
     const double* lv = nullptr;  // the last snapshot's levels.bin row: ask px[10], bid px[10], ask qty[10], bid qty[10]; null = no depth
     double lv_ask_px(int i) const { return lv ? lv[i] : qnan; }

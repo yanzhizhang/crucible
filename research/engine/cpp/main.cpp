@@ -2,6 +2,7 @@
 //   engine <events.bin> <rules.tsv | -> <out.json> [--prev prev.bin] [--chan chan.bin] [--band band.bin] [--threads N] [--marks t1,t2,... --marks-out marks.bin]
 // rules.tsv "-" = the built-in table of the family classes (families/*.hpp); engine --print-rules prints it.
 // --marks also writes the state as of each trading-clock mark (every event with t <= mark applied) for the model scan.
+// --tab tab.bin: prior-day time tables (sod.py write_tables), looked up per stock by the families (daytab.hpp).
 // --sod sod.bin: start-of-day constants (research/engine/sod.py), one extra column each.
 // --rows rows.bin --cols cols.txt [--rows-window a,b]: after every snapshot with exchange second in [a, b) (default
 // 09:30:00 .. 14:57:00), one row of the cols.txt keys (one mark key per line, in order; a key the engine lacks = NaN).
@@ -174,6 +175,39 @@ std::unordered_map<std::int32_t, std::vector<double>> read_sod(const char* path)
     return out;
 }
 
+// tab.bin (sod.py write_tables): prior-day time tables, installed as the global eng::tables() before the stocks run.
+void read_tables(const char* path) {
+    if (!path) return;
+    mapped m(path);
+    if (m.n < 16 || std::memcmp(m.p, "CRUTB001", 8) != 0) throw std::runtime_error("bad tab.bin header");
+    const char* p = m.p + 8;
+    auto u64 = [&] { std::uint64_t v; std::memcpy(&v, p, 8); p += 8; return v; };
+    auto u32 = [&] { std::uint32_t v; std::memcpy(&v, p, 4); p += 4; return v; };
+    auto str = [&] { const auto n = u64(); std::string s(p, n); p += n; return s; };
+    auto& ts = tables_mut();
+    for (std::uint64_t k = u64(); k > 0; --k) {
+        day_table t;
+        t.name = str();
+        const auto nr = u32(), nf = u32();
+        t.lab.resize(nr);
+        std::memcpy(t.lab.data(), p, 8 * nr);
+        p += 8 * nr;
+        std::istringstream fs(str());
+        for (std::string x; std::getline(fs, x);) t.fields.push_back(x);
+        if (t.fields.size() != nf) throw std::runtime_error("tab.bin field count");
+        for (std::uint64_t n = u64(); n > 0; --n) {
+            std::int64_t sid;
+            std::memcpy(&sid, p, 8);
+            std::vector<double> v(static_cast<std::size_t>(nr) * nf);
+            std::memcpy(v.data(), p + 8, 8 * v.size());
+            p += 8 + 8 * v.size();
+            t.v[static_cast<std::int32_t>(sid)] = std::move(v);
+        }
+        ts.push_back(std::move(t));
+    }
+    if (static_cast<std::size_t>(p - m.p) != m.n) throw std::runtime_error("tab.bin size");
+}
+
 // Per rule, the PM key a "<key>|<tag>" rule also dumps under: when it is the only rule with that base and no plain rule has it.
 const std::vector<std::string>& pm_alias(const std::vector<rule>& rules) {
     static const std::vector<std::string> a = [&] {
@@ -315,7 +349,8 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     }
     for (const auto& nm : outs::out_names()) k.push_back(nm);  // the decoded slot-7 outputs (families/outs.hpp)
     for (const auto& nm : zzro::out_names()) k.push_back(nm);  // book-based outputs (families/zzro.hpp)
-    for (const auto& nm : zzag::out_names()) k.push_back(nm);  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
+    for (const auto& nm : zzag::out_names()) k.push_back(nm);
+    for (const auto& nm : zzal::out_names()) k.push_back(nm);  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
         if (rules[i].name == "zzmh.r") zzmh_rule = static_cast<int>(i);
@@ -363,6 +398,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     o = std::get<outs>(st.fams).outputs(o, tm);
     o = std::get<zzro>(st.fams).outputs(o, st, tm);
     o = std::get<zzag>(st.fams).outputs(o, st, tm);
+    o = std::get<zzal>(st.fams).outputs(o, st, tm);
     *o++ = zzmh_out(st, tm);
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);
@@ -389,6 +425,7 @@ int main(int argc, char** argv) {
     const char* band_path = nullptr;
     const char* levels_path = nullptr;
     const char* sod_path = nullptr;
+    const char* tab_path = nullptr;
     const char* marks_out = nullptr;
     const char* rows_out = nullptr;
     const char* cols_path = nullptr;
@@ -401,6 +438,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--band") && i + 1 < argc) band_path = argv[++i];
         else if (!std::strcmp(argv[i], "--levels") && i + 1 < argc) levels_path = argv[++i];
         else if (!std::strcmp(argv[i], "--sod") && i + 1 < argc) sod_path = argv[++i];
+        else if (!std::strcmp(argv[i], "--tab") && i + 1 < argc) tab_path = argv[++i];
         else if (!std::strcmp(argv[i], "--threads") && i + 1 < argc) threads = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--marks-out") && i + 1 < argc) marks_out = argv[++i];
         else if (!std::strcmp(argv[i], "--rows") && i + 1 < argc) rows_out = argv[++i];
@@ -431,6 +469,7 @@ int main(int argc, char** argv) {
     auto chan = read_chan(chan_path);
     auto bandseed = read_band(band_path);
     const auto sod = read_sod(sod_path);  // sets sod_keys, which mark_keys appends
+    read_tables(tab_path);  // before any stock object exists: family constructors may look tables up
     const levels_file levels(levels_path);
     mapped m(argv[1]);
     if (m.n < sizeof(file_header) || std::memcmp(m.p, magic, 8) != 0) {
@@ -497,6 +536,7 @@ int main(int argc, char** argv) {
     auto work = [&] {
         for (std::size_t r; (r = next.fetch_add(1)) < ranges.size();) {
             stock st(rules);
+            st.sid = ev[ranges[r].first].sid;
             if (auto c = chan.find(ev[ranges[r].first].sid); c != chan.end()) {
                 st.ch_h = c->second.high;
                 st.ch_l = c->second.low;

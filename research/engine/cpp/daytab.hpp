@@ -1,0 +1,47 @@
+// Prior-day time tables (PM's hstats samplerS cubes: x[S, I, V], I = local 'HH:MM:SS' labels), loaded once from tab.bin
+// (research/engine/sod.py) and read per stock at the current time: the LAST row whose label <= now (a repeated label
+// resolves to its later copy), row 0 before the first label (PM's 0x136170, mode 0). A stock not in the file reads NaN.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace eng {
+
+struct day_table {
+    std::string name;
+    std::vector<double> lab;  // label seconds of day, file order
+    std::vector<std::string> fields;
+    std::unordered_map<std::int32_t, std::vector<double>> v;  // sid -> x[row][field]
+    int field(const std::string& f) const {
+        for (std::size_t i = 0; i < fields.size(); ++i)
+            if (fields[i] == f) return static_cast<int>(i);
+        return -1;
+    }
+    std::size_t row_at(double now) const {
+        const auto it = std::upper_bound(lab.begin(), lab.end(), now);  // labels ascend (a repeat stays adjacent)
+        return it == lab.begin() ? 0 : static_cast<std::size_t>(it - lab.begin() - 1);
+    }
+    double at(std::int32_t sid, int f, double now) const {
+        const auto it = v.find(sid);
+        if (f < 0 || it == v.end() || lab.empty()) return std::nan("");
+        return it->second[row_at(now) * fields.size() + static_cast<std::size_t>(f)];
+    }
+};
+
+inline std::vector<day_table>& tables_mut() {
+    static std::vector<day_table> t;
+    return t;
+}
+inline const std::vector<day_table>& tables() { return tables_mut(); }
+inline const day_table* find_table(const std::string& name) {
+    for (const auto& t : tables())
+        if (t.name == name) return &t;
+    return nullptr;
+}
+
+}  // namespace eng

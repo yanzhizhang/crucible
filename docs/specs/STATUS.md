@@ -76,6 +76,12 @@ snapshots PM does not score (cause open). 40 / 209 built, gain share 0.178 on tk
 ZZPE: PM's rodata names STREVRS (7 chars: next string 8 bytes on), but 224's barra _exp.nc has STREVRSL / LTREVRSL, so PM's
 lookup misses and zzpe.a keeps its initial 0; sod.py reproduces that (any missing ZZPE name -> 0). PM's not-found branch
 (136230) is unread: a short asm lookup. freeshare (ZZWA FS) comes from CEDxr4d/daily/{D}_SOD.nc, which holds day D itself.
+Prior-day time tables (2026-12-02): sod.py load_tables / write_tables -> tab.bin (hstats samplerS cubes ZZWA, ZZMS, ZZAL,
+ZZQI, ZZUG, ZZVC, ZZDS; I labels local 'HH:MM:SS' -> seconds of day), engine --tab (run_cpp --sod-prod writes and passes it),
+cpp/daytab.hpp: the last row with label <= now (a repeated label -> its later copy), row 0 before the first label, NaN for a
+stock not in the file. "now" = the stock's latest exchange second (guessed; 0x136170's time argument is unread).
+ZZAL (families/zzal.hpp, key zzal.hl): outputs a..h from slot 5's full-depth book sums and the ZZAL / ZZDS tables; guessed:
+side 1 = bids, slot 5 gated like ZZRO (in session, clock > 0).
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

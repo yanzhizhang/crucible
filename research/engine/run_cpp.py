@@ -199,6 +199,12 @@ def main() -> None:
         if keys:
             SOD.write(keys, vals, work / "sod.bin")
             cmd += ["--sod", str(work / "sod.bin")]
+        tabs, tnotes = SOD.load_tables(int(a.date), a.sod_prod)
+        for n in tnotes:
+            print(f"{a.date}: sod {n}", flush=True)
+        if tabs:
+            SOD.write_tables(tabs, work / "tab.bin")
+            cmd += ["--tab", str(work / "tab.bin")]
     names = MX.feature_names(a.matrix) if a.matrix else None
     if names is not None:
         MX.write_cols(names, MX.read_alias(a.alias), work / "cols.txt")

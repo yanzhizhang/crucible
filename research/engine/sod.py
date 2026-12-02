@@ -81,6 +81,61 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
     return keys, vals, notes
 
 
+# Prior-day time tables (samplerS with an I axis of 'HH:MM:SS' local labels): read per stock at the current time.
+CUBES = {f: f"hstats/sod/HS300/{f}/{{D}}/samplerS.nc" for f in ("ZZWA", "ZZMS", "ZZAL", "ZZQI", "ZZUG", "ZZVC", "ZZDS")}
+
+
+def hms(x: str) -> float:
+    """'HH:MM:SS' -> seconds of day."""
+    h, m, sec = (int(v) for v in x.split(":"))
+    return float(h * 3600 + m * 60 + sec)
+
+
+def nc_cube(path: Path) -> tuple[list[float], list[str], dict[int, np.ndarray]]:
+    """(label seconds per I, V names, sid -> x[I, V]) of one samplerS file (x[S, 0, I, V])."""
+    import h5netcdf
+    with h5netcdf.File(path, "r") as f:
+        lab = lambda k: [x.decode() if isinstance(x, bytes) else str(x) for x in np.asarray(f.variables[k][...]).ravel().tolist()]  # noqa: E731
+        S, I, V = lab("S"), lab("I"), lab("V")
+        x = np.asarray(f.variables["x"][...], dtype=np.float64)[:, 0, :, :]
+    out = {}
+    for i, sc in enumerate(S):
+        code = sc.split(".")[0]
+        if code.isdigit():
+            out[int(code)] = np.ascontiguousarray(x[i])
+    return [hms(v) for v in I], V, out
+
+
+def load_tables(date: int, prod: Path) -> tuple[list[tuple[str, list[float], list[str], dict[int, np.ndarray]]], list[str]]:
+    """Every CUBES file that exists for the day, and a note per file."""
+    tabs, notes = [], []
+    for name, tmpl in CUBES.items():
+        p = prod / tmpl.format(D=date)
+        if p.exists():
+            lab, fields, v = nc_cube(p)
+            tabs.append((name, lab, fields, v))
+            notes.append(f"table {name}: {p} ({len(v)} stocks, {len(lab)} rows x {len(fields)} fields)")
+        else:
+            notes.append(f"table {name}: MISSING {p}")
+    return tabs, notes
+
+
+def write_tables(tabs: list, dst: Path) -> int:
+    """tab.bin: "CRUTB001", n_tables (u64); per table: name, n_rows (u32), n_fields (u32), labels f64[n_rows], fields
+    (newline-joined), n_sids (u64), then sid (i64) + x[n_rows][n_fields] f64. Strings are a u64 length + bytes."""
+    def text(b: str) -> bytes:
+        e = b.encode()
+        return struct.pack("<Q", len(e)) + e
+    with dst.open("wb") as f:
+        f.write(b"CRUTB001" + struct.pack("<Q", len(tabs)))
+        for name, lab, fields, v in tabs:
+            f.write(text(name) + struct.pack("<II", len(lab), len(fields)) + np.asarray(lab, "<f8").tobytes())
+            f.write(text("".join(x + "\n" for x in fields)) + struct.pack("<Q", len(v)))
+            for sid, x in v.items():
+                f.write(struct.pack("<q", sid) + np.asarray(x, "<f8").tobytes())
+    return len(tabs)
+
+
 def write(keys: list[str], vals: dict[int, list[float]], dst: Path) -> int:
     """sod.bin: "CRUSD001", n_keys (u32), pad, keys length (u64), keys (newline-joined), n_sids (u64), then sid (i64) + values."""
     text = "".join(k + "\n" for k in keys).encode()
