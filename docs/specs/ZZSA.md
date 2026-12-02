@@ -28,3 +28,17 @@ day's start: the reference R is yesterday's closing value carried across days vi
 ## Open
 1. What rec+0x80 is (B2's input) and the exact roles of [0x190] / [0x198] (R = previous close? [0x198] = a scale).
 2. Bin width / count values (cfg keys) per term stay on 97.
+
+## Ctor sources of [0x190] / [0x198] (97 listing 2026-12-03, ctor ~0x115eed) -- partial
+cfg keys: hl (0x17a397), dumpCp (0x17a39e), loadCp (0x17a3a5), and a "{}.{}.{}" name format (0x17b41c, used 4x to build
+per-field key names). rec+0x80 (B2's input) is the day LOW (ZZXU: rec+0x78 high, rec+0x80 low).
+The reference values are NOT carried in the .jz (no 'zzsa*' key in any 224 1130 .jz). They come from a per-stock day-info
+singleton S (getter 0x71c70) keyed by the sid ([this+0x80]):
+- [0x1e8] = S+0x1f0 (one global double);  [0x1e0] = 0xc73f0(S+0x110, sid) (a per-stock value);
+- node = S's per-stock hash map (S+0x30 buckets, S+0x38 count) [sid]; [0x1c8] = node;
+- three 0xc74b0(map, name_i) reads with the names at node+0x00 / +0x20 / +0x40 (three std::string):
+  [0x190] = v0 (R);  [0x198] = v1;  v2 = third value;
+- adjustment: if |1 - [0x1e0]| > 1e-8 (K 1760d0): [0x198] = [0x198] * [0x1e0]  (a split / dividend factor);
+- [0x1a0] = v2 - [0x1e8]; then 0x13cd50.
+Open: the singleton's field names (what S, v0..v2, [0x1e0] and S+0x1f0 are -- likely the CEDxr4d daily SOD per-stock
+fields: previous close, adj factor, ...). Decoding 0x71c70's loader or matching values against the dsod cube would close it.
