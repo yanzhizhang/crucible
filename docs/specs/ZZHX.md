@@ -32,3 +32,12 @@ cfg keys: type, hl, hlf, hlr, factor, blen, loadCp. Ctor bindings (key -> member
 - hlr -> [0x248] -> Ema@0x1d0 and Ema@0x200 (|RSI - EMA(RSI)| and its fallback);
 - factor -> [0x250] (scale of a); dumpCp / loadCp -> checkpoint flags.
 Slot 12 (end-of-day save) is the checkpoint only; seed from PM's .jz. No open items for zzhx.d.
+
+## Slot 5 bin gate exact (97 listing 2026-12-03, 0xee647..0xee768) -- supersedes step 2's "d = B[k] - B[k-1]"
+On a new bin index from B.push (0x133d50) the term stores it in [0x260] first, then requires P finite, |P| <= DBL_MAX,
+P > 0 and P < 1e20 (K 17afa8). It then calls 0x133790(B, clk) -> (k, valid) (k = floor(clk / w) clamped to [0, n-1],
+valid = 0 when clamped) and continues only if valid == 1 AND k >= 2 (cmp eax,1; jle -> skip).
+d = B[k-1] - B[k-2]  (the two most recent COMPLETED bins; the bin in progress is not used)
+Ema@0x140.push(clk, max(d, 0)); Ema@0x170.push(clk, max(-d, 0)); then U, D, RSI and Ema@0x1a0 as above.
+Consequence: no RSI is pushed until clk reaches bin 2, so zzhx.d = 0 (Ema weight 0) at the open; PM's captured zzhx.d is
+0 on every 09:30 sample row, where an engine pushing from bin 1 with B[k] - B[k-1] gives 100.
