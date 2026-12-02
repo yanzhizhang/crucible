@@ -1,6 +1,6 @@
 # ZZRI (cte::TermZZRI): engine spec decoded from the runtime (partial)
 
-Sources: relay transcripts of 2026-11-30 (slot 7 0x119c0 filtered rows 1-285 of 337). Status: **partial**. Two terms;
+Sources: relay transcripts of 2026-11-30 (slot 7 0x119c0 filtered rows 1-285 of 337). Status: **complete** (closure 2026-12-03 below; one caveat on 0x86cc0 / 0x86dc0). Two terms;
 stateless (slot 7 only). Reads the full-depth price book misc::ob ([this+0x100] -> impl maps, as ZZWA).
 
 ## Slot 7
@@ -32,3 +32,21 @@ Walks a list of level / order nodes (rsi), accumulating sum  int(node+0x20) * x 
 ## Open
 1. Which map 0x1441d0 walks (the order queue of a level?) and what [node+0x48] is; the selection by cfg dir between
    the paths; the exact a / b formulas (zzri2.a). Model uses zzri.f, zzri2.a, zzri2.f.
+
+## Closure 2026-12-03 (97 listings: 0x1441d0 full, slot 7 0x111c50..0x111e5d)
+cfg: dir = "s" | "ns" (std::string at this+0x100; anything else -> error path). zzri / zzri2 differ only in dir.
+### 0x1441d0(this, L0) -- weighted mean depth level, 1-based
+Walks the price levels of ONE side starting at the touch level L0 and moving away from the touch: bid side (level BYTE
++0x24 == 1) by _Rb_tree_decrement down to the leftmost, ask side by _Rb_tree_increment to the header. Level i = 1, 2, ...
+gets weight  w_i = int order count [level+0x20]  if dir == "ns",   w_i = log1p(level qty [level+0x08])  if dir == "s".
+Returns floor(sum_i w_i * i / sum_i w_i) (roundsd 9), or 0 when sum w == 0. (Level object: +0x08 qty, +0x20 int count,
++0x24 side byte, +0x28 its map node, +0x30 the map.)
+### Slot 7 (clk <= 0 -> all 0)
+Find the first VALID ask level and bid level from the touch (skip price <= 1e-6 / >= 1e6, stepping with 0x86d60).
+A = floor(0x1441d0(ask L0)), B = floor(0x1441d0(bid L0)) (cvttsd2si to int).
+If A > 0: a = (p_ask[A-1] - p_ask_best) / p_ask_best, p_ask[A-1] = the ask level at index A-1 from the best (0x86cc0 on
+  the ask map, reference = best ask price); if B > 0: b = (p_bid[B-1] - p_bid_best) / p_bid_best (0x86dc0 on the bid map).
+out = (a, b, A, B, 0, f) with f = (B - A) / (A + B) (0 when A + B == 0). If A <= 0 or B <= 0 or the indexed level is
+missing, the fallback store block writes a / b as 0 (out[1] = 0, out[4] = 0) with c = A, d = B, f as above.
+Model: zzri.f, zzri2.a, zzri2.f. Caveat: 0x86cc0 / 0x86dc0 are read as "level at index k from the best"; if a pre-built
+engine check disagrees, try "the level at k ticks from the best" (same call shape with the best price as reference).
