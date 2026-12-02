@@ -129,3 +129,19 @@ cfg: [0x100] = X = "cutoff" (key string ending at 0x17afd7; the quantile fractio
 (0x17a397), [0x168] = the level Emas' half-life. The model uses zzbt.a, zzbt.b, zzbt2.a, zzbt2.h.
 Still to confirm for bit-exactness (0x134b50): the list walk direction of pass 1 / pass 2 (summation order) and the
 argument order of the side comparator (which side dir = +1 selects).
+
+## 0x134b50 exact (97 listing 2026-12-03, 0x134c09..0x134e55) -- supersedes the 0x134b50 bullets above
+Arguments: obj = level list (this+0x110), P = mid, X = cutoff, t = trading clock, dir.
+- dir == +1: side predicate 0x13b080 called as pred(price, P) = (P > price): levels BELOW the mid; weight 0x13c360 =
+  record B (BUY Ema) s decayed to t.
+- dir != +1: pred 0x13b0d0 = (price > P): levels ABOVE the mid; weight 0x13c3e0 = record A (SELL Ema) decayed to t.
+- Walk order (both passes): REVERSE list order, newest price level first (r12 starts at the sentinel; each step takes
+  node = r12->prev, i.e. last inserted -> first inserted). This fixes the floating summation order.
+- Pass 1: W = sum over ALL levels of weight (newest -> oldest), n = number of levels.
+- Threshold = X * W ([rsp] = W * cutoff).
+- Pass 2 (newest -> oldest, levels with pred true only): S += weight; if S < threshold: n_sel += 1 and continue;
+  else stop (the crossing level is NOT counted in n_sel but IS in S).
+- r = n_sel / n (cvtsi2sd), negated for dir == -1; n <= 0 -> (0, 0).
+- D = [0x160] total Ema s decayed to t (exp(-ln2 * (t - t_last) / hl), 0 beyond 20 half-lives); v = S / D if D > 0 else 0.
+Returns (r, v). So zzbt.a = share of all traded levels that lie below the mid before the buy volume below the mid
+(newest first) reaches `cutoff` of the total buy volume; zzbt.b = that buy volume over the decayed total volume.
