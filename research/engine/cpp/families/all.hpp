@@ -44,10 +44,11 @@
 #include "zzzl.hpp"
 #include "zzko.hpp"
 #include "zzuc.hpp"
+#include "zzbo.hpp"
 
 namespace eng {
 
-using family_set = std::tuple<zzpk, zzab, zzup, zzxu, zzvx, zzbd, zzeb, zzba, zzqj, zzeg, zzmh, zzvm, zzxo, zzui, zzhj, zzfb, zzjb, zzjb2, zzgh, zzgh2, cdc, zzcb, zztx, decoded, zzqf, outs, zzro, zzag, zzal, zzhi, zzxu_pm, zzyj, zzjx, zzdw, zzie, zzor, zzrg, zzbt, zzwa, zzri, zzzl, zzko, zzuc>;
+using family_set = std::tuple<zzpk, zzab, zzup, zzxu, zzvx, zzbd, zzeb, zzba, zzqj, zzeg, zzmh, zzvm, zzxo, zzui, zzhj, zzfb, zzjb, zzjb2, zzgh, zzgh2, cdc, zzcb, zztx, decoded, zzqf, outs, zzro, zzag, zzal, zzhi, zzxu_pm, zzyj, zzjx, zzdw, zzie, zzor, zzrg, zzbt, zzwa, zzri, zzzl, zzko, zzuc, zzbo>;
 
 // The built-in rule table: every family's averages, registry order (must equal Python's families.EMAS; selftest checks).
 inline std::vector<rule> builtin_rules() {
@@ -68,6 +69,9 @@ struct stock : tape {
     }
     void fams_order(double t, double s, double price, double vol, double side) {
         std::apply([&](auto&... f) { (f.on_order(*this, t, s, price, vol, side), ...); }, fams);
+    }
+    void fams_cancel(double t, double s, double vol, double side) {
+        std::apply([&](auto&... f) { (f.on_cancel(*this, t, s, vol, side), ...); }, fams);
     }
     void fams_index(double t, double s, double level) {
         std::apply([&](auto&... f) { (f.on_index(*this, t, s, level), ...); }, fams);

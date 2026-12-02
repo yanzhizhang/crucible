@@ -19,6 +19,7 @@ struct family {
     void on_trade(const tape&, double /*t*/, double /*s*/, double /*amt*/, double /*side*/) {}
     void on_order(const tape&, double /*t*/, double /*s*/, double /*price*/, double /*vol*/, double /*side*/) {}
     void on_index(const tape&, double /*t*/, double /*s*/, double /*level*/) {}  // an index snapshot (event kind 4)
+    void on_cancel(const tape&, double /*t*/, double /*s*/, double /*vol*/, double /*side*/) {}  // an SZ cancel (event kind 3)
     void dump(std::string&, const tape&) {}
 };
 

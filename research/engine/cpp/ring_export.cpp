@@ -317,6 +317,7 @@ int main(int argc, char** argv) {
                     k.e.kind = 3;
                     k.e.price = 0.0;
                     k.e.f[0] = t.volumn;
+                    k.e.f[1] = t.bid_order != 0 ? 1.0 : -1.0;  // the cancelled order's side (ZZBO slot 4)
                     k.e.f[2] = static_cast<double>(t.bid_order != 0 ? t.bid_order : t.ask_order);
                     k.sq = t.index;
                 } else {
