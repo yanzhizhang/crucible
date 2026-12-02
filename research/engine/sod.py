@@ -45,9 +45,9 @@ TABLE = [
     ("zzpe.e", "barexp", "EARNYILD", "spec"),
     ("zzel.a", "ZZDS", "msr", "guessed"),  # STATUS.md / ZZEL.md; pm_factors/decoded.py has a and b the other way round
     ("zzel.b", "barra", "SRisk", "guessed"),
-    ("zzop.h", "ZZSQ", "ab", "guessed"),  # ZZOP.md open: the I index inside ZZSQ (r230's I = 0 of D-1 did not match)
-    ("zzop.i", "ZZSQ", "a", "guessed"),
-    ("zzop.j", "ZZSQ", "b", "guessed"),
+    ("zzop.h", "ZZSQ", "ab", "spec"),  # ZZSQ samplerS of file D, one time row (I = 0); zzop.i / j exact on 1202 (relay 2026-12-03)
+    ("zzop.i", "ZZSQ", "a", "spec"),
+    ("zzop.j", "ZZSQ", "b", "spec"),
     ("zzzl.beta", "barra", "PBeta", "spec"),
     ("zzwa.fs", "dsod", "freeshare", "spec"),  # ZZWA's FS = [0x140]  # input of ZZZL (not an output; ZZZL also needs the live index, not built)
 ]

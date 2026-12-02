@@ -47,7 +47,7 @@ from stream import universe_from_state
 
 CPP = Path(__file__).resolve().parent / "cpp"
 # yesterday's .jz keys the decoded families seed from (ZZXU's slot-12 save)
-SEED_KEYS = [f"zzxu.{k}" for k in ("p.sum", "p.wgt", "p.t", "a.sum", "a.wgt", "a.t", "high", "low", "lower", "upper", "last", "dir")]     + ["zzmh.r.sum", "zzmh.r.wgt", "zzmh.r.t"]  # ZZMH's carried average (loadCp)
+SEED_KEYS = [f"zzxu.{k}" for k in ("p.sum", "p.wgt", "p.t", "a.sum", "a.wgt", "a.t", "high", "low", "lower", "upper", "last", "dir")]
 FIVE = np.arange(300.0, 14101.0, 300.0)  # trading-clock seconds 09:35 ... 14:55, as feature_intraday.MARKS
 
 
