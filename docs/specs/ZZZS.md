@@ -1,12 +1,28 @@
-# ZZZS (cte::TermZZZS): outputs (state partial)
+# ZZZS (cte::TermZZZS): engine spec decoded from the runtime (complete, one field name to confirm)
 
-Sources: relay 2026-11-30 (slot 7 0x1326d0, 40 rows); slot 5 (131) / slot 12 (88) not paged. Status: **partial**.
-Slot 7: zero before the open. out[0] = [0x1b0] (last value of a slot-5 quantity); out[1] = [0x1b0] - [0x178] / [0x170]
-(the value minus its Ema mean; just [0x1b0] when the Ema weight is 0).
-Slot 5 (snapshot; filtered read): keeps the previous values of four snapshot fields rec+0x60 / +0x70 / +0x78 / +0x80
-(last price and three cumulative / extreme fields) in [0x190..0x1a8], updating each only when the new value is valid.
-Two Emas: Ema@0x100.push(clk, A) and Ema@0x130.push(clk, B) where A / B are formed from those fields (sums of the
-current values, and a difference current - previous). Then [0x1b0] = (EMA_1 mean [0x118]/[0x110]) / (EMA_2 mean
-[0x148]/[0x140]) when both are valid, and a third Ema@0x160 tracks [0x1b0] (read by slot 7 as [0x178]/[0x170]).
-So out[0] = ratio of two EMAs of snapshot quantities, out[1] = that ratio minus its own EMA.
-Open: exact A / B (which of the four fields) — one raw page of slot 5 rows 20-60.
+Sources: relay 2026-11-30 (slot 7 0x1326d0, 40 rows); 97 listing 2026-12-02 slot 5 0x133490 (rows 1-34 paged).
+Status: **complete** for slots 5 / 7. Slot 12 (carry) not paged. To confirm: rec+0x70 is the open price (by the snapshot
+layout last 0x60 / preclose 0x68 / open 0x70 / high 0x78 / low 0x80, as ZZXU's 0x78 / 0x80 = high / low).
+
+## Members
+[0x190] H (running max of rec+0x78), [0x1a0] L (running "min" of rec+0x80), [0x198] last price, [0x1a8] F0 (first
+nonzero rec+0x70), Ema@0x100 (w [0x110], s [0x118]), Ema@0x130 (w [0x140], s [0x148]), Ema@0x160 (w [0x170],
+s [0x178]), [0x1b0] R, BYTE [0x1b8] pre-open flag.
+
+## Slot 5 (snapshot)
+1. Same session gate as ZZRG (tod windows K 17a998 / 17a9a0 / 17a9a8 / 17a9b0); clk = trading clock; clk <= 0 -> skip
+   unless BYTE [0x1b8].
+2. p = rec+0x60, f = rec+0x70, h = rec+0x78, l = rec+0x80.
+   - H: if [0x190] == 0 or h > [0x190]: [0x190] = h; else h = [0x190].
+   - L: if [0x1a0] == 0 or l < [0x1a0]: [0x1a0] = l; else l = [0x1a0]. (No l > 0 test: a zero low is stored, and the
+     next snapshot then replaces it because [0x1a0] == 0.)
+   - [0x198] = p. If [0x1a8] == 0: [0x1a8] = f. F0 = [0x1a8].
+3. If F0 + H + p + L <= 0 or NaN: stop.
+4. Ema@0x100.push(clk, p - F0); Ema@0x130.push(clk, H - L).
+5. If [0x140] == 0 or m2 = [0x148] / [0x140] == 0: stop. m1 = [0x118] / [0x110] (0 when [0x110] == 0).
+6. R = m1 / m2; [0x1b0] = R; Ema@0x160.push(clk, R).
+
+## Slot 7 (outputs)
+Zero before the open. out[0] = R = [0x1b0]; out[1] = R - [0x178] / [0x170] (just R when [0x170] == 0).
+Reading: R = EMA(p - open) / EMA(day range): where the price sits relative to the open, in units of the day's range;
+out[1] is its deviation from its own EMA. Both are scale free.
