@@ -16,3 +16,16 @@ Rows 70-532 (arithmetic view):
 Callbacks 0xed5b0 / 0xed640 (one per side): per walked level, count += 1 and append level+0x08 (qty) and level+0x00
 (price) to two per-side vectors; the sums S8..S28 are then taken over those vectors.
 Status: **partial** — output shapes known; which sums are qty vs count and the plt 0x1bd30 function open.
+
+## Formula-first block (97 listing 2026-12-03, slot 7 0xecac0 rows 440-567 + store survey)
+plt 0x1bd30 = round (symbolised in the 97 listing). cfg: zzhk.hl (both Emas), zzhk.lvlId (band / depth -> [0x100]).
+Model column zzhk = out[0] (the term's first output; out[1..5] are stored at out+0x08..+0x28 and unused by the model).
+OUTPUT: zzhk = (S8 - S10) / (S8 + S10)  (NaN / DBL_MAX -> 0), S8 / S10 = the bid-side / ask-side level sums (per-level qty,
+  level+0x08, appended by callbacks 0xed5b0 / 0xed640; side order bid-first per the book walk -- verify sign).
+STATE (stateful despite the "stateless" note above): per call the book walk counts levels per side within the band
+  (r12d, ebp); Ema@0x108.push(clk, (double)r12d), Ema@0x138.push(clk, (double)ebp) (0x1329d0); then
+  n1 = (int)round([0x150] / [0x148]), n2 = (int)round([0x120] / [0x118]) (EMA means of the level counts, rounded;
+  weight 0 -> 0) and the sums S8..S28 are taken over the first n levels of each side (jump back to 0xecdbf / 0xed36b).
+  So the depth used adapts to the EMA of the visible level count.
+OPEN (not chased): the exact pairing n1 <-> side, S18 / S20 (counts or notional), whether the band test uses [0x100] in
+  price ticks or levels, out[0] store row (stored without offset).
