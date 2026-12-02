@@ -115,7 +115,7 @@ struct zzjx : family {
                 z.p = pm;
                 z.lx = std::log(pm);
             }
-            if (s >= 34200 && s < 53820 && !(s >= 41400 && s < 46800)) z.freeze();
+            if (s >= 34200 && s < 53820 && !(s > 41400 && s < 46800)) z.freeze();
         }
     }
     // ZZSF slot 4: a cancel that hit a live order (hob::cancel), with the book already without it

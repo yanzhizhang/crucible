@@ -63,7 +63,7 @@ struct zzie : family {
     }
     // ZZXC's output call on a scored-window snapshot: compute against yesterday's q / n, cache, reset the interval
     void on_snap(const tape& tp, double t, double s, double, double) {
-        if (!xc_on || !(s >= 34200 && s < 53820 && !(s >= 41400 && s < 46800))) return;
+        if (!xc_on || !(s >= 34200 && s < 53820 && !(s > 41400 && s < 46800))) return;
         if (!(t > 0)) {
             for (double& x : xc_out) x = 0.0;
             return;

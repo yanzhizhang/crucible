@@ -44,6 +44,7 @@ struct zzxu_pm : family {
         v(dir, "zzxu.dir");
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
+        snap_mh(tp, t);
         if (!(lsod >= 34199.99999) || !(t >= 0)) return;
         const double p = tp.snap_px;
         if (!(p > 0)) return;
@@ -71,6 +72,36 @@ struct zzxu_pm : family {
         }
     }
     static std::vector<std::string> out_names() { return {"zzxu.a", "zzxu.b"}; }
+    // ZZMH (docs/specs/ZZMH.md, loadCp keys r.sum / r.wgt / r.t / hm): zzmh.r is PM's Ema carried from yesterday's .jz
+    // (time = max(t, now), so the carry is not decayed at the open: PM has a value on the first snapshot). hm itself is
+    // today's high from 09:30 (the engine's fresh hm matched PM's day-end .jz, R193), so only the average is seeded.
+    pm_ema mh;
+    bool mh_on = false;
+    double mh_k = 2.0, mh_m = qnan;
+    void seed_mh(const std::vector<double>* row) {
+        const double hl = rc("zzmh.hl"), k = rc("zzmh.s");
+        mh.half = std::isnan(hl) ? 10.0 : hl;
+        if (!std::isnan(k)) mh_k = k;
+        mh_m = rc("zzmh.m");
+        mh_on = !std::isnan(mh_m);
+        const double vs = seed_of(row, "zzmh.r.sum"), vw = seed_of(row, "zzmh.r.wgt"), vt = seed_of(row, "zzmh.r.t");
+        if (!std::isnan(vs) && !std::isnan(vw) && !std::isnan(vt)) {
+            mh.s = vs;
+            mh.w = vw;
+            mh.t = vt;
+            mh.has_t = true;
+        }
+    }
+    void snap_mh(const tape& tp, double t) {  // every snapshot, as the zzmh.r rule: (s (hm - p) / hm)^2, NaN before 09:30 (no hm)
+        if (!mh_on) return;
+        const double d = mh_k * (tp.hm - tp.snap_px) / tp.hm;
+        mh.update(t, d * d);
+    }
+    double mh_out(double t) const {  // slot 7: y = mean / m, sign(y) sqrt|y|, 0 before the open or with no weight
+        if (!mh_on || !(t > 0) || mh.w == 0) return 0.0;
+        const double y = (mh.s / mh.w) / mh_m;
+        return y == 0 ? 0.0 : std::copysign(std::sqrt(std::fabs(y)), y);
+    }
     double* outputs(double* o, double t) const {
         if (!(t > 0)) {
             *o++ = 0.0;

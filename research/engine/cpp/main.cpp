@@ -335,14 +335,7 @@ double zzup_out(const stock& st, double tm) {
     return (wf != 0 && ws != 0 && sl != 0) ? f / sl : 0.0;
 }
 
-// ZZMH output: y = mean / m (cfg m, read as [+0x100]); sign(y) sqrt|y|, 0 before the open or with no weight.
-double zzmh_out(const stock& st, double tm) {
-    static const double m = rc("zzmh.m");
-    if (zzmh_rule < 0 || !(tm > 0)) return 0.0;
-    const auto& e = st.emas[static_cast<std::size_t>(zzmh_rule)];
-    double y = e.w != 0 ? (e.s / e.w) / m : 0.0;
-    return y == 0 ? 0.0 : std::copysign(std::sqrt(std::fabs(y)), y);
-}
+// ZZMH's output comes from zzxu_pm::mh_out (PM's Ema, seeded from yesterday's .jz); the zzmh.r rule stays as state only.
 
 // Order numbers ride in f[2..4] (lake.py): trade f2 buy / f3 sell order; order f2 own number, f3 1 add / 2 delete,
 // f4 type 1 market / 2 limit / 3 best-own (0 = limit); cancel f2 the cancelled order. Number 0 = no book (catalog export).
@@ -447,7 +440,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     o = std::get<zzie>(st.fams).outputs(o, st, tm);
     o = std::get<zzor>(st.fams).outputs(o, st, tm);
     o = std::get<zzrg>(st.fams).outputs(o, tm);
-    *o++ = zzmh_out(st, tm);
+    *o++ = std::get<zzxu_pm>(st.fams).mh_out(tm);  // ZZMH from the carried PM Ema (families/zzxu_pm.hpp), not the rule
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);
     *o++ = zzcb_out(st);
@@ -593,6 +586,7 @@ int main(int argc, char** argv) {
                 const auto sd = seeds.find(st.sid);
                 const std::vector<double>* row = sd == seeds.end() ? nullptr : &sd->second;
                 std::get<zzxu_pm>(st.fams).seed(row);
+                std::get<zzxu_pm>(st.fams).seed_mh(row);
                 std::get<zzgh>(st.fams).seed(row, "zzgh");
                 std::get<zzgh2>(st.fams).seed(row, "zzgh2");
                 std::get<zzxo>(st.fams).seed(row);
@@ -644,8 +638,9 @@ int main(int argc, char** argv) {
                     }
                     st.fams_index(e.t, e.s, e.price);
                 } else on_order(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
-                // the row PM scores on this snapshot, after it is applied; none in the lunch break (97, 1202: PM has no row stamped 11:30-13:00)
-                if (rows_out && e.kind == 0 && e.s >= row_lo && e.s < row_hi && !(e.s >= 41400.0 && e.s < 46800.0)) {
+                // the row PM scores on this snapshot, after it is applied; none inside the lunch break -- PM DOES score the snapshot
+                // stamped exactly 11:30:00 (1202 capture: all 250 PM-only rows were at 11:30:00)
+                if (rows_out && e.kind == 0 && e.s >= row_lo && e.s < row_hi && !(e.s > 41400.0 && e.s < 46800.0)) {
                     mark_values(st, cnt, all.data(), e.t, sodv);
                     const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
                     rbuf.push_back(0.0);
