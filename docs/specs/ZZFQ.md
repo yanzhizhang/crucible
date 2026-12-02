@@ -26,3 +26,19 @@ Model columns b and e = out[1], out[4].
    and their value-area bounds), and slot 4 (cancel) effect, slot 5 (snapshot: probably reads the current mid / book to locate buckets) and slot 7 outputs
    (b, e: e.g. share of volume traded above / below the current price, or a volume-weighted price vs mid; ZZGW prior used
    for normalisation).
+
+## Profile statistics exact (97 listings 2026-12-03: slot 7 0xe4440, lambda invoker 0xe38f0 / manager 0xe3ec0, slot 5 0xe41e0..)
+Bucket entry (value of map [0x160] / list [0x178]): +0x00 raw BUY qty sum, Ema A @+0x08 (w +0x18, s +0x20), dirty flag A
+BYTE +0x38, cached mean a @+0x40; +0x48 raw SELL qty sum, Ema B @+0x50 (w +0x60, s +0x68), dirty flag B BYTE +0x80,
+cached mean b @+0x88. (Slot 3: side 0xff -> entry+0x48 += qty; side 1 -> the buy sum; bucket key = 0xded50(price, tick
+[0x108]).)
+Slot 5 (each update in the session windows, clk = [rsp+8]): push the two total-side Emas ([0x150] / [0x158] objects:
+Ema@obj+8.push(clk, obj raw)), then for EVERY bucket: EmaA.push(clk, entry+0x00) and flag A = 1; EmaB.push(clk,
+entry+0x48) and flag B = 1; then the raw sums are zeroed.
+Slot 7: for every bucket in map order (std::map, key x = the bucket price key): a = s_A / w_A (0 if w_A == 0; recomputed
+when flag A set), b = s_B / w_B likewise, then
+  V0 += a + b;  V1 += a;  V2 += b;  V3 += (a + b) * x;  V4 += a * x;  V5 += b * x.
+Then seek ZZGW ([0x100]) to t, F_i = its six fields (index vector [0x110..0x118]);
+out_i = clip((V_i - F_i) / s, -10, 10), s = [0x140] for i = 0, 1 and [0x148] for i = 2..5 (K 17bd40 / 17bd48).
+Model: zzfq.b = out[1] (V1 = total EMA BUY volume over all buckets), zzfq.e = out[4] (V4 = sum of EMA buy volume * price).
+Open: the six ZZGW field names / [0x140], [0x148] sources (ctor bindings) and the bucket key function 0xded50.
