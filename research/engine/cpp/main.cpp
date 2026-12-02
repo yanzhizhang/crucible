@@ -535,7 +535,8 @@ int main(int argc, char** argv) {
                 else if (e.kind == 1) on_trade(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 else if (e.kind == 3) on_cancel(st, cr, e.t, e.s);
                 else on_order(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
-                if (rows_out && e.kind == 0 && e.s >= row_lo && e.s < row_hi) {  // the row PM scores on this snapshot, after it is applied
+                // the row PM scores on this snapshot, after it is applied; none in the lunch break (97, 1202: PM has no row stamped 11:30-13:00)
+                if (rows_out && e.kind == 0 && e.s >= row_lo && e.s < row_hi && !(e.s >= 41400.0 && e.s < 46800.0)) {
                     mark_values(st, cnt, all.data(), e.t, sodv);
                     const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
                     rbuf.push_back(0.0);

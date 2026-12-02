@@ -70,6 +70,12 @@ Book families (2026-12-02, families/zzag.hpp): ZZAG (terms from <name>.lvlId; ou
 the book's cancel totals, hob::cancel). Ages in exchange seconds (now = the stock's latest event, order time = its record).
 Guessed, per the specs' open items: side A = bids; a / b / c = young / mid / old; ZZAG's weighted set = qty-weighted moments
 of side A; ZZAA = all-day sums, buy minus sell, cancels counted at any time of day.
+1202 on 97 (2026-12-02, engine_1202m, no SOD): every PM row (1,382,113) is in ours, none PM-only; ours had 72,368 more:
+43,840 stamped in the lunch break (now excluded: no row for exchange seconds [11:30:00, 13:00:00)) and ~28.5k in-session
+snapshots PM does not score (cause open). 40 / 209 built, gain share 0.178 on tk5m/202612.
+ZZPE: PM's rodata names STREVRS (7 chars: next string 8 bytes on), but 224's barra _exp.nc has STREVRSL / LTREVRSL, so PM's
+lookup misses and zzpe.a keeps its initial 0; sod.py reproduces that (any missing ZZPE name -> 0). PM's not-found branch
+(136230) is unread: a short asm lookup. freeshare (ZZWA FS) comes from CEDxr4d/daily/{D}_SOD.nc, which holds day D itself.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

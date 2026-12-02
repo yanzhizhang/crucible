@@ -4,6 +4,7 @@ Files are opened the way PM's cfg names them, under its prod root, with {D} = th
 holds what was known at the end of D-1):
   barra   <prod>/CEDxr4d/sod/barra/{D}_stats.nc          (ZZEL SRisk, ZZZL PBeta)
   barexp  <prod>/CEDxr4d/sod/barra/{D}_exp.nc            (ZZPE style exposures)
+  dsod    <prod>/CEDxr4d/daily/{D}_SOD.nc                (ZZWA freeshare; this file holds day D itself)
   ZZSQ    <prod>/hstats/sod/HS300/ZZSQ/{D}/samplerS.nc   (ZZOP's order-age priors ab / a / b)
   ZZDS    <prod>/hstats/sod/HS300/ZZDS/{D}/samplerS.nc   (ZZEL's msr)
 Each output is one row of TABLE: (engine key, source, variable, status). status 'spec' = the source and variable are decoded;
@@ -28,12 +29,15 @@ from decoded import _nc_table  # noqa: E402  (x[S, 0, I, V] by S code -> {V: val
 SOURCES = {
     "barra": "CEDxr4d/sod/barra/{D}_stats.nc",
     "barexp": "CEDxr4d/sod/barra/{D}_exp.nc",
+    "dsod": "CEDxr4d/daily/{D}_SOD.nc",
     "ZZSQ": "hstats/sod/HS300/ZZSQ/{D}/samplerS.nc",
     "ZZDS": "hstats/sod/HS300/ZZDS/{D}/samplerS.nc",
 }
 
 # engine key, source, variable in that file, status (docs/specs/<FAM>.md)
 TABLE = [
+    # ZZPE looks its five names up verbatim (rodata 17ca4c..: "STREVRS" is 7 chars; the file has STREVRSL): a name the file
+    # lacks leaves that output at its initial 0 (ZZPE.md: "all five start at 0"; the not-found branch itself is unread)
     ("zzpe.a", "barexp", "STREVRS", "spec"),  # the style exposures are in _exp.nc (97 relay, 2026-12-02), not _stats.nc
     ("zzpe.b", "barexp", "RESVOL", "spec"),
     ("zzpe.c", "barexp", "MOMENTUM", "spec"),
@@ -44,7 +48,8 @@ TABLE = [
     ("zzop.h", "ZZSQ", "ab", "guessed"),  # ZZOP.md open: the I index inside ZZSQ (r230's I = 0 of D-1 did not match)
     ("zzop.i", "ZZSQ", "a", "guessed"),
     ("zzop.j", "ZZSQ", "b", "guessed"),
-    ("zzzl.beta", "barra", "PBeta", "spec"),  # input of ZZZL (not an output; ZZZL also needs the live index, not built)
+    ("zzzl.beta", "barra", "PBeta", "spec"),
+    ("zzwa.fs", "dsod", "freeshare", "spec"),  # ZZWA's FS = [0x140]  # input of ZZZL (not an output; ZZZL also needs the live index, not built)
 ]
 
 
@@ -66,6 +71,9 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
         for k, src, var, _ in TABLE:
             if src in tabs:
                 kv = tabs[src].get(s)
+                if k.startswith("zzpe.") and (kv is None or var not in kv):  # PM's lookup misses: the output keeps its initial 0
+                    row.append(0.0)
+                    continue
                 if kv is not None and var not in kv:
                     raise SystemExit(f"{SOURCES[src]}: no variable {var!r} (has {sorted(kv)[:12]} ...)")
                 row.append(kv[var] if kv is not None else float("nan"))
