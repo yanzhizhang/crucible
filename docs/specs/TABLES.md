@@ -11,3 +11,16 @@ CALLERS (16 sites) pass an EPOCH time: record-driven seeks pass rec+0x18 (local 
 [rbp+0x18]); output-driven seeks pass slot 7's time argument (r14 / r15 / xmm2 at 0xe45dd, 0x1093cf, 0x12261a, 0x1366a3, ...).
 Engine rule: table row = last label with epoch(label) <= t, t = the record's local epoch (or the output time), labels read as China
 wall time. (The per-call-site time choice of each family: read the movsd / movq feeding xmm0 before its call 0x136170.)
+
+## Label strings and the date prefix (97, 2026-12-03)
+(1) The .nc I labels are plain "HH:MM:SS" byte strings, no date (raw: b'09:30:00' .. b'14:55:00' (48 rows), b'09:31:00' .. (236),
+    b'09:30:00' .. b'15:00:00' (241), b'15:00:00' (1)). ZZAC samplerR rec_epoch is a float epoch (dated D-1, e.g. 1796002500.0).
+(2) The samplerS loader (0x153c80..0x153e33, twin at 0x154190..0x154263) BUILDS the parsed string: prefix + label + ".000000"
+    (K 174a56 = ".000000", 7 chars, 0x153dce..0x153ddd) and passes it to the datetime parser 0x16ddd0 (timegm - 8 h). The prefix comes
+    from an object at [rbp-0x330] read through 0x7ecd0 with a global context (0x261f40, 0x153d08..0x153d51), NOT from the file:
+    by the format it is "YYYYMMDD " -- most likely the run date (cfg 'date', which the runbook sets to the replay day). The getter
+    itself was not read. With prefix = replay day D, row times are epochs on day D and the forward seek returns the time-of-day row;
+    no date rebase exists in 0x136170.
+(3) A separate "HH:MM:SS" -> seconds-of-day parser exists (0x89fbe: substr / stoi, H*3600 + M*60 + S), with no direct callers;
+    sod.py's HH:MM:SS parse is consistent with the files. Engine equivalence: compare tod(label) with the tod of the seek time
+    (local, rec+0x18) on day D.
