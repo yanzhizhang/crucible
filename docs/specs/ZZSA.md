@@ -42,3 +42,13 @@ singleton S (getter 0x71c70) keyed by the sid ([this+0x80]):
 - [0x1a0] = v2 - [0x1e8]; then 0x13cd50.
 Open: the singleton's field names (what S, v0..v2, [0x1e0] and S+0x1f0 are -- likely the CEDxr4d daily SOD per-stock
 fields: previous close, adj factor, ...). Decoding 0x71c70's loader or matching values against the dsod cube would close it.
+
+## Parked 2026-12-03 (one-page read did not close it)
+- 0x71c70 = a function-local static singleton (object 0x1b7e10, guard 0x1b8198); 0xc73f0 = unordered_map<int sid,...>::at
+  (throws out_of_range); 0xc74b0 = unordered_map<std::string, double>::at (std::hash<string>, seed 0xc70f6907).
+- The three names are NOT literals or cfg values: cfg has only zzsa.hl / zzsa.blen / zzsa.loadCp (and zzsa2.*); they are
+  built at run time with the "{}.{}.{}" format (4 uses in the ctor), most likely "<term>.<member>.<field>" checkpoint keys,
+  i.e. S is the loadCp checkpoint store and [0x190] / [0x198] are yesterday's dumpCp values (slot 12 writes [0x190]).
+- The 224 1130 checkpoint (.jz) holds no zzsa* key, so in production the lookup path that runs must be the "missing" one
+  (find-guarded, or a different checkpoint file); confirm which before building. Plan: the empirical match against PM's
+  captured zzsa.b (q = V_k / (1 + b)) together with the open-clock work.
