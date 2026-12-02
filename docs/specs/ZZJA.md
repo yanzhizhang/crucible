@@ -16,3 +16,14 @@ from 09:15 (15 = minutes 09:15 -> 09:30), not 6-second bins and not "90 s ahead"
 seconds), lunch-free with 5400 / 12600 / 18000. out = ssqrt([0x128] / H[k] * [0x130]); H[k] == 0 / NaN -> skipped.
 cfg keys: type, prevDays (int) -> H is built in the ctor from the previous prevDays days' minute curves.
 Open: the ctor's construction of H (which file / field, how the prevDays curves are combined) and [0x130].
+
+## Ctor read (97 listing 2026-12-03, ctor ~0xef088..0xef430) -- H source still open
+cfg entry is only {name: zzja, type: ZZJA, prevDays}. Ctor reads: 'name'; 'prevDays' -> DWORD [0x140]; 'forH' -> BYTE [0x150]
+(bool, default when absent -- zzja has none; forH is a zzfb / zzzl key); then formats "{}" with the name and registers it
+through 0x1354c0 / 0x1464b0 (the per-term binding used by the base SOD slot), zero-fills [0x108..0x128], 0xc4a70 sampler
+init, and stores a process-wide singleton double (0xc73f0, guard 0x1b8198) into [0x148].
+ZZJA has exactly 13 vtable slots (vtables 0x78 apart), own code only in slots 5 / 7, so H [0x110] is filled by the shared
+base SOD slot via that name binding -- not from the .jz (the 20261201 .jz has no zzja keys) and not from a cfg field.
+Candidate: H = per-minute cumulative volume profile averaged over prevDays previous days (ZZMS 'q' has the matching
+241-bin I axis 09:30..15:00). Empirical test: H[k+15] = [0x128] * scale / zzja^2 per row from the capture; compare with
+cumsum of ZZMS.q over the last prevDays day folders.
