@@ -2,7 +2,8 @@
 // ZZYG: per snapshot (session windows) best bid / ask are appended; for entry i (hl = hls.i, window = btsList.i), the last
 // 3m of min(n, bts) entries (m = n / 3) are cut into three sums S1 < S2 < S3 -> up, S1 > S2 > S3 -> down, per side;
 // bank1[i].push((U - D) / (U + D)) (0 / 0 skipped). Out <term>.i.a = bank1[i] sum decayed to now; <term>.i.b = NaN (bank2's
-// inputs A / B unread: not built). GUESSED: U / D = bid + ask indicators, btsList bounds the window, no 1e-5 level match.
+// A / B: GUESSED from 194c9c8 -- per entry bid1 / ask1 qty Emas (hls.i), A / B = sums of their means, x2 = (A - B) / (A + B)
+// pushed into every bank-2 entry; .b = decayed sum). GUESSED: U / D = bid + ask indicators, btsList bounds the window.
 // ZZQO.e: per new order, notional q * p by side (sell = -1 side), e = buy - sell over the interval since the last output
 // (reset after each output). GUESSED from the store survey (which entries, which reset) -- grade to confirm.
 #pragma once
@@ -20,7 +21,7 @@ struct zzyg : family {
         std::string name;
         int idx = 0;
         int bts = 0;
-        pm_ema b1;
+        pm_ema b1, b2, hb, ha;  // bank1, bank2, H (bid1 / ask1 qty Emas)
     };
     std::vector<entry> ents;
     std::vector<double> vb, va;
@@ -43,7 +44,7 @@ struct zzyg : family {
             e.name = n;
             e.idx = i;
             const std::string s = std::to_string(i);
-            e.b1.half = rc((n + ".hls." + s).c_str());
+            e.b1.half = e.b2.half = e.hb.half = e.ha.half = rc((n + ".hls." + s).c_str());
             e.bts = static_cast<int>(rc((n + ".btsList." + s).c_str()));
             if (e.bts > maxbts) maxbts = e.bts;
             ents.push_back(std::move(e));
@@ -76,6 +77,16 @@ struct zzyg : family {
             const double U = ub + ua, D = db + da, x = (U - D) / (U + D);
             if (std::isfinite(x)) e.b1.update(t, x);
         }
+        double A = 0, B = 0;  // bank 2 (194c9c8): H updated from the first-level qty, A / B = sums of its means
+        for (auto& e : ents) {
+            e.hb.update(t, tp.bid_q);
+            e.ha.update(t, tp.ask_q);
+            A += e.hb.w != 0 ? e.hb.s / e.hb.w : 0.0;
+            B += e.ha.w != 0 ? e.ha.s / e.ha.w : 0.0;
+        }
+        const double x2 = (A - B) / (A + B);
+        if (std::isfinite(x2))
+            for (auto& e : ents) e.b2.update(t, x2);
     }
     void on_order(const tape& tp, double t, double, double price, double vol, double side) {
         if (!qo || tp.order_del || !(t > 0)) return;
@@ -94,7 +105,7 @@ struct zzyg : family {
     double* outputs(double* o, double t) const {
         for (const auto& e : ents) {
             *o++ = t > 0 ? ema_decayed_sum(e.b1, t) : 0.0;
-            *o++ = std::nan("");
+            *o++ = t > 0 ? ema_decayed_sum(e.b2, t) : 0.0;
         }
         if (qo) {
             *o++ = t > 0 ? qb - qs : 0.0;

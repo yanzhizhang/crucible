@@ -1,0 +1,86 @@
+// ZZXT (docs/specs/ZZXT.md + 723ec27: mode = lvlId): six terms zzxt, zzxt2..zzxt6, one output each.
+// Slot 2 (new orders, price > 0, local session windows, t > 0): running mean / var of today's order prices (n, sum, ssq;
+// var = ssq / n - mean^2, as ZZOR); Ema1.push(mean), Ema2.push(ssqrt(var)) (hl). m / s = the Ema means (raw stats when a
+// weight is 0). Slot 7 (t <= 0 -> 0): lvlId != 0 -> band [m - s, m + s], CA / CB = orders of the first |lvlId| bid / ask
+// levels (lvlId < 0 = all) priced inside, out = (CA - CB) / (CA + CB) (0 when both are 0); lvlId == 0 -> out =
+// ssqrt((m - mean) / cd) with cd = ZZUG samplerSS 'cd' (0 when cd <= 0 / NaN). GUESSED: side +0x10 = bids; cd's table.
+#pragma once
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+#include "outs.hpp"
+
+namespace eng {
+
+struct zzxt : family {
+    struct term {
+        std::string name;
+        int lvl = 0;
+        pm_ema e1, e2;
+    };
+    std::vector<term> terms;
+    double n = 0, sum = 0, ssq = 0, mean = std::nan(""), sd = std::nan("");
+    const day_table* tug = nullptr;
+    int fcd = -1;
+    static std::vector<std::string> names() {
+        std::vector<std::string> o;
+        for (const char* nm : {"zzxt", "zzxt2", "zzxt3", "zzxt4", "zzxt5", "zzxt6"}) {
+            const std::string s(nm);
+            if (!std::isnan(rc((s + ".hl").c_str())) && !std::isnan(rc((s + ".lvlId").c_str()))) o.push_back(s);
+        }
+        return o;
+    }
+    zzxt() {
+        for (const auto& s : names()) {
+            term t;
+            t.name = s;
+            t.lvl = static_cast<int>(rc((s + ".lvlId").c_str()));
+            t.e1.half = t.e2.half = rc((s + ".hl").c_str());
+            terms.push_back(std::move(t));
+        }
+        if ((tug = find_table("ZZUGSS"))) fcd = tug->field("cd");
+    }
+    static double ssqrt(double v) { return std::copysign(std::sqrt(std::fabs(v)), v); }
+    void on_order(const tape& tp, double t, double, double price, double, double) {
+        if (terms.empty() || tp.order_del || !(t > 0) || !(price > 0) || !outs::in_window(tp.ev_lsod)) return;
+        n += 1;
+        sum += price;
+        ssq += price * price;
+        mean = sum / n;
+        const double var = ssq / n - mean * mean;
+        sd = ssqrt(var);
+        for (auto& x : terms) {
+            x.e1.update(t, mean);
+            x.e2.update(t, sd);
+        }
+    }
+    static std::vector<std::string> out_names() { return names(); }
+    double* outputs(double* o, const tape& tp, double t) const {
+        for (const auto& x : terms) {
+            if (!(t > 0)) {
+                *o++ = 0.0;
+                continue;
+            }
+            const double m = x.e1.w != 0 ? x.e1.s / x.e1.w : mean, s = x.e2.w != 0 ? x.e2.s / x.e2.w : sd;
+            if (x.lvl != 0) {
+                const int nl = x.lvl < 0 ? -1 : x.lvl;
+                const double lo = m - s, hi = m + s;
+                double c[2] = {0, 0};
+                for (int sd2 = 0; sd2 < 2; ++sd2)
+                    tp.book.levels(sd2 == 0 ? hob::bid : hob::ask, nl, [&](double px, double, int cnt, const hob::level&) {
+                        if (lo <= px && px <= hi) c[sd2] += cnt;
+                    });
+                *o++ = (c[0] + c[1]) == 0 ? 0.0 : (c[0] - c[1]) / (c[0] + c[1]);
+            } else {
+                const double cd = tug ? tug->at(tp.sid, fcd, 0) : std::nan("");
+                const double v = (m - mean) / cd;
+                *o++ = (cd > 0 && std::isfinite(v)) ? ssqrt(v) : 0.0;
+            }
+        }
+        return o;
+    }
+};
+
+}  // namespace eng
