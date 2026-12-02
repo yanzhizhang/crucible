@@ -97,14 +97,14 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
 
 # ZZZL's references (docs/specs/ZZZL.md): lags k = 1..3 of the stock's open / close and minute midPriceLastValid, scaled by
 # ret_adj(D) * prod_{j<=k} ret_adj(p_j) (the spec's inclusive chain, reproduced as is), and the index's open / close / minute
-# lastTradePrice raw. GUESSED paths (the prod mirror's strace staging list, PM_RUNTIME_RUN.md): the relay confirms them.
+# lastTradePrice raw. Paths confirmed on the 97 prod mirror (relay, 2026-12-03): every file and label as below.
 ZZZL_FILES = {
     "adj0": "CEDxr4d/daily/{D}_SOD.nc",            # ret_adj(D)
     "adj": "CEDxr4d/daily/p{k}/{D}_SOD.nc",        # ret_adj(p_k)
     "eod": "CEDxr4d/daily/p{k}/{D}_EOD.nc",        # open / close of D-k
-    "min": "CEDxr4d/1min_src/p{k}/{D}.nc",         # midPriceLastValid, I = 0 = 09:15
+    "min": "1min_src/p{k}/{D}.nc",                 # midPriceLastValid, I = 0 = 09:15 (prod root, not CEDxr4d)
     "ieod": "CEDxr4d/index/daily_eod/p{k}/{D}.nc",  # index open / close
-    "imin": "CEDxr4d/index/1min_src/p{k}/{D}.nc",   # index lastTradePrice
+    "imin": "index/1min_src/p{k}/{D}.nc",           # index lastTradePrice (prod root)
 }
 ZZZL_INDEX = 399300  # HS300 -> 399300.SZ; index files code it 10000000 + code
 
