@@ -61,3 +61,7 @@ from the best (0x86cc0 / 0x86dc0 best, 0x86d60 next) until the level price reach
 So R+0x60 = decayed count of cancels inside the band (NaN push = decay-only touch, to verify). Slot 2 is the same with R+0x30
 (new orders inside the band). Band shape: offset + width in walked LEVELS or price distance from the best (OPEN) -- private
 constants to fit.
+BAND CONSTANTS (ctor 0xf1190..0xf11e0, facts): [0x160] = K 17c3e8 = 0.1 (8-byte load -> mov [rbp+0x160],rax at 0xf11b4);
+movapd xmm0,[17c3e0] (16 bytes: 1.0, 0.1) -> movups [rbp+0x150] at 0xf11e0, so [0x150] = 1.0 and [0x158] = 0.1.
+Band test x - [0x158] <= [0x160] therefore uses start 0.1, width 0.1 (units of x still UNREAD: walked distance in price vs levels);
+[0x150] = 1.0 role UNREAD. No cfg / universe table involved (cfg has hl only).

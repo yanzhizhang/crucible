@@ -93,3 +93,7 @@ default literals apply. [0x190] lag list = 2 x int32 at rodata 0x17d330 (8-byte 
 -> private keys zzpz.lag.0, zzpz.lag.1. Bank hl list [0x1d8] = 2 x double at rodata 0x17d340 (movapd at 0x10a91d -> 0x15aa40 into
 rbp+0x1d8), consumed by both bank builders (0x10abf1 bank1 [0x1a8], 0x10ac67 / 0x10ae82 bank2 [0x1c0]) -> zzpz.hl.0, zzpz.hl.1.
 These are the only rip-relative literal-block loads in the ctor (no second, per-universe block exists).
+SLOT 5 GATE + CURSOR (0x1052a0.., 2026-12-03, facts): time = rec+0x20 (movsd xmm1,[rsi+0x20]); tod < 34199.99999 (K 17a998) -> return,
+then the 41550 (K 17a9a0) window test -> return (0x105548): the ring write IS gated by the session tod windows on rec+0x20.
+c = DWORD [0x188] read at the start (0x105313), row c written, then c = (c + 1) mod 10 stored at 0x10553a (end of the slot).
+So in slot 7, prev = (c + 9) mod 10 = the most recently written (latest in-session) snapshot.
