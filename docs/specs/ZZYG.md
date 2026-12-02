@@ -104,3 +104,6 @@ For each entry i (r13 = 0 .. count-1), every snapshot:
     Otherwise the virtual push is called (0x131b38 / 0x131bb5) with the same (clk, x).
 OUTPUT (slot 7): <term>.i.a = bank1[i] s decayed to now, <term>.i.b = bank2[i] s decayed to now (decayed SUM, not s / n).
 cfg: <term>.hls.i = the bank objects' hl (+0x08) -- binding UNREAD; <term>.btsList.i = L_i (lag depth of the walk).
+Window order (0x131c00..0x131c6a, ask side): S1 is summed from the vector BEGIN (v[0] = k = 1, the nearest past snapshot) over m
+entries (pairs unrolled), S2 over the next m. So "up" (S1 < S2 < S3) = the queue qty at today's touch price was LARGER further back
+(shrinking toward now). S3's exact range (third m vs last m when n % 3 != 0): UNREAD.
