@@ -72,3 +72,8 @@ BANK 2 input (slot 5 rows 262-400, 2026-12-03): a third EMA set H = [0x190..0x19
   flag); while looping over H two accumulators are built (xmm11 = A, xmm10 = B: per-entry decayed means of the two sides);
   then x2 = (A - B) / (A + B) (NaN / DBL_MAX masked) and every bank-2 entry ([0x1c0]) gets push(clk, x2).
   So <term>.i.b = decayed sum (hl_i) of the touch-qty imbalance (A - B) / (A + B) of the H EMAs. Sign / which side is A: OPEN.
+x1 PINNED (slot 5 0x131d9e..0x131de5 + 0x1320e0, 2026-12-03): per side the last 3m entries (m = n / 3) of the touch vector are
+summed in three consecutive windows S1 (oldest), S2, S3. ASK vector [0x170]: S1 < S2 < S3 (strict, comisd / jbe) -> xmm13 = 1.0,
+else xmm13 = 0 (0x1320e0 path). BID vector [0x158] (block 0x131df0..0x131f58): the same rising test -> xmm9 = 1.0 / 0.
+x1 = (xmm9 - xmm13) / (xmm9 + xmm13) = (bidUp - askUp) / (bidUp + askUp): +1 only bids rising, -1 only asks rising,
+0 both, NaN (no push: the jp / DBL_MAX guard skips) when neither. Falling windows play no role in x1.
