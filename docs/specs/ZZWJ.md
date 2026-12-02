@@ -43,3 +43,17 @@ zz500 index map, not cfg. Window N = DWORD [0x110] = max(lookbacks) + 1 (loop at
 vector, then +1). Outputs: one per lookback in vector order (r14 = output index).
 OPEN: the HS300 lookback values (static initializer data). Cheap empirical route: fit the lag k per output from PM's
 captured zzwj.* against the engine's OFI at candidate lags.
+
+## Formula-first block (97 listing 2026-12-03, slot 7 rows 228-326)
+Model columns: zzwj.a, .b, .c, .d = out[0..3] (out vector [this+0x40], index r14 = position in the lookback list).
+Per output k, a rolling-window object r12 (DWORD +0x00 capacity, +0x08 / +0x10 value vector, DWORD +0x20 cursor, DWORD
++0x24 count, +0x28 / +0x30 = (sum, sum of squares) pair):
+  v = the step OFI for lookback L_k (Cont case split over 5 levels, both sides, now vs L_k snapshots back -- see above);
+  ring: old = buf[cur]; buf[cur] = v; (sum, sumsq) += (v, v^2) - (old, old^2) (packed subpd / addpd; old = 0 while filling);
+  count = min(count + 1, cap); cur = (cur + 1) mod cap (idiv).
+  M = max over a temporary copy of the ring buffer (maxsd loop, initial value r15 -- likely 0.0, so M >= 0).
+  out[k] = (x0 - x4) / M  with x0 / x4 the two values saved before the copy (READ AS: v and the window mean sum / count --
+  verify), NaN or |out| > DBL_MAX -> r15 (0).
+cfg: none (name / type only). INPUTS: runtime-only snapshots (5 levels) + the HS300 lookback list L (universe default,
+OPEN) and the window capacity per output (OPEN: = L_k or a fixed cap).
+OPEN (not chased): x0 / x4 identity, r15 init, capacity, lookback values (empirical k-scan vs capture).
