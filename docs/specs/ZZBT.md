@@ -72,3 +72,26 @@ t = [rsp] (the call's time), P = [0xf8] (mid). out[0..1] / out[2..3] = 0x134b50(
 | [7] h | 'S' (above) | -1 (record A) | log(P / modeA_above) |
 The model uses zzbt2.h = log(P / record-A mode above the mid). Records A / B are the two decayed quantities slot 3 keeps
 per traded price (which is volume and which is count / notional: slot 3, still open).
+
+## Slot 3 container and update (97 listing 2026-12-03, rows 1-95 of 474) -- supersedes "Decay is per EVENT" above
+Container: a std::list of price levels (sentinel at this+0x110, size at [0x120]) plus a libstdc++
+std::unordered_map<double, list iterator> for lookup (buckets [0x128], bucket count [0x130], before-begin [0x138],
+element count [0x140], _Prime_rehash_policy [0x148] / next resize [0x150], single bucket [0x158]). Hash: std::hash<double>
+(0.0 -> 0, else _Hash_bytes(&key, 8, 0xc70f6907)), no cached hash code (bucket recomputed from the key while walking a
+chain). Map node 0x18 bytes: {next, key double, list iterator}. No reserve(); growth only via _M_need_rehash on insert.
+List node 0x38 bytes: {next, prev, price @0x10, buy qty sum @0x18, sell qty sum @0x20, rec B ptr @0x28, rec A ptr @0x30}.
+Per trade (side = BYTE rec+0x50, qty = rec+0x40, price = rec+0x38; clk as usual):
+1. Virtual push on [0x160] (vtable slot 0) with (clk, qty) -- the object slot 7 reads through 0x134b50.
+2. side not in {1, -1}: return.
+3. Look the price up in the map. Miss: allocate rec B and rec A (each a 0x30-byte Ema, vtable 0x1b24e0: hl @+0x08 =
+   cfg [0x168], w @+0x10 = 0, s @+0x18 = 0, t @+0x20 = 0; @+0x28 = 1 - 2^(-1/hl), not used by push), a list node with
+   both qty sums 0, PUSH_BACK it (hook before the sentinel), ++[0x120], insert the price into the map.
+4. side == 1: node.buy += qty; rec B.push(clk, qty). side == -1: node.sell += qty; rec A.push(clk, qty).
+   A hit does NOT move the node: list order = first-trade order of each price (oldest first), so 0x135110's
+   "first node" corner is the oldest surviving price level, reproducible without hash order.
+Ema push 0x1329d0 (vtable 0x1b24e0 slot 0; the same Ema every term uses): x NaN -> branch 0x132a98 (not paged);
+t' = max(t, t_last); z = (t' - t_last) / hl; d = exp(-z * ln2) for z <= 20 (K 17af98), else d = 0;
+w = w * d + 1; s = s * d + x, then s = 0 when |s| < 1e-10 (K 1790b8); t_last = t'.
+So record B = time-decayed BUY volume, record A = time-decayed SELL volume (half-life hl seconds of trading clock), and
+0x135110's weight is s decayed to the query time. zzbt2.h = log(P / price of the largest decayed sell volume above mid).
+Still open: list erasure (rows 95-474: whether levels are ever erased, and when), and the [0x160] object's type.
