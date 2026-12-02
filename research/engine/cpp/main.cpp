@@ -426,7 +426,13 @@ double ratio(const double* v) { return v[0] + v[1] ? (v[0] - v[1]) / (v[0] + v[1
 // One --marks row in mark_keys order; cnt = events per kind with t >= 0.
 // Families HELD until every guessed detail is confirmed from the asm (user, 2026-12-03: "no guesses, just facts"): their
 // columns are NaN (= not built in the grade). Remove a stem here once its confirm-list items are read exactly.
-const char* const held_families[] = {"zzqo", "zzhk", "zzoe", "zzbs", "zzso", "zzwf", "zzxt", "zzri", "zzpz"};
+const char* const held_families[] = {"zzqo", "zzhk", "zzoe", "zzbs", "zzso", "zzwf", "zzxt", "zzri", "zzpz",
+                                     // flagged guesses in older families (user 2026-12-03: "flagged guess till solved")
+                                     "zzbo", "zzwa", "zzzl", "zzow", "zzhi", "zzpp", "zzuc", "zzro", "zzag", "zzaa", "zzal",
+                                     "zzgh", "zzdw", "zzie", "zzxo", "zzyj", "zzlk", "zzfb", "zzui", "zzqf", "zzmh"};
+// columns of held families that already grade bit-exact against PM (rings7, 1202 capture): solved by evidence, not held
+const char* const exact_columns[] = {"zzbt.a", "zzbt2.a", "zzzl.d", "zzzl.f", "zzzl2.b", "zzzl2.c", "zzzl2.d", "zzzl2.e",
+                                     "zzzl2.f", "zzzl2.g", "zzzl2.i", "zzxo", "zzvm2"};
 std::vector<std::size_t> held_idx;  // column indices of the held families, filled once from the key list
 std::string family_stem(const std::string& key) {  // "zzxt3" -> "zzxt", "zzri2.a" -> "zzri", "zzqo.e" -> "zzqo"
     std::string s = key.substr(0, key.find('.'));
@@ -437,8 +443,13 @@ void set_held(const std::vector<std::string>& keys) {
     held_idx.clear();
     if (const char* u = std::getenv("CRUCIBLE_UNHOLD"); u && *u == '1') return;  // port tests only: check the held code against its reading
     for (std::size_t i = 0; i < keys.size(); ++i)
+    {
+        bool exact = false;
+        for (const char* x : exact_columns) exact = exact || keys[i] == x;
+        if (exact) continue;
         for (const char* h : held_families)
             if (family_stem(keys[i]) == h) held_idx.push_back(i);
+    }
 }
 
 void mark_values(const stock& st, const double* cnt, double* o, double tm, const std::vector<double>* sod) {
