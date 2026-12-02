@@ -89,6 +89,8 @@ Found originally by strace ENOENT loops on a dry run; rsync -L (224 uses symlink
 - Models: tk5m/<YYYYMM> must hold all 12 files (livev1_fit{1,2,3} x model_s{1..4}); a missing one is
   "[LightGBM] [Fatal] Could not open ...".
 - On 97 `cp` is aliased to `cp -i`: use `\cp` in scripts (a hidden overwrite prompt froze one staging step).
+  Do NOT write `m` the same way: text pasted into the VDI turns a leading "" into a carriage return, so "m x"
+  arrives as "m x". Use `command rm` (and `command cp` works too).
 
 ## Running
 1. Copy and remap as above; set the copy's date (see "cfg.json and the date").
