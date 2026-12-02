@@ -30,4 +30,5 @@ stand-in caveat as STATUS.md (1126 barra used for 1127 in the replay).
 
 ## Verified 2026-12-03 (1202 capture)
 Field lookup is an exact label match (0x136230 -> 0x8cb60, unordered_map<string, int>::find). Every captured zzpe value equals
-float32 of the barra _exp.nc value (PM's 4D loader stores float32): zzpe.a == float32(STREVRSL) on all sampled stocks.
+float32 of the barra _exp.nc value: the loader keeps doubles, and the float32 is PM's LightGBM input matrix (PredictForMat,
+data_type float32). zzpe.a == float32(STREVRSL) on all sampled stocks.
