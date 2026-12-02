@@ -11,8 +11,8 @@ Mode BYTE [0x158]:
 - 0: S = sum_{i=1..n} count_i / i      (cvtsi2sd of level+0x10)
 - 1: S = sum_{i=1..n} log1p(qty_i) / i  (level+8)
 x = (S_B - S_A) / (S_A + S_B) = (S_ask - S_bid) / (S_bid + S_ask); Ema@0x128.push(clk, x) (tail 0x1329d0).
-A side with no levels skips its loop (S = 0), so one empty side gives x = +-1; both empty -> 0/0 (NaN, then the Ema push
-of NaN is a no-op: 0x1329d0 starts with ucomisd x,x / jp).
+A side with no levels skips its loop (S = 0), so one empty side gives x = +-1; both empty -> 0/0 = NaN, which 0x1329d0
+sends to its NaN branch 0x132a98 (not paged; check what the Ema does with NaN).
 Another path (ff905..ff91b) pushes x = 0 into Ema@0x128 (the pre-open / empty-book branch).
 
 ## Slot 7 (output)
