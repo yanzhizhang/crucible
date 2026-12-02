@@ -77,3 +77,7 @@ bid > p for a side-0xff cancel), and the walk stops once x < 0.1 (k >= 10, flag 
 already >= p (k = 0). The NaN (K 17aa20) default applies only when the book / ob pointer is null.
 OPEN: slot 2 (new orders -> R+0x30) presumably mirrors this (not re-read); [0x150] = 1.0 role (not used in slot 4); the 0xff branch
 was read only at its two distinguishing instructions.
+SLOT 2 (new orders, 97 2026-12-03): mirrors slot 4 -- p = order price rec+0x30, side BYTE rec+0x41, x = 1.0 (K 17c3e0), per walked
+opposite level x -= [0x158], x < [0x160] -> flag [0x168] = 1, next level 0x86d60; branches use 0x86dc0 (bid map, exit on
+`comisd xmm4,[rdi]; jae`) and 0x86cc0 (ask map); push(time, x) into R+0x30 (R = [0x108] / [0x120]); NaN default only without a book.
+The side -> map pairing inside slot 2 was not re-read instruction by instruction (slot 4: side 1 -> ask map).
