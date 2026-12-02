@@ -34,3 +34,12 @@ out[k] = normalised OFI written at [rdx + r14·8] with r14 = the output index (o
 ## Open
 1. Confirm rdx = the output vector ([this+0x40]) and the mapping of r14 to cfg lookbacks; window N (DWORD [0x110]).
 2. cfg key behind DWORD [0x110] (window) and which snapshot fields are copied (price vs volume arrays per side).
+
+## Ctor (97 listing 2026-12-03, ctor 0x12d76f, vtable 0x1b4be8)
+cfg: the PM cfg entry for zzwj has ONLY name / type (no parameters; no zzwj.* key in runtime_consts.tsv).
+The lookback list is an int vector at [0x118..0x120], filled from a UNIVERSE-keyed default (the ctor's only strings are
+"wrong univ name: {}" (0x179a8e) and the "{}.{}.{}" key format) -- i.e. a static per-universe table like the hs300 /
+zz500 index map, not cfg. Window N = DWORD [0x110] = max(lookbacks) + 1 (loop at 0x12ded0..0x12df05: running max of the
+vector, then +1). Outputs: one per lookback in vector order (r14 = output index).
+OPEN: the HS300 lookback values (static initializer data). Cheap empirical route: fit the lag k per output from PM's
+captured zzwj.* against the engine's OFI at candidate lags.
