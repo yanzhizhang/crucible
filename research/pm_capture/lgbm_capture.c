@@ -42,6 +42,11 @@ static FILE* out_file(void) {
     if (!out_f) {
         const char* p = getenv("LGBM_CAPTURE_OUT");
         out_f = fopen(p ? p : "lgbm_capture.bin", "wb");
+        static int warned = 0;
+        if (!out_f && !warned) {
+            warned = 1;
+            fprintf(stderr, "lgbm_capture: cannot open %s for writing: nothing is recorded\n", p ? p : "lgbm_capture.bin");
+        }
     }
     return out_f;
 }
@@ -82,13 +87,31 @@ static void put(uint64_t tag, void* h, int dtype, int64_t ncol, const void* data
     pthread_mutex_unlock(&mu);
 }
 
+// The real LightGBM function. PM loads libCtePolicyBTE -> libregression -> lib_lightgbm with a LOCAL dlopen, so
+// dlsym(RTLD_NEXT) (global scope only) returns NULL there; fall back to the already-loaded lib_lightgbm itself (RTLD_NOLOAD,
+// then by name through LD_LIBRARY_PATH; LGBM_CAPTURE_LIB overrides the name). Unresolvable = a clear abort, never a jump to 0.
+static void* real_sym(const char* name) {
+    void* p = dlsym(RTLD_NEXT, name);
+    if (p) return p;
+    const char* lib = getenv("LGBM_CAPTURE_LIB");
+    if (!lib) lib = "lib_lightgbm.so";
+    void* h = dlopen(lib, RTLD_NOW | RTLD_NOLOAD);
+    if (!h) h = dlopen(lib, RTLD_NOW);
+    if (h) p = dlsym(h, name);
+    if (!p) {
+        fprintf(stderr, "lgbm_capture: cannot resolve %s in %s (%s)\n", name, lib, dlerror());
+        abort();
+    }
+    return p;
+}
+
 // int LGBM_BoosterPredictForMatSingleRowFastInit(BoosterHandle, int predict_type, int start_iteration, int num_iteration,
 //                                                int data_type, int64_t ncol, const char* parameter, FastConfigHandle* out)
 typedef int (*fast_init_t)(void*, int, int, int, int, int64_t, const char*, void**);
 int LGBM_BoosterPredictForMatSingleRowFastInit(void* h, int ptype, int start, int niter, int dtype, int64_t ncol,
                                                const char* param, void** out_cfg) {
     static fast_init_t real = NULL;
-    if (!real) real = (fast_init_t)dlsym(RTLD_NEXT, "LGBM_BoosterPredictForMatSingleRowFastInit");
+    if (!real) real = (fast_init_t)real_sym("LGBM_BoosterPredictForMatSingleRowFastInit");
     int r = real(h, ptype, start, niter, dtype, ncol, param, out_cfg);
     pthread_mutex_lock(&mu);
     if (r == 0 && out_cfg && n_cfg < MAX_CFG) {
@@ -105,7 +128,7 @@ int LGBM_BoosterPredictForMatSingleRowFastInit(void* h, int ptype, int start, in
 typedef int (*fast_t)(void*, const void*, int64_t*, double*);
 int LGBM_BoosterPredictForMatSingleRowFast(void* cfg, const void* data, int64_t* out_len, double* out_result) {
     static fast_t real = NULL;
-    if (!real) real = (fast_t)dlsym(RTLD_NEXT, "LGBM_BoosterPredictForMatSingleRowFast");
+    if (!real) real = (fast_t)real_sym("LGBM_BoosterPredictForMatSingleRowFast");
     int r = real(cfg, data, out_len, out_result);
     int dtype = -1;
     int64_t ncol = 0;
@@ -127,7 +150,7 @@ typedef int (*single_t)(void*, const void*, int, int, int, int, int, int, const 
 int LGBM_BoosterPredictForMatSingleRow(void* h, const void* data, int dtype, int ncol, int row_major, int ptype, int start,
                                        int niter, const char* param, int64_t* out_len, double* out_result) {
     static single_t real = NULL;
-    if (!real) real = (single_t)dlsym(RTLD_NEXT, "LGBM_BoosterPredictForMatSingleRow");
+    if (!real) real = (single_t)real_sym("LGBM_BoosterPredictForMatSingleRow");
     int r = real(h, data, dtype, ncol, row_major, ptype, start, niter, param, out_len, out_result);
     if (r == 0) put(2, h, dtype, ncol, data, out_result ? out_result[0] : 0.0);
     return r;
@@ -140,7 +163,7 @@ typedef int (*mat_t)(void*, const void*, int, int32_t, int32_t, int, int, int, i
 int LGBM_BoosterPredictForMat(void* h, const void* data, int dtype, int32_t nrow, int32_t ncol, int row_major, int ptype,
                               int start, int niter, const char* param, int64_t* out_len, double* out_result) {
     static mat_t real = NULL;
-    if (!real) real = (mat_t)dlsym(RTLD_NEXT, "LGBM_BoosterPredictForMat");
+    if (!real) real = (mat_t)real_sym("LGBM_BoosterPredictForMat");
     int r = real(h, data, dtype, nrow, ncol, row_major, ptype, start, niter, param, out_len, out_result);
     if (r != 0 || nrow <= 0 || ncol <= 0 || !out_result) return r;
     const int64_t per = (out_len && *out_len >= nrow && *out_len % nrow == 0) ? *out_len / nrow : 1;  // outputs per row

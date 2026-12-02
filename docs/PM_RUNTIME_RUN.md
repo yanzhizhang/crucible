@@ -42,9 +42,15 @@ policyserver_bin, signal.json, tradinghour.xml.
   END of the previous trading day (on 224 a symlink to ../../p1_intrading_dcp/<prev>.jz); hstats/sod/HS300/<FAM>/<date>/
   samplerS.nc and CEDxr4d/sod/barra/<date>_*.nc hold the previous day's data under the day's name;
   CEDxr4d/daily/<date>_SOD.nc holds the day itself.
+- The replay's cfg date MUST be the day in the rings: with any other date PM logs "[ERR] Failed to initialize trading day!",
+  reaches tickNum 2 and writes 0 rows. (The line "Failed to initialize trading day! []" alone, with the right date, is
+  harmless: the run proceeds.)
 - PM's live cfg can be stale: on 2026-12-02 the live run still had date 20261201, so the 1202 alpha was written to
-  /tmp/o/sig/20261201/alpha.parquet, seeded from the end of 1130 (there was no end-of-1201 dcp). To reproduce a live day,
-  replay with the SAME (stale) date the live run used, not the calendar date.
+  /tmp/o/sig/20261201/alpha.parquet and used the 1201-named inputs (seed = end of 1130; there was no end-of-1201 dcp).
+  To reproduce such a live day, keep the cfg date = the ring day and build a SHIFTED prod mirror instead: every dated path
+  linked under the next trading day's name, pointing at the original (1125->1126, 1126->1127, 1127->1130, 1130->1201,
+  1201->1202), so sod/20261202.jz -> end of 1130, index/20261202.nc -> index/20261201.nc, ZZDS/20261202 -> ZZDS/20261201,
+  and so on (97: /work/pmrun/20261202/prodfiles_shift).
 - dumpCpFile is "" in PM's cfg: a replay writes NO end-of-day state. A dump.jz found next to a replay equals the LOADED
   state (end of D-1), not end of D (md5-verified on 1127). Per-term loadCp / dumpCp flags pair with the .jz.
 
@@ -80,6 +86,10 @@ Found originally by strace ENOENT loops on a dry run; rsync -L (224 uses symlink
 - On 97 (Docker, root) `unshare -n` and `unshare -m` both work and strace is installed; no connect() call was seen in the
   first 90 s of a run.
 
+- Models: tk5m/<YYYYMM> must hold all 12 files (livev1_fit{1,2,3} x model_s{1..4}); a missing one is
+  "[LightGBM] [Fatal] Could not open ...".
+- On 97 `cp` is aliased to `cp -i`: use `\cp` in scripts (a hidden overwrite prompt froze one staging step).
+
 ## Running
 1. Copy and remap as above; set the copy's date (see "cfg.json and the date").
 2. In `unshare -n`: lo up; a dummy listener for the signal sender (signal.json: tcp 127.0.0.1:19845, need_connect true):
@@ -107,6 +117,11 @@ Found originally by strace ENOENT loops on a dry run; rsync -L (224 uses symlink
   no version string; it exports 75 LGBM_ symbols including all three predict entry points. FastInit's presence pins
   LightGBM >= 3.1, so the start_iteration signatures apply. Check the imports
   again before every capture run (`nm -D --undefined-only lib/libregression.so | grep LGBM_`); stop on any change.
+- PM loads libCtePolicyBTE -> libregression -> lib_lightgbm with a LOCAL dlopen, so the shim cannot find the real
+  functions through dlsym(RTLD_NEXT) (global scope only): it falls back to the loaded lib_lightgbm itself (RTLD_NOLOAD; name
+  overridable with LGBM_CAPTURE_LIB) and aborts with a message if it still cannot resolve one. The first shim (68c8a8d)
+  lacked this and crashed PM with SIGSEGV at the first prediction; fixed and tested with a host that dlopens a middle
+  library RTLD_LOCAL, as PM does. Build it with -Werror and check the .so exists: a failed build silently skips LD_PRELOAD.
 - Run: `LGBM_CAPTURE_OUT=/work/pmrun/<D>/capture.bin LD_PRELOAD=/work/pmrun/<D>/lgbm_capture.so` added to the replay
   (about 2.4 GB per day). Grade with grade.py against the engine's matrix_<D>.parquet for the same day and inputs: it checks
   the rows line up with the replay's alpha before grading; only grade_<D>.tsv (per-column statistics) leaves 97.
