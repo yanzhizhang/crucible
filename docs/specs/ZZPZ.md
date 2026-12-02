@@ -84,3 +84,7 @@ V CLEARED per entry per call (fact): 0x10b18d..0x10b1a4 sets [0x160] = [0x158] (
 [row + 8 j] of [0x128] / [0x140]). Walk counter r14d from 1 while r14d <= L_i (0x10b4c2..0x10b4cd), rows further back from row_b
 ((.. + 10) mod 10), level match against row_b's level-0 price (bid: [rsp+0x70] path, ask: [rsp+8]); a row with no matching level
 ends that side's walk (fall-through, as ZZYG). So V = [qty_lvl0(row_b), qty at the same price in row_b-1, row_b-2, ...] (<= L_i+1).
+CFG CORRECTION (2026-12-03): ZZPZ has NO zzpz.* key in runtime_consts.tsv, and its ctor's only strings are 'name' and "{}.{}"
+(three uses: 0x10a9d7, 0x10aa53, 0x10aacf). [0x190] (lag list) is stored at 0x10a5d7 and the bank vectors at 0x10ac2e ([0x1b0]) /
+0x10acbd ([0x1c8]). So L_i and the bank hl values come from "{}.{}"-formatted lookups (name-keyed defaults), NOT from ZZYG-style
+btsList / hls cfg lists. Their values / source: UNREAD.
