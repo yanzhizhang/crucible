@@ -89,6 +89,11 @@ per-level int = order count, side A = bids, F0..F5 = ZZQI ab, a, b, cd, c, d (ZZ
 Still waiting on cfg / asm: ZZYJ (its spec names ZZUG fields m / s, but 224's ZZUG has ab a b cd c d; ZZQI has s / m: which
 ptdata?), ZZIE / ZZLK (field bindings), ZZXT (mode), ZZXC (field bindings; ZZXC cube not yet listed), ZZQO (record lists),
 ZZWA (rolling buffer, bindings).
+ZZXU as decoded (families/zzxu_pm.hpp, outputs zzxu.a / zzxu.b; cfg zzxu.hl / zzxu.tm, defaults 300 / 3): SuperTrend on (H+L)/2,
+seeded from yesterday's slot-12 save via seed.bin (run_cpp writes it from --prev: keys zzxu.p.{sum,wgt,t}, zzxu.a.{sum,wgt,t},
+zzxu.high / low / lower / upper / last / dir -- the .jz key names are assumed, to confirm on 97). Checked in WSL against an
+independent Python port of the spec: 5096 values, seeded and unseeded, exact. Index snapshots (399300) now reach the engine
+as event kind 4 (lake merged szse_index), for ZZZL.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

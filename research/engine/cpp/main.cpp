@@ -2,6 +2,7 @@
 //   engine <events.bin> <rules.tsv | -> <out.json> [--prev prev.bin] [--chan chan.bin] [--band band.bin] [--threads N] [--marks t1,t2,... --marks-out marks.bin]
 // rules.tsv "-" = the built-in table of the family classes (families/*.hpp); engine --print-rules prints it.
 // --marks also writes the state as of each trading-clock mark (every event with t <= mark applied) for the model scan.
+// --seed seed.bin: yesterday's carried values for the decoded families (run_cpp writes it from --prev).
 // --tab tab.bin: prior-day time tables (sod.py write_tables), looked up per stock by the families (daytab.hpp).
 // --sod sod.bin: start-of-day constants (research/engine/sod.py), one extra column each.
 // --rows rows.bin --cols cols.txt [--rows-window a,b]: after every snapshot with exchange second in [a, b) (default
@@ -208,6 +209,31 @@ void read_tables(const char* path) {
     if (static_cast<std::size_t>(p - m.p) != m.n) throw std::runtime_error("tab.bin size");
 }
 
+// seed.bin (run_cpp from --prev): yesterday's carried values the decoded families seed from, sod.bin's layout; keys -> seed_keys().
+std::unordered_map<std::int32_t, std::vector<double>> read_seed(const char* path) {
+    std::unordered_map<std::int32_t, std::vector<double>> out;
+    if (!path) return out;
+    mapped m(path);
+    if (m.n < 24 || std::memcmp(m.p, "CRUSD001", 8) != 0) throw std::runtime_error("bad seed.bin header");
+    std::uint32_t nk;
+    std::uint64_t kl, ns;
+    std::memcpy(&nk, m.p + 8, 4);
+    std::memcpy(&kl, m.p + 16, 8);
+    std::istringstream ks(std::string(m.p + 24, kl));
+    for (std::string x; std::getline(ks, x);) seed_keys().push_back(x);
+    const char* p = m.p + 24 + kl;
+    std::memcpy(&ns, p, 8);
+    p += 8;
+    for (std::uint64_t i = 0; i < ns; ++i, p += 8 + 8 * nk) {
+        std::int64_t sid;
+        std::memcpy(&sid, p, 8);
+        std::vector<double> v(nk);
+        std::memcpy(v.data(), p + 8, 8 * nk);
+        out[static_cast<std::int32_t>(sid)] = std::move(v);
+    }
+    return out;
+}
+
 // Per rule, the PM key a "<key>|<tag>" rule also dumps under: when it is the only rule with that base and no plain rule has it.
 const std::vector<std::string>& pm_alias(const std::vector<rule>& rules) {
     static const std::vector<std::string> a = [&] {
@@ -351,7 +377,8 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : zzro::out_names()) k.push_back(nm);  // book-based outputs (families/zzro.hpp)
     for (const auto& nm : zzag::out_names()) k.push_back(nm);
     for (const auto& nm : zzal::out_names()) k.push_back(nm);
-    for (const auto& nm : zzhi::out_names()) k.push_back(nm);  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
+    for (const auto& nm : zzhi::out_names()) k.push_back(nm);
+    for (const auto& nm : zzxu_pm::out_names()) k.push_back(nm);  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
         if (rules[i].name == "zzmh.r") zzmh_rule = static_cast<int>(i);
@@ -402,6 +429,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     o = std::get<zzag>(st.fams).outputs(o, st, tm);
     o = std::get<zzal>(st.fams).outputs(o, st, tm);
     o = std::get<zzhi>(st.fams).outputs(o, st, tm);
+    o = std::get<zzxu_pm>(st.fams).outputs(o, tm);
     *o++ = zzmh_out(st, tm);
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);
@@ -430,6 +458,7 @@ int main(int argc, char** argv) {
     const char* levels_path = nullptr;
     const char* sod_path = nullptr;
     const char* tab_path = nullptr;
+    const char* seed_path = nullptr;
     const char* marks_out = nullptr;
     const char* rows_out = nullptr;
     const char* cols_path = nullptr;
@@ -443,6 +472,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--levels") && i + 1 < argc) levels_path = argv[++i];
         else if (!std::strcmp(argv[i], "--sod") && i + 1 < argc) sod_path = argv[++i];
         else if (!std::strcmp(argv[i], "--tab") && i + 1 < argc) tab_path = argv[++i];
+        else if (!std::strcmp(argv[i], "--seed") && i + 1 < argc) seed_path = argv[++i];
         else if (!std::strcmp(argv[i], "--threads") && i + 1 < argc) threads = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--marks-out") && i + 1 < argc) marks_out = argv[++i];
         else if (!std::strcmp(argv[i], "--rows") && i + 1 < argc) rows_out = argv[++i];
@@ -474,6 +504,7 @@ int main(int argc, char** argv) {
     auto bandseed = read_band(band_path);
     const auto sod = read_sod(sod_path);  // sets sod_keys, which mark_keys appends
     read_tables(tab_path);  // before any stock object exists: family constructors may look tables up
+    const auto seeds = read_seed(seed_path);
     const levels_file levels(levels_path);
     mapped m(argv[1]);
     if (m.n < sizeof(file_header) || std::memcmp(m.p, magic, 8) != 0) {
@@ -541,6 +572,10 @@ int main(int argc, char** argv) {
         for (std::size_t r; (r = next.fetch_add(1)) < ranges.size();) {
             stock st(rules);
             st.sid = ev[ranges[r].first].sid;
+            {
+                const auto sd = seeds.find(st.sid);
+                std::get<zzxu_pm>(st.fams).seed(sd == seeds.end() ? nullptr : &sd->second);
+            }
             if (auto c = chan.find(ev[ranges[r].first].sid); c != chan.end()) {
                 st.ch_h = c->second.high;
                 st.ch_l = c->second.low;
