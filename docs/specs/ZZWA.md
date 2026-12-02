@@ -1,7 +1,7 @@
 # ZZWA (cte::TermZZWA): engine spec decoded from the runtime (draft)
 
-Sources: relay transcripts of 2026-11-29 (slots 3 / 5 / 7 unfiltered, ctor strings, .rodata constants). Status: slot 7 decoded;
-open: the rolling object 0x142780, the ctor bindings of the ptdata field indices (+0x2c8..0x2d8), [this+0x140], misc::ob depth.
+Sources: relay transcripts of 2026-11-29 (slots 3 / 5 / 7 unfiltered, ctor strings, .rodata constants). Status: slot 7 decoded; ctor field bindings decoded 2026-12-03 (below).
+open: the loader's label -> time conversion only (0x142780 R_W, [0x140] = freeshare and full-depth ob are described above).
 
 ## Config and inputs
 One term, zzwa: keys ptdata0 / ptdata / ptdata2 (str), dump. Prior-day files: CEDxr4d daily SOD (freeshare, ...),
@@ -31,3 +31,15 @@ return the oldest kept value; t = trading clock); W hardcoded in the ctor.
 Table lookup (0x136170, mode 0 for both tables): forward-only cursor on the LAST row with time label <= t (before the first
 row: row 0). Slot 8 = the clock gate (outputs zeroed before the open unless useOb). Labels: ZZWA samplerS = 5-min bin starts 09:30 .. 14:55 (so the bin in progress); ZZMS = 1-min labels 09:30 .. 15:00
 (the minute ended at or before t). Open: the loader's label -> time conversion (local seconds of day vs epoch).
+
+## Ctor field bindings (97 listing 2026-12-03, ctor around 0x125a13; 0x136230 = exact label lookup, see ZZPE)
+Five 0x136230(table, name) calls, each result stored as a DWORD field index:
+| store | table | label | string |
+| --- | --- | --- | --- |
+| [0x2c8] | T1 [0x2b0] (ZZWA samplerS) | "aq" | 0x17de7e |
+| [0x2cc] | T1 | "bq" | 0x17de81 |
+| [0x2d0] | T1 | "bn" | 0x17aa78 |
+| [0x2d4] | T1 | "an" | 0x1742c4 |
+| [0x2d8] | T2 [0x2c0] (ZZMS samplerS) | "n" | 0x1742c5 (tail of "an") |
+Each table is opened by cd040 / cd170 just before its bindings. So in the formulas above aq / bq / bn / an are the ZZWA
+samplerS columns of those exact names and n is the ZZMS samplerS column "n"; a miss in 0x136230 is fatal (no fallback).
