@@ -31,3 +31,16 @@ k = round(clk / w) (bin of B1). Outputs are recomputed only when k > DWORD [0x20
 
 ## Open
 1. Exact pairing in a (ratio vs difference) and whether b uses the high or the low (rbp's origin), rows 192-242. 0x134470 is decoded in ZZJX.md (uniform grid over the window's min..max).
+
+## Slot 7 tail exact (97 listing 2026-12-03, 0xcc700..0xcc88f) -- closes open item 1
+After 0x134470(this+0x190, window) builds the grid over the window's min..max with per-cell weights V (the notional bins):
+- i_min = argmin over cells of V among NONZERO cells (start +inf K 17afb0; strict compare -> first wins; zero cells skipped);
+  if no nonzero cell -> the fallback path (outputs 0).
+- i_max = argmax of V over all cells (strict >, first wins).
+- D = 0x134a10(grid, window prices): per-cell mean of the window mid prices (as ZZJX).
+- P = [0x1f8] (current price).
+  a = log(P / D[i_min])   (D[i_min] == 0 -> fallback)
+  b = log(P / D[i_max])
+  i.e. the log distance of the price from the mean price of the least-traded and of the most-traded (POC) price cell.
+Stored as the cached pair [0x180] / [0x188] and written to out[0..1] (plt log 0x1b240). Supersedes the earlier "a = density
+ratio / b = price over window high" reading.
