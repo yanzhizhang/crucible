@@ -85,7 +85,98 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
                     raise SystemExit(f"{SOURCES[src]}: no variable {var!r} (has {sorted(kv)[:12]} ...)")
                 row.append(kv[fld] if kv is not None else float("nan"))  # double, as PM's loader (NcVar::getVar(double*))
         vals[s] = row
+    zk, zv, _, zn = zzzl_refs(date, prod)
+    notes += zn
+    if zv:
+        nan = [float("nan")] * len(zk)
+        for s in set(vals) | set(zv):
+            vals[s] = vals.get(s, [float("nan")] * len(keys)) + zv.get(s, nan)
+        keys = keys + zk
     return keys, vals, notes
+
+
+# ZZZL's references (docs/specs/ZZZL.md): lags k = 1..3 of the stock's open / close and minute midPriceLastValid, scaled by
+# ret_adj(D) * prod_{j<=k} ret_adj(p_j) (the spec's inclusive chain, reproduced as is), and the index's open / close / minute
+# lastTradePrice raw. GUESSED paths (the prod mirror's strace staging list, PM_RUNTIME_RUN.md): the relay confirms them.
+ZZZL_FILES = {
+    "adj0": "CEDxr4d/daily/{D}_SOD.nc",            # ret_adj(D)
+    "adj": "CEDxr4d/daily/p{k}/{D}_SOD.nc",        # ret_adj(p_k)
+    "eod": "CEDxr4d/daily/p{k}/{D}_EOD.nc",        # open / close of D-k
+    "min": "CEDxr4d/1min_src/p{k}/{D}.nc",         # midPriceLastValid, I = 0 = 09:15
+    "ieod": "CEDxr4d/index/daily_eod/p{k}/{D}.nc",  # index open / close
+    "imin": "CEDxr4d/index/1min_src/p{k}/{D}.nc",   # index lastTradePrice
+}
+ZZZL_INDEX = 399300  # HS300 -> 399300.SZ; index files code it 10000000 + code
+
+
+def _raw_cube(path: Path) -> tuple[list[str], dict[int, np.ndarray]]:
+    """(V names, code -> x[I, V]) of x[S, 0, I, V]; S may be '600000.SH' or a number (index: 10000000 + code)."""
+    import h5netcdf
+    with h5netcdf.File(path, "r") as f:
+        lab = lambda k: [x.decode() if isinstance(x, bytes) else str(x) for x in np.asarray(f.variables[k][...]).ravel().tolist()]  # noqa: E731
+        S, V = lab("S"), lab("V")
+        x = np.asarray(f.variables["x"][...], dtype=np.float64)[:, 0, :, :]
+    out = {}
+    for i, sc in enumerate(S):
+        code = sc.split(".")[0]
+        if code.replace(".0", "").isdigit():
+            c = int(float(code))
+            out[c % 10000000 if c >= 10000000 else c] = np.ascontiguousarray(x[i])
+    return V, out
+
+
+def zzzl_refs(date: int, prod: Path, lags: int = 3):
+    """(sod keys, sid -> values, the ZZZLM minute table or None, notes). Missing files leave their values NaN."""
+    notes, have = [], {}
+    def get(name, k=0):
+        pth = prod / ZZZL_FILES[name].format(D=date, k=k)
+        if not pth.exists():
+            notes.append(f"zzzl {name} p{k}: MISSING {pth}")
+            return None
+        if (name, k) not in have:
+            have[(name, k)] = _raw_cube(pth)
+            notes.append(f"zzzl {name} p{k}: {pth}")
+        return have[(name, k)]
+    def var(cube, code, v, row=0):
+        if cube is None or code not in cube[1] or v not in cube[0]:
+            return float("nan")
+        return float(cube[1][code][row, cube[0].index(v)])
+    a0 = get("adj0")
+    sids = sorted(a0[1]) if a0 else []
+    keys = [f"zzzl.{c}{k}" for c in "xuyv" for k in range(1, lags + 1)]
+    vals, scale = {}, {}
+    for sid in sids:
+        sc, row = var(a0, sid, "ret_adj"), {}
+        for k in range(1, lags + 1):
+            sc = sc * var(get("adj", k), sid, "ret_adj")
+            scale[(sid, k)] = sc
+            e, ie = get("eod", k), get("ieod", k)
+            row[f"zzzl.x{k}"] = var(e, sid, "open") * sc
+            row[f"zzzl.u{k}"] = var(e, sid, "close") * sc
+            row[f"zzzl.y{k}"] = var(ie, ZZZL_INDEX, "open")
+            row[f"zzzl.v{k}"] = var(ie, ZZZL_INDEX, "close")
+        vals[sid] = [row[k_] for k_ in keys]
+    mins = [get("min", k) for k in range(1, lags + 1)]
+    imins = [get("imin", k) for k in range(1, lags + 1)]
+    if not sids or not any(m is not None for m in mins):
+        return keys, vals, None, notes
+    n = max(m[1][next(iter(m[1]))].shape[0] for m in mins if m is not None and m[1])
+    fields = [f"s{k}" for k in range(1, lags + 1)] + [f"i{k}" for k in range(1, lags + 1)]
+    icol = np.full((n, lags), np.nan)
+    for k, im in enumerate(imins):
+        if im is not None and ZZZL_INDEX in im[1] and "lastTradePrice" in im[0]:
+            c = im[1][ZZZL_INDEX][:, im[0].index("lastTradePrice")]
+            icol[: len(c), k] = c
+    tab = {}
+    for sid in sids:
+        x = np.full((n, 2 * lags), np.nan)
+        for k, m in enumerate(mins):
+            if m is not None and sid in m[1] and "midPriceLastValid" in m[0]:
+                c = m[1][sid][:, m[0].index("midPriceLastValid")] * scale[(sid, k + 1)]
+                x[: len(c), k] = c
+        x[:, lags:] = icol
+        tab[sid] = x
+    return keys, vals, ("ZZZLM", [float(i) for i in range(n)], fields, tab), notes
 
 
 # Prior-day time tables (samplerS with an I axis of 'HH:MM:SS' local labels): read per stock at the current time.
@@ -125,6 +216,10 @@ def load_tables(date: int, prod: Path) -> tuple[list[tuple[str, list[float], lis
             notes.append(f"table {name}: {p} ({len(v)} stocks, {len(lab)} rows x {len(fields)} fields)")
         else:
             notes.append(f"table {name}: MISSING {p}")
+    _, _, ztab, zn = zzzl_refs(date, prod)
+    if ztab is not None:
+        tabs.append(ztab)
+        notes.append(f"table ZZZLM: {len(ztab[3])} stocks, {len(ztab[1])} minutes")
     return tabs, notes
 
 

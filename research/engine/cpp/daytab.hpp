@@ -28,6 +28,11 @@ struct day_table {
         const auto it = std::upper_bound(lab.begin(), lab.end(), now);  // labels ascend (a repeat stays adjacent)
         return it == lab.begin() ? 0 : static_cast<std::size_t>(it - lab.begin() - 1);
     }
+    double at_row(std::int32_t sid, int f, long row) const {  // by row index (minute tables: row = minute from 09:15)
+        const auto it = v.find(sid);
+        if (f < 0 || row < 0 || it == v.end() || static_cast<std::size_t>(row) >= lab.size()) return std::nan("");
+        return it->second[static_cast<std::size_t>(row) * fields.size() + static_cast<std::size_t>(f)];
+    }
     double at(std::int32_t sid, int f, double now) const {
         const auto it = v.find(sid);
         if (f < 0 || it == v.end() || lab.empty()) return std::nan("");
@@ -52,6 +57,18 @@ inline double seed_of(const std::vector<double>* row, const std::string& key) {
     if (!row) return std::nan("");
     const auto it = seed_index().find(key);
     return it == seed_index().end() ? std::nan("") : (*row)[it->second];
+}
+
+// Start-of-day constants (sod.bin): the key list, set once by main before any stock runs; values per stock on the tape.
+inline std::vector<std::string>& sod_key_list() {
+    static std::vector<std::string> k;
+    return k;
+}
+inline int sod_index(const std::string& key) {
+    const auto& k = sod_key_list();
+    for (std::size_t i = 0; i < k.size(); ++i)
+        if (k[i] == key) return static_cast<int>(i);
+    return -1;
 }
 
 inline std::vector<day_table>& tables_mut() {

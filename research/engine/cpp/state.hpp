@@ -137,6 +137,8 @@ struct tape {
     double lv_bid_q(int i) const { return lv ? lv[30 + i] : qnan; }
     int lv_w = 40;
     double wa_fs = qnan;  // ZZWA FS [0x140] = freeshare (sod key zzwa.fs)
+    const std::vector<double>* sod = nullptr;  // this stock's sod.bin row (sod_key_list order), null = not in the file
+    double sod_at(int i) const { return (sod && i >= 0) ? (*sod)[static_cast<std::size_t>(i)] : qnan; }
     double lv_cum_q() const { return lv && lv_w >= 42 ? lv[40] : qnan; }  // snapshot cumulative qty (rec+0x28)
     double lv_cum_a() const { return lv && lv_w >= 42 ? lv[41] : qnan; }  // snapshot cumulative amount (rec+0x30)
 

@@ -384,6 +384,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : zzbt::out_names()) k.push_back(nm);  // ZZBT (families/zzbt.hpp)
     for (const auto& nm : zzwa::out_names()) k.push_back(nm);  // ZZWA (families/zzwa.hpp)
     for (const auto& nm : zzri::out_names()) k.push_back(nm);  // ZZRI (families/zzri.hpp)
+    for (const auto& nm : zzzl::out_names()) k.push_back(nm);  // ZZZL (families/zzzl.hpp)
   // ZZRG / ZZZS (families/zzrg.hpp)  // ZZGH slot 7 (families/zzgh.hpp)  // ZZJX / ZZSF (families/zzjx.hpp)  // ZZYJ / ZZLK (families/zzyj.hpp): book vs ZZUG band  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
@@ -448,6 +449,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     o = std::get<zzbt>(st.fams).outputs(o, tm);
     o = std::get<zzwa>(st.fams).outputs(o, st, tm);
     o = std::get<zzri>(st.fams).outputs(o, st, tm);
+    o = std::get<zzzl>(st.fams).outputs(o, st, tm);
     *o++ = std::get<zzxu_pm>(st.fams).mh_out(tm);  // ZZMH from the carried PM Ema (families/zzxu_pm.hpp), not the rule
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);
@@ -521,6 +523,7 @@ int main(int argc, char** argv) {
     auto chan = read_chan(chan_path);
     auto bandseed = read_band(band_path);
     const auto sod = read_sod(sod_path);  // sets sod_keys, which mark_keys appends
+    sod_key_list() = sod_keys;  // families look their start-of-day inputs up by name (daytab.hpp)
     read_tables(tab_path);  // before any stock object exists: family constructors may look tables up
     const auto seeds = read_seed(seed_path);
     const levels_file levels(levels_path);
@@ -616,6 +619,7 @@ int main(int argc, char** argv) {
             double cnt[4] = {0, 0, 0, 0};
             const std::vector<double>* sodv = nullptr;
             if (auto s = sod.find(ev[ranges[r].first].sid); s != sod.end()) sodv = &s->second;
+            st.sod = sodv;
             for (std::size_t q = 0; sodv && q < sod_keys.size(); ++q)
                 if (sod_keys[q] == "zzwa.fs") st.wa_fs = (*sodv)[q];  // ZZWA's FS
             std::size_t j = 0;
