@@ -66,6 +66,10 @@ zzeg = channel mid / mean(zzeg.c.rEma|c0), the mid when the mean is 0 / NaN / un
 previous-days channel: PM may hold 0 there, unchecked); zzcb = mean of the decoded zzcb.r; zzup = mean(zzup.pf) /
 mean(zzup.ps) (guessed orientation, from the earlier fit). Not added, member mapping / constants open: ZZVX, ZZPK, ZZHJ
 (acc1 vs acc2), ZZJB (thresholds, 17ca20), ZZFB (17b8f8, index input), ZZAB (reference R / R2), zzeg2 (second term).
+Book families (2026-12-02, families/zzag.hpp): ZZAG (terms from <name>.lvlId; outputs a..f) and ZZAA (zzaa.a / zzaa.b from
+the book's cancel totals, hob::cancel). Ages in exchange seconds (now = the stock's latest event, order time = its record).
+Guessed, per the specs' open items: side A = bids; a / b / c = young / mid / old; ZZAG's weighted set = qty-weighted moments
+of side A; ZZAA = all-day sums, buy minus sell, cancels counted at any time of day.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

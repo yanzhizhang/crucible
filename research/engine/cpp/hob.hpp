@@ -48,6 +48,9 @@ struct hob {
     std::int64_t tick = 100;  // the price step in ticks (0.01 yuan); the cage's 10-tick floor
     bool cage = true;
     long n_orders = 0, n_fills = 0, n_cancels = 0, n_held = 0, n_debt = 0;
+    double now_s = 0;  // exchange second of the stock's latest event (the "now" of a slot-7 walk)
+    // ZZAA slot 4 (docs/specs/ZZAA.md): per side (0 = buy, 1 = sell) all-day cancelled qty, count and resting-time sum
+    double cx_qty[2] = {0, 0}, cx_cnt[2] = {0, 0}, cx_age[2] = {0, 0};
 
     static std::int64_t ticks(double px) { return std::llround(px * 1e4); }
     static double yuan(std::int64_t t) { return static_cast<double>(t) / 1e4; }
@@ -142,6 +145,21 @@ struct hob {
         } else if (to_book) {
             enter(slot);
         }
+    }
+
+    // A cancel record (SZ cancel, SH D): book its qty / count / resting time on the order's side, then remove the order.
+    void cancel(std::int64_t no, double qty, double s) {
+        if (no > 0) {
+            if (auto it = orders.find(no); it != orders.end()) {
+                const order& o = it->second;
+                const double q = qty > 0 ? std::min(qty, o.rem) : o.rem;
+                const int sd = o.buy ? 0 : 1;
+                cx_qty[sd] += q;
+                cx_cnt[sd] += 1;
+                cx_age[sd] += s - o.s;
+            }
+        }
+        remove(no);
     }
 
     void remove(std::int64_t no) {
