@@ -164,8 +164,8 @@ def main() -> None:
     n_prev = write_prev(prev_state, names, work / "prev.bin", a.seed_all)
     n_band = write_band(prev_state, work / "band.bin")
     seed_keys = [k for k in SEED_KEYS if any(k in kv for kv in prev_state.values())]
-    gh = sorted({k for kv in prev_state.values() for k in kv if re.fullmatch(r"zzgh2?\.(c\.\d+|nb)", k)})
-    seed_keys += gh  # ZZGH's carried table T / offset (PM .jz keys; with an engine-made --prev, zzgh.nb means something else)
+    gh = sorted({k for kv in prev_state.values() for k in kv if re.fullmatch(r"zzgh2?\.(c\.\d+|nb)|zzxo\.r\.\d+", k)})
+    seed_keys += gh  # ZZGH's carried table T / offset and ZZXO's tail zzxo.r.* (PM .jz keys; with an engine-made --prev, zzgh.nb means something else)
     if seed_keys:  # the decoded families' carried state (families/zzxu_pm.hpp): one row per stock, NaN = not in the file
         SOD.write(seed_keys, {s: [kv.get(k, float("nan")) for k in seed_keys] for s, kv in prev_state.items()}, work / "seed.bin")
     if a.lake:

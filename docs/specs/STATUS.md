@@ -111,6 +111,13 @@ buy / sell trade amount over the last m bins, a = x, b = 25m + 5c + T[m]; T and 
 zzgh*.c.0..c.nb (seed.bin, PM .jz keys). Guessed: 0x133ca0's window = the m bins ending at the latest bin with a trade,
 empty bins counting 0. B1 / B2 = the engine's existing per-bin buy / sell amounts (their day-end codes ~97% / 93% of PM's).
 Checked in WSL vs a Python port (11104 values, seeded and unseeded) exact.
+Update (relay asm read, 3cd49ad): 0x133ca0 copies bins [start, end) by index; ZZGH uses [0, m) -- the engine now does. The
+sampler 0x133d50 keeps the LAST value pushed per bin and forward-fills skipped bins; the engine's ZZGH bins stay per-bin
+trade-amount sums with 0 for a no-trade bin (open point if zzgh.b disagrees on 97).
+ZZDW (families/zzdw.hpp, keys zzdw.hl / .blen; ZZHL cube 'n'): once per bin, EMA of (resting bid order count - n), cbrt.
+ZZXO (families/zzxo.hpp, output zzxo): -(sum i x_i) / (sum x_i) over the last n 10-s snapshot-price bins, -0.0 on a zero
+sum, window completed with yesterday's zzxo.r.* tail (seed.bin). Guessed: w = 10 s, n = cfg zzxo.blen (default 30), the
+sentinel flag from cfg zzxo.dump. Both checked in WSL (ZZDW hand-worked, ZZXO vs a Python port, 2009 values) exact.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

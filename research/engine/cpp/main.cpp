@@ -382,7 +382,8 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : zzyj::out_names()) k.push_back(nm);
     for (const auto& nm : zzjx::out_names()) k.push_back(nm);
     for (const char* x : {"zzgh.a", "zzgh.b", "zzgh2.a", "zzgh2.b"}) k.emplace_back(x);
-    for (const auto& nm : zzdw::out_names()) k.push_back(nm);  // ZZDW (families/zzdw.hpp)  // ZZGH slot 7 (families/zzgh.hpp)  // ZZJX / ZZSF (families/zzjx.hpp)  // ZZYJ / ZZLK (families/zzyj.hpp): book vs ZZUG band  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
+    for (const auto& nm : zzdw::out_names()) k.push_back(nm);  // ZZDW (families/zzdw.hpp)
+    k.emplace_back("zzxo");  // ZZXO slot 7 (families/zzxo.hpp)  // ZZGH slot 7 (families/zzgh.hpp)  // ZZJX / ZZSF (families/zzjx.hpp)  // ZZYJ / ZZLK (families/zzyj.hpp): book vs ZZUG band  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
         if (rules[i].name == "zzmh.r") zzmh_rule = static_cast<int>(i);
@@ -439,6 +440,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     std::get<zzgh>(st.fams).out(o, tm);
     std::get<zzgh2>(st.fams).out(o, tm);
     o = std::get<zzdw>(st.fams).outputs(o);
+    std::get<zzxo>(st.fams).out(o, tm);
     *o++ = zzmh_out(st, tm);
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);
@@ -587,6 +589,7 @@ int main(int argc, char** argv) {
                 std::get<zzxu_pm>(st.fams).seed(row);
                 std::get<zzgh>(st.fams).seed(row, "zzgh");
                 std::get<zzgh2>(st.fams).seed(row, "zzgh2");
+                std::get<zzxo>(st.fams).seed(row);
             }
             if (auto c = chan.find(ev[ranges[r].first].sid); c != chan.end()) {
                 st.ch_h = c->second.high;
