@@ -82,6 +82,13 @@ cpp/daytab.hpp: the last row with label <= now (a repeated label -> its later co
 stock not in the file. "now" = the stock's latest exchange second (guessed; 0x136170's time argument is unread).
 ZZAL (families/zzal.hpp, key zzal.hl): outputs a..h from slot 5's full-depth book sums and the ZZAL / ZZDS tables; guessed:
 side 1 = bids, slot 5 gated like ZZRO (in session, clock > 0).
+ZZHI / ZZPP (families/zzhi.hpp, terms from <name>.lvlId): ZZHI a..l = book order-size means / int medians (asks, bids,
+both) over ZZVC's same-bin fields, the dispersions being yesterday's whole-day means of cd / c / d, clipped to [-10, 10].
+ZZPP a..f = order counts in the first lvlId levels vs ZZQI. Guessed: order size = remaining qty in 100-share lots; ZZPP's
+per-level int = order count, side A = bids, F0..F5 = ZZQI ab, a, b, cd, c, d (ZZPP.md open 1).
+Still waiting on cfg / asm: ZZYJ (its spec names ZZUG fields m / s, but 224's ZZUG has ab a b cd c d; ZZQI has s / m: which
+ptdata?), ZZIE / ZZLK (field bindings), ZZXT (mode), ZZXC (field bindings; ZZXC cube not yet listed), ZZQO (record lists),
+ZZWA (rolling buffer, bindings).
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.
