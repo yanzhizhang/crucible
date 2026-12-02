@@ -46,3 +46,10 @@ OPEN (not chased): whether the slot-7 reset sits on the pre-open path only or ru
 the top: likely the before-open branch; then slot 8 is the per-interval reset -- check which event drives slot 8);
 what the impl+0xf0 lists hold (entries touched by the record: q = e+8, p = e+0x10); field [0x1a0] (only d uses it).
 INPUTS: zzqo.e runtime-only (order book). d alone needs ptdata hstats ZZQO samplerS field [0x1a0] (V = 'q', 48 bins).
+CONFIRMED (97 full slot 7 0x109170..0x1092fe, 2026-12-03, facts): DWORD [0x1a4] += 1 on every call. Dump flag BYTE [0x190] != 0:
+out[0] = [0x148], then the zeroing block 0x109199..0x1091c8. Otherwise: seek table [0x198] (0x136170); out+0x00 a = [0x170]-[0x178];
+out+0x08 b = a / ([0x170]+[0x178]) (0 sum -> unchanged 0); out+0x10 c = [0x180]-[0x188]; out+0x18 d = ([0x150]-[0x158]) / f with
+f = field DWORD [0x1a0] via 0x1362c0; out+0x20 e = [0x108]-[0x110]; out+0x28 = ([0x108]-[0x110]) / ([0x108]+[0x110]); then
+jmp 0x109199 -> the SAME zeroing block ([0x158]=[0x110]=0, [0x170..0x178], [0x148..0x150], [0x128..0x130], [0x100..0x108] = 0).
+=> the interval set is reset AFTER EVERY OUTPUT (both paths). zzqo.e = sum q*p (non-0xff-side records) - sum q*p (0xff side) since
+the previous output call. Slot 8 (0x109320: fmod time test, DWORD [0x1a8] += 1) zeroes the same set too (rows 87-92).
