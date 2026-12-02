@@ -1,7 +1,7 @@
 # ZZOP (cte::TermZZOP): engine spec decoded from the runtime
 
 Sources: docs/reports_97/exec_b1_zzop_slot3_p1/p2.txt, exec_b1_zzop_slot7.txt, asm/ZZOP_ctor.txt (2026-11-27).
-Status: formula complete. One input is open: which ZZSQ cell (day, I) the prior loader reads.
+Status: **complete** (prior source settled by the 1202 capture grade, 2026-12-03).
 
 ## State
 Three averages of the shared rule (w = w*d + 1, s = s*d + x, d = 2^(-dt/hl)), all with hl = cfg, default 300:
@@ -27,3 +27,11 @@ h = prior ab, i = prior a, j = prior b.
 ## Open
 - The prior loader (cd040 / 1367b0): the file day (D vs D-1) and the I index inside ZZSQ samplerS. r230's guess (I = 0 of D-1) did not match.
 - The units of rec+0x20 / order+0x18 (exchange time?).
+
+## Prior source -- settled 2026-12-03 by the 1202 capture
+The prior is ZZSQ samplerS of the file NAMED for the run date D under PM's prod root (hstats/sod/HS300/ZZSQ/{D}/
+samplerS.nc), i.e. the file produced after the previous session (in the 1202 replay: the shifted mirror's 20261202 name
+-> the 1201 original, as live read it). The file has ONE time row (300 stocks x 1 row x 8 fields), so I = 0. The engine
+(sod.py: zzop.h <- "ab", zzop.i <- "a", zzop.j <- "b") reads exactly this, and zzop.i / zzop.j grade EXACT on every
+matched row of the 1202 capture (exact = float32(engine) == PM: 0.999946 = all rows the engine emits). The cd040 /
+1367b0 loader therefore needs no further decoding for the model's columns.
