@@ -135,8 +135,12 @@ m x"
   lacked this and crashed PM with SIGSEGV at the first prediction; fixed and tested with a host that dlopens a middle
   library RTLD_LOCAL, as PM does. Build it with -Werror and check the .so exists: a failed build silently skips LD_PRELOAD.
 - Run: `LGBM_CAPTURE_OUT=/work/pmrun/<D>/capture.bin LD_PRELOAD=/work/pmrun/<D>/lgbm_capture.so` added to the replay
-  (about 2.4 GB per day). Grade with grade.py against the engine's matrix_<D>.parquet for the same day and inputs: it checks
+  (about 6.2 GB per day: 1202 = 4.15M calls). Grade with grade.py against the engine's matrix_<D>.parquet for the same day and inputs: it checks
   the rows line up with the replay's alpha before grading; only grade_<D>.tsv (per-column statistics) leaves 97.
+
+- How PM predicts (1202 capture): LGBM_BoosterPredictForMat with nrow = 1, one call per row per fit (3 per row), from its
+  ~20 worker threads, so records of different rows interleave in the capture. grade.py therefore groups each row's fits by
+  identical input content and maps them to alpha.parquet by value (bit for bit), not by order.
 
 ## After updating crucible on 97
 /work/crucible has no git: code arrives as an archive or a fetched branch (build archives with
