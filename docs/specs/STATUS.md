@@ -142,6 +142,11 @@ as ZZJX; e = (Ab - As) / F1 guessed). Checked in WSL on hand-worked books / trad
 Standard (user, 2026-12-02): a column is good only if bit-exact vs PM's own values, or close with a sound stated reason;
 everything else is explored to the end. WSL ports / hand cases only prove code == reading. Column truth: research/pm_capture
 (LD_PRELOAD shim on LightGBM's public single-row predict API in the sandboxed PM replay; grade.py -> grade_<D>.tsv).
+ZZOR (families/zzor.hpp, zzor*.a..c), from the relay's closed spec (c34cff6): running mean / sd of today's order prices, zone
+counts per side, (asks - bids) / (asks + bids), a = above mean + sd. Open checks for the capture: whether PM's slot 2 sees
+SH delete records (the engine's order hook does), and the var <= 0 fallback (band collapsed to the mean here). Checked in
+WSL on a hand-worked book: exact. Relay cfg facts (2026-12-02): zzri / zzow dir = 's' / 'ns' (strings matched by 0x1441d0);
+zzpz and zzwj have no cfg keys (hard-coded windows); ZZSO [0x198] = ZZDS 'vr'.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.
