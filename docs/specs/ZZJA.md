@@ -33,3 +33,9 @@ y = cum / zzja^2 vs candidates (ZZMS q / n, intraday 1130, sod 1130 / 1201, cum 
 shift 0..40): NO candidate is constant -- best med(max|r/med - 1|) = 0.36 (raw q, shift 0); all cumulative variants 0.61.
 So either H is not a ZZMS profile, or [0x128] is not totalVolume, or the out formula differs. Needs the base-SOD binding read.
 INPUTS: snapshot rec+0x30 (runtime) + H (source OPEN, filled by the base SOD slot via the 'zzja' name binding) + [0x130].
+H BINDING (ctor 0xef33a..0xef403, facts): 0x1354c0 looks the "{}"-formatted name up in a registry (found -> throw duplicate);
+0x1464b0 registers a sampler object rbp under that name; 0xc4a70(this, rbp) sizes / zero-fills the term's vector [0x108..] from the
+sampler's size fields ([rbp+0x28..0x30]); [0x148] = a process-wide double (0xc73f0, guard 0x1b8008). So H is a framework-filled sampler
+registered under the term name "zzja" (same mechanism as the hstats sampler outputs), filled outside this library's term code --
+its data source (which hstats / prevDays aggregation) is NOT in libCtePolicyBTE's ZZJA code. Back-solve against ZZMS failed (above);
+next candidates for the data: an hstats/<name> folder written by PM's own sampler dump (check the prod mirror for a ZZJA folder).
