@@ -55,3 +55,9 @@ the best, counted by tree steps, not by price ticks: k < 0 -> 0 (null); k >= map
 node ([map+0x38]); step k times with _Rb_tree_decrement when the level's side byte [+0x24] == 1, _Rb_tree_increment otherwise
 (ebp counter vs k). 0x86cc0 uses map [ob+0xf8], 0x86dc0 uses map [ob+0x100]. So p_ask[A-1] / p_bid[B-1] = the (A-1)-th / (B-1)-th
 level by count from the best (the "k ticks" alternative is ruled out). The fallback (A <= 0, B <= 0, or k >= size) writes 0.
+REFERENCE READ (97, 2026-12-03, slot 7 0x111a59..0x111d7b, facts): ask touch level rbp (map +0xf8), bid touch level r15 (map +0x100,
+0x111a59..0x111a70, first valid level). xmm2 = best ASK price [rbp] (0x111af0), xmm1 = best BID price [r15] (0x111afe); compute path only
+if both > 0 and ask > bid (0x111b0f ja 0x111ca0), saved [rsp+0x8] = ask, [rsp+0x18] = bid.
+  a = (p_ask[A-1] - best_bid) / best_bid   (0x86cc0 ask level by index; 0x111cf8 subsd / 0x111d00 divsd with the saved BID)
+  b = (p_bid[B-1] - best_ask) / best_ask   (0x86dc0 bid level by index; 0x111d74 subsd / 0x111d7b divsd with the saved ASK)
+i.e. each is referenced to the OTHER side's best (now read, not fitted). Crossed / one-sided -> the fallback block (a = b = 0).
