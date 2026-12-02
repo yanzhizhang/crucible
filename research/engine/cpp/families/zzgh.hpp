@@ -40,7 +40,9 @@ struct zzgh_t : family {
         if (!std::isnan(o)) off = o;
     }
     // ZZGH slot 7 (docs/specs/ZZGH.md): a = imbalance of the mean buy / sell amount over the last m bins, b = 25m + 5c + T[m].
-    // Guessed: the window = the m bins ending at the latest bin with a trade, empty bins counting 0 (0x133ca0 unread).
+    // Window = bins 0 .. m-1 (0x133ca0(B, end = m, start = 0), relay 2026-12-02). Open: the sampler holds the last value
+    // pushed and forward-fills skipped bins; here a bin is the bin's trade-amount sum and a no-trade bin is 0 (the day-end
+    // codes, with empty = 2, matched PM ~97% that way). Re-check if zzgh.b disagrees on 97.
     void out(double*& o, double t) const {
         const double w = session / N;
         if (!(t > 0)) {
@@ -56,7 +58,7 @@ struct zzgh_t : family {
             return;
         }
         double sa = 0, sb = 0, n = 0;
-        for (long k = std::max(0L, last_k - m + 1); k <= last_k; ++k, n += 1) {
+        for (long k = 0; k < m && k < N; ++k, n += 1) {
             sa += buy[static_cast<std::size_t>(k)];
             sb += sell[static_cast<std::size_t>(k)];
         }
