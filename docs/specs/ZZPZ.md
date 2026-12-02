@@ -59,3 +59,8 @@ subsd xmm1,xmm2 with xmm0 = xmm4); same NaN / DBL_MAX replacement.
 UNREAD (set before row 330): xmm8 / xmm6 (the pushed x1 / x2 -- expected to be ZZYG's per-lag up/down imbalances, NOT verified
 here), xmm2 / xmm5 (operands of out[2i]), xmm4 (the coefficient / replacement value). Model columns zzpz.a..d = out[0..3] =
 (entry 0: out[0], out[1]), (entry 1: out[2], out[3]).
+Slot 7 rows 1-200 facts (2026-12-03): clk = lunch-free clock ([rsp+0x10]); ring of 10 rows (imul 0x66666667 / sar 0x22), c = DWORD
+[0x188], prev = (c + 9) mod 10. For each entry i (DWORD list [0x190], L_i): row_b = (prev - L_i + 10) mod 10; reads level 0 of
+row_b from [0xf8] (bid px), [0x128] (bid qty), [0x110] (ask px), [0x140] (ask qty) (px must be > 0); appends bid qty -> V_bid
+[0x158], ask qty -> V_ask [0x170] (one entry per slot-7 call, i.e. per output event); if L_i > 0 a level-match walk follows
+(0x10b240.., tolerance K 176b00, same pattern as ZZYG). Walk direction / appended values / window tests: UNREAD (next read).
