@@ -431,7 +431,7 @@ const char* const held_families[] = {"zzqo", "zzhk", "zzoe", "zzbs", "zzso", "zz
                                      // flagged guesses in older families (user 2026-12-03: "flagged guess till solved")
                                      "zzbo", "zzwa", "zzzl", "zzow", "zzhi", "zzpp", "zzuc", "zzro", "zzag", "zzaa", "zzal",
                                      "zzgh", "zzdw", "zzie", "zzxo", "zzyj", "zzlk", "zzfb", "zzui", "zzqf", "zzmh", "zzwj",
-                                     "zzef"};  // ZZEF: the level block bid px / qty offsets conflict with ZZWJ's read (open)
+                                     "zzef", "zzyg"};  // ZZEF / ZZYG: the level-block bid px / qty offsets are in conflict (open)
 // columns of held families that already grade bit-exact against PM (rings7, 1202 capture): solved by evidence, not held
 const char* const exact_columns[] = {"zzbt.a", "zzbt2.a", "zzzl.d", "zzzl.f", "zzzl2.b", "zzzl2.c", "zzzl2.d", "zzzl2.e",
                                      "zzzl2.f", "zzzl2.g", "zzzl2.i", "zzxo", "zzvm2"};
