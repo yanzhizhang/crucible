@@ -208,6 +208,9 @@ int main(int argc, char** argv) {
         }
         r.each([&](const char* p, uint64_t) {
             ++n_md;
+            const char* inst = p + offsetof(MarketData, instrument_id);  // filter on the code before copying the record
+            const int sid0 = sid_of(inst);
+            if (sid0 != index_code && !want.count(sid0)) return;
             MarketData m;
             std::memcpy(&m, p, sizeof m);  // the base prefix of any MarketData variant
             const int sid = sid_of(m.instrument_id);
@@ -253,6 +256,11 @@ int main(int argc, char** argv) {
         }
         r.each([&](const char* p, uint64_t) {
             ++n_ot;
+            uint32_t ty;  // filter on the instrument string before copying (the integer `code` field is not relied on)
+            std::memcpy(&ty, p, 4);
+            const size_t io = offsetof(OTExtra, order) + (ty == t_order_extra ? offsetof(OrderExtra, instrument_id)
+                                                          : ty == t_trade_extra ? offsetof(TradeExtra, instrument_id) : 0);
+            if (io > offsetof(OTExtra, order) && !want.count(sid_of(p + io))) return;
             OTExtra x;
             std::memcpy(&x, p, sizeof x);
             ev_key k{};
