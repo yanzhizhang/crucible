@@ -16,6 +16,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -422,7 +423,25 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
 double ratio(const double* v) { return v[0] + v[1] ? (v[0] - v[1]) / (v[0] + v[1]) : qnan; }
 
 // One --marks row in mark_keys order; cnt = events per kind with t >= 0.
+// Families HELD until every guessed detail is confirmed from the asm (user, 2026-12-03: "no guesses, just facts"): their
+// columns are NaN (= not built in the grade). Remove a stem here once its confirm-list items are read exactly.
+const char* const held_families[] = {"zzqo", "zzhk", "zzoe", "zzbs", "zzso", "zzwf", "zzxt", "zzri"};
+std::vector<std::size_t> held_idx;  // column indices of the held families, filled once from the key list
+std::string family_stem(const std::string& key) {  // "zzxt3" -> "zzxt", "zzri2.a" -> "zzri", "zzqo.e" -> "zzqo"
+    std::string s = key.substr(0, key.find('.'));
+    while (!s.empty() && std::isdigit(static_cast<unsigned char>(s.back()))) s.pop_back();
+    return s;
+}
+void set_held(const std::vector<std::string>& keys) {
+    held_idx.clear();
+    if (const char* u = std::getenv("CRUCIBLE_UNHOLD"); u && *u == '1') return;  // port tests only: check the held code against its reading
+    for (std::size_t i = 0; i < keys.size(); ++i)
+        for (const char* h : held_families)
+            if (family_stem(keys[i]) == h) held_idx.push_back(i);
+}
+
 void mark_values(const stock& st, const double* cnt, double* o, double tm, const std::vector<double>* sod) {
+    double* const o0 = o;
     for (const auto& e : st.emas) *o++ = e.w != 0 ? e.s / e.w : qnan;
     const double buy_sell[2] = {st.buy, st.sell};
     for (double x : {st.high, st.high, st.high, st.low, st.low, st.low, st.open, st.last, st.last, st.last, st.vol, st.vol, st.amt, st.amt,
@@ -485,6 +504,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     *o++ = zzup_out(st, tm);
     *o++ = st.idx_last;
     for (std::size_t i = 0; i < sod_keys.size(); ++i) *o++ = !(tm > 0) ? 0.0 : sod ? (*sod)[i] : qnan;
+    for (std::size_t i : held_idx) o0[i] = qnan;  // held families: not built until confirmed
 }
 
 }  // namespace
@@ -577,6 +597,7 @@ int main(int argc, char** argv) {
     }
     std::vector<std::string> out(ranges.size());
     const std::vector<std::string> mkeys = mark_keys(rules);
+    set_held(mkeys);
     const std::size_t nk = mkeys.size(), nm = marks.size();
     std::vector<std::vector<double>> mout(nm ? ranges.size() : 0);
     // --rows: each requested column's index into mark_keys (-1 = the engine has no such key, written as NaN).
