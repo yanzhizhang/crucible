@@ -79,3 +79,8 @@ Per entry i, at every slot-7 call:
 V contents: first element appended per call = level-0 qty of row_b = (prev - L_i + 10) mod 10; with L_i > 0 the walk appends the
 qty at the matching level of further rows (level match, tol K 176b00). UNREAD: whether V is cleared per call or persists across
 calls (rows 450-554 trim / re-append), the walk's reference price and direction.
+V CLEARED per entry per call (fact): 0x10b18d..0x10b1a4 sets [0x160] = [0x158] (V_bid end = begin) and 0x10b1b7..0x10b1c7 sets
+[0x178] = [0x170] (V_ask) before the level-0 push_back; all other stores to [0x160] / [0x178] are push_backs at walk hits (qty
+[row + 8 j] of [0x128] / [0x140]). Walk counter r14d from 1 while r14d <= L_i (0x10b4c2..0x10b4cd), rows further back from row_b
+((.. + 10) mod 10), level match against row_b's level-0 price (bid: [rsp+0x70] path, ask: [rsp+8]); a row with no matching level
+ends that side's walk (fall-through, as ZZYG). So V = [qty_lvl0(row_b), qty at the same price in row_b-1, row_b-2, ...] (<= L_i+1).
