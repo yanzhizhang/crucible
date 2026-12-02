@@ -32,3 +32,8 @@ OUTPUT: mode != 0: out = (CA - CB) / (CA + CB) (orders priced within [m - s, m +
 STATE: slot 2 per order: running mean / var of the order price rec+0x38 (S@0x100), Ema(mean), Ema(ssqrt var) at cfg hl.
 INPUTS: ZZUG samplerS 'cd' (sod), runtime orders / queue book; cfg hl, lvlId per term.
 OPEN (not chased): the 'ls' default (decides which branch zzxt3 / zzxt5 use), exact a / b / c in mode 0.
+CORRECTION (ctor 0x12f05a, 2026-12-03): DWORD [0x130] is loaded with cfg key 'lvlId' (string 0x17a38f, len 5), not 'ls'. So the
+"mode" IS lvlId: lvlId != 0 -> band-count path (negative = all levels), lvlId == 0 -> the signed-sqrt / ZZUG 'cd' path.
+Sign categories on 97 (values not printed): zzxt, zzxt2 NEG; zzxt3, zzxt4 ZERO; zzxt5, zzxt6 POS.
+=> model zzxt3 = mode-0 formula (ssqrt over cd), zzxt5 = band count (CA - CB) / (CA + CB) over the first lvlId levels.
+'ls' sets another member (likely the pre-open flag BYTE [0x1b8]) -- OPEN, low priority.

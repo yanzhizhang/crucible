@@ -51,3 +51,6 @@ OUTPUT (slot 7): S_side = decayed(R+0x30 value +0x48) + decayed(R+0x60 value +0x
   is not read by the decoded slot 7 rows.
 INPUTS: runtime-only order book + band [0x158] / [0x160] (universe-keyed default, values OPEN).
 OPEN (not chased): K 17aa20, slot-4 pushed value, band values, side order of S1 / S2.
+K 17aa20 = NaN (97 rodata). Slot 2's push(clk, K 17aa20) pushes NaN into R+0x30 on that path: either a decay-only touch (if the
+counter's push treats NaN as "advance time, add nothing", as 0x1329d0's NaN branch 0x132a98 may) or a default overwritten
+on the band-walk path (0xede89 also loads it before jmp 0xedd63). OPEN -- check the R object's push for NaN handling.
