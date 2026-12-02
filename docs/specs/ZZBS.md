@@ -44,3 +44,20 @@ After 0x134470(this+0x190, window) builds the grid over the window's min..max wi
   i.e. the log distance of the price from the mean price of the least-traded and of the most-traded (POC) price cell.
 Stored as the cached pair [0x180] / [0x188] and written to out[0..1] (plt log 0x1b240). Supersedes the earlier "a = density
 ratio / b = price over window high" reading.
+
+## Input side (97 listing 2026-12-03: slot 3 tail 0xcc14d, slot 5 0xcbf17..0xcc0cc, sampler push 0x133d50)
+Samplers: B1 at this+0xf8 (last bin [0x118]), B2 at this+0x138 (last bin [0x158]); both pushed via 0x133d50.
+cfg: zzbs.blen (bin width), zzbs.qbt (grid); zzbs2 the same.
+- 0x133d50(B, t, v): k = floor(t / w) (roundsd mode 9, w = DWORD [B]); k >= n -> return; bins[k] = v with a plain movsd
+  (STORE, not add) -> a LAST-value sampler; bins between the previous last index and k are then gap-filled (loop at
+  0x133da3.., not paged: presumably carry-forward of the previous value).
+- slot 3 (per trade): B2.push(clk, rec+0x38 * rec+0x40)  (price * qty of that trade; last trade in the bin wins).
+- slot 5 (per snapshot), session windows, clk = trading clock. v = rec+0x60; bid1 / ask1 = best level prices of the snapshot
+  (level vectors via rec pointer; xmm5 = first level of side A, xmm4 = of side B; 1e-10 = "empty" test):
+  - candidate c: two-sided normal book (bid < ask) -> rec+0x58; one side empty -> the other side's best price;
+    crossed (bid >= ask, both > 0) -> 0.5 * (bid + ask).
+  - P = rec+0x60 if > 0, else c; stored to [0x1f8] only if finite and 0 < P < 1e20 (else [0x1f8] keeps its old value).
+  - then B1.push(clk, xmm1) where xmm1 = rec+0x60 (unchanged on every path read) -> B1 = last rec+0x60 per bin.
+  So X (slot 7 window prices) = per-bin last rec+0x60, Y = per-bin last trade notional.
+Caveat: the rec+0x58 / rec+0x60 field names are by offset (map them with the snapshot layout); the gap-fill rule of 0x133d50
+is inferred, not read.
