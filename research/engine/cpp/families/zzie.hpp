@@ -1,0 +1,116 @@
+// ZZIE (docs/specs/ZZIE.md) and ZZXC (docs/specs/ZZXC.md).
+// ZZIE a / b / c: resting orders of the first lvlId levels bucketed by age against yesterday's ZZQI thresholds at the current
+// minute (Lo = [0x118], Hi = [0x11c] = 'm'), (B - A) / (A + B) per bucket, A = bids (+0x10), B = asks; weight 1 per order, or
+// the order's remaining qty when cfg <name>.ptb is 1 (zzie2..zzie5 have ptb). Guessed: Lo = 's'; ages in exchange seconds.
+// ZZXC a..f: per-interval trade counts / qty / amount by side since the previous output call, against yesterday's ZZXC q / n
+// (F1 = q, F2 = n). PM resets the interval inside its output call; here the call happens on every snapshot of the scored-row
+// window (as ZZJX) and the outputs are cached. Guessed: e = (Ab - As) / F1.
+#pragma once
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+#include "outs.hpp"
+
+namespace eng {
+
+struct zzie : family {
+    struct term {
+        std::string name;
+        int nlvl = -1;
+        bool by_qty = false;
+    };
+    std::vector<term> ts;
+    const day_table* tqi = nullptr;
+    int f_lo = -1, f_hi = -1;
+    // ZZXC
+    bool xc_on = false;
+    const day_table* txc = nullptr;
+    int f_q = -1, f_n = -1;
+    double cb = 0, cs = 0, qb = 0, qs = 0, ab = 0, as = 0;  // per-interval
+    double xc_out[6] = {0, 0, 0, 0, 0, 0};
+    zzie() {
+        if ((tqi = find_table("ZZQI"))) {
+            f_lo = tqi->field("s");
+            f_hi = tqi->field("m");
+        }
+        for (const auto& nm : outs::terms("zzie", "lvlId")) {
+            const double l = rc((nm + ".lvlId").c_str()), w = rc((nm + ".ptb").c_str());
+            ts.push_back({nm, std::isnan(l) || l <= 0 ? -1 : static_cast<int>(l), w == 1.0});
+        }
+        txc = find_table("ZZXC");
+        xc_on = txc != nullptr && !std::isnan(rc("window.t_max"));
+        if (txc) {
+            f_q = txc->field("q");
+            f_n = txc->field("n");
+        }
+    }
+    static double imb(double a, double b) { return (a + b) == 0 ? 0.0 : (b - a) / (a + b); }
+    void on_trade(const tape& tp, double t, double, double amt, double side) {
+        static const double t_max = rc("window.t_max");
+        if (!xc_on || !(t > 0) || !(t <= t_max) || !(tp.trade_px > 0)) return;
+        const double q = amt / tp.trade_px;
+        if (side > 0) {
+            cb += 1;
+            qb += q;
+            ab += amt;
+        } else if (side < 0) {
+            cs += 1;
+            qs += q;
+            as += amt;
+        }
+    }
+    // ZZXC's output call on a scored-window snapshot: compute against yesterday's q / n, cache, reset the interval
+    void on_snap(const tape& tp, double t, double s, double, double) {
+        if (!xc_on || !(s >= 34200 && s < 53820 && !(s >= 41400 && s < 46800))) return;
+        if (!(t > 0)) {
+            for (double& x : xc_out) x = 0.0;
+            return;
+        }
+        const double f1 = txc->at(tp.sid, f_q, tp.book.now_s), f2 = txc->at(tp.sid, f_n, tp.book.now_s);
+        auto dv = [](double a, double b) { return b == 0 ? 0.0 : a / b; };
+        xc_out[0] = cb - cs;
+        xc_out[1] = dv(cb - cs, cb + cs);
+        xc_out[2] = dv(qb - qs, f1);
+        xc_out[3] = dv(qb - qs, f2);
+        xc_out[4] = dv(ab - as, f1);
+        xc_out[5] = dv(ab - as, ab + as);
+        cb = cs = qb = qs = ab = as = 0;
+    }
+    static std::vector<std::string> out_names() {
+        std::vector<std::string> o;
+        for (const auto& nm : outs::terms("zzie", "lvlId"))
+            for (const char* x : {".a", ".b", ".c"}) o.push_back(nm + x);
+        for (const char* x : {"zzxc.a", "zzxc.b", "zzxc.c", "zzxc.d", "zzxc.e", "zzxc.f"}) o.emplace_back(x);
+        return o;
+    }
+    double* outputs(double* o, const tape& tp, double t) const {
+        const double now = tp.book.now_s;
+        const double lo = tqi ? tqi->at(tp.sid, f_lo, now) : qnan, hi = tqi ? tqi->at(tp.sid, f_hi, now) : qnan;
+        for (const auto& z : ts) {
+            if (!(t > 0) || std::isnan(lo) || std::isnan(hi)) {
+                for (int i = 0; i < 3; ++i) *o++ = 0.0;
+                continue;
+            }
+            double y[2] = {0, 0}, m[2] = {0, 0}, od[2] = {0, 0};  // [0] A = bids, [1] B = asks
+            for (int sd = 0; sd < 2; ++sd)
+                tp.book.levels(sd == 0 ? hob::bid : hob::ask, z.nlvl, [&](double, double, int, const hob::level& l) {
+                    tp.book.queue(l, [&](const hob::order& q) {
+                        const double age = now - q.s, wgt = z.by_qty ? q.rem : 1.0;
+                        if (age < lo) y[sd] += wgt;
+                        else if (age > hi) od[sd] += wgt;
+                        else m[sd] += wgt;
+                    });
+                });
+            const bool a_empty = tp.book.bids.empty();  // an empty side-A vector: a = b = 0, c computed
+            *o++ = a_empty ? 0.0 : imb(y[0], y[1]);
+            *o++ = a_empty ? 0.0 : imb(m[0], m[1]);
+            *o++ = imb(od[0], od[1]);
+        }
+        for (double x : xc_out) *o++ = xc_on ? x : 0.0;
+        return o;
+    }
+};
+
+}  // namespace eng

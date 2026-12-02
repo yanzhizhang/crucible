@@ -25,17 +25,15 @@ struct zzxo : price_grid<30> {
     static constexpr status st = status::pinned;
     // ZZXO slot 7 (docs/specs/ZZXO.md, complete): -(sum i x_i) / (sum x_i), i = 1..n, over the last n bins of a w-second
     // binned snapshot price (each bin = the last price pushed, skipped bins forward-filled, zero-initialised); a window
-    // reaching before today's first bin is completed with yesterday's tail (seed zzxo.r.*). Guessed: w = 10 s and
-    // n = cfg zzxo.blen (default 30), the grid the .jz state matches; the sentinel flag [0x108] from cfg zzxo.dump.
+    // reaching before today's first bin is completed with yesterday's tail (seed zzxo.r.*). n = 30 (hard-coded in the ctor),
+    // w = cfg zzxo.blen (the bin width; 10 if absent). The -(n/2) sentinel flag [0x108] is never set in PM's code.
     double w = 10.0;
     int n = 30;
-    bool sentinel = false;
     std::vector<double> bins = std::vector<double>(1440, 0.0), tail;
     long k = -1;
     zzxo() {
-        const double b = rc("zzxo.blen"), d = rc("zzxo.dump");
-        if (b > 0) n = static_cast<int>(b);
-        sentinel = d == 1.0;
+        const double b = rc("zzxo.blen");
+        if (b > 0) w = b;
         bins.assign(static_cast<std::size_t>(std::ceil(14400.0 / w)), 0.0);
     }
     void seed(const std::vector<double>* row) {
@@ -64,10 +62,6 @@ struct zzxo : price_grid<30> {
         }
         std::vector<double> win;
         if (k + 1 < n) {
-            if (sentinel) {
-                *o++ = -static_cast<double>(n / 2);
-                return;
-            }
             const long need = n - (k + 1);  // from yesterday's tail, then today's bins 0..k
             for (long j = std::max(0L, static_cast<long>(tail.size()) - need); j < static_cast<long>(tail.size()); ++j)
                 win.push_back(tail[static_cast<std::size_t>(j)]);
