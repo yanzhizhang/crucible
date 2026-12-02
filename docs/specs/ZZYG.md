@@ -107,3 +107,20 @@ cfg: <term>.hls.i = the bank objects' hl (+0x08) -- binding UNREAD; <term>.btsLi
 Window order (0x131c00..0x131c6a, ask side): S1 is summed from the vector BEGIN (v[0] = k = 1, the nearest past snapshot) over m
 entries (pairs unrolled), S2 over the next m. So "up" (S1 < S2 < S3) = the queue qty at today's touch price was LARGER further back
 (shrinking toward now). S3's exact range (third m vs last m when n % 3 != 0): UNREAD.
+
+## The four UNREAD items closed (97, 2026-12-03) -- facts
+1. RING CURSOR: row c = DWORD [0x188] is written with the current snapshot at the start of slot 5 (0x1310d0 uses [0x188] for the
+   row copy); c advances only at the END (0x1321a0..0x1321c3: c = (c + 1) mod 50, after both walks and pushes). So during the walk,
+   k = 1 -> row (c + 49) mod 50 = the PREVIOUS snapshot; xmm4 / xmm5 = row c level 0 = the CURRENT snapshot's best bid / ask price.
+2. WINDOWS: V order = k = 1 first (newest previous snapshot first). m = n / 3 (signed int division, imul 0x55555556).
+   S1 = sum v[0 .. m), S2 = sum v[m .. 2m), S3 = sum v[2m .. n) (to the vector END, so n % 3 leftovers go into S3). A second sum S3'
+   over v[2m .. n) (same start, same end pointer as read) is used by the "down" test. m == 1 takes a separate unrolled path
+   (0x1324b4 / 0x1324cb / 0x1324eb: single-element sums, same tests).
+3. BID SIDE (0x131df0..0x131fd5): S1 = xmm10, S2 = xmm1, S3 = xmm9, S3' = xmm3.
+   bidUp (xmm9)   = 1 iff S2 > S1 (0x131f8e jbe -> 0) and S2 < S3 (cmpnltsd + blendvpd)   -- strict rising, same as askUp.
+   bidDown (xmm10) = 1 iff NOT(S1 < S2) (0x131fb2 jb -> 0) and NOT(S3' > S2) (cmpnlesd + blendvpd) -- same form as askDown.
+4. BINDING: ctor (vtable 0x1b4990): 'btsList' read at 0x12cf05 and the int vector moved into [0x190..0x1a0] at 0x12cf75 ->
+   lags L_i = btsList.i. 'hls' read at 0x12cfc3; the bank objects are built afterwards ([0x1a8..0x1b8] end stored 0x12d33a,
+   [0x1c0..0x1d0] end stored 0x12d4a5) -> bank hl = hls.i (per-element loop not traced; one object per hls entry).
+Push path: every push goes through the inlined copy when the object's vtable push == 0x1329d0, else the virtual call with the
+same (clk, x); 0x131fe0 is the exp branch of the inlined copy (w = 2^-age, as 0x1329d0).
