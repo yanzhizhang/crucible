@@ -171,19 +171,30 @@ def read_by_content(path: Path, nfit: int, alpha: np.ndarray) -> tuple[np.ndarra
                 return wv * acc
             forms[f"sum w*p {perm} w={wn}"] = wsum
             forms[f"w*sum {perm} w={wn}"] = wtot
-    sample = [fits_of(groups[k]) for k in keys[:: max(1, len(keys) // 20000)]]
-    sample = [p for p in sample if len(p) == nfit]
-    score = {nm: sum(fn(p) in aval for p in sample) / max(1, len(sample)) for nm, fn in forms.items()}
-    best = max(score, key=score.get)
-    print("ensemble formulas, share of sampled rows found in alpha bit for bit: " + ", ".join(f"{k} {v:.4f}" for k, v in sorted(score.items(), key=lambda x: -x[1])[:4]))
-    fn = forms[best]
+    # The formula (above all the fits' order) is chosen PER handle set: each session sub-model has its own nfit boosters, and
+    # heap addresses need not rank them in the same cfg order in every session.
+    def hset(g):
+        return tuple(sorted({h for h, _ in g[1]}))
+    by_set: dict[tuple, list] = {}
+    for k in keys:
+        by_set.setdefault(hset(groups[k]), []).append(k)
+    choice, notes = {}, []
+    for hs, ks in by_set.items():
+        sample = [fits_of(groups[k]) for k in ks[:: max(1, len(ks) // 5000)]]
+        sample = [p for p in sample if len(p) == nfit]
+        score = {nm: sum(fn(p) in aval for p in sample) / max(1, len(sample)) for nm, fn in forms.items()}
+        best = max(score, key=score.get)
+        choice[hs] = forms[best]
+        notes.append(f"{len(ks)} rows: {best} {score[best]:.4f}")
+    print(f"ensemble formula per handle set ({len(by_set)} sets): " + " | ".join(notes))
+    best = "; ".join(notes)
     idx, offs, miss, odd = [], [], 0, 0
     for k in keys:
         p = fits_of(groups[k])
         if len(p) != nfit:
             odd += 1
             continue
-        rows = aval.get(fn(p))
+        rows = aval.get(choice[hset(groups[k])](p))
         if not rows:
             miss += 1
             continue
