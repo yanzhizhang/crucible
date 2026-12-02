@@ -19,3 +19,6 @@ Another path (ff905..ff91b) pushes x = 0 into Ema@0x128 (the pre-open / empty-bo
 Zero before the open. out = [0x140] / [0x138] (Ema mean; 0 when the weight is 0).
 Reading: EMA of a depth-weighted (1 / level) order-count (or log-qty) imbalance, positive when the ask side is heavier.
 Caution: the A = bids / B = asks assignment follows the copy order (book+0x10 first); check the sign against the capture.
+MODE BYTE READ (ctor 0xfed1f..0xfed66, 2026-12-03, facts): WORD [0x158] = 0 (0xfec1c); then BYTE [0x158] = (cfg 'dir' == "s")
+(compare with the string at 0x17656f = "s", sete). cfg: zzow dir = "s" -> mode 1 = log1p(qty) / i; zzow2 dir = "ns" -> mode 0 =
+order count / i. cfg keys read: 'ls', 'hl' (-> [0x150]), 'dir', 'name'.
