@@ -155,12 +155,14 @@ def main() -> None:
     ap.add_argument("--pm-mp", type=Path, help="PM's own feed: the decoded .mp cache dir (mp_load.py) instead of the catalog's ticks")
     ap.add_argument("--lake", type=Path, help="read tickaudit's lake (e.g. /work/tickaudit_lake) instead of --catalog: merged ticks + one source's snapshots")
     ap.add_argument("--rings", help="'<L2 data file>,<L3 data file>': events from the shm rings (ring_export), not the lake")
+    ap.add_argument("--events-from", type=Path, help="a saved ring export dir (events.bin + levels.bin): rerun a day after its rings rolled")
+    ap.add_argument("--save-events", type=Path, help="copy this run's events.bin / levels.bin (+ md5) into this dir")
     ap.add_argument("--snap-source", default="datayes", help="--lake: the tick/ source the snapshots come from (not merged yet)")
     ap.add_argument("--local-source", default="datayes", help="--lake: whose receive stamp orders the events (local_<src>), or 'first'")
     a = ap.parse_args()
     t0 = time.perf_counter()
     exe = ensure_binary()
-    con = None if (a.lake or a.rings) else duckdb.connect(str(a.catalog), read_only=True)
+    con = None if (a.lake or a.rings or a.events_from) else duckdb.connect(str(a.catalog), read_only=True)
     kind, _, src = a.universe.partition(":")
     stop = a.stop
     if kind == "pm":
@@ -185,7 +187,13 @@ def main() -> None:
     seed_keys += gh  # ZZGH's carried table T / offset and ZZXO's tail zzxo.r.* (PM .jz keys; with an engine-made --prev, zzgh.nb means something else)
     if seed_keys:  # the decoded families' carried state (families/zzxu_pm.hpp): one row per stock, NaN = not in the file
         SOD.write(seed_keys, {s: [kv.get(k, float("nan")) for k in seed_keys] for s, kv in prev_state.items()}, work / "seed.bin")
-    if a.rings:
+    if a.events_from:  # the exact engine input of an earlier ring export; the sid / stop filter was applied when it was made
+        for f in ("events.bin", "levels.bin"):
+            if (a.events_from / f).exists():
+                shutil.copyfile(a.events_from / f, work / f)
+        print(f"{a.date}: events from {a.events_from} (saved ring export)", flush=True)
+        ev = None
+    elif a.rings:
         md, ot = a.rings.split(",")
         (work / "sids.txt").write_text("".join(f"{s}\n" for s in sids))
         rx = ensure_ring_export()
@@ -261,6 +269,13 @@ def main() -> None:
     dst = a.out / f"engine_{a.date}.json.gz"
     with (work / "state.json").open("rb") as f, gzip.open(dst, "wb") as g:
         shutil.copyfileobj(f, g)
+    if a.save_events:
+        import hashlib
+        a.save_events.mkdir(parents=True, exist_ok=True)
+        for f in ("events.bin", "levels.bin"):
+            if (work / f).exists():
+                shutil.copyfile(work / f, a.save_events / f)
+                print(f"saved {a.save_events / f} md5 {hashlib.md5((a.save_events / f).read_bytes()).hexdigest()}", flush=True)
     if not a.keep:
         (work / "events.bin").unlink()
         (work / "levels.bin").unlink(missing_ok=True)
