@@ -95,3 +95,26 @@ w = w * d + 1; s = s * d + x, then s = 0 when |s| < 1e-10 (K 1790b8); t_last = t
 So record B = time-decayed BUY volume, record A = time-decayed SELL volume (half-life hl seconds of trading clock), and
 0x135110's weight is s decayed to the query time. zzbt2.h = log(P / price of the largest decayed sell volume above mid).
 Still open: list erasure (rows 95-474: whether levels are ever erased, and when), and the [0x160] object's type.
+
+## [0x160] and 0x134b50 (97 listing 2026-12-03; supersedes the 0x134b50 summary above where they differ)
+[0x160]: an Ema (vtable 0x1b24e0, allocated in the ctor at 0xd5d80, hl from cfg via pow) pushed in slot 3 with
+(clk, qty) for EVERY trade, before the side test: the decayed TOTAL traded volume. 0x134b50 reads it as obj+0x50
+(obj = the level list at this+0x110, so obj+0x50 = this+0x160).
+No erase: slot 3 ends in the map rehash, slots 8-10 are `ret`, slot 11 a stub; price levels live for the whole day.
+0x134b50(obj = list, xmm0 = P (mid [0xf8]), xmm1 = X ([0x100]), xmm2 = t, esi = dir) -> (r, v):
+- dir == 1: comparator 0x13b080 (a < b) and weight 0x13c360 = record B (BUY Ema) decayed to t.
+  dir != 1: comparator 0x13b0d0 (a > b) and weight 0x13c3e0 = record A (SELL Ema) decayed to t.
+- Empty list -> (0, 0).
+- Pass 1: over all levels, W += weight, n += 1. (Walks the list through the +0x08 link, i.e. newest -> oldest as read;
+  CONFIRM the walk direction, it fixes the floating summation order.)
+- Pass 2: over the levels on the dir side of P (comparator on (level price, P)), running S += weight until
+  S >= X * W (the threshold uses mulsd by X); the stop level is kept.
+- Pass 3 (0x134ff0..): counts n_sel, the levels on the dir side.
+- r = n_sel / n (cvtsi2sd both), negated when dir == -1 (BYTE [rsp+0x20] == 0xff); n <= 0 -> r = 0.
+- D = total Ema [0x160] s decayed to t (z = (t - t_last) / hl, exp(-z ln2), 0 beyond 20 half-lives); v = S / D when
+  D > 0, else 0.
+So zzbt.a = r(dir = +1) = share of traded price LEVELS (a count, not volume) on the dir = +1 side of the mid, and
+zzbt.b = v(dir = +1) = decayed buy volume accumulated on that side (up to the X-quantile stop) over the decayed total
+volume. Confidence: callbacks, records, r and the D normalisation are read directly; the pass 2 stop rule, which side
+`a < b` selects (argument order of (price, P)) and the walk direction are from compact pages and need one more look
+before a bit-exact build. X = [0x100] is set in slot 5 or the ctor (not yet traced).
