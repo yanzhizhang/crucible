@@ -54,3 +54,8 @@ So R_W = the oldest pushed value with time > t - W (non-strict eviction at exact
 
 ## R_W call sites (2026-12-03): all seven 0x142780 calls are in slot 7 (0x1228a2 .. 0x122b40), unconditional, one push per
 output call; time = 0x132aa0(slot 7's second argument) = the trading clock of the record time; value in xmm0.
+SIDE MAPPING READ (book code, 97 2026-12-03, facts): 0x88fd3 r12 = [impl+0xf8] (default); 0x88fda/0x88fe4 saves the order record's
+side byte BYTE [rec+0x41] to [rsp+0x18]; 0x88fe8/0x88ff5: if it == 1, r12 = [impl+0x100]; a new level's side byte (0x89350
+mov [level+0x24], al) is that same record byte. So BUY (side 1) orders -> map +0x100 (bid map; levels side byte 1, walked by
+_Rb_tree_decrement from the highest price); SELL (0xff) orders -> map +0xf8 (ask map; walked by increment from the lowest).
+Hence 0x86cc0 (map +0xf8) = ask level by index, 0x86dc0 (map +0x100) = bid level by index. (Was stated earlier; now read.)
