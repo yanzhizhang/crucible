@@ -1,9 +1,9 @@
-// ZZYG (docs/specs/ZZYG.md formula-first 1826cdf) and ZZQO.e (docs/specs/ZZQO.md formula-first 880082c).
-// ZZYG: NOT BUILT (both .a / .b NaN) -- the reading below is superseded by 44d0e42 (queue qty at the touch, lag list,
-// NaN pushed as 0); kept only until the exact rebuild. Old reading: per snapshot best bid / ask are appended; for entry i (hl = hls.i, window = btsList.i), the last
-// 3m of min(n, bts) entries (m = n / 3) are cut into three sums S1 < S2 < S3 -> up, S1 > S2 > S3 -> down, per side;
-// bank1[i].push((bidUp - askUp) / (bidUp + askUp)) (neither rising: NaN, no push; 414b9d0). Out <term>.i.a = bank1[i] sum decayed to now; <term>.i.b = NaN (bank2's
-// inputs H / A / B not read exactly: NOT BUILT, no guess). GUESSED: btsList bounds the window.
+// ZZYG (docs/specs/ZZYG.md, instruction-level 44d0e42 + ec31608): per snapshot (session windows) the 10-level book goes into
+// row c of a 50-row ring; for entry i (lag L = btsList.i, hl = hls.i), V = the queue qty at the CURRENT touch price in rows
+// k = 1..L back (k = 1 = previous snapshot; first level within 1e-5; stops at no match), newest first; n > 2: m = n / 3, S1 /
+// S2 / S3 = sums of v[0..m) / [m..2m) / [2m..n); up = S2 > S1 && S2 < S3, down = !(S1 < S2) && !(S3 > S2); x1 = (bidUp -
+// askUp) / (bidUp + askUp), x2 = (askDown - bidDown) / (askDown + bidDown), NaN -> 0 and still pushed; bank1 / bank2 push at
+// clk; c advances last. Out <term>.i.a / .b = the decayed sums.
 // ZZQO.e: per new order, notional q * p by side (sell = -1 side), e = buy - sell over the interval since the last output
 // (reset after each output). GUESSED from the store survey (which entries, which reset) -- grade to confirm.
 #pragma once
@@ -20,12 +20,13 @@ struct zzyg : family {
     struct entry {
         std::string name;
         int idx = 0;
-        int bts = 0;
-        pm_ema b1;  // bank 1
+        int lag = 0;      // L_i = btsList.i ([0x190])
+        pm_ema b1, b2;    // bank1 [0x1a8] / bank2 [0x1c0], hl = hls.i
     };
     std::vector<entry> ents;
-    std::vector<double> vb, va;
-    int maxbts = 0;
+    static constexpr int ring = 50;
+    double bpx[ring][10], apx[ring][10], bq[ring][10], aq[ring][10];  // [0xf8] / [0x110] / [0x128] / [0x140]
+    int c = 0;                                                        // DWORD [0x188]
     bool qo = false;
     mutable double qb = 0, qs = 0;
     static std::vector<std::pair<std::string, int>> list() {
@@ -39,45 +40,70 @@ struct zzyg : family {
         return o;
     }
     zzyg() {
+        for (int r = 0; r < ring; ++r)
+            for (int j = 0; j < 10; ++j) bpx[r][j] = apx[r][j] = bq[r][j] = aq[r][j] = std::nan("");
         for (const auto& [n, i] : list()) {
             entry e;
             e.name = n;
             e.idx = i;
             const std::string s = std::to_string(i);
-            e.b1.half = rc((n + ".hls." + s).c_str());
-            e.bts = static_cast<int>(rc((n + ".btsList." + s).c_str()));
-            if (e.bts > maxbts) maxbts = e.bts;
+            e.b1.half = e.b2.half = rc((n + ".hls." + s).c_str());
+            e.lag = static_cast<int>(rc((n + ".btsList." + s).c_str()));
             ents.push_back(std::move(e));
         }
         qo = true;  // zzqo.e needs only the order stream
     }
-    static void trend(const std::vector<double>& v, int bts, int& up, int& dn) {
-        up = dn = 0;
-        const int n = std::min(static_cast<int>(v.size()), bts), m = n / 3;
-        if (m < 1) return;
-        const std::size_t b = v.size() - static_cast<std::size_t>(3 * m);
-        double s[3] = {0, 0, 0};
-        for (int w = 0; w < 3; ++w)
-            for (int j = 0; j < m; ++j) s[w] += v[b + static_cast<std::size_t>(w * m + j)];
-        if (s[0] < s[1] && s[1] < s[2]) up = 1;
-        else if (s[0] > s[1] && s[1] > s[2]) dn = 1;
+    // the queue qty at price p over rows k = 1 .. L back (k = 1 = the previous snapshot), newest first; stops at no match
+    void walk(double p, int L, const double (*px)[10], const double (*q)[10], std::vector<double>& v) const {
+        v.clear();
+        if (!(p > 0) || L <= 0) return;
+        for (int k = 1; k <= L; ++k) {
+            const int row = (c + ring - k) % ring;
+            int hit = -1;
+            for (int j = 0; j < 10; ++j)
+                if (std::fabs(p - px[row][j]) < 1e-5) {  // K 176b00
+                    hit = j;
+                    break;
+                }
+            if (hit < 0) break;
+            v.push_back(q[row][hit]);
+        }
     }
+    static void updown(const std::vector<double>& v, int& up, int& dn) {  // S3 runs to the end (leftovers in S3)
+        up = dn = 0;
+        const int n = static_cast<int>(v.size());
+        if (n <= 2) return;
+        const int m = n / 3;
+        double s1 = 0, s2 = 0, s3 = 0;
+        for (int i = 0; i < m; ++i) s1 += v[static_cast<std::size_t>(i)];
+        for (int i = m; i < 2 * m; ++i) s2 += v[static_cast<std::size_t>(i)];
+        for (int i = 2 * m; i < n; ++i) s3 += v[static_cast<std::size_t>(i)];
+        up = (s2 > s1 && s2 < s3) ? 1 : 0;
+        dn = (!(s1 < s2) && !(s3 > s2)) ? 1 : 0;
+    }
+    static double fin(double x) { return (std::isnan(x) || std::fabs(x) > 1.7976931348623157e308) ? 0.0 : x; }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
-        if (ents.empty() || !outs::in_window(lsod) || !(t > 0)) return;
-        vb.push_back(tp.bid);
-        va.push_back(tp.ask);
-        if (static_cast<int>(vb.size()) > 2 * maxbts + 16) {  // keep the tail only (bounded memory)
-            vb.erase(vb.begin(), vb.end() - maxbts);
-            va.erase(va.begin(), va.end() - maxbts);
+        if (ents.empty() || !outs::in_window(lsod)) return;
+        for (int j = 0; j < 10; ++j) {  // row c = the current snapshot (0x1310d0)
+            bpx[c][j] = tp.lv_bid_px(j);
+            apx[c][j] = tp.lv_ask_px(j);
+            bq[c][j] = tp.lv_bid_q(j);
+            aq[c][j] = tp.lv_ask_q(j);
         }
+        const double pb = bpx[c][0], pa = apx[c][0];
+        std::vector<double> vb, va;
         for (auto& e : ents) {
-            int ub, db, ua, da;
-            trend(vb, e.bts, ub, db);
-            trend(va, e.bts, ua, da);
-            const double x = static_cast<double>(ub - ua) / static_cast<double>(ub + ua);  // x1 (414b9d0): (bidUp - askUp) / (bidUp + askUp)
-            if (std::isfinite(x)) e.b1.update(t, x);
+            walk(pb, e.lag, bpx, bq, vb);
+            walk(pa, e.lag, apx, aq, va);
+            int bu, bd, au, ad;
+            updown(vb, bu, bd);
+            updown(va, au, ad);
+            const double x1 = fin(static_cast<double>(bu - au) / static_cast<double>(bu + au));
+            const double x2 = fin(static_cast<double>(ad - bd) / static_cast<double>(ad + bd));
+            e.b1.update(t, x1);
+            e.b2.update(t, x2);
         }
-        // bank 2 is not built: its inputs (H, A, B) are not read exactly yet -- .b stays NaN (no guesses)
+        c = (c + 1) % ring;  // 0x1321a0, after both walks and all pushes
     }
     void on_order(const tape& tp, double t, double, double price, double vol, double side) {
         if (!qo || tp.order_del || !(t > 0)) return;
@@ -94,9 +120,9 @@ struct zzyg : family {
         return o;
     }
     double* outputs(double* o, double t) const {
-        for (std::size_t k = 0; k < ents.size(); ++k) {
-            *o++ = std::nan("");  // NOT BUILT: 44d0e42 shows bank 1 reads queue qty at the touch over a lag list (the coded
-            *o++ = std::nan("");  // price-window reading is wrong); both banks wait for the four UNREAD items
+        for (const auto& e : ents) {  // slot 7: the decayed SUM of each bank entry, NaN / DBL_MAX -> 0
+            *o++ = fin(ema_decayed_sum(e.b1, t));
+            *o++ = fin(ema_decayed_sum(e.b2, t));
         }
         if (qo) {
             *o++ = t > 0 ? qb - qs : 0.0;
