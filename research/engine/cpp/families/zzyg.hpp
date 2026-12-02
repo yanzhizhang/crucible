@@ -1,5 +1,6 @@
 // ZZYG (docs/specs/ZZYG.md formula-first 1826cdf) and ZZQO.e (docs/specs/ZZQO.md formula-first 880082c).
-// ZZYG: per snapshot (session windows) best bid / ask are appended; for entry i (hl = hls.i, window = btsList.i), the last
+// ZZYG: NOT BUILT (both .a / .b NaN) -- the reading below is superseded by 44d0e42 (queue qty at the touch, lag list,
+// NaN pushed as 0); kept only until the exact rebuild. Old reading: per snapshot best bid / ask are appended; for entry i (hl = hls.i, window = btsList.i), the last
 // 3m of min(n, bts) entries (m = n / 3) are cut into three sums S1 < S2 < S3 -> up, S1 > S2 > S3 -> down, per side;
 // bank1[i].push((bidUp - askUp) / (bidUp + askUp)) (neither rising: NaN, no push; 414b9d0). Out <term>.i.a = bank1[i] sum decayed to now; <term>.i.b = NaN (bank2's
 // inputs H / A / B not read exactly: NOT BUILT, no guess). GUESSED: btsList bounds the window.
@@ -93,9 +94,9 @@ struct zzyg : family {
         return o;
     }
     double* outputs(double* o, double t) const {
-        for (const auto& e : ents) {
-            *o++ = t > 0 ? ema_decayed_sum(e.b1, t) : 0.0;
-            *o++ = std::nan("");  // bank 2 not built
+        for (std::size_t k = 0; k < ents.size(); ++k) {
+            *o++ = std::nan("");  // NOT BUILT: 44d0e42 shows bank 1 reads queue qty at the touch over a lag list (the coded
+            *o++ = std::nan("");  // price-window reading is wrong); both banks wait for the four UNREAD items
         }
         if (qo) {
             *o++ = t > 0 ? qb - qs : 0.0;
