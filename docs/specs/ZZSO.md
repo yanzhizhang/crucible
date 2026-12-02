@@ -45,3 +45,14 @@ So zzso = EMA (hl) of +-1 events of LARGE orders (qty above the side's time-of-d
 N*vr/10 (relative) on the passive side of the mid -- signed large-order arrival intensity. Earlier "push 0 for others" was wrong:
 non-qualifying orders push nothing.
 Open: the universe-default table contents (grid + 56-byte quantile entries, both sides) -- needs the static table read.
+
+## Where the grid / quantile tables come from (97 ctor read 2026-12-03) -- correction
+NOT a static universe table. The ctor (0x116b4f..0x116cf0) builds a key string with fmt "{}" (0x161de0 / 0xc6eb0 / 0x15b400),
+then calls 0x7f400 on a function-local static cache (std::unordered_map, guard 0x49a1e0, object 0x49a180, empty at start,
+atexit destructor). 0x7f400 (173 instr, no strings; helpers 0x7afc0 / 0x7ecd0 / 0x160f10) is get-or-load and returns three
+vectors that are moved into [0x150] (grid), [0x168] (SELL 56-byte entries), [0x180] (BUY). So the tables are loaded once per
+key per process and shared by every instance with the same key. The "wrong univ name" / "models" / "{}.{}.{}" strings belong
+to neighbouring functions (0xc4a70..0xc6eb0 range = several functions; 0xc4a70 itself is a sampler zero-fill helper).
+Open: the key (what "{}" formats) and the loader inside 0x7afc0 / 0x7ecd0 -- most likely an hstats ptdata variable set
+(the term's ptdata is ZZDS, which also supplies 'vr'): look for per-time-bin order-size quantile arrays (cols 50/90/95/+1
+per side) in the ZZDS files. ZZOE uses the same layout (grid + [0x168] / [0x180]).
