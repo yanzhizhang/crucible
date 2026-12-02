@@ -11,6 +11,21 @@ State check, corrected (engine 89c588d; seed = PM's end of D-1, reference = PM's
 - not comparable: zzcb (not produced); ZZOP, ZZZL, ZZEL not in the engine.
 - replay 2's dump.jz (/work/pmrun/20261127/out) = the LOADED state (end of 1126), not end of 1127: no PM end-of-1127 reference on 97.
 
+## Verification categories (2026-12-02) -- read this first
+A class is "bit-exact" ONLY when its model columns equal PM's own per-column values, row by row. PM's live alpha holds no
+feature columns and PM's .jz holds internal state, not outputs, so today NO column has been graded at the output level.
+
+| category | meaning | classes |
+| --- | --- | --- |
+| 1. bit-exact (output) | our 209-column values == PM's, graded per row | none yet -- needs PM's per-column values (LightGBM-input capture on 97) |
+| 2. state-exact (end of day) | our end-of-day state == PM's .jz state | zzxo, zzjb / zzjb2 (lake), zzfb (PM feed); zzhj .998 |
+| 3. decoded + in engine, ungraded (group C, and group B / A as crucible adds them) | spec complete, coded, checked only against our own Python ports / hand-worked cases | per crucible: ZZXU, ZZJX, ZZSF, ZZGH, ZZDW, ZZXO, ZZIE, ZZXC, ZZPP, ZZHI, ZZAG, ZZAA, ZZBA, ZZEG, ZZCB, ZZUP, ZZRO, ZZQF, ZZPE / ZZEL / ZZOP (start-of-day), zzjb / zzhj / zzmh / zzab2 / zzeb / zzvm |
+| 4. decoded, not in engine yet (group B remainder) | spec complete, not coded | see crucible's group-B list (ZZZL, ZZWA, ZZAL, ZZFB, ZZSA, ...) |
+| 5. group A still open | spec has open items | ZZBT, ZZPZ, ZZRI (a, dir), ZZJA (H), ZZKO (bin reset), ZZFQ, ZZBO, ZZRG, ZZWJ, ZZHO, ZZOW, ZZYG, ZZHK, ZZTS, ZZOR, ZZEF, ZZBS, ZZHX, ZZWF, ZZSO, ZZRB, ZZOE, ZZZS |
+Group A closed 2026-12-02 (specs complete, now category 3 or 4): ZZXU, ZZJX, ZZSF, ZZDW, ZZXO, ZZUC, ZZGH (seeded runs).
+Moving anything into category 1 requires the per-column truth: a replay of PM's runtime on 97 that records its LightGBM input
+rows, then research/pm_capture/grade.py against our matrix for the same day and inputs.
+
 ## Alpha grid and references (2026-12-01)
 - PM's live alpha (224 /tmp/o/sig/<D>/alpha.parquet; 97 copies in crucible_data/from224/<D> for 1117-1120, 1123, 1126, 1130) holds only sid, date,
   src_epoch, rec_epoch and alpha: no feature columns. 1119 has 1,364,989 rows and 300 sids, with about 4550 rows per sid, i.e. one row
