@@ -1,11 +1,9 @@
-// ZZBS (docs/specs/ZZBS.md; slot 7 tail + input side exact, a461a4d): price vs the least- / most-traded cell of the window.
-// Samplers (blen, last value per bin): B1 = snapshot last price, B2 = trade notional (price * qty). P = last price if > 0,
-// else (two-sided, bid < ask) the snapshot's rec+0x58 / one side's best / a crossed book's mid; stored if 0 < P < 1e20.
-// Slot 7, recomputed once per new B1 bin (else cached): grid of qbt cells over the window's price min..max (ZZJX's
-// 0x134470), V[c] = sum of the notionals in cell c, i_min = argmin of V over nonzero cells, i_max = argmax over all (strict,
-// first wins), D[c] = mean price of cell c; a = log(P / D[i_min]), b = log(P / D[i_max]); no nonzero cell / D == 0 -> 0.
-// GUESSED (ZZJX analogy, unread): the window = all bins 0..k with a finite 0 < price < 1e20 (a missing notional reads 0);
-// the slot 7 validity check = bins k and k - 1 valid. cfg <term>.blen, <term>.qbt.
+// ZZBS (docs/specs/ZZBS.md; slot 7 tail, input side and a / b read; c = ZZJX's helpers): price vs the least- / most-traded
+// cell. Last-value samplers per blen bin: B1 = snapshot last price, B2 = trade notional; P = last price, else (normal book)
+// the mid / (crossed) rec+0x58 / (one side) its best, kept when 0 < P < 1e20. Slot 7: k = floor(clk / w) on B2, valid ->
+// on a new bin recompute (else the cached pair): m = min(k, last1, last2), window [s, m - 1) from the first in-range B1
+// bin s (s < m - 2), copied unfiltered; qbt cells over the price range, V = summed notional, D = mean price; a = log(P /
+// D[argmin nonzero V]), b = log(P / D[argmax V]). cfg <term>.blen / .qbt. Open: rec+0x58's field.
 #pragma once
 
 #include <algorithm>
@@ -65,19 +63,25 @@ struct zzbs : family {
         if (ok(P)) p = P;
         for (auto& x : terms) x.b1.push(t, v > 0 ? v : 0.0);
     }
-    void compute(term& x) const {
-        const long k = x.b1.last;
+    // slot 7 recompute (ZZBS.md a / b read): m = min(k, last1, last2); s = the first B1 bin (from 0) with a finite 0 < x <
+    // 1e20, s < m - 2 required; X = B1[s, m - 1), Y = B2[s, m - 1) copied as they are; ZZJX's grid / sums / means
+    void compute(term& x, long k) const {
         x.a = x.b = 0;
-        if (k < 1 || !ok(x.b1.v[static_cast<std::size_t>(k)]) || !ok(x.b1.v[static_cast<std::size_t>(k - 1)])) return;
+        if (x.b1.last < 0 || x.b2.last < 0) return;
+        const long m = std::min({k, x.b1.last, x.b2.last});
+        if (m <= 0) return;
+        long s0 = -1;
+        for (long i = 0; i < static_cast<long>(x.b1.v.size()); ++i)
+            if (ok(x.b1.v[static_cast<std::size_t>(i)])) {
+                s0 = i;
+                break;
+            }
+        if (s0 < 0 || !(s0 < m - 2)) return;
         std::vector<double> X, Y;
-        for (long i = 0; i <= k; ++i) {
-            const double xi = x.b1.v[static_cast<std::size_t>(i)];
-            if (!ok(xi)) continue;
-            const double yi = static_cast<std::size_t>(i) < x.b2.v.size() ? x.b2.v[static_cast<std::size_t>(i)] : 0.0;
-            X.push_back(xi);
-            Y.push_back(std::isnan(yi) ? 0.0 : yi);
+        for (long i = s0; i < m - 1; ++i) {
+            X.push_back(x.b1.v[static_cast<std::size_t>(i)]);
+            Y.push_back(x.b2.v[static_cast<std::size_t>(i)]);
         }
-        if (X.empty()) return;
         double lo = X[0], hi = X[0];
         for (double xi : X) {
             if (xi < lo) lo = xi;
@@ -120,14 +124,10 @@ struct zzbs : family {
     }
     double* outputs(double* o, double t) const {
         for (auto& x : terms) {
-            if (!(t > 0)) {
-                *o++ = 0.0;
-                *o++ = 0.0;
-                continue;
-            }
-            if (x.b1.last > x.kc) {
-                x.kc = x.b1.last;
-                compute(x);
+            const long k = static_cast<long>(std::floor(t / x.b2.w));  // 0x133790 on B2: valid when 0 <= k < n
+            if (k >= 0 && k < static_cast<long>(x.b2.v.size()) && k > x.kc) {  // new bin: recompute, else the cached pair
+                x.kc = k;
+                compute(x, k);
             }
             *o++ = x.a;
             *o++ = x.b;
