@@ -25,3 +25,23 @@ Reading: EMA of the share of new orders arriving near the mid (within N referenc
 2. Exact band formula (constants at 17bd..., 699e0) and the ZZDS field behind [0x198].
 
 ZZDS field behind [0x198] (97 ctor 0x116f8a..0x117005, 2026-12-02): 'vr' (2-char key ending at 17aff2; value via 0x1362c0). Order-type codes still open.
+
+## Slot 2 exact (97 listing 2026-12-03, 0x112270, 168 instr) -- supersedes items 2-4 above
+cfg keys: zzso.lsq -> DWORD [0x108] (quantile column), zzso.lvlId -> DWORD [0x10c] (band N), zzso.hl (Ema@0x118).
+Ctor strings are only 'vr' (ZZDS -> [0x198]) and "wrong univ name: {}": the time grid [0x150..0x158] and the two per-side
+tables [0x168..0x170] (SELL) / [0x180..0x188] (BUY) come from the static universe-keyed default (as ZZWJ / ZZHO).
+1. Session tod windows on t = rec+0x18; require 0 < vr ([0x198]) and vr not NaN.
+2. m = 0x1337e0(book [0xf8]+0x48) (mid). delta = N * vr / 10.0 (K 17bd40 = 10.0; K 17aa40 = 1.0).
+   up = m * (1 + delta), lo = m * (1 - delta); stored [0x1a0] = up, [0x1a8] = lo.
+3. clk = 0x132aa0(rec+0x20) (trading clock of rec+0x20). Cursor DWORD [0x148] on the sorted grid [0x150]: advance while
+   clk > grid[cursor+1] (never moves back); stored.
+4. Either table empty -> return. Side BYTE rec+0x41: 1 -> BUY table [0x180], 0xff -> SELL table [0x168], other -> return.
+   Entry = table + 0x38 * cursor (56-byte entries). Reference q by lsq: 50 -> +0x18, 90 -> +0x20, 95 -> +0x28, any other
+   value -> +0x30 (per-time-bin order-size quantiles per side).
+5. Require q > 0 and the order qty rec+0x38 > q (strict), else return (nothing pushed).
+6. BUY: if N >= 0 require price rec+0x30 >= lo; push +1.0.  SELL: if N >= 0 require price <= up; push -1.0 (K 17a9c8).
+   N < 0 skips the band test. Push = Ema@0x118.push(clk, x) (0x1329d0).
+So zzso = EMA (hl) of +-1 events of LARGE orders (qty above the side's time-of-day quantile) priced no further than
+N*vr/10 (relative) on the passive side of the mid -- signed large-order arrival intensity. Earlier "push 0 for others" was wrong:
+non-qualifying orders push nothing.
+Open: the universe-default table contents (grid + 56-byte quantile entries, both sides) -- needs the static table read.
