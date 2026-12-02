@@ -81,3 +81,12 @@ SLOT 2 (new orders, 97 2026-12-03): mirrors slot 4 -- p = order price rec+0x30, 
 opposite level x -= [0x158], x < [0x160] -> flag [0x168] = 1, next level 0x86d60; branches use 0x86dc0 (bid map, exit on
 `comisd xmm4,[rdi]; jae`) and 0x86cc0 (ask map); push(time, x) into R+0x30 (R = [0x108] / [0x120]); NaN default only without a book.
 The side -> map pairing inside slot 2 was not re-read instruction by instruction (slot 4: side 1 -> ask map).
+
+## Slot 7 output -- facts (97, 2026-12-03, 0xedec0..0xee0bf) -- supersedes the slot 7 text above
+Session tod gate on the slot-7 time (fmod 86400 + windows); clk = 0x132aa0(t). If clk == [0x140] (cached): out = [0x138]. Else
+[0x140] = clk and, decaying each counter to clk (v * 2^(-(clk - t_i)/hl), 0 past 20 half-lives, v when clk <= t_i):
+ S_sell = dec(R1+0x48) + dec(R1+0x78) with R1 = [0x108]   (xmm3, 0xedf85..0xee00a)
+ S_buy  = dec(R2+0x48) + dec(R2+0x78) with R2 = [0x120]   (xmm0, 0xee005..0xee072)
+ out = (S_buy - S_sell) / (S_buy + S_sell)   (0xee092 xmm2 = S_buy; subsd xmm2,xmm3; addsd xmm3,xmm0; divsd) -> [0x138] and out[0];
+ NaN (0/0) -> 0 path. The +0x90 trade counter and [0x150] are not read by slot 7.
+So zzho = imbalance of decayed band-weighted order+cancel activity, BUY minus SELL (R2 = [0x120] = side 1 = buy, per slots 2 / 4).
