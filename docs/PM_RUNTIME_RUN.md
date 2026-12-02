@@ -72,6 +72,8 @@ Found originally by strace ENOENT loops on a dry run; rsync -L (224 uses symlink
 - Start-up misses seen: CEDxr4d/index/<date>.nc (cfg stockid_path, the first), CEDxr4d/daily/p2 and p3/<date>_SOD.nc, and
   hstats/sod/HS300/{ZZAC,ZZCR}/<date>/samplerR.parquet (cfg init_load).
 - 224 has broken symlinks CEDxr4d/sod/barra/<date>_rate.nc for 1130 and 1201: rsync returns 23 for those only (harmless).
+- 224's hstats/sod/HS300/<FAM>/<D> folders are often symlinks to DIRECTORIES: `find -type l` lists the link, not the
+  samplerS.nc inside it; resolve with rsync -L (or find -L) when listing what to stage.
 - Start-up ends with "reg term: ZZAG / ZZAC / ZZAB / ZZAA" and "BTESHMMDImpl - Subscribe 399300.SZ"; after that PM replays
   silently (no progress lines). A short probe only exercises the start-up loads; files opened later in the day only show
   up in a full run, so trace the full run too.

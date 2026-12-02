@@ -623,6 +623,7 @@ int main(int argc, char** argv) {
                 const event& e = ev[i];
                 for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j], sodv);  // every event at or before the mark is in
                 if (e.t >= 0 && e.kind >= 0 && e.kind < 4) cnt[e.kind] += 1;
+                st.order_del = e.kind == 2 && e.f[3] == 2;
                 if (e.kind == 0) {
                     st.lv = levels.row(e.f[9]);
                     st.book.now_s = e.s;

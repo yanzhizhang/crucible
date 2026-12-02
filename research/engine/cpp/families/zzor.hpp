@@ -2,8 +2,9 @@
 // > 0; 0x135ec0: mean += (p - mean) / n, population var = sum p^2 / n - mean^2), then per book side the resting orders of the
 // first lvlId levels counted by zone (p < lo strict, lo <= p <= hi, p > hi; lo / hi = mean -+ sd); outputs (asks - bids) /
 // (asks + bids): a = above hi, b = inside, c = below. Zero before the open.
-// To check against PM's captured columns: the order hook here also sees SH delete records (whether PM's slot 2 counts them is
-// unread), and var <= 0 collapses the band to the mean (the spec's sd fallback rows were not paged).
+// sd = sign(var) sqrt|var| (relay asm 2026-12-02): var < 0 inverts the band; var NaN (no order yet: 0 / 0) makes every order
+// INSIDE, because x86's unordered compares make "p < lo" false and "p <= hi" true -- coded as !(p > hi).
+// SH deletes are kept out of slot 2 (the relay's reading of the dispatcher: deletes go to slot 4; to confirm by the capture).
 #pragma once
 
 #include <cmath>
@@ -27,9 +28,9 @@ struct zzor : family {
             ts.push_back({nm, std::isnan(l) || l < 0 ? -1 : static_cast<int>(l)});
         }
     }
-    void on_order(const tape&, double t, double, double price, double, double) {
+    void on_order(const tape& tp, double t, double, double price, double, double) {
         static const double t_max = rc("window.t_max");
-        if (ts.empty() || !(t > 0) || !(t <= t_max) || !(price > 0)) return;  // session gate (the order hook has no local time)
+        if (ts.empty() || tp.order_del || !(t > 0) || !(t <= t_max) || !(price > 0)) return;  // session gate, adds only
         n += 1;
         mean += (price - mean) / n;
         ssq += price * price;
@@ -42,19 +43,20 @@ struct zzor : family {
     }
     static double imb(double a, double b) { return (a + b) == 0 ? 0.0 : (b - a) / (a + b); }
     double* outputs(double* o, const tape& tp, double t) const {
-        const double var = n > 0 ? ssq / n - mean * mean : 0.0, sd = var > 0 ? std::sqrt(var) : 0.0;
+        const double var = ssq / n - mean * mean;  // n == 0 -> 0 / 0 = NaN, as PM's empty running stats
+        const double sd = std::copysign(std::sqrt(std::fabs(var)), var);
         const double lo = mean - sd, hi = mean + sd;
         for (const auto& z : ts) {
-            if (!(t > 0) || n == 0) {
+            if (!(t > 0)) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;
                 continue;
             }
             double above[2] = {0, 0}, in[2] = {0, 0}, below[2] = {0, 0};  // [0] A = bids, [1] B = asks
             for (int sd2 = 0; sd2 < 2; ++sd2)
                 tp.book.levels(sd2 == 0 ? hob::bid : hob::ask, z.nlvl, [&](double px, double, int cnt, const hob::level&) {
-                    if (px < lo) below[sd2] += cnt;
-                    else if (px > hi) above[sd2] += cnt;
-                    else in[sd2] += cnt;
+                    if (px < lo) below[sd2] += cnt;           // false when unordered (NaN band)
+                    else if (!(px > hi)) in[sd2] += cnt;      // "p <= hi" with x86's unordered -> true
+                    else above[sd2] += cnt;
                 });
             *o++ = imb(above[0], above[1]);
             *o++ = imb(in[0], in[1]);

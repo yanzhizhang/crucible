@@ -144,7 +144,10 @@ everything else is explored to the end. WSL ports / hand cases only prove code =
 (LD_PRELOAD shim on LightGBM's public single-row predict API in the sandboxed PM replay; grade.py -> grade_<D>.tsv).
 ZZOR (families/zzor.hpp, zzor*.a..c), from the relay's closed spec (c34cff6): running mean / sd of today's order prices, zone
 counts per side, (asks - bids) / (asks + bids), a = above mean + sd. Open checks for the capture: whether PM's slot 2 sees
-SH delete records (the engine's order hook does), and the var <= 0 fallback (band collapsed to the mean here). Checked in
+SH delete records (the engine's order hook does), and the var <= 0 fallback -- both answered by the relay: sd = sign(var) sqrt|var| (var < 0 inverts the band; var NaN, e.g.
+no order yet, puts every order INSIDE via x86 unordered compares, coded !(p > hi)); slot 2 has no record-type filter and SH
+deletes most likely go to slot 4 (dispatcher not read), so ZZOR now skips them (tape::order_del). Other families' order
+hooks (rules.hpp on_order, ZZAV, ZZKP, ZZXT / ZZYJ slot 2 ...) still see SH deletes: one dispatcher read decides them all. Checked in
 WSL on a hand-worked book: exact. Relay cfg facts (2026-12-02): zzri / zzow dir = 's' / 'ns' (strings matched by 0x1441d0);
 zzpz and zzwj have no cfg keys (hard-coded windows); ZZSO [0x198] = ZZDS 'vr'.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
