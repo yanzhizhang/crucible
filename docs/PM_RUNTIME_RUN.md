@@ -51,6 +51,13 @@ policyserver_bin, signal.json, tradinghour.xml.
   linked under the next trading day's name, pointing at the original (1125->1126, 1126->1127, 1127->1130, 1130->1201,
   1201->1202), so sod/20261202.jz -> end of 1130, index/20261202.nc -> index/20261201.nc, ZZDS/20261202 -> ZZDS/20261201,
   and so on (97: /work/pmrun/20261202/prodfiles_shift).
+- VERIFY THE MIRROR before every replay: for every file under it (or every path the replay opened), its realpath must be
+  the file of the intended day. Staging by original names (bulk "every path with date D or D-1", ENOENT autofetch) can
+  slip a real 224 file of the newer day in. 2026-12-02: one such file (CEDxr4d/daily/20261202_SOD.nc -> 224's real 1202
+  SOD instead of the 1201 one) made the 1202 replay miss live completely (corr 0.69, 0.05 % bit-identical; flat over the
+  day on every stock, first row per stock never identical -- the signature of a start-of-day input, not the feed).
+- The engine run that is graded against a replay must read the SAME mirror and seed (run_cpp --sod-prod <mirror>,
+  --prev <the replay's seed .jz>); grade only engine vs PM on identical inputs.
 - dumpCpFile is "" in PM's cfg: a replay writes NO end-of-day state. A dump.jz found next to a replay equals the LOADED
   state (end of D-1), not end of D (md5-verified on 1127). Per-term loadCp / dumpCp flags pair with the .jz.
 
@@ -89,7 +96,10 @@ Found originally by strace ENOENT loops on a dry run; rsync -L (224 uses symlink
 - Models: tk5m/<YYYYMM> must hold all 12 files (livev1_fit{1,2,3} x model_s{1..4}); a missing one is
   "[LightGBM] [Fatal] Could not open ...".
 - On 97 `cp` is aliased to `cp -i`: use `\cp` in scripts (a hidden overwrite prompt froze one staging step).
-  Do NOT write `m` the same way: text pasted into the VDI turns a leading "" into a carriage return, so "m x"
+  Do NOT write `
+m` the same way: text pasted into the VDI turns a leading "
+" into a carriage return, so "
+m x"
   arrives as "m x". Use `command rm` (and `command cp` works too).
 
 ## Running
