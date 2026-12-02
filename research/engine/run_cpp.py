@@ -10,6 +10,11 @@ into ``<work>/<date>/``, build ``cpp/build/engine`` if it is missing or older th
 every event received by the mark applied) to ``<out>/marks_<date>.parquet``: one row per (sid, mark), each rule as
 ``<name>.sum`` with ``<name>.wgt`` = 1, the running scalars, and event counts since 09:30 -- ``ic_score``'s state input.
 
+``--rings <L2 data file>,<L3 data file>`` reads the day's events straight from the MDGateway DataYes shm rings PM's runtime
+replays (97: /mnt/huge/datayes_shares_buffer,/mnt/huge/datayes_shares_order_transaction_buffer; ring_export, the same event
+conventions as lake.py) instead of the lake or the catalog -- the input for bit-exact grading against PM. Only possible while
+the day is still in the rings.
+
 ``--matrix <featFile csv>`` also writes PM's model matrix (``matrix.py``): the featFile's columns in order at every snapshot
 with exchange time 09:30:00 .. 14:56:59, keyed (sid, src_epoch), NaN where the engine has no such key, to
 ``<out>/matrix_<date>.parquet`` + ``<out>/coverage_<date>.tsv``.
@@ -115,6 +120,17 @@ def ensure_binary(cpp: Path = CPP) -> Path:
     return exe
 
 
+def ensure_ring_export(cpp: Path = CPP) -> Path:
+    """Build cpp/build/ring_export when missing or older than its sources."""
+    exe = cpp / "build" / "ring_export"
+    srcs = [cpp / "ring_export.cpp", cpp / "event.hpp", cpp / "CMakeLists.txt"]
+    if exe.exists() and exe.stat().st_mtime >= max(s.stat().st_mtime for s in srcs):
+        return exe
+    exe.parent.mkdir(exist_ok=True)
+    subprocess.run(["g++", "-std=c++20", "-O2", "-DNDEBUG", str(cpp / "ring_export.cpp"), "-o", str(exe)], check=True)
+    return exe
+
+
 def main() -> None:
     """CLI entry point."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -138,12 +154,13 @@ def main() -> None:
     ap.add_argument("--sod-i-slot", type=int, default=0, help="--sod-prod: I index read from samplerS (still open)")
     ap.add_argument("--pm-mp", type=Path, help="PM's own feed: the decoded .mp cache dir (mp_load.py) instead of the catalog's ticks")
     ap.add_argument("--lake", type=Path, help="read tickaudit's lake (e.g. /work/tickaudit_lake) instead of --catalog: merged ticks + one source's snapshots")
+    ap.add_argument("--rings", help="'<L2 data file>,<L3 data file>': events from the shm rings (ring_export), not the lake")
     ap.add_argument("--snap-source", default="datayes", help="--lake: the tick/ source the snapshots come from (not merged yet)")
     ap.add_argument("--local-source", default="datayes", help="--lake: whose receive stamp orders the events (local_<src>), or 'first'")
     a = ap.parse_args()
     t0 = time.perf_counter()
     exe = ensure_binary()
-    con = None if a.lake else duckdb.connect(str(a.catalog), read_only=True)
+    con = None if (a.lake or a.rings) else duckdb.connect(str(a.catalog), read_only=True)
     kind, _, src = a.universe.partition(":")
     stop = a.stop
     if kind == "pm":
@@ -168,7 +185,14 @@ def main() -> None:
     seed_keys += gh  # ZZGH's carried table T / offset and ZZXO's tail zzxo.r.* (PM .jz keys; with an engine-made --prev, zzgh.nb means something else)
     if seed_keys:  # the decoded families' carried state (families/zzxu_pm.hpp): one row per stock, NaN = not in the file
         SOD.write(seed_keys, {s: [kv.get(k, float("nan")) for k in seed_keys] for s, kv in prev_state.items()}, work / "seed.bin")
-    if a.lake:
+    if a.rings:
+        md, ot = a.rings.split(",")
+        (work / "sids.txt").write_text("".join(f"{s}\n" for s in sids))
+        rx = ensure_ring_export()
+        subprocess.run([str(rx), "--md", md, "--ot", ot, "--sids", str(work / "sids.txt"), "--stop", repr(float(stop)),
+                        "--events", str(work / "events.bin"), "--levels", str(work / "levels.bin")], check=True)
+        ev = None  # events.bin is already written
+    elif a.lake:
         print(f"{a.date}: lake {a.lake}, snapshots from {a.snap_source}; {L.missed(int(a.date), a.local_source, a.lake)}", flush=True)
         lv: list = []
         ev = L.load_events(int(a.date), sids, stop, a.snap_source, a.local_source, a.lake, levels=lv)
@@ -187,14 +211,15 @@ def main() -> None:
     else:
         ev = load_events(con, int(a.date), sids, stop)
         con.close()
-    write_events(ev, work / "events.bin")
+    if ev is not None:
+        write_events(ev, work / "events.bin")
     n_chan = 0
     if a.chan_hist != "none":
         chan = L.prev_channel(str(a.date), sids, a.lake) if a.lake and a.chan_hist == "auto" else \
             prev_channel(str(a.date), sids, a.chan_hist, a.catalog)
         n_chan = write_chan(chan, work / "chan.bin")
     t1 = time.perf_counter()
-    print(f"{a.date}: {len(ev)} events, {len(sids)} stocks wanted, {len(names)} rules, {n_prev} carry seeds, {n_chan} channel rows exported ({t1 - t0:.0f}s)", flush=True)
+    print(f"{a.date}: {len(ev) if ev is not None else 'ring'} events, {len(sids)} stocks wanted, {len(names)} rules, {n_prev} carry seeds, {n_chan} channel rows exported ({t1 - t0:.0f}s)", flush=True)
     cmd = [str(exe), str(work / "events.bin"), str(work / "rules.tsv"), str(work / "state.json"), "--prev", str(work / "prev.bin"),
            "--threads", str(a.threads)] + (["--chan", str(work / "chan.bin")] if n_chan else []) + (["--band", str(work / "band.bin")] if n_band else [])         + (["--levels", str(work / "levels.bin")] if (work / "levels.bin").exists() else [])         + (["--seed", str(work / "seed.bin")] if seed_keys else [])
     marks = mark_grid(a.marks) if a.marks else None

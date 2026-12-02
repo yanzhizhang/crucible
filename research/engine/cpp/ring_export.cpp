@@ -1,0 +1,382 @@
+// ring_export: the engine's events.bin + levels.bin straight from the MDGateway DataYes shm rings PM's runtime replays
+// (97: /mnt/huge/datayes_shares_buffer = L2 snapshots, /mnt/huge/datayes_shares_order_transaction_buffer = L3 orders /
+// trades), so the engine sees exactly PM's events. Same event conventions as research/engine/lake.py (kinds, f slots, sides);
+// order per stock = (local receive ns, kind, exchange sequence, exchange time), as lake.py sorts.
+//
+//   ring_export --md <L2 data file> --ot <L3 data file> --sids <file: one sid per line> --stop <local sec of day>
+//               --events <events.bin> --levels <levels.bin> [--index 399300]
+//
+// Layouts: sht-demo/sdk/shm (md_gateway.h, shm_ring_reader.hpp), restated here with the SDK's own size / offset asserts so
+// this file is plain ASCII and a layout drift fails the build. A data file = 128-byte header + 2^k fixed-size slots.
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include "event.hpp"
+
+namespace {
+
+// ---- ring layouts (sht-demo/sdk/shm) ----
+struct ring_header {
+    uint64_t total_size, mask, each_size, type;
+    uint64_t pad1[4];
+    uint64_t tail_index;  // the producer's publish cursor (atomic in the SDK; read once here, the day is closed)
+    uint64_t pad2[7];
+};
+static_assert(sizeof(ring_header) == 128, "ring header 128 B");
+static_assert(offsetof(ring_header, tail_index) == 64, "tail_index @64");
+
+enum : uint32_t { t_market_data = 0, t_md_extra = 11, t_md_qts = 20, t_md_datayes = 30, t_order_extra = 12, t_trade_extra = 13 };
+
+struct MarketData {
+    unsigned long record_circle;
+    long exchange_time;  // hhmmssxxx
+    long timestamp_s;    // local receive time, UTC epoch seconds
+    long timestamp_ns;   // its nanosecond part
+    char instrument_id[16];
+    double last_price;
+    char trading_day[12];
+    char exchange_id[8];
+    double open_price, highest_price, lowest_price, pre_close_price, volume, amount;
+    double close_price, settlement_price, pre_settlement_price, open_interest, average_price;
+    double ask_price[10], ask_volume[10], bid_price[10], bid_volume[10];
+    double average_ask_price, average_bid_price, total_ask_volume, total_bid_volume;
+    char update_time[10];
+    int milli_seconds;
+    double upper_limit_price, lower_limit_price, iopv, turn_num;
+};
+static_assert(sizeof(MarketData) == 568, "MarketData 568 B");
+static_assert(offsetof(MarketData, instrument_id) == 32, "instrument_id @32");
+static_assert(offsetof(MarketData, last_price) == 48, "last_price @48");
+static_assert(offsetof(MarketData, ask_price) == 168, "ask_price @168");
+static_assert(offsetof(MarketData, ask_volume) == 248, "ask_volume @248");
+static_assert(offsetof(MarketData, bid_price) == 328, "bid_price @328");
+static_assert(offsetof(MarketData, bid_volume) == 408, "bid_volume @408");
+static_assert(offsetof(MarketData, upper_limit_price) == 536, "upper_limit_price @536");
+
+struct OrderExtra {
+    uint64_t code, localtime, exchange_time;
+    int64_t order;  // SZ: appl seq num (the key); SH: not the key
+    double price;
+    uint32_t volumn;
+    int32_t channel_no;
+    char order_kind;     // SH 'A' add / 'D' delete; SZ '1' market / '2' limit / 'U' best-own
+    char function_code;  // 'B' buy / 'S' sell
+    char instrument_id[16];
+    char trading_day[12];
+    int64_t order_no;   // SH: the original order number (the key trades refer to)
+    int64_t biz_index;  // SH: business index (the sequence)
+};
+struct TradeExtra {
+    uint64_t code, localtime, exchange_time;
+    int64_t ask_order, bid_order;
+    double price;
+    uint64_t amount;
+    uint32_t volumn;
+    int32_t channel_no;
+    int32_t index;  // trade number (SZ appl seq num)
+    char bs_flag;   // 'B' / 'S' / 'N' (auction: no aggressor)
+    char function_code;  // SH 'F'; SZ 'F' fill / 'C' cancel
+    bool is_szse;
+    char instrument_id[16];
+    char trading_day[12];
+    char order_kind;
+    int64_t biz_index;  // SH only
+};
+struct OTExtra {
+    uint32_t type;
+    union {
+        OrderExtra order;
+        TradeExtra trade;
+    };
+};
+static_assert(sizeof(OrderExtra) == 96, "OrderExtra 96 B");
+static_assert(sizeof(TradeExtra) == 112, "TransactionExtra 112 B");
+static_assert(offsetof(OTExtra, order) == 8, "union @8");
+static_assert(sizeof(OTExtra) == 120, "OrderTransactionExtra 120 B");
+
+constexpr int16_t mkt_sse = 3553, mkt_szse = 3554;  // lake.py's SSE / SZSE
+
+struct mapped_ring {
+    const char* base = nullptr;
+    size_t n = 0;
+    const ring_header* h = nullptr;
+    explicit mapped_ring(const char* path) {
+        int fd = ::open(path, O_RDONLY);
+        if (fd < 0) throw std::runtime_error(std::string("cannot open ") + path);
+        struct stat st {};
+        ::fstat(fd, &st);
+        n = static_cast<size_t>(st.st_size);
+        void* p = ::mmap(nullptr, n, PROT_READ, MAP_SHARED, fd, 0);
+        ::close(fd);
+        if (p == MAP_FAILED) throw std::runtime_error(std::string("cannot mmap ") + path);
+        base = static_cast<const char*>(p);
+        h = reinterpret_cast<const ring_header*>(base);
+    }
+    ~mapped_ring() { ::munmap(const_cast<char*>(base), n); }
+    // every record still in the ring, oldest first
+    template <class F>
+    void each(F&& f) const {
+        const uint64_t cap = h->mask + 1, tail = h->tail_index, oldest = tail > cap ? tail - cap : 0;
+        const char* data = base + sizeof(ring_header);
+        for (uint64_t i = oldest; i < tail; ++i) f(data + (i & h->mask) * h->each_size, i);
+    }
+};
+
+double sod(int64_t ns) { return std::fmod(static_cast<double>(ns) / 1e9 + 28800.0, 86400.0); }  // lake.py sod()
+double tc(double l) { return l <= 41400 ? l - 34200 : (l < 46800 ? 7200.0 : l - 46800 + 7200); }  // dcp_build.tc
+double hms(int64_t x) {  // hhmmssxxx -> seconds of day
+    const int64_t ms = x % 1000, s = (x / 1000) % 100, m = (x / 100000) % 100, hh = x / 10000000;
+    return static_cast<double>(hh * 3600 + m * 60 + s) + static_cast<double>(ms) / 1000.0;
+}
+int sid_of(const char* inst) {  // "600000.SH" -> 600000
+    int v = 0;
+    for (int i = 0; i < 6; ++i) {
+        if (inst[i] < '0' || inst[i] > '9') return -1;
+        v = v * 10 + (inst[i] - '0');
+    }
+    return v;
+}
+int16_t mkt_of(const char* inst) {
+    const char* dot = static_cast<const char*>(std::memchr(inst, '.', 16));
+    if (!dot) return 0;
+    if (dot[1] == 'S' && dot[2] == 'H') return mkt_sse;
+    if (dot[1] == 'S' && dot[2] == 'Z') return mkt_szse;
+    return 0;
+}
+bool is_index(int sid, int16_t mkt) { return (mkt == mkt_sse && sid < 1000) || (mkt == mkt_szse && sid >= 399000 && sid < 400000); }
+
+struct ev_key {
+    eng::event e;
+    int64_t ls;    // local receive ns
+    double sq;     // exchange sequence (SH biz_index, SZ appl seq) for ties
+    int64_t lvl;   // row in the levels buffer (-1 = none)
+};
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const char *md = nullptr, *ot = nullptr, *sids_path = nullptr, *ev_out = nullptr, *lv_out = nullptr;
+    double stop = 54150.0;
+    int index_code = 399300;
+    for (int i = 1; i + 1 < argc; i += 2) {
+        const std::string k = argv[i];
+        if (k == "--md") md = argv[i + 1];
+        else if (k == "--ot") ot = argv[i + 1];
+        else if (k == "--sids") sids_path = argv[i + 1];
+        else if (k == "--stop") stop = std::atof(argv[i + 1]);
+        else if (k == "--events") ev_out = argv[i + 1];
+        else if (k == "--levels") lv_out = argv[i + 1];
+        else if (k == "--index") index_code = std::atoi(argv[i + 1]);
+    }
+    if (!md || !ot || !sids_path || !ev_out || !lv_out) {
+        std::fprintf(stderr, "usage: ring_export --md F --ot F --sids F --stop S --events F --levels F [--index 399300]\n");
+        return 2;
+    }
+    std::unordered_set<int> want;
+    {
+        std::ifstream f(sids_path);
+        for (int s; f >> s;) want.insert(s);
+    }
+    std::vector<ev_key> evs;
+    std::vector<std::array<double, 40>> levels;
+    std::vector<std::pair<int64_t, std::pair<double, double>>> index_ticks;  // (local ns, (exchange s, level)) of the index
+    long n_md = 0, n_ot = 0, skipped_type = 0;
+
+    {  // L2 snapshots (+ the index)
+        mapped_ring r(md);
+        const uint32_t ty = static_cast<uint32_t>(r.h->type);
+        if (!(ty == t_market_data || ty == t_md_extra || ty == t_md_qts || ty == t_md_datayes) || r.h->each_size < sizeof(MarketData)) {
+            std::fprintf(stderr, "%s: ring type %u each_size %llu is not a MarketData ring\n", md, ty, (unsigned long long)r.h->each_size);
+            return 1;
+        }
+        r.each([&](const char* p, uint64_t) {
+            ++n_md;
+            MarketData m;
+            std::memcpy(&m, p, sizeof m);  // the base prefix of any MarketData variant
+            const int sid = sid_of(m.instrument_id);
+            const int16_t mkt = mkt_of(m.instrument_id);
+            const int64_t ls = static_cast<int64_t>(m.timestamp_s) * 1000000000LL + m.timestamp_ns;
+            const double lsod = sod(ls);
+            if (!(lsod <= stop)) return;
+            if (sid == index_code && mkt == mkt_szse) {
+                if (m.last_price > 0) index_ticks.push_back({ls, {hms(m.exchange_time), m.last_price}});
+                return;
+            }
+            if (sid < 0 || is_index(sid, mkt) || !want.count(sid)) return;
+            ev_key k{};
+            k.e.sid = sid;
+            k.e.mkt = mkt;
+            k.e.kind = 0;
+            k.e.t = tc(lsod);
+            k.e.s = hms(m.exchange_time);
+            k.e.lsod = lsod;
+            k.e.price = m.last_price;
+            const double f[9] = {m.bid_price[0], m.ask_price[0], m.highest_price, m.lowest_price, m.open_price, m.pre_close_price,
+                                 m.amount, m.bid_volume[0], m.ask_volume[0]};
+            for (int i = 0; i < 9; ++i) k.e.f[i] = f[i];
+            std::array<double, 40> lv{};
+            for (int i = 0; i < 10; ++i) {
+                lv[i] = m.ask_price[i];
+                lv[10 + i] = m.bid_price[i];
+                lv[20 + i] = m.ask_volume[i];
+                lv[30 + i] = m.bid_volume[i];
+            }
+            k.lvl = static_cast<int64_t>(levels.size());
+            levels.push_back(lv);
+            k.ls = ls;
+            k.sq = 0;
+            evs.push_back(k);
+        });
+    }
+    {  // L3 orders / trades / cancels
+        mapped_ring r(ot);
+        if (r.h->each_size != sizeof(OTExtra)) {
+            std::fprintf(stderr, "%s: each_size %llu != 120 (OrderTransactionExtra)\n", ot, (unsigned long long)r.h->each_size);
+            return 1;
+        }
+        r.each([&](const char* p, uint64_t) {
+            ++n_ot;
+            OTExtra x;
+            std::memcpy(&x, p, sizeof x);
+            ev_key k{};
+            k.lvl = -1;
+            for (double& v : k.e.f) v = 0.0;
+            k.e.f[9] = std::nan("");
+            if (x.type == t_order_extra) {
+                const OrderExtra& o = x.order;
+                const int sid = sid_of(o.instrument_id);
+                const int16_t mkt = mkt_of(o.instrument_id);
+                if (sid < 0 || !want.count(sid)) return;
+                const int64_t ls = static_cast<int64_t>(o.localtime);
+                const double lsod = sod(ls);
+                if (!(lsod <= stop)) return;
+                const double side = o.function_code == 'B' ? 1.0 : o.function_code == 'S' ? -1.0 : 0.0;
+                k.e.sid = sid;
+                k.e.mkt = mkt;
+                k.e.kind = 2;
+                k.e.t = tc(lsod);
+                k.e.s = hms(static_cast<int64_t>(o.exchange_time));
+                k.e.lsod = lsod;
+                k.e.price = o.price;
+                k.e.f[0] = o.volumn;
+                k.e.f[1] = side;
+                if (mkt == mkt_sse) {  // add / delete, keyed by the original order number
+                    if (o.order_kind != 'A' && o.order_kind != 'D') return;
+                    k.e.f[2] = static_cast<double>(o.order_no);
+                    k.e.f[3] = o.order_kind == 'A' ? 1.0 : 2.0;
+                    k.sq = static_cast<double>(o.biz_index);
+                } else {  // SZ: always an add; ordType 1 market / 2 limit / U best-own
+                    k.e.f[2] = static_cast<double>(o.order);
+                    k.e.f[3] = 1.0;
+                    k.e.f[4] = o.order_kind == '1' ? 1.0 : o.order_kind == '2' ? 2.0 : o.order_kind == 'U' ? 3.0 : 0.0;
+                    k.sq = static_cast<double>(o.order);
+                }
+                k.ls = ls;
+                evs.push_back(k);
+            } else if (x.type == t_trade_extra) {
+                const TradeExtra& t = x.trade;
+                const int sid = sid_of(t.instrument_id);
+                const int16_t mkt = mkt_of(t.instrument_id);
+                if (sid < 0 || !want.count(sid)) return;
+                const int64_t ls = static_cast<int64_t>(t.localtime);
+                const double lsod = sod(ls);
+                if (!(lsod <= stop)) return;
+                k.e.sid = sid;
+                k.e.mkt = mkt;
+                k.e.t = tc(lsod);
+                k.e.s = hms(static_cast<int64_t>(t.exchange_time));
+                k.e.lsod = lsod;
+                if (mkt == mkt_szse && t.function_code == 'C') {  // SZ cancel: the cancelled order's number
+                    k.e.kind = 3;
+                    k.e.price = 0.0;
+                    k.e.f[0] = t.volumn;
+                    k.e.f[2] = static_cast<double>(t.bid_order != 0 ? t.bid_order : t.ask_order);
+                    k.sq = t.index;
+                } else {
+                    k.e.kind = 1;
+                    k.e.price = t.price;
+                    k.e.f[0] = t.volumn;
+                    if (mkt == mkt_sse)  // flag; an unflagged (auction) trade takes the later order's side
+                        k.e.f[1] = t.bs_flag == 'B' ? 1.0 : t.bs_flag == 'S' ? -1.0 : (t.bid_order > t.ask_order ? 1.0 : -1.0);
+                    else  // SZ: the leg with the larger appl seq num is the aggressor
+                        k.e.f[1] = t.bid_order > t.ask_order ? 1.0 : -1.0;
+                    k.e.f[2] = static_cast<double>(t.bid_order);
+                    k.e.f[3] = static_cast<double>(t.ask_order);
+                    k.sq = mkt == mkt_sse ? static_cast<double>(t.biz_index) : t.index;
+                }
+                k.ls = ls;
+                evs.push_back(k);
+            } else {
+                ++skipped_type;
+            }
+        });
+    }
+    // the index snapshots, into every wanted stock's stream (kind 4, as lake.py)
+    for (int sid : want)
+        for (const auto& [ls, sp] : index_ticks) {
+            ev_key k{};
+            k.lvl = -1;
+            k.e.sid = sid;
+            k.e.mkt = mkt_szse;
+            k.e.kind = 4;
+            const double lsod = sod(ls);
+            k.e.t = tc(lsod);
+            k.e.s = sp.first;
+            k.e.lsod = lsod;
+            k.e.price = sp.second;
+            for (double& v : k.e.f) v = 0.0;
+            k.e.f[9] = std::nan("");
+            k.ls = ls;
+            evs.push_back(k);
+        }
+    std::stable_sort(evs.begin(), evs.end(), [](const ev_key& a, const ev_key& b) {
+        if (a.e.sid != b.e.sid) return a.e.sid < b.e.sid;
+        if (a.ls != b.ls) return a.ls < b.ls;
+        if (a.e.kind != b.e.kind) return a.e.kind < b.e.kind;
+        if (a.sq != b.sq) return a.sq < b.sq;
+        return a.e.s < b.e.s;
+    });
+    // levels rows in event order (f[9] = row), as lake.py writes them
+    std::vector<std::array<double, 40>> lv_out_rows;
+    lv_out_rows.reserve(levels.size());
+    for (auto& k : evs)
+        if (k.e.kind == 0) {
+            k.e.f[9] = static_cast<double>(lv_out_rows.size());
+            lv_out_rows.push_back(levels[static_cast<size_t>(k.lvl)]);
+        }
+    {
+        std::ofstream f(ev_out, std::ios::binary);
+        eng::file_header h{};
+        std::memcpy(h.magic, eng::magic, 8);
+        h.n_events = evs.size();
+        f.write(reinterpret_cast<const char*>(&h), sizeof h);
+        for (const auto& k : evs) f.write(reinterpret_cast<const char*>(&k.e), sizeof k.e);
+    }
+    {
+        std::ofstream f(lv_out, std::ios::binary);
+        const uint64_t n = lv_out_rows.size();
+        f.write("CRULV001", 8);
+        f.write(reinterpret_cast<const char*>(&n), 8);
+        for (const auto& r : lv_out_rows) f.write(reinterpret_cast<const char*>(r.data()), sizeof r);
+    }
+    std::printf("ring_export: %ld L2 records, %ld L3 records (%ld of other types), %zu index snapshots; %zu events for %zu stocks, "
+                "%zu level rows\n", n_md, n_ot, skipped_type, index_ticks.size(), evs.size(), want.size(), lv_out_rows.size());
+    return 0;
+}

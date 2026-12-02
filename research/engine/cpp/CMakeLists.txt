@@ -8,5 +8,6 @@ endif()
 # -O2 and no -ffast-math: the C++ engine must reproduce the Python engine bit for bit (same IEEE operations, same order).
 set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG -ffp-contract=off")
 add_executable(engine main.cpp)
+add_executable(ring_export ring_export.cpp)  # the MDGateway shm rings -> events.bin + levels.bin (run_cpp --rings)
 find_package(Threads REQUIRED)
 target_link_libraries(engine PRIVATE Threads::Threads)
