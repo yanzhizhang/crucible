@@ -62,3 +62,9 @@ SIGN NOTE (rows 180-228, 2026-12-03): the step OFI v is in xmm4 (rows 180-228 = 
 out = (X - v) / M with X computed between the ring update and the copy (most likely the ring mean sum / count) -- i.e.
 (mean - v) / M, opposite to the first reading. Ring capacity = DWORD [r12] (set in the ctor per output; = lookback or a
 fixed cap: OPEN). M = maxsd over the raw ring values (no abs), initial value r15 (OPEN: 0.0 or -DBL_MAX).
+CTOR detail (0x12d75c.., 2026-12-03): lookbacks = int vector at [0xf8..0x108] (zero-initialised at 0x12d7bc, filled through a
+virtual cfg / default getter (call r15 at 0x12d8b3, key built by 0x161de0) -- values not traced). For each lookback the ctor
+calls 0x133a70(obj, esi = 0x3c = 60) and appends a 0x38-byte rolling-window object to [0x118..0x128]: RING CAPACITY = 60
+(fixed, not the lookback). Outputs are registered by name with 0xf16d0 and suffix chars 'a', 'b', ... (BYTE [rsp+0x4f] = 0x61,
+0x62, ...) -> zzwj.a..d in lookback order. 0x1354c0 is a duplicate-name check (throws when found) on a sampler registry, not a
+lookup. Lookback VALUES: k-scan vs the capture (ring cap 60, N = max + 1).
