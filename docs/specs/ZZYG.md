@@ -47,3 +47,21 @@ Slot 5 is now fully read.
 1. The window lengths of the six rolling sums and which pairs form each ratio (needs the raw rows 560-760 with register
    tracking, ~1 page), plus the output count / hl list [0x1c0].
 2. Output count and the hl list ([0x1c0] vector), plus the clip window constants.
+
+## Formula-first block (97 listing 2026-12-03; slot 7 0x12af30 exact, slot 5 0x131a80..0x131e00 skimmed)
+Model columns: zzyg.0.a, zzyg.1.a, zzyg2.0.b. cfg lists: <term>.hls.<i> (half-lives), <term>.btsList.<i> (zzyg 2 / 2, zzyg2 1 / 1).
+OUTPUT (slot 7, exact): for each configured entry i (stride 0x10 in the output vector [this+0x40]):
+  <term>.i.a = bank1[i] decayed to now,  <term>.i.b = bank2[i] decayed to now, where for an entry (hl +0x08, sum s +0x18,
+  last time t +0x20): age = (clk - t) / hl; value = s * 2^(-age) if 0 < age < 20; s if clk <= t; 0 if age >= 20;
+  NaN / |v| > DBL_MAX -> 0. NOTE: the decayed SUM s (not s / weight) is output. clk = lunch-free trading clock.
+  bank1 = [0x1a8] (0x30-byte objects, virtual push), bank2 = [0x1c0].
+STATE (slot 5, per snapshot, session windows): best bid / best ask appended to vectors [0x158] / [0x170] (one per snapshot;
+  trimmed / bounded by btsList -- OPEN). Per side, the vector's last 3m entries (m = n / 3, integer) are cut into three
+  consecutive windows with sums S1 (oldest), S2, S3 (newest): S1 < S2 < S3 -> up = 1; S1 > S2 > S3 -> down = 1 (blendvpd /
+  cmpnlesd selection; equal sums -> 0). With fewer than 3 entries all indicators are 0.
+  bank1[i].push(clk, x1), x1 = num / (U + D) where U, D are the side indicators (xmm9 + xmm13); num = their difference
+  (sign convention OPEN: ask-up vs bid-up); NaN (0/0) / DBL_MAX -> skipped (jp / jbe to the no-push path).
+  bank2[i].push(clk, x2) with x2 = (A - B) / (A + B) of two EMA means (rows 340-382), NaN masked.
+  Each push: s = s * 2^(-age) + x, w = w * 2^(-age) + 1, t = clk (shared Ema rule).
+OPEN (not chased): exact numerator / sign of x1, the A / B of x2, how btsList bounds the vectors, the 1e-5 level-match
+  index (rows 415-559) -- whether it feeds x1 or is bookkeeping.

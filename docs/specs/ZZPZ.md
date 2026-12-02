@@ -37,3 +37,12 @@ So ZZPZ = ZZYG's touch-level-movement imbalance, sampled as outputs at several h
 1. The window lengths / which touch statistic feeds bank a vs b (shared open item with ZZYG) and the four hl values (cfg).
 2. Rows 555-900 skimmed: per matched level, the level's value (entries +0x08..+0x40) is appended to the touch vectors,
    then windowed sums form ratios clipped at 2 (17af90) — the same as ZZYG rows 560-922. Rows 900-1382 not skimmed.
+
+## Formula-first block (2026-12-03)
+Model columns zzpz.a, .b, .c, .d = out[0..3]. OUTPUT (slot 7 rows 395-412): out[k] = (E_a,k - E_b,k) / (E_a,k + E_b,k) over
+two EMA banks ([0x1a8], [0x1c0]; entry hl +0x08, accum +0x10 / +0x18, time +0x20; 2^(-dt/hl), 20-half-life cutoff), one
+per configured half-life k (4 entries -> a..d); NaN / DBL_MAX -> 0. The banks are updated at OUTPUT time in slot 7 with
+the ZZYG touch statistics (rows 1-300: append best bid / ask, 1e-5 level match vs the previous snapshot; rows 555-900:
+windowed sums, ratios clipped at 2). State: 10-snapshot x 10-level ring (slot 5).
+OPEN (not chased): bank a vs b inputs (same open item as ZZYG x1 / x2), the 4 hl values (cfg), whether E is the decayed
+sum or the mean (ZZYG slot 7 outputs the decayed sum).
