@@ -219,12 +219,16 @@ def main() -> None:
     ap.add_argument("--date", type=int, required=True)
     ap.add_argument("--by-order", action="store_true", help="group fits by call order and align rows to alpha by position "
                     "(single-threaded captures only); default: group by input content and match alpha by value")
+    ap.add_argument("--samples", help="comma list of model columns: print (sid, src_epoch, pm, engine) for the first --nsamp "
+                    "mismatching rows and --nsamp random rows")
+    ap.add_argument("--nsamp", type=int, default=5)
     ap.add_argument("--fits", type=int, default=3, help="predictions per row (the ensemble's fits)")
     ap.add_argument("--close", type=float, default=1e-9, help="'close' tolerance, relative to max(1, |PM|)")
     ap.add_argument("--min-align", type=float, default=0.99, help="required share of rows whose ensemble equals the alpha")
     ap.add_argument("--out", type=Path, default=Path("."))
     a = ap.parse_args()
     names = feature_names(a.feature_csv)
+    samples = set(x for x in (a.samples or "").split(",") if x)
     al = pl.read_parquet(a.alpha)
     by_content = not a.by_order
     if not by_content:
@@ -264,12 +268,12 @@ def main() -> None:
     hit = int(j.select(pl.any_horizontal([pl.col(c + "_eng").is_not_null() for c in names if c + "_eng" in j.columns])).to_series().sum())         if any(c + "_eng" in j.columns for c in names) else 0
     print(f"rows with an engine match: {hit} of {j.height}")
     print(f"joined {j.height} PM rows to the engine matrix ({en.height} rows)")
-    lines = ["col\tname\tgrade\tn\texact_share\tclose_share\tmax_abs\tmed_abs\tpm_nan_eng_finite\tpm_finite_eng_nan"]
+    lines = ["col\tname\tgrade\tn\texact_share\tclose_share\tmax_abs\tmed_abs\tpm_nan_eng_finite\tpm_finite_eng_nan\texact_f32"]
     for i, nm in enumerate(names):
         p = j[nm].to_numpy()
         ec = nm + "_eng"
         if ec not in j.columns:
-            lines.append(f"Column_{i}\t{nm}\tnot built\t{len(p)}\t\t\t\t\t\t")
+            lines.append(f"Column_{i}\t{nm}\tnot built\t{len(p)}\t\t\t\t\t\t\t")
             continue
         e = j[ec].to_numpy()
         both_nan = np.isnan(p) & np.isnan(e)
@@ -281,8 +285,16 @@ def main() -> None:
         grade = "exact" if ex == 1.0 else "close" if cl == 1.0 else "differs"
         mx = float(d[fin].max()) if fin.any() else float("nan")
         md = float(np.median(d[fin])) if fin.any() else float("nan")
+        # exact_f32: PM's value equals ours rounded to float32 and back (a float32 store on PM's side, e.g. its 4D loader)
+        e32 = e.astype(np.float32).astype(np.float64)
+        ex32 = float(((p == e32) | both_nan).mean())
         lines.append(f"Column_{i}\t{nm}\t{grade}\t{len(p)}\t{ex:.6f}\t{cl:.6f}\t{mx:.3g}\t{md:.3g}\t"
-                     f"{int((np.isnan(p) & np.isfinite(e)).sum())}\t{int((np.isfinite(p) & np.isnan(e)).sum())}")
+                     f"{int((np.isnan(p) & np.isfinite(e)).sum())}\t{int((np.isfinite(p) & np.isnan(e)).sum())}\t{ex32:.6f}")
+        if nm in samples:  # a few (pm, engine) pairs: the first mismatches, then random rows
+            bad_i = np.flatnonzero(~exact)
+            pick = list(bad_i[: a.nsamp]) + list(np.random.default_rng(0).choice(len(p), min(a.nsamp, len(p)), replace=False))
+            for r in pick:
+                print(f"sample {nm} sid {int(j['sid'][int(r)])} src_epoch {j['src_epoch'][int(r)]!r} pm {float(p[r])!r} eng {float(e[r])!r}")
     a.out.mkdir(parents=True, exist_ok=True)
     dst = a.out / f"grade_{a.date}.tsv"
     dst.write_text("\n".join(lines) + "\n")
