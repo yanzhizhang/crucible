@@ -49,7 +49,8 @@ TABLE = [
     ("zzop.i", "ZZSQ", "a", "spec"),
     ("zzop.j", "ZZSQ", "b", "spec"),
     ("zzzl.beta", "barra", "PBeta", "spec"),
-    ("zzwa.fs", "dsod", "freeshare", "spec"),  # ZZWA's FS = [0x140]  # input of ZZZL (not an output; ZZZL also needs the live index, not built)
+    ("zzwa.fs", "dsod", "freeshare", "spec"),  # ZZWA's FS = [0x140]
+    ("zzso.vr", "ZZDS", "vr", "spec"),  # ZZSO [0x198] (ctor read 2026-12-02)
 ]
 
 
@@ -216,11 +217,48 @@ def load_tables(date: int, prod: Path) -> tuple[list[tuple[str, list[float], lis
             notes.append(f"table {name}: {p} ({len(v)} stocks, {len(lab)} rows x {len(fields)} fields)")
         else:
             notes.append(f"table {name}: MISSING {p}")
+    for name in ("ZZAC",):  # samplerR parquet tables (D-1 folder), ZZSO / ZZOE order-size quantiles
+        t, n = samplerR_table(name, date, prod)
+        notes.append(n)
+        if t is not None:
+            tabs.append(t)
     _, _, ztab, zn = zzzl_refs(date, prod)
     if ztab is not None:
         tabs.append(ztab)
         notes.append(f"table ZZZLM: {len(ztab[3])} stocks, {len(ztab[1])} minutes")
     return tabs, notes
+
+
+def tclock(tod: float) -> float:
+    """Local second of day -> the lunch-free trading clock (09:30 = 0, 13:00 = 7200)."""
+    return tod - 34200.0 if tod < 46800.0 else tod - 39600.0
+
+
+def samplerR_table(name: str, date: int, prod: Path):
+    """hstats/HS300/<name>/<latest folder before D>/samplerR.parquet -> (table, note); labels = trading clock of rec_epoch.
+    ZZAC (ZZSO / ZZOE): 48 bins per sid, columns as.q* / bs.q* (relay, 97 mirror 2026-12-03)."""
+    import datetime as dt
+    import polars as pl
+    root = prod / "hstats" / "HS300" / name
+    days = sorted(p.name for p in root.glob("2*") if p.name < str(date) and (p / "samplerR.parquet").exists()) if root.exists() else []
+    if not days:
+        return None, f"table {name}: MISSING samplerR before {date} under {root}"
+    df = pl.read_parquet(root / days[-1] / "samplerR.parquet")
+    fields = [c for c in df.columns if c not in ("sid", "rec_epoch")]
+    ep = df["rec_epoch"].to_numpy().astype(np.float64)
+    ep = ep / 1e9 if np.nanmax(ep) > 1e12 else ep
+    cst = dt.timezone(dt.timedelta(hours=8))
+    tod = np.array([(dt.datetime.fromtimestamp(float(x), cst) - dt.datetime.fromtimestamp(float(x), cst).replace(hour=0, minute=0, second=0, microsecond=0)).total_seconds() for x in ep])
+    df = df.with_columns(pl.Series("_clk", [tclock(x) for x in tod]))
+    lab = sorted(set(df["_clk"].to_list()))
+    pos = {v: i for i, v in enumerate(lab)}
+    v = {}
+    for sid, g in df.group_by("sid"):
+        x = np.full((len(lab), len(fields)), np.nan)
+        for row in g.iter_rows(named=True):
+            x[pos[row["_clk"]]] = [float(row[f]) if row[f] is not None else np.nan for f in fields]
+        v[int(sid[0] if isinstance(sid, tuple) else sid)] = x
+    return (name, [float(x) for x in lab], fields, v), f"table {name}: {root / days[-1]} ({len(v)} stocks, {len(lab)} bins x {len(fields)} fields)"
 
 
 def write_tables(tabs: list, dst: Path) -> int:
