@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -14,12 +15,41 @@
 
 namespace eng {
 
+// ZZSO / ZZOE quantile grid (ZZSO.md GRID TIME / GRID LOOP / ROW PLACEMENT, read): tod steps from 09:35:00 (300 s bins) /
+// 09:31:00 (60 s) up to 15:00:00 exclusive, lunch steps included; ZZAC rows placed by their HH:MM:SS (unmatched steps stay 0);
+// cursor from 0, advanced while the record's local tod (rec+0x18) > grid[cur + 1]. The bin width is the ZZAC row spacing.
+struct ac_grid {
+    std::vector<double> g;         // step tods
+    std::vector<double> qb, qs;    // the side's quantile per step (0 = no row)
+    long cur = 0;
+    bool built = false;
+    void build(const day_table* tb, std::int32_t sid, int fb, int fs) {
+        built = true;
+        const double w = tb->lab.size() >= 2 ? tb->lab[1] - tb->lab[0] : 300.0;
+        const double start = w == 60.0 ? 34260.0 : 34500.0;
+        for (double t = start; t < 54000.0; t += w) g.push_back(t);
+        qb.assign(g.size(), 0.0);
+        qs.assign(g.size(), 0.0);
+        for (std::size_t r = 0; r < tb->lab.size(); ++r)
+            for (std::size_t k = 0; k < g.size(); ++k)
+                if (static_cast<long>(g[k]) == static_cast<long>(tb->lab[r])) {
+                    const double b = tb->at_row(sid, fb, static_cast<long>(r)), s = tb->at_row(sid, fs, static_cast<long>(r));
+                    qb[k] = std::isnan(b) ? 0.0 : b;
+                    qs[k] = std::isnan(s) ? 0.0 : s;
+                }
+    }
+    double q(double tod, bool buy) {
+        while (cur + 1 < static_cast<long>(g.size()) && tod > g[static_cast<std::size_t>(cur + 1)]) ++cur;
+        return g.empty() ? 0.0 : (buy ? qb : qs)[static_cast<std::size_t>(cur)];
+    }
+};
+
 struct zzso : family {
     bool on = false;
     int n = 0;
     const day_table* tb = nullptr;
     int fb = -1, fs = -1;
-    long cur = 0;
+    mutable ac_grid grid;
     pm_ema e;
     int k_vr = -1;
     zzso() {
@@ -50,13 +80,9 @@ struct zzso : family {
         const double vr = tp.sod_at(k_vr);
         if (!(vr > 0)) return;
         const double m = book_mid(tp), delta = n * vr / 10.0, up = m * (1.0 + delta), lo = m * (1.0 - delta);
-        const auto& g = tb->lab;
-        while (cur + 1 < static_cast<long>(g.size()) && t > g[static_cast<std::size_t>(cur + 1)]) ++cur;
-        int f;
-        if (side > 0) f = fb;
-        else if (side < 0) f = fs;
-        else return;
-        const double q = tb->at_row(tp.sid, f, cur);
+        if (!(side > 0) && !(side < 0)) return;
+        if (!grid.built) grid.build(tb, tp.sid, fb, fs);
+        const double q = grid.q(tp.ev_lsod, side > 0);
         if (!(q > 0) || !(vol > q)) return;
         if (side > 0) {
             if (n >= 0 && !(price >= lo)) return;

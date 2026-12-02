@@ -235,7 +235,7 @@ def tclock(tod: float) -> float:
 
 
 def samplerR_table(name: str, date: int, prod: Path):
-    """hstats/HS300/<name>/<latest folder before D>/samplerR.parquet -> (table, note); labels = trading clock of rec_epoch.
+    """hstats/HS300/<name>/<latest folder before D>/samplerR.parquet -> (table, note); labels = the local tod (s) of rec_epoch.
     ZZAC (ZZSO / ZZOE): 48 bins per sid, columns as.q* / bs.q* (relay, 97 mirror 2026-12-03)."""
     import datetime as dt
     import polars as pl
@@ -252,7 +252,7 @@ def samplerR_table(name: str, date: int, prod: Path):
     ep = ep / 1e9 if np.nanmax(ep) > 1e12 else ep
     cst = dt.timezone(dt.timedelta(hours=8))
     tod = np.array([(dt.datetime.fromtimestamp(float(x), cst) - dt.datetime.fromtimestamp(float(x), cst).replace(hour=0, minute=0, second=0, microsecond=0)).total_seconds() for x in ep])
-    df = df.with_columns(pl.Series("_clk", [tclock(x) for x in tod]))
+    df = df.with_columns(pl.Series("_clk", [float(int(x)) for x in tod]))  # labels = HH:MM:SS tod (ZZSO.md ROW PLACEMENT), date ignored
     lab = sorted(set(df["_clk"].to_list()))
     pos = {v: i for i, v in enumerate(lab)}
     v = {}
