@@ -49,7 +49,7 @@ struct zzie : family {
     static double imb(double a, double b) { return (a + b) == 0 ? 0.0 : (b - a) / (a + b); }
     void on_trade(const tape& tp, double t, double, double amt, double side) {
         if (!xc_on || !(tp.trade_px > 0) || !std::isfinite(amt)) return;  // slot 3 has no time gate: the 09:25 auction match counts (relay, 0x128ef0)
-        const double q = amt / tp.trade_px;
+        const double q = tp.trade_vol;  // rec+0x40 itself
         if (side > 0) {
             cb += 1;
             qb += q;

@@ -201,6 +201,7 @@ inline void on_cancel(stock& st, const compiled_rules& cr, double t, double s) {
 inline void on_trade(stock& st, const compiled_rules& cr, double t, double s, double price, double vol, double side) {
     st.trade_prev = st.trade_px;
     st.trade_px = price > 0 ? price : qnan;
+    st.trade_vol = vol;
     if (price > 0) {
         if (!(st.high >= price)) st.high = price;
         if (!(st.low <= price)) st.low = price;
