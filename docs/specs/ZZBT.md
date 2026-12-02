@@ -1,7 +1,8 @@
 # ZZBT (cte::TermZZBT): engine spec decoded from the runtime (partial)
 
 Sources: relay transcripts of 2026-11-30 (slot 5 0xd25a0 109 rows, slot 7 0xd36d0 rows 1-60 of 184, compact). Slot 3
-(trade, 475 rows) not paged. Status: **partial**. Terms zzbt, zzbt2; the model uses zzbt.a, zzbt.b, zzbt2.a, zzbt2.h.
+(trade, 475 rows) not paged; 0x135110 and the slot 7 tail decoded 2026-12-03. Status: **partial**
+(open: slot 3 per-level update / sweep). Terms zzbt, zzbt2; the model uses zzbt.a, zzbt.b, zzbt2.a, zzbt2.h.
 
 ## Slot 5 (snapshot; session windows; pre-open only if BYTE [0x178])
 [0xf8] = mid of the best levels (one side when the other is invalid; ask < 1e-10 = missing); kept when invalid.
@@ -45,3 +46,29 @@ So a = upside trade share, b = upside level value; h = log distance of the mid f
 1. 0x135110 (quantile definition and the X_i levels) and the per-level update formula (S = λ·S + (1-λ)·qty vs S = λ·S + qty) and the sweep rule; output-letter mapping
    (slot 7 rows 61-184).
 2. Slot 7 rows 61-184 and the output letter mapping (a, b, h are model columns; zzbt2.h suggests >= 8 outputs).
+
+## 0x135110(map, P, t, code esi, flag edx) -> q  (decoded 2026-12-03, 97 listing)
+Walks the hash map's node list (rbx = [rbx] next). Per node: price = node value+0 (the key), two decay records reached
+through value+0x18 (record B) and value+0x20 (record A).
+- Side predicate (std::function): code 0x52 'R' -> invoker 0x13b120 = (P > price), the levels BELOW P; any other code
+  (0x53 'S' in slot 7) -> 0x13b150 = (price > P), the levels ABOVE P.
+- Weight (std::function): flag == 1 -> 0x13c460 (record B), else -> 0x13c4e0 (record A). Both: w = sum *
+  2^(-(t - t_last) / hl) for t > t_last (cut to 0 when (t - t_last) / hl >= 20, K 17af98), w = sum when t <= t_last.
+  (sum at rec+0x18, hl at rec+0x08, t_last at rec+0x20.)
+- Result: the price of the node with the LARGEST weight among the nodes on the chosen side (strict >, first wins, the
+  running best starts at 0). Empty map -> 0.0. Caution: the result pointer starts at the FIRST node of the list, so when
+  no node on the side has weight > 0 the function returns the first node's price in hash-iteration order (libstdc++
+  unordered_map order, _Hash_bytes of the double key) -- reproduce that order for bit-exactness or treat as a corner.
+So q is the decayed-volume MODE price below / above the mid.
+
+## Slot 7 tail (0xd3760..0xd39f9)
+t = [rsp] (the call's time), P = [0xf8] (mid). out[0..1] / out[2..3] = 0x134b50(dir +1 / -1) as above, then four
+0x135110 calls; each output is log(P / q) (plt log 0x1b240), and 0 when q == 0, q is NaN, or P is 0 / NaN:
+| out | code | flag | meaning |
+| --- | --- | --- | --- |
+| [4] e | 'R' (below) | 1 (record B) | log(P / modeB_below) |
+| [5] f | 'R' (below) | -1 (record A) | log(P / modeA_below) |
+| [6] g | 'S' (above) | 1 (record B) | log(P / modeB_above) |
+| [7] h | 'S' (above) | -1 (record A) | log(P / modeA_above) |
+The model uses zzbt2.h = log(P / record-A mode above the mid). Records A / B are the two decayed quantities slot 3 keeps
+per traded price (which is volume and which is count / notional: slot 3, still open).
