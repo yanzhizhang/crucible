@@ -118,3 +118,14 @@ zzbt.b = v(dir = +1) = decayed buy volume accumulated on that side (up to the X-
 volume. Confidence: callbacks, records, r and the D normalisation are read directly; the pass 2 stop rule, which side
 `a < b` selects (argument order of (price, P)) and the walk direction are from compact pages and need one more look
 before a bit-exact build. X = [0x100] is set in slot 5 or the ctor (not yet traced).
+
+## Slot 7 head and the output letter map (97 listing 2026-12-03, 0xd36d0..0xd37e2) -- closes the letter-map item
+u = fmod(t, 86400); clk = lunch-free trading clock (K 17a980 / 988 / 990); clk <= 0 -> all outputs 0 (0xd39b0).
+The [0x160] / 0x134b50 / 0x135110 calls all take t = clk (the trading clock), P = [0xf8] (mid), X = [0x100].
+1. (r+, v+) = 0x134b50(this+0x110, P, X, clk, dir = +1)  -> out[0] = a = r+, out[1] = b = v+
+2. (r-, v-) = 0x134b50(this+0x110, P, X, clk, dir = -1)  -> out[2] = c = r-, out[3] = d = v-
+3. out[4..7] = e..h as in the table above (0x135110, log(P / q)).
+cfg: [0x100] = X = "cutoff" (key string ending at 0x17afd7; the quantile fraction of pass 2 in 0x134b50), [0x108] = "hl"
+(0x17a397), [0x168] = the level Emas' half-life. The model uses zzbt.a, zzbt.b, zzbt2.a, zzbt2.h.
+Still to confirm for bit-exactness (0x134b50): the list walk direction of pass 1 / pass 2 (summation order) and the
+argument order of the side comparator (which side dir = +1 selects).
