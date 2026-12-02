@@ -113,11 +113,15 @@ def universe(date: int, snap_src: str, lake: Path = LAKE) -> list[int]:
     return sorted(int(r[0]) for r in duckdb.sql(q).fetchall())
 
 
+INDEX_CODE = 399300  # CSI 300 (ZZZL's index R for the HS300 universe)
+
+
 def load_events(date: int, sids: list[int], stop: float, snap_src: str = "datayes", local_src: str = "datayes",
-                lake: Path = LAKE, levels: list | None = None) -> np.ndarray:
+                lake: Path = LAKE, levels: list | None = None, index: int | None = INDEX_CODE) -> np.ndarray:
     """Every snapshot, trade, order and cancel received by the stop, in the engine's order (as export.load_events).
     With ``levels`` (a list), the snapshots' 10-level depth is appended to it as one array (export.LEVEL_DTYPE rows) and each
-    snapshot event's f[9] is its row."""
+    snapshot event's f[9] is its row. ``index``: the index whose snapshots (merged szse_index, stream szse_309011) go into
+    every stock's stream as kind 4 (price = last index level), if the lake has them; None = none."""
     sh, so, st, qs, qz = check(date, snap_src, lake)
     con = duckdb.connect()
     con.register("want", pl.DataFrame({"sid": sids}))
@@ -161,7 +165,21 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
         return (f"SELECT securityId::INT AS sid, {loc} AS ls, {sod('timeNs')}::DOUBLE AS s, {cols} FROM read_parquet('{src}') x "
                 f"JOIN want w ON w.sid = x.securityId WHERE stream LIKE '%_stock' AND {sod(loc)} <= {stop!r}")
 
-    sql = " UNION ALL ".join([
+    parts_ix = []
+    qi = merged("szse_index", date, lake)
+    if index is not None and qi.exists():
+        cols = duckdb.sql(f"DESCRIBE SELECT * FROM read_parquet('{qi}')").pl()["column_name"].to_list()
+        ls_ix = f"coalesce(local_{local_src}, first_local_ns)" if f"local_{local_src}" in cols else "first_local_ns"
+        L, S = sod(ls_ix), sod("timeNs")
+        zeros = ", ".join(f"0.0::DOUBLE AS f{i}" for i in range(9))
+        parts_ix.append(f"SELECT w.sid::INT AS sid, {SZSE}::SMALLINT AS mkt, 4::SMALLINT AS kind, ({B.tc(L)})::DOUBLE AS t, "
+                        f"{S}::DOUBLE AS s, {L}::DOUBLE AS lsod, {ls_ix} AS ls, (lastIdx / 1e6)::DOUBLE AS price, {zeros}, "
+                        f"NULL::DOUBLE AS sq FROM read_parquet('{qi}') x CROSS JOIN want w "
+                        f"WHERE x.securityId = {index} AND lastIdx <> {ABSENT} AND {L} <= {stop!r}")
+        print(f"{date}: index {index} from {qi} (receive stamp {ls_ix.split('(')[-1].split(',')[0]})", flush=True)
+    elif index is not None:
+        print(f"{date}: no merged szse_index in the lake: no index events", flush=True)
+    sql = " UNION ALL ".join(parts_ix + [
         quote(qs, SSE), quote(qz, SZSE),
         part(sh, SSE, 1, ls_sh, "tickTimeNs", f("price", 1e3), [f("qty", 1e3), side_sh_t, "buyOrderNo", "sellOrderNo"], "bizIndex::DOUBLE", "type = 'T'"),
         part(sh, SSE, 2, ls_sh, "tickTimeNs", f("price", 1e3), [f("qty", 1e3), side_sh, no_sh, ty_sh], "bizIndex::DOUBLE", "type IN ('A', 'D')"),

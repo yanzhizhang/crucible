@@ -366,6 +366,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
         else if (n == "zzup.ps") rix_up_s = ix;
     }
     for (const char* x : {"zzba", "zzeg", "zzcb", "zzup"}) k.emplace_back(x);  // slot-7 outputs on existing state
+    k.emplace_back("idx.last");  // diagnostic: the latest index level seen (not a model column)
     for (const auto& s : sod_keys) k.push_back(s);  // start-of-day constants (--sod)
     return k;
 }
@@ -406,6 +407,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     *o++ = zzeg_out(st, tm);
     *o++ = zzcb_out(st);
     *o++ = zzup_out(st, tm);
+    *o++ = st.idx_last;
     for (std::size_t i = 0; i < sod_keys.size(); ++i) *o++ = !(tm > 0) ? 0.0 : sod ? (*sod)[i] : qnan;
 }
 
@@ -570,13 +572,19 @@ int main(int argc, char** argv) {
                 if (e.kind == 0) {
                     st.lv = levels.row(e.f[9]);
                     st.book.now_s = e.s;
-                } else {
+                } else if (e.kind != 4) {  // index records do not touch the stock's book or its clock
                     book_event(st.book, e);
                 }  // the book moves first: the family hooks of this event see it after
                 if (e.kind == 0) on_snap(st, cr, e.t, e.s, e.lsod, e.price, e.f[0], e.f[1], e.f[2], e.f[3], e.f[4], e.f[5], e.f[6], e.f[7], e.f[8]);
                 else if (e.kind == 1) on_trade(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 else if (e.kind == 3) on_cancel(st, cr, e.t, e.s);
-                else on_order(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
+                else if (e.kind == 4) {  // index snapshot (lake.py): only the families that read the index see it
+                    if (e.price > 0) {
+                        st.idx_last = e.price;
+                        st.idx_s = e.s;
+                    }
+                    st.fams_index(e.t, e.s, e.price);
+                } else on_order(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 // the row PM scores on this snapshot, after it is applied; none in the lunch break (97, 1202: PM has no row stamped 11:30-13:00)
                 if (rows_out && e.kind == 0 && e.s >= row_lo && e.s < row_hi && !(e.s >= 41400.0 && e.s < 46800.0)) {
                     mark_values(st, cnt, all.data(), e.t, sodv);

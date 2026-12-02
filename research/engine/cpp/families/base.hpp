@@ -18,6 +18,7 @@ struct family {
     void on_snap(const tape&, double /*t*/, double /*s*/, double /*lsod*/, double /*amount*/) {}
     void on_trade(const tape&, double /*t*/, double /*s*/, double /*amt*/, double /*side*/) {}
     void on_order(const tape&, double /*t*/, double /*s*/, double /*price*/, double /*vol*/, double /*side*/) {}
+    void on_index(const tape&, double /*t*/, double /*s*/, double /*level*/) {}  // an index snapshot (event kind 4)
     void dump(std::string&, const tape&) {}
 };
 

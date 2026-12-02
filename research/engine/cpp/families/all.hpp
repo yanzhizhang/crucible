@@ -56,6 +56,9 @@ struct stock : tape {
     void fams_order(double t, double s, double price, double vol, double side) {
         std::apply([&](auto&... f) { (f.on_order(*this, t, s, price, vol, side), ...); }, fams);
     }
+    void fams_index(double t, double s, double level) {
+        std::apply([&](auto&... f) { (f.on_index(*this, t, s, level), ...); }, fams);
+    }
     void fams_dump(std::string& o) {
         std::apply([&](auto&... f) { (f.dump(o, *this), ...); }, fams);
     }
