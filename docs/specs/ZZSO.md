@@ -82,3 +82,11 @@ with 0x16ddd0 (timegm - 8 h -> epoch) and steps by the bin width (cvtsi2sd DWORD
 0x132aa0(t) itself: fmod(t, 86400) on an EPOCH t, lunch-free offsets in UTC tod (5400 = 09:30 China, 12600, 18000) -> 0..14400.
 UNREAD: the date string's source (as for TABLES.md), the lunch handling of the generated grid (whether 11:30-13:00 steps are
 skipped), and how the per-bin quantile rows (rec_epoch, dated D-1) map onto the grid rows (by index or by time of day).
+GRID LOOP (0x7f960..0x7fab2, facts): t runs from the start epoch [rsp] in steps of the bin width (addsd [..+0x38] at 0x7fab2) while
+t < end ([rsp+0x130] = the 15:00:00 epoch; comisd / jae at 0x7fabb..0x7facd -> 15:00:00 itself is EXCLUSIVE). For each t: tod =
+(t + 28800) split into h / m / s by integer division (magic constants), snprintf(buf, 16, "%02ld:%02ld:%02ld") (K 174a5e), and
+map[label] = step index (0x7fa44 call 0x7f180 = operator[] on a string-keyed map; 0x7fa49 mov [rax],ebx; ebx += 1). No 11:30-13:00
+skip is visible in this loop (no lunch constant): every bin-width step from start to end gets a label -> index entry.
+UNREAD: where this label map is used next (most likely the samplerR rows are placed by matching their rec_epoch's HH:MM:SS label,
+i.e. rows matched BY TOD, and lunch labels simply have no row) -- the 0x7fab2.. tail and the row-placement loop after it.
+CURSOR (slot 2, read earlier): DWORD [0x148] starts at 0 (ctor zero), advances while rec+0x18 > grid[cur+1] (strict, never back).
