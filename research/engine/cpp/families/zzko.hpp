@@ -1,6 +1,6 @@
 // ZZKO, ZZOW (docs/specs/ZZKO.md, ZZOW.md): one-output EMA imbalances (ZZKP / ZZAV live in outs.hpp).
 // Ema layout (hl, wgt, sum, t): ZZKO's slot 7 reads the raw sum decayed to now (ema_decayed_sum); ZZOW reads sum / wgt.
-// ZZKO: per trade, r = fmod(exchange second, 60) > fxs -> clear both sums, skip; else add price * qty by side, x =
+// ZZKO: per trade, r = fmod(local second, 60) > fxs -> clear both sums, skip; else add price * qty by side, x =
 //       (S1 - S0) / (S1 + S0) (non-finite -> 0, clip [-3, 3]), push. cfg zzko.hl, zzko.fxs.
 // ZZOW: per snapshot, S = sum over the book's levels (best = 1) of count / i (dir "ns") or log1p(qty) / i ("s"),
 //       x = (S_ask - S_bid) / (S_bid + S_ask), push; out = Ema mean. cfg zzow.hl, zzow.s (1 = "s"; default "ns").
@@ -32,9 +32,9 @@ struct zzko : family {
         const double m = rc("zzow.s");
         ow_s = !std::isnan(m) && m != 0;
     }
-    void on_trade(const tape&, double t, double s, double amt, double side) {
+    void on_trade(const tape& tp, double t, double, double amt, double side) {
         if (!ko || !(t > 0)) return;
-        if (std::fmod(s, 60.0) > fxs) {
+        if (std::fmod(tp.ev_lsod, 60.0) > fxs) {  // the record's local time, as the trading clock (rings5: drift with exchange s)
             s0 = s1 = 0;
             return;
         }

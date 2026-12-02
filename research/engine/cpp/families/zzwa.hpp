@@ -1,7 +1,7 @@
 // ZZWA (docs/specs/ZZWA.md; ctor bindings 91cf21b): full-depth book sizes vs free float, yesterday's ZZWA / ZZMS profiles.
 // Slot 3: trade sums A_t / Q_t. Slot 5: P (mid, one side, last, rec+0x58), snapshot cumulative amount / qty.
 // Slot 7 (useOb): ask / bid totals of the order-level book; Q = the larger-amount pair; a..k, every x / 0 = 0;
-// R_W = the value about W s ago (push, drop time + W <= t, oldest kept). Open: the tables' label -> time conversion.
+// R_W = the newest value at least W s old (0 when none). Open: the tables' label -> time conversion.
 #pragma once
 
 #include <algorithm>
@@ -20,9 +20,9 @@ struct zzwa : family {
         double w;
         std::deque<std::pair<double, double>> q;  // (t, x)
         double push(double t, double x) {
-            q.emplace_back(t, x);
-            while (!q.empty() && q.front().first + w <= t) q.pop_front();
-            return q.empty() ? 0.0 : q.front().second;
+            q.emplace_back(t, x);  // the newest value at least w old, 0 when none is (rings5: PM's f = x and i = 0 at the open)
+            while (q.size() >= 2 && q[1].first + w <= t) q.pop_front();
+            return q.front().first + w <= t ? q.front().second : 0.0;
         }
     };
     bool on = false;

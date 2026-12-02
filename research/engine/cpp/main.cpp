@@ -641,6 +641,7 @@ int main(int argc, char** argv) {
                 if (e.t >= 0 && e.kind >= 0 && e.kind < 4) cnt[e.kind] += 1;
                 st.order_del = e.kind == 2 && e.f[3] == 2;
                 st.ev_kind = e.kind;
+                st.ev_lsod = e.lsod;
                 if (e.kind == 0) {
                     st.lv = levels.row(e.f[9]);
                     st.lv_w = static_cast<int>(levels.w);

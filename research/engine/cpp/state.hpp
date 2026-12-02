@@ -136,7 +136,8 @@ struct tape {
     double lv_ask_q(int i) const { return lv ? lv[20 + i] : qnan; }
     double lv_bid_q(int i) const { return lv ? lv[30 + i] : qnan; }
     int lv_w = 40;
-    int ev_kind = -1;  // the current event's kind (0 snap, 1 trade, 2 order, 3 cancel, 4 index)
+    int ev_kind = -1;
+    double ev_lsod = qnan;  // the current event's local second of day  // the current event's kind (0 snap, 1 trade, 2 order, 3 cancel, 4 index)
     double wa_fs = qnan;  // ZZWA FS [0x140] = freeshare (sod key zzwa.fs)
     const std::vector<double>* sod = nullptr;  // this stock's sod.bin row (sod_key_list order), null = not in the file
     double sod_at(int i) const { return (sod && i >= 0) ? (*sod)[static_cast<std::size_t>(i)] : qnan; }
