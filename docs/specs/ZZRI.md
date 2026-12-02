@@ -50,3 +50,8 @@ out = (a, b, A, B, 0, f) with f = (B - A) / (A + B) (0 when A + B == 0). If A <=
 missing, the fallback store block writes a / b as 0 (out[1] = 0, out[4] = 0) with c = A, d = B, f as above.
 Model: zzri.f, zzri2.a, zzri2.f. Caveat: 0x86cc0 / 0x86dc0 are read as "level at index k from the best"; if a pre-built
 engine check disagrees, try "the level at k ticks from the best" (same call shape with the best price as reference).
+CONFIRMED (97 listing 0x86cc0..0x86e52, 2026-12-03, facts): 0x86cc0(ob, k) and 0x86dc0(ob, k) return the level at INDEX k from
+the best, counted by tree steps, not by price ticks: k < 0 -> 0 (null); k >= map size ([map+0x28]) -> 0; start = the map's best
+node ([map+0x38]); step k times with _Rb_tree_decrement when the level's side byte [+0x24] == 1, _Rb_tree_increment otherwise
+(ebp counter vs k). 0x86cc0 uses map [ob+0xf8], 0x86dc0 uses map [ob+0x100]. So p_ask[A-1] / p_bid[B-1] = the (A-1)-th / (B-1)-th
+level by count from the best (the "k ticks" alternative is ruled out). The fallback (A <= 0, B <= 0, or k >= size) writes 0.
