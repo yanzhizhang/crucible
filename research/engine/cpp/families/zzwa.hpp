@@ -1,0 +1,109 @@
+// ZZWA (docs/specs/ZZWA.md; ctor bindings 91cf21b): full-depth book sizes vs free float, yesterday's ZZWA / ZZMS profiles.
+// Slot 3: trade sums A_t / Q_t. Slot 5: P (mid, one side, last, rec+0x58), snapshot cumulative amount / qty.
+// Slot 7 (useOb): ask / bid totals of the order-level book; Q = the larger-amount pair; a..k, every x / 0 = 0;
+// R_W = the value about W s ago (push, drop time + W <= t, oldest kept). Open: the tables' label -> time conversion.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <deque>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "outs.hpp"
+
+namespace eng {
+
+struct zzwa : family {
+    struct lag {  // 0x142780
+        double w;
+        std::deque<std::pair<double, double>> q;  // (t, x)
+        double push(double t, double x) {
+            q.emplace_back(t, x);
+            while (!q.empty() && q.front().first + w <= t) q.pop_front();
+            return q.empty() ? 0.0 : q.front().second;
+        }
+    };
+    bool on = false;
+    const day_table* t1 = nullptr;
+    const day_table* t2 = nullptr;
+    int f_aq = -1, f_bq = -1, f_bn = -1, f_an = -1, f_n = -1;
+    double ta = 0, tq = 0, sa = 0, sq = 0, p = 0;  // [0x120] [0x128] [0x130] [0x138] [0x148]
+    mutable lag rf{10, {}}, rg{10, {}}, rh{10, {}}, ri{300, {}}, rj{60, {}}, rk{60, {}};
+    zzwa() {
+        t1 = find_table("ZZWA");
+        t2 = find_table("ZZMS");
+        on = t1 && t2;
+        if (on) {
+            f_aq = t1->field("aq");
+            f_bq = t1->field("bq");
+            f_bn = t1->field("bn");
+            f_an = t1->field("an");
+            f_n = t2->field("n");
+        }
+    }
+    static double dv(double a, double b) { return b == 0 ? 0.0 : a / b; }
+    static double clip01(double x) { return x < 0 ? 0.0 : (x > 1 ? 1.0 : x); }
+    void on_trade(const tape& tp, double, double, double, double) {
+        if (!on) return;
+        const double q = tp.trade_vol, a = tp.trade_px * q;
+        if (!(a != 0) || std::isnan(a)) return;
+        ta += a;
+        tq += q;
+    }
+    void on_snap(const tape& tp, double, double, double, double) {
+        if (!on) return;
+        const bool b = tp.bid >= 1e-10, a = tp.ask >= 1e-10;
+        if (a && b && tp.ask >= tp.bid) p = (tp.ask + tp.bid) * 0.5;
+        else if (a) p = tp.ask;
+        else if (b) p = tp.bid;
+        else if (tp.snap_px > 0) p = tp.snap_px;
+        else p = tp.pc;
+        sa = tp.lv_cum_a();
+        sq = tp.lv_cum_q();
+    }
+    static std::vector<std::string> out_names() {
+        std::vector<std::string> o;
+        if (!find_table("ZZWA") || !find_table("ZZMS")) return o;
+        for (const char* c : {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"}) o.push_back(std::string("zzwa.") + c);
+        return o;
+    }
+    double* outputs(double* o, const tape& tp, double t) const {
+        if (!on) return o;
+        if (!(t >= 0)) {
+            for (int i = 0; i < 11; ++i) *o++ = 0.0;
+            return o;
+        }
+        double ask_n = 0, ask_q = 0, bid_n = 0, bid_q = 0;
+        tp.book.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
+            if (px > 1e-6 && px < 1e6) ask_n += px * q, ask_q += q;
+        });
+        tp.book.levels(hob::bid, -1, [&](double px, double q, int, const hob::level&) {
+            if (px > 1e-6 && px < 1e6) bid_n += px * q, bid_q += q;
+        });
+        double A = sa, Q = sq;
+        if (ta > sa) A = ta, Q = tq;
+        const double fs = tp.wa_fs, now = tp.book.now_s;
+        const double aq = t1->at(tp.sid, f_aq, now), bq = t1->at(tp.sid, f_bq, now), bn = t1->at(tp.sid, f_bn, now),
+                     an = t1->at(tp.sid, f_an, now), n = t2->at(tp.sid, f_n, now);
+        const double fq = fs - Q, fp = fs * p;
+        *o++ = dv(dv(ask_q, Q), aq);
+        *o++ = dv(dv(bid_q, Q), bq);
+        *o++ = dv(dv(bid_q, fq), bn);
+        *o++ = clip01((dv(dv(ask_q, fq), an) - 0.75) / 1.75);
+        *o++ = clip01((dv(dv(bid_q, fq), bn) - 0.7) / 1.8);
+        const double x = dv(ask_q, fq), y = dv(bid_q, fq), z = dv(Q, ask_q);
+        *o++ = x - rf.push(t, x);
+        *o++ = y - rg.push(t, y);
+        *o++ = z - rh.push(t, z);
+        const double w = dv(bid_n, fp), r300 = ri.push(t, w);
+        *o++ = r300 == 0 ? 0.0 : std::min(25.0, std::max(-25.0, w / r300 - 1.0));
+        const double v = dv(bid_n + A, fp), u = dv(A, n);
+        *o++ = v - rj.push(t, v);
+        *o++ = u - rk.push(t, u);
+        return o;
+    }
+};
+
+}  // namespace eng

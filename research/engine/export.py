@@ -135,13 +135,14 @@ def load_events(con: duckdb.DuckDBPyConnection, date: int, sids: list[int], stop
 
 LEVEL_N = 10  # snapshot depth kept per side
 # levels.bin row: ask px[10], bid px[10], ask qty[10], bid qty[10] (NaN = no level)
-LEVEL_DTYPE = np.dtype([("v", "<f8", (4 * LEVEL_N,))])
+LEVEL_W = 4 * LEVEL_N + 2  # ask px, bid px, ask qty, bid qty (10 each), then the snapshot's cumulative volume and amount
+LEVEL_DTYPE = np.dtype([("v", "<f8", (LEVEL_W,))])
 
 
 def write_levels(rows: np.ndarray, dst: Path) -> None:
-    """levels.bin: "CRULV001" + count, then one LEVEL_DTYPE row per snapshot that an event's f[9] points at."""
+    """levels.bin: "CRULV002" + count, then one LEVEL_DTYPE row per snapshot that an event's f[9] points at."""
     with dst.open("wb") as f:
-        f.write(b"CRULV001" + np.uint64(len(rows)).tobytes())
+        f.write(b"CRULV002" + np.uint64(len(rows)).tobytes())
         f.write(np.ascontiguousarray(rows, dtype=np.float64).tobytes())
 
 

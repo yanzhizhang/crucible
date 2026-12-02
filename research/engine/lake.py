@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pm_factors"))
 
 import dcp_build as B  # trading clock
-from export import EVENT_DTYPE, LEVEL_N
+from export import EVENT_DTYPE, LEVEL_N, LEVEL_W
 
 LAKE = Path("/work/tickaudit_lake")
 SSE, SZSE = 3553, 3554
@@ -138,7 +138,7 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
     ot_sz = "CASE ordType::VARCHAR WHEN '1' THEN 1 WHEN '2' THEN 2 WHEN 'U' THEN 3 ELSE 0 END"  # market / limit / best-own
     no_cx = "CASE WHEN bidApplSeqNum <> 0 THEN bidApplSeqNum ELSE offerApplSeqNum END"
 
-    nlv = 4 * LEVEL_N
+    nlv = LEVEL_W
 
     def part(src: Path, mkt: int, kind: int, ls: str, tns: str, price: str, fs: list[str], sq: str, where: str) -> str:
         L, S = sod(ls), sod(tns)
@@ -161,6 +161,9 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
         loc = "CASE WHEN localNs > 0 THEN localNs ELSE timeNs END"
         lv = ([size(f"ask{k}_price", ps) for k in range(1, LEVEL_N + 1)] + [size(f"bid{k}_price", ps) for k in range(1, LEVEL_N + 1)]
               + [size(f"ask{k}_qty", qs) for k in range(1, LEVEL_N + 1)] + [size(f"bid{k}_qty", qs) for k in range(1, LEVEL_N + 1)])
+        have = set(duckdb.sql(f"DESCRIBE SELECT * FROM read_parquet('{src}')").pl()["column_name"].to_list())
+        val = 1e5 if mkt == SSE else 1e4
+        lv += [size("totalVolume", qs) if "totalVolume" in have else "NULL::DOUBLE", f("totalValue", val) if "totalValue" in have else "NULL::DOUBLE"]
         cols = ", ".join(f"{x} AS l{i}" for i, x in enumerate(lv))
         return (f"SELECT securityId::INT AS sid, {loc} AS ls, {sod('timeNs')}::DOUBLE AS s, {cols} FROM read_parquet('{src}') x "
                 f"JOIN want w ON w.sid = x.securityId WHERE stream LIKE '%_stock' AND {sod(loc)} <= {stop!r}")

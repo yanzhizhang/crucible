@@ -128,22 +128,23 @@ std::unordered_map<std::int32_t, band_record> read_band(const char* path) {
     return out;
 }
 
-// levels.bin: 16-byte header "CRULV001" + count, then 40 doubles per snapshot (see tape::lv); kept mapped for the run.
+// levels.bin: 16-byte header + count, then per snapshot 40 doubles (CRULV001) or 42 (CRULV002: + cumulative volume, amount).
 struct levels_file {
     std::unique_ptr<mapped> m;
     const double* rows = nullptr;
-    std::uint64_t n = 0;
+    std::uint64_t n = 0, w = 40;
     explicit levels_file(const char* path) {
         if (!path) return;
         m = std::make_unique<mapped>(path);
-        if (m->n < 16 || std::memcmp(m->p, "CRULV001", 8) != 0) throw std::runtime_error("bad levels.bin header");
+        if (m->n >= 16 && std::memcmp(m->p, "CRULV002", 8) == 0) w = 42;
+        else if (m->n < 16 || std::memcmp(m->p, "CRULV001", 8) != 0) throw std::runtime_error("bad levels.bin header");
         std::memcpy(&n, m->p + 8, 8);
         rows = reinterpret_cast<const double*>(m->p + 16);
     }
     const double* row(double idx) const {
         if (!rows || !(idx >= 0)) return nullptr;
         auto i = static_cast<std::uint64_t>(idx);
-        return i < n ? rows + i * 40 : nullptr;
+        return i < n ? rows + i * w : nullptr;
     }
 };
 
@@ -381,6 +382,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : zzor::out_names()) k.push_back(nm);  // ZZOR (families/zzor.hpp)
     for (const auto& nm : zzrg::out_names()) k.push_back(nm);
     for (const auto& nm : zzbt::out_names()) k.push_back(nm);  // ZZBT (families/zzbt.hpp)
+    for (const auto& nm : zzwa::out_names()) k.push_back(nm);  // ZZWA (families/zzwa.hpp)
   // ZZRG / ZZZS (families/zzrg.hpp)  // ZZGH slot 7 (families/zzgh.hpp)  // ZZJX / ZZSF (families/zzjx.hpp)  // ZZYJ / ZZLK (families/zzyj.hpp): book vs ZZUG band  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
@@ -443,6 +445,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     o = std::get<zzor>(st.fams).outputs(o, st, tm);
     o = std::get<zzrg>(st.fams).outputs(o, tm);
     o = std::get<zzbt>(st.fams).outputs(o, tm);
+    o = std::get<zzwa>(st.fams).outputs(o, st, tm);
     *o++ = std::get<zzxu_pm>(st.fams).mh_out(tm);  // ZZMH from the carried PM Ema (families/zzxu_pm.hpp), not the rule
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);
@@ -611,6 +614,8 @@ int main(int argc, char** argv) {
             double cnt[4] = {0, 0, 0, 0};
             const std::vector<double>* sodv = nullptr;
             if (auto s = sod.find(ev[ranges[r].first].sid); s != sod.end()) sodv = &s->second;
+            for (std::size_t q = 0; sodv && q < sod_keys.size(); ++q)
+                if (sod_keys[q] == "zzwa.fs") st.wa_fs = (*sodv)[q];  // ZZWA's FS
             std::size_t j = 0;
             double* mrow = nullptr;
             if (nm) {
@@ -625,6 +630,7 @@ int main(int argc, char** argv) {
                 st.order_del = e.kind == 2 && e.f[3] == 2;
                 if (e.kind == 0) {
                     st.lv = levels.row(e.f[9]);
+                    st.lv_w = static_cast<int>(levels.w);
                     st.book.now_s = e.s;
                 } else if (e.kind != 4) {  // index records do not touch the stock's book or its clock
                     const long hits = st.book.cx_hits;

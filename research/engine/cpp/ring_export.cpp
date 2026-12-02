@@ -195,7 +195,7 @@ int main(int argc, char** argv) {
         for (int s; f >> s;) want.insert(s);
     }
     std::vector<ev_key> evs;
-    std::vector<std::array<double, 40>> levels;
+    std::vector<std::array<double, 42>> levels;
     std::vector<std::pair<int64_t, std::pair<double, double>>> index_ticks;  // (local ns, (exchange s, level)) of the index
     long n_md = 0, n_ot = 0, skipped_type = 0;
 
@@ -234,13 +234,15 @@ int main(int argc, char** argv) {
             const double f[9] = {m.bid_price[0], m.ask_price[0], m.highest_price, m.lowest_price, m.open_price, m.pre_close_price,
                                  m.amount, m.bid_volume[0], m.ask_volume[0]};
             for (int i = 0; i < 9; ++i) k.e.f[i] = f[i];
-            std::array<double, 40> lv{};
+            std::array<double, 42> lv{};
             for (int i = 0; i < 10; ++i) {
                 lv[i] = m.ask_price[i];
                 lv[10 + i] = m.bid_price[i];
                 lv[20 + i] = m.ask_volume[i];
                 lv[30 + i] = m.bid_volume[i];
             }
+            lv[40] = m.volume;  // cumulative qty (PM rec+0x28)
+            lv[41] = m.amount;  // cumulative amount (PM rec+0x30)
             k.lvl = static_cast<int64_t>(levels.size());
             levels.push_back(lv);
             k.ls = ls;
@@ -362,7 +364,7 @@ int main(int argc, char** argv) {
         return a.e.s < b.e.s;
     });
     // levels rows in event order (f[9] = row), as lake.py writes them
-    std::vector<std::array<double, 40>> lv_out_rows;
+    std::vector<std::array<double, 42>> lv_out_rows;
     lv_out_rows.reserve(levels.size());
     for (auto& k : evs)
         if (k.e.kind == 0) {
@@ -380,7 +382,7 @@ int main(int argc, char** argv) {
     {
         std::ofstream f(lv_out, std::ios::binary);
         const uint64_t n = lv_out_rows.size();
-        f.write("CRULV001", 8);
+        f.write("CRULV002", 8);
         f.write(reinterpret_cast<const char*>(&n), 8);
         for (const auto& r : lv_out_rows) f.write(reinterpret_cast<const char*>(r.data()), sizeof r);
     }

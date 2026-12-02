@@ -135,6 +135,10 @@ struct tape {
     double lv_bid_px(int i) const { return lv ? lv[10 + i] : qnan; }
     double lv_ask_q(int i) const { return lv ? lv[20 + i] : qnan; }
     double lv_bid_q(int i) const { return lv ? lv[30 + i] : qnan; }
+    int lv_w = 40;
+    double wa_fs = qnan;  // ZZWA FS [0x140] = freeshare (sod key zzwa.fs)
+    double lv_cum_q() const { return lv && lv_w >= 42 ? lv[40] : qnan; }  // snapshot cumulative qty (rec+0x28)
+    double lv_cum_a() const { return lv && lv_w >= 42 ? lv[41] : qnan; }  // snapshot cumulative amount (rec+0x30)
 
     int ix_zzxu_a = -1, ix_zzxu_ac = -1, ix_zzxu_ac1 = -1;  // "zzxu.a" and its carried twins "zzxu.a|c0" / "|c1" (the zzxu band's width)
     double band_seed[3] = {qnan, qnan, qnan};  // yesterday's zzxu.upper / lower / dir (band.bin), for the carried-band variants
