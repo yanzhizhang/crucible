@@ -4,7 +4,7 @@ Sources: relay transcripts of 2026-11-30 (slot 4 0x10fdb0 rows 1-140 of 325, com
 Status: **complete** (97 listings 2026-12-02: slot 4 0x10fda0, slot 7 0x110ca0, 203 instr). One term; the model uses zzsf.c and zzsf.d.
 
 ## Slot 4 (per cancel record; session windows; pre-open only if BYTE [0x228])
-Only for cancels whose book-side order record has state BYTE == 2 (r13 = impl+0xf0 → order status) and a valid order.
+Only for cancels whose book-side order record has state BYTE == 2 (r13 = impl+0xf0 -> order status) and a valid order.
 side = BYTE rec+0x50; p = the cancelled order's price (order node +0x10).
 - Best price of the reference side from misc::ob (full-depth book [this+0xf8]): map impl+0xf8 / +0x100 cached best
   node (+0x40) or 0x86d60 (next level) when the cached level is empty (qty == 0, NaN-guarded).
