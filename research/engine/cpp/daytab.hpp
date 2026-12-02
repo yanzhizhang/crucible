@@ -33,6 +33,25 @@ struct day_table {
     }
 };
 
+// Yesterday's carried values (run_cpp --prev -> seed.bin): one global key list, a vector per stock.
+inline std::vector<std::string>& seed_keys() {
+    static std::vector<std::string> k;
+    return k;
+}
+inline const std::unordered_map<std::string, std::size_t>& seed_index() {  // built on first use, after seed.bin is read
+    static const std::unordered_map<std::string, std::size_t> m = [] {
+        std::unordered_map<std::string, std::size_t> o;
+        for (std::size_t i = 0; i < seed_keys().size(); ++i) o.emplace(seed_keys()[i], i);
+        return o;
+    }();
+    return m;
+}
+inline double seed_of(const std::vector<double>* row, const std::string& key) {
+    if (!row) return std::nan("");
+    const auto it = seed_index().find(key);
+    return it == seed_index().end() ? std::nan("") : (*row)[it->second];
+}
+
 inline std::vector<day_table>& tables_mut() {
     static std::vector<day_table> t;
     return t;

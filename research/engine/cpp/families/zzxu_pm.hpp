@@ -12,19 +12,6 @@
 
 namespace eng {
 
-// Yesterday's carried values (run_cpp --prev -> seed.bin): one global key list, a vector per stock.
-inline std::vector<std::string>& seed_keys() {
-    static std::vector<std::string> k;
-    return k;
-}
-inline double seed_of(const std::vector<double>* row, const char* key) {
-    if (!row) return qnan;
-    const auto& ks = seed_keys();
-    for (std::size_t i = 0; i < ks.size(); ++i)
-        if (ks[i] == key) return (*row)[i];
-    return qnan;
-}
-
 struct zzxu_pm : family {
     pm_ema ep, er;  // Ema@0x130 (price), Ema@0x160 (range)
     double hh = 0, ll = 0, last = 0, lo_b = 0, up_b = 0, dir = 0, gate_t = 0, tm = 3.0;

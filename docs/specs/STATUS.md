@@ -106,6 +106,11 @@ order's distance from the best ask / bid, the best read after the order left the
 Checked in WSL: ZZJX vs an independent Python port (3972 values) exact; ZZSF on a hand-worked book exact.
 97 confirmed (2026-12-02): the 1130 .jz zzxu keys are exactly the names seed.bin uses; 399300 is in the lake on 1202
 (merged szse_index, 4562 rows, 08:55:33-15:39:33).
+ZZGH slot 7 (families/zzgh.hpp: zzgh.a / .b, zzgh2.a / .b), from the relay's spec bd316b8: m completed bins, A / B = mean
+buy / sell trade amount over the last m bins, a = x, b = 25m + 5c + T[m]; T and the offset seeded from yesterday's
+zzgh*.c.0..c.nb (seed.bin, PM .jz keys). Guessed: 0x133ca0's window = the m bins ending at the latest bin with a trade,
+empty bins counting 0. B1 / B2 = the engine's existing per-bin buy / sell amounts (their day-end codes ~97% / 93% of PM's).
+Checked in WSL vs a Python port (11104 values, seeded and unseeded) exact.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

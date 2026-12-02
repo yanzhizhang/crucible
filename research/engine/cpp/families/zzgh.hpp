@@ -14,13 +14,63 @@ template <int N>
 struct zzgh_t : family {
     static constexpr status st = status::guessed;
     std::vector<double> buy = std::vector<double>(N, 0.0), sell = std::vector<double>(N, 0.0);
+    long last_k = -1;          // the latest bin a trade went into
+    std::vector<double> tab;   // T: yesterday's per-bin table (seed <name>.c.0 .. c.<nb-1>)
+    double off = 0.0;          // [0xf8]: the extra last entry c.<nb> (0 when nothing is loaded)
     static double imb(double b, double s) { return b + s ? (b - s) / (b + s) : qnan; }
     void on_trade(const tape&, double t, double s, double amt, double side) {
         if (34200 <= s && s < 53820 && 0 <= t && t < session) {
             std::size_t k = static_cast<std::size_t>(std::floor(t / (session / N)));
             buy[k] += side > 0 ? amt : 0.0;
             sell[k] += side < 0 ? amt : 0.0;
+            if (static_cast<long>(k) > last_k) last_k = static_cast<long>(k);
         }
+    }
+    // ZZGH slot-12 carry from yesterday's .jz: T[i] = c.i for i < nb, offset = c.nb
+    void seed(const std::vector<double>* row, const std::string& name) {
+        const double nb = seed_of(row, name + ".nb");
+        if (std::isnan(nb) || nb < 0) return;
+        const auto n = static_cast<std::size_t>(nb);
+        tab.assign(n, 0.0);
+        for (std::size_t i = 0; i < n; ++i) {
+            const double v = seed_of(row, name + ".c." + std::to_string(i));
+            tab[i] = std::isnan(v) ? 0.0 : v;
+        }
+        const double o = seed_of(row, name + ".c." + std::to_string(n));
+        if (!std::isnan(o)) off = o;
+    }
+    // ZZGH slot 7 (docs/specs/ZZGH.md): a = imbalance of the mean buy / sell amount over the last m bins, b = 25m + 5c + T[m].
+    // Guessed: the window = the m bins ending at the latest bin with a trade, empty bins counting 0 (0x133ca0 unread).
+    void out(double*& o, double t) const {
+        const double w = session / N;
+        if (!(t > 0)) {
+            *o++ = 0.0;
+            *o++ = 0.0;
+            return;
+        }
+        long m = static_cast<long>(std::floor(t / w));
+        if (std::fmod(t, w) < static_cast<double>(static_cast<long>(w) / 2)) m -= 1;
+        if (m <= 0 || last_k < 0) {
+            *o++ = 0.0;
+            *o++ = 0.0;
+            return;
+        }
+        double sa = 0, sb = 0, n = 0;
+        for (long k = std::max(0L, last_k - m + 1); k <= last_k; ++k, n += 1) {
+            sa += buy[static_cast<std::size_t>(k)];
+            sb += sell[static_cast<std::size_t>(k)];
+        }
+        const double a = n > 0 ? sa / n : 0.0, b = n > 0 ? sb / n : 0.0;
+        if (a == 0 || b == 0 || std::isnan(a) || std::isnan(b)) {
+            *o++ = 0.0;
+            *o++ = 0.0;
+            return;
+        }
+        const double x = (a - b) / (a + b), y = x - off;
+        const int c = y > 0.6 ? 4 : y > 0.2 ? 3 : y > -0.2 ? 2 : y > -0.6 ? 1 : 0;
+        const double tm = static_cast<std::size_t>(m) < tab.size() ? tab[static_cast<std::size_t>(m)] : 0.0;
+        *o++ = x;
+        *o++ = 25.0 * static_cast<double>(m) + 5.0 * c + tm;
     }
     double nb_slots() const {
         double b = 0, s = 0;
