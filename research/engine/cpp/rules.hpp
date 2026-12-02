@@ -153,6 +153,9 @@ inline void on_snap(stock& st, const compiled_rules& cr, double t, double s, dou
     st.mid = (b1 > 0 && a1 > 0) ? (b1 + a1) / 2 : st.snap_px;
     st.hi_f = hi > 0 ? hi : qnan;
     st.lo_f = lo > 0 ? lo : qnan;
+    st.raw_hi = hi;
+    st.raw_lo = lo;
+    st.raw_op = op;
     if (op > 0) st.op = op;
     if (pc > 0) st.pc = pc;
     if (s >= 34200 && price > 0 && !(st.hm >= price)) st.hm = price;  // no end: the SH closing snapshot counts (R193)

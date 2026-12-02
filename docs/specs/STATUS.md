@@ -147,7 +147,11 @@ counts per side, (asks - bids) / (asks + bids), a = above mean + sd. Open checks
 SH delete records (the engine's order hook does), and the var <= 0 fallback -- both answered by the relay: sd = sign(var) sqrt|var| (var < 0 inverts the band; var NaN, e.g.
 no order yet, puts every order INSIDE via x86 unordered compares, coded !(p > hi)); slot 2 has no record-type filter and SH
 deletes most likely go to slot 4 (dispatcher not read), so ZZOR now skips them (tape::order_del). Other families' order
-hooks (rules.hpp on_order, ZZAV, ZZKP, ZZXT / ZZYJ slot 2 ...) still see SH deletes: one dispatcher read decides them all. Checked in
+hooks (rules.hpp on_order, ZZAV, ZZKP, ZZXT / ZZYJ slot 2 ...) still see SH deletes: one dispatcher read decides them all.
+ZZRG / ZZZS (families/zzrg.hpp; zzrg, zzzs.a / .b; cfg zzrg.hl / zzzs.hl), from the closed specs (ce55a56c): ZZRG = ssqrt of
+the EMA of (mid - EMA(mid))^2 in price units; ZZZS R = EMA(p - open) / EMA(H - L) on the RAW snapshot high / low / open
+(tape::raw_hi / raw_lo / raw_op; a stored 0 is replaced by the next value). Open: zzzs has cfg loadCp (yesterday's carried
+state not seeded yet). Checked in WSL vs Python ports: 5844 values exact. Checked in
 WSL on a hand-worked book: exact. Relay cfg facts (2026-12-02): zzri / zzow dir = 's' / 'ns' (strings matched by 0x1441d0);
 zzpz and zzwj have no cfg keys (hard-coded windows); ZZSO [0x198] = ZZDS 'vr'.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).

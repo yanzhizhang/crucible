@@ -123,6 +123,7 @@ struct tape {
     double ch_h = qnan, ch_l = qnan;  // zzeg.c: the previous 3 trading days' snapshot high / low (chan.bin)
     double snap_px = qnan, snap_prev = qnan, trade_px = qnan, trade_prev = qnan;
     double bid = qnan, ask = qnan, mid = qnan, hi_f = qnan, lo_f = qnan;
+    double raw_hi = 0, raw_lo = 0, raw_op = 0;  // the last snapshot's high / low / open exactly as recorded (0 kept)
     double bid_q = qnan, ask_q = qnan;  // level-1 sizes of the last snapshot (NaN = the source has none)
     std::int32_t sid = 0;  // the stock this tape belongs to (prior-day table lookups)
     bool order_del = false;  // the current order event is an SH delete (kind 2, f3 == 2); set before the order hooks
