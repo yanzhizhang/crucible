@@ -66,3 +66,6 @@ Mapping (inferred, verify): grid [0x150] = ZZAC's 48 rec_epoch bins (as trading 
 = bs.* (as = ask / sell orders, bs = bid / buy orders); entry +0x18 / +0x20 / +0x28 / +0x30 = q50 / q90 / q95 / q98
 (lsq 50 / 90 / 95 / other). The 56-byte entry holds 7 doubles, so 3 more columns precede q50 (likely t and two of
 q5..q80) -- read 0x7afc0 / 0x7ecd0 if the grade disagrees. ZZOE uses the same tables.
+ENTRY LAYOUT CONFIRMED (loader 0x7fbb0.. string refs, 2026-12-03): the ZZAC loader references exactly as.q5, as.q10, as.q20, as.q50,
+as.q90, as.q95, as.q98 (and the same bs.*): 7 doubles = the 56-byte entry, +0x00 q5, +0x08 q10, +0x10 q20, +0x18 q50, +0x20 q90,
++0x28 q95, +0x30 q98 -- q70 / q80 are not loaded. lsq 50 / 90 / 95 / other -> q50 / q90 / q95 / q98 is therefore right.

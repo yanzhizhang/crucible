@@ -30,3 +30,8 @@ Slot 3 (per trade r12):
 5. Eviction sweep: FIFO entries with clk - last >= 5.0 s (K 17bd68) are removed from map and queue.
 Slot 7 unchanged (decayed value clipped to [-5, 5]).
 So zzwf = EMA of +-1 for each aggressive order whose cumulative filled qty reaches the side's per-stock lq-quantile.
+PAIR (ZZCR loader 0x80c00..0x81800 string refs, 2026-12-03): columns are read in the order sid, as.q50, ps.q50, ab.q50, pb.q50,
+as.q90, ps.q90, ab.q90, pb.q90, as.q95, ps.q95, ..., as.q98 (interleaved by quantile). By read order the per-stock entry holds
+four 0x18-byte vectors +0x00 as, +0x18 ps, +0x30 ab, +0x48 pb (q50, q90, q95, q98 each). ZZWF reads entry+0x18 -> [0x148] BUY
+threshold and entry+0x00 -> [0x150] SELL threshold, i.e. BUY = ps.q*, SELL = as.q* (member order inferred from read order;
+the stores at 0x80ed4 / 0x81402 lea [rbx+0x10] / [r12+0x30] were not traced).
