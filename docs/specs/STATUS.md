@@ -162,6 +162,11 @@ First capture grade, 1202 (engine on the same rings, run_cpp --rings; 121 / 209 
    each is a real logic or input difference.
  - The engine emits 0 on some 09:30:00 rows where PM has a value (zzxc.a, zzqf.*): the output clock at the open is open.
  - The ring feed fixed zzxc.a (.15 -> .998) and moved the zzro columns markedly: feed identity matters.
+Grade rings3 (cb60e92: doubles, exact lookup, ring feed, HS300 filter; verdict float32(engine) == PM), 1202: the 9 start-of-
+day constants zzpe.a-e (zzpe.a = STREVRSL), zzel.a / b, zzop.i / j are EXACT on every matched row (0.999819 = 1 - 250 /
+1382113; 250 PM rows have no engine row). 11 columns >= .999 (also zzvm2 .9997, zzxc.a .9984, zzfe .997); 88 not built.
+Open: a shared zero at the open (zzmh / zzxc.a at 09:30:00, zzqf at 09:30:03: engine 0, PM a value -- the output clock),
+the 250 missing rows, and every other column's remainder.
 ZZOR (families/zzor.hpp, zzor*.a..c), from the relay's closed spec (c34cff6): running mean / sd of today's order prices, zone
 counts per side, (asks - bids) / (asks + bids), a = above mean + sd. Open checks for the capture: whether PM's slot 2 sees
 SH delete records (the engine's order hook does), and the var <= 0 fallback -- both answered by the relay: sd = sign(var) sqrt|var| (var < 0 inverts the band; var NaN, e.g.
