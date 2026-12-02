@@ -8,7 +8,8 @@ One term zzpe: fn (str) = the barra style file (CEDxr4d/sod/barra/<D>_stats.nc; 
 
 ## Ctor
 Opens table T = [this+0x128] from fn; for this stock reads five style exposures (136230 name -> var index, 1362c0 read):
-- [0xf8]  = STREVRS  (short-term reversal)  (string 17ca4c)
+- [0xf8]  = STREVRSL (short-term reversal)  (string 0x17ca49, 8 chars: both ctor sites 0x102a4f / 0x102cb8 do
+  lea rdx,[0x17ca51]; lea rsi,[rdx-0x8]; corrected 2026-12-03 -- the earlier "STREVRS @17ca4c" was a misread)
 - [0x100] = RESVOL   (residual volatility)  (17ca54)
 - [0x108] = MOMENTUM                        (17ca5b)
 - [0x110] = LIQUIDTY                        (17ca64)
@@ -16,7 +17,7 @@ Opens table T = [this+0x128] from fn; for this stock reads five style exposures 
 All five start at 0 (NaN-free) and are never updated during the day.
 
 ## Slot 7 (outputs a..e) = constants
-out = [0xf8], [0x100], [0x108], [0x110], [0x118] → a = STREVRS, b = RESVOL, c = MOMENTUM, d = LIQUIDTY, e = EARNYILD.
+out = [0xf8], [0x100], [0x108], [0x110], [0x118] → a = STREVRSL, b = RESVOL, c = MOMENTUM, d = LIQUIDTY, e = EARNYILD.
 DWORD [0x134] counts calls.
 
 ## Slot 8 (clock gate)
@@ -26,3 +27,7 @@ directly (the same stores, inlined when the vtable slot 7 is not overridden) and
 ## Engine note
 Pure start-of-day inputs: read the five fields from the barra _stats.nc of the configured day (as ZZEL reads SRisk). Same
 stand-in caveat as STATUS.md (1126 barra used for 1127 in the replay).
+
+## Verified 2026-12-03 (1202 capture)
+Field lookup is an exact label match (0x136230 -> 0x8cb60, unordered_map<string, int>::find). Every captured zzpe value equals
+float32 of the barra _exp.nc value (PM's 4D loader stores float32): zzpe.a == float32(STREVRSL) on all sampled stocks.
