@@ -427,7 +427,7 @@ double ratio(const double* v) { return v[0] + v[1] ? (v[0] - v[1]) / (v[0] + v[1
 // One --marks row in mark_keys order; cnt = events per kind with t >= 0.
 // Families HELD until every guessed detail is confirmed from the asm (user, 2026-12-03: "no guesses, just facts"): their
 // columns are NaN (= not built in the grade). Remove a stem here once its confirm-list items are read exactly.
-const char* const held_families[] = {"zzqo", "zzhk", "zzoe", "zzbs", "zzwf", "zzxt", "zzpz",
+const char* const held_families[] = {"zzqo", "zzhk", "zzoe", "zzbs", "zzwf", "zzxt",
                                      // flagged guesses in older families (user 2026-12-03: "flagged guess till solved")
                                      "zzbo", "zzwa", "zzzl", "zzow", "zzhi", "zzpp", "zzuc", "zzro", "zzag", "zzaa", "zzal",
                                      "zzgh", "zzdw", "zzie", "zzxo", "zzyj", "zzlk", "zzfb", "zzui", "zzqf", "zzmh", "zzwj",

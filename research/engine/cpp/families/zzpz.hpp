@@ -5,7 +5,7 @@
 // S1 with S1 = v[0..m), S2 = v[m..n); ind = r >= 2.0; n <= 1: r = 1, ind = 0. bank1[i].push(clk, ind_bid), bank2[i].push(clk,
 // ind_ask); out[2i] = (r_b - r_a) / (r_b + r_a) (sides by member offset, LEVELS.md), out[2i+1] = bank1 decayed sum - bank2 decayed sum; NaN / DBL_MAX -> 0.
 // zzpz.a..d = entry 0 (a, b), entry 1 (c, d). The lag / hl values have no cfg key (relay): private constants zzpz.lag.<i>
-// / zzpz.hl.<i> filled on 97 from the read values; off without them. Slot 5 gate: session windows on rec+0x20 (read); rec+0x20's stamp UNREAD (CRUCIBLE_REC20).
+// / zzpz.hl.<i> (rodata 0x17d330 / 0x17d340, read). Slot 5 gate: session windows on rec+0x20 (read); its stamp = CRUCIBLE_REC20 A/B.
 #pragma once
 
 #include <cmath>
