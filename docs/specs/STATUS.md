@@ -142,6 +142,13 @@ as ZZJX; e = (Ab - As) / F1 guessed). Checked in WSL on hand-worked books / trad
 Standard (user, 2026-12-02): a column is good only if bit-exact vs PM's own values, or close with a sound stated reason;
 everything else is explored to the end. WSL ports / hand cases only prove code == reading. Column truth: research/pm_capture
 (LD_PRELOAD shim on LightGBM's public single-row predict API in the sandboxed PM replay; grade.py -> grade_<D>.tsv).
+ACCEPTANCE (user, 2026-12-03, "按照这个做"), both must pass before calling the reproduction right:
+ (1) final per-column verdict: PM's LightGBM-input capture on 97 graded row by row against our matrix (pm_capture/grade.py,
+     same day, same inputs: the engine reads the same shm rings via run_cpp --rings and the same prod mirror / seed);
+ (2) overall acceptance: with all 209 columns built, our alpha vs PM's on the same replayed day reaches the PM-replay
+     baseline (1130: PM's own replay matched live 96.95 % bit-identical, the residual early in the session and decaying).
+Statistics for "how sure": 0 mismatches over n rows bounds a column's error rate at confidence c by (1-p)^n >= 1-c (one day =
+1.38M rows -> < 6.7e-6 at 99.99 %); coverage needs several capture days chosen for variety (limit / halt / ex-div days).
 ZZOR (families/zzor.hpp, zzor*.a..c), from the relay's closed spec (c34cff6): running mean / sd of today's order prices, zone
 counts per side, (asks - bids) / (asks + bids), a = above mean + sd. Open checks for the capture: whether PM's slot 2 sees
 SH delete records (the engine's order hook does), and the var <= 0 fallback -- both answered by the relay: sd = sign(var) sqrt|var| (var < 0 inverts the band; var NaN, e.g.
