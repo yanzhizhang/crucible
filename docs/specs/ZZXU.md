@@ -33,8 +33,8 @@ Local time of day tod = (rec+0x18 + 28800) mod 86400; skip unless tod >= 34199.9
 2. h = rec+0x78, l = rec+0x80: H = h if H == 0 or h > H (h > 0); L = l if L == 0 or (l > 0 and l < L).
 3. [0x108] = p; Ema@0x160.push(clk, H - L).
 4. Gate: if clk - [0x128] < 60.0 (K 17af80) stop here; else [0x128] = clk.
-5. m = 0.5 * (a + b) (K 176480; a, b = the two touch prices of the record), X = tm * (Ema@0x160 s / w) (0 when w == 0);
-   lo = m - X, hi = m + X.
+5. m = 0.5 * (H + L) (K 176480; the stack temporaries re-stored at 129287-12929e are [rsp+0x10] = H, [rsp+0x8] = L),
+   X = tm * (Ema@0x160 s / w) (0 when w == 0); lo = m - X, hi = m + X. I.e. a SuperTrend on hl2 with an EMA range.
    - p > [0x118]: dir = +1; [0x110] = max([0x110], lo); [0x118] = hi.
    - else p < [0x110]: dir = -1; [0x110] = lo; [0x118] = min([0x118], hi).
    - else (inside): if dir > 0: [0x110] = max([0x110], lo); if dir < 0: [0x118] = min([0x118], hi).
