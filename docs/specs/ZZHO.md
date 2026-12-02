@@ -26,3 +26,16 @@ Reading: time-decayed imbalance between the two sides' aggressive-order activity
 1. Slots 3 / 4 (fills / cancels) effect on the accumulators; whether +0x48 / +0x78 are numerator / denominator (then
    S = ratio) or two activity sums (then S = sum) — rows 70-95 add them.
 2. cfg meaning of [0x158] / [0x160].
+
+## 97 listings 2026-12-03 (partial closure)
+cfg: zzho.hl only (zzho2.hl). Band [0x158] / [0x160]: NOT cfg -- set in the ctor (0xf1142) from a universe-keyed default
+(the ctor's "wrong univ name: {}" string, as ZZWJ); [0x168] = flag byte (0 at ctor).
+Per-side object R (buy = [0x120], sell = [0x108]) carries three decayed counters: base +0x30 (hl +0x38, value +0x48,
+time +0x50), base +0x60 (hl +0x68, value +0x78, time +0x80), base +0x90 (hl +0x98, value +0xa8, time +0xb0).
+Slot 3 (trade, 0xec440, 75 instr): inside the session tod windows, side BYTE rec+0x50 == 1 -> R = [0x120], 0xff -> R =
+[0x108]; clk = trading clock; tail call R+0x90 -> push(clk, 1.0) (K 17c3e0): a decayed TRADE COUNT per side.
+Slot 4 (cancel, 0xed860): side rec+0x50, clk, the same opposite-book band walk as the order slot (best level 0x86cc0 /
+0x86dc0, next 0x86d60, band [0x158] .. [0x158] + [0x160], flag [0x168]) and virtual pushes into the side object.
+Slot 7 reads the +0x48 and +0x78 counters (orders-in-band / all orders as before); the +0x90 trade counter is not in the
+decoded slot-7 rows -- re-check rows 70-95 for a third term. OPEN: slot 2 / 4 push targets (+0x30 vs +0x60) and values,
+the band values for HS300.
