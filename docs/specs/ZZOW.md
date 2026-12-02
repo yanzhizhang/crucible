@@ -1,9 +1,21 @@
-# ZZOW (cte::TermZZOW): output (state partial)
+# ZZOW (cte::TermZZOW): engine spec decoded from the runtime (complete, cfg key of the mode byte to name)
 
-Sources: relay 2026-11-30 (slot 7 0xfdd30, 34 rows); slot 5 (393 rows) not paged. Status: **partial**.
-Slot 7: zero before the open. out = [0x140] / [0x138] (Ema mean; 0 when the weight [0x138] is 0).
-Slot 5 (snapshot; filtered read): two temporary vectors are filled from the book levels of each side (pairs of
-(int count at level-0x30, level index)); per side S = Σ count_i / i (counts weighted by 1 / level distance, via
-cvtsi2sd / divsd), and also per-level terms through plt 0x1bc20 (a libm function; likely log1p or pow). The pushed
-value is x = (S_a - S_b) / (S_a + S_b), Ema@….push(clk, x), so out = EMA of a distance-weighted order-count
-imbalance. Open: plt 0x1bc20's name and the side order.
+Sources: relay 2026-11-30 (slot 7 0xfdd30, 34 rows); 97 listing 2026-12-02 slot 5 0xff310 (395 instr, rows 1-100 paged).
+plt 0x1bc20 = log1p (R_X86_64_JUMP_SLOT log1p@GLIBC_2.2.5, GOT 0x1b7610). Status: **complete**; open only the cfg key
+that sets BYTE [0x158] (read it from the ctor field binding).
+
+## Slot 5 (snapshot)
+Book: copies the level vectors of both sides into two temporaries (levels 0x30 bytes: +0 price, +8 qty, +0x10 int
+order count). V_A = side at book+0x10 (bids), V_B = side at book+0x28 (asks), in book order (i = 1 is the best level).
+Mode BYTE [0x158]:
+- 0: S = sum_{i=1..n} count_i / i      (cvtsi2sd of level+0x10)
+- 1: S = sum_{i=1..n} log1p(qty_i) / i  (level+8)
+x = (S_B - S_A) / (S_A + S_B) = (S_ask - S_bid) / (S_bid + S_ask); Ema@0x128.push(clk, x) (tail 0x1329d0).
+A side with no levels skips its loop (S = 0), so one empty side gives x = +-1; both empty -> 0/0 (NaN, then the Ema push
+of NaN is a no-op: 0x1329d0 starts with ucomisd x,x / jp).
+Another path (ff905..ff91b) pushes x = 0 into Ema@0x128 (the pre-open / empty-book branch).
+
+## Slot 7 (output)
+Zero before the open. out = [0x140] / [0x138] (Ema mean; 0 when the weight is 0).
+Reading: EMA of a depth-weighted (1 / level) order-count (or log-qty) imbalance, positive when the ask side is heavier.
+Caution: the A = bids / B = asks assignment follows the copy order (book+0x10 first); check the sign against the capture.
