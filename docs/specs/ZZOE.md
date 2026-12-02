@@ -13,3 +13,16 @@ direction indicator, decayed to now and capped at 5 in slot 7.
 Open: the reference table / field names behind [0x158] and DWORD [0x108] / [0x10c].
 
 K 17cee0 = -5.0 (97 rodata, 2026-12-02): out = min(V_now, 5.0) when V_now > -5.0, i.e. effectively clip to [-5, 5].
+
+## Slot 2 exact (97 listing 2026-12-03, 0xfdad0, 137 instr) -- supersedes the slot 2 reading above
+Same skeleton as ZZSO slot 2 (see ZZSO.md "Slot 2 exact"); cfg keys zzoe.lsq -> DWORD [0x108], zzoe.lvlId -> DWORD [0x10c] (N),
+zzoe.hl (Ema@0x118). Grid [0x150..0x158] and side tables [0x168] (SELL) / [0x180] (BUY) as in ZZSO (universe default).
+1. Session tod windows on t = rec+0x18. clk = 0x132aa0(rec+0x20); grid cursor DWORD [0x148] advanced while clk > grid[cur+1].
+2. Either table empty -> return. Side BYTE rec+0x41: 1 -> BUY table, 0xff -> SELL table, other -> return. Entry = table + 0x38*cur.
+3. ob = [[this+0xf8]+0x48]; null -> return. c = DWORD [ [[ob+0x30]+0xf0] + 4 ] (an int inside the object next to the two
+   side level maps [ob+0x30]+0xf8 / +0x100 used by the mid helper 0x1337e0; meaning OPEN -- likely a level/depth count).
+4. q by lsq: 50 -> +0x18, 90 -> +0x20, 95 -> +0x28, other -> +0x30. Require q > 0.0 (K 174a08) and qty rec+0x38 > q.
+5. Gate: proceed if N >= c, or if N < 0; otherwise return (no push).  (No price band here -- that is the ZZSO difference.)
+6. Push +1.0 (BUY) / -1.0 (SELL) into Ema@0x118 at clk.  Non-qualifying orders push nothing.
+Slot 7 unchanged: decayed value, clip [-5, 5] (see above).
+Open: meaning of c (step 3); universe-default table contents (shared with ZZSO).
