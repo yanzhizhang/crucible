@@ -77,3 +77,30 @@ summed in three consecutive windows S1 (oldest), S2, S3. ASK vector [0x170]: S1 
 else xmm13 = 0 (0x1320e0 path). BID vector [0x158] (block 0x131df0..0x131f58): the same rising test -> xmm9 = 1.0 / 0.
 x1 = (xmm9 - xmm13) / (xmm9 + xmm13) = (bidUp - askUp) / (bidUp + askUp): +1 only bids rising, -1 only asks rising,
 0 both, NaN (no push: the jp / DBL_MAX guard skips) when neither. Falling windows play no role in x1.
+
+## Slot 5 bank-1 / bank-2 inputs -- instruction-level read (97, 2026-12-03, 0x131580..0x131b32, 0x131c00..0x131fd5, 0x1320e0, 0x1321c0..0x13235c). FACTS ONLY; supersedes the "H EMA set" and "touch vector = best price" text above (both were wrong).
+Members: ring of 50 snapshots (index (c + 50 - k) mod 50, c = DWORD [0x188]; imul 0x51eb851f / 0x32). Matrices of ring rows (10 levels
+each, +0x00..+0x48): [0xf8] bid price, [0x110] ask price, [0x128] bid qty, [0x140] ask qty. xmm4 = bid level-0 price of the current
+ring row, xmm5 = ask level-0 price of the current ring row (0x131586 / 0x13158b). Tolerance K 176b00.
+[0x190..0x198] = int vector of LAGS L_i (one per entry i; = cfg <term>.btsList.i -- binding by name UNREAD, order matches).
+For each entry i (r13 = 0 .. count-1), every snapshot:
+ 1. clear the two vectors V_bid = [0x158..0x168], V_ask = [0x170..0x180].
+ 2. if L_i <= 0: no search. Else BID walk (only if xmm4 > 0): k = 1, 2, ...: row = ring (c + 50 - k) mod 50; find the level j (0..9, first
+    in order) with |xmm4 - bidPrice[row][j]| < tol; if found: V_bid.push_back(bidQty[row][j]) and continue while k <= L_i; if no level
+    matches: stop. ASK walk (only if xmm5 > 0): the same with askPrice [0x110] / askQty [0x140] -> V_ask.
+    (Whether row (c - 1) is the current snapshot or the previous one depends on where c advances: UNREAD.)
+ 3. Per side with n = len(V) > 2: m = n / 3 (int); three consecutive window sums S1, S2, S3 over the vector (S1 = first m entries =
+    nearest k, ... -- window ORDER vs k: read as consecutive thirds of the vector; exact start index UNREAD) .
+    ASK: askUp = 1 iff S2 > S1 and S3 > S2 (strict, 0x131d9e / 0x131da9); askDown = 1 iff NOT(S1 < S2) and NOT(S3 > S2)
+    (0x131dc7 / 0x131de0 cmpnlesd + blendvpd). n <= 2 -> both 0.
+    BID: bidUp (xmm9) / bidDown (xmm10) from the same structure (0x131f8e..0x131fcf: comisd / cmpnltsd / cmpnlesd + blendvpd);
+    register-to-window mapping on the bid side not traced instruction by instruction: UNREAD (structure identical).
+ 4. x1 = (bidUp - askUp) / (bidUp + askUp)   (0x131aca..0x131af9: xmm9, xmm13)
+    x2 = (askDown - bidDown) / (askDown + bidDown)   (0x131678..0x131694: xmm11, xmm10)
+    NaN (0/0) or |x| > DBL_MAX -> x := 0 and STILL pushed (0x131b03 jp -> 0x131b27 xmm1 = 0; 0x131699 jp -> 0x131ba0 xmm1 = 0).
+ 5. bank1[i] = object at [0x1a8] + 48 i, bank2[i] = object at [0x1c0] + 48 i (0x30-byte objects, vtable at +0). push(clk = xmm8, x):
+    inlined when the vtable push == 0x1329d0: t' = max(clk, t_+0x20); age = (t' - t) / hl_+0x08; age >= 20 -> w = 0, else w from
+    0x131fe0 (exp path, not re-read: UNREAD, assumed 2^-age as 0x1329d0); s' = s*w + x (|s'| < 1e-10 -> 0), n' = n*w + 1; t = t'.
+    Otherwise the virtual push is called (0x131b38 / 0x131bb5) with the same (clk, x).
+OUTPUT (slot 7): <term>.i.a = bank1[i] s decayed to now, <term>.i.b = bank2[i] s decayed to now (decayed SUM, not s / n).
+cfg: <term>.hls.i = the bank objects' hl (+0x08) -- binding UNREAD; <term>.btsList.i = L_i (lag depth of the walk).
