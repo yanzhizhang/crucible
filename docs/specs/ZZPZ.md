@@ -47,3 +47,15 @@ windowed sums, ratios clipped at 2). State: 10-snapshot x 10-level ring (slot 5)
 OPEN (not chased): bank a vs b inputs (same open item as ZZYG x1 / x2), the 4 hl values (cfg), whether E is the decayed
 sum or the mean (ZZYG slot 7 outputs the decayed sum).
 INPUTS: runtime-only (10-level snapshot ring; cfg hl list).
+
+## Slot 7 rows 330-463 -- instruction-level facts (97, 2026-12-03); registers set before row 330 marked UNREAD
+Loop over entries i (rbp = 48 i): bank1[i] = [0x1a8] + 48 i pushed (inlined 0x1329d0 copy, devirtualised by vtable compare) with
+x = xmm8 at clk = [rsp+0x10]; bank2[i] = [0x1c0] + 48 i pushed with x = xmm6 at the same clk (s' = s*w + x, n' = n*w + 1,
+t' = max(clk, t), 20-half-life cutoff, |s'| < 1e-10 -> 0).
+out[2i] (0x10b6ab..0x10b700, index r13d = 2i): (xmm2 - xmm5) / (xmm2 + xmm5); NaN (jp 0x10c963) / |.| > DBL_MAX -> replacement
+register rdi (= xmm4 bits). out[2i+1] (0x10b706..0x10b7cd): bank1[i].s and bank2[i].s are each decayed to clk ([+0x20] t,
+[+0x18] s, [+0x08] hl; branches 0x10c01e / 0x10bfe8 for the exp), then out = s1_dec - xmm4 * s2_dec (mulsd xmm2,xmm0 /
+subsd xmm1,xmm2 with xmm0 = xmm4); same NaN / DBL_MAX replacement.
+UNREAD (set before row 330): xmm8 / xmm6 (the pushed x1 / x2 -- expected to be ZZYG's per-lag up/down imbalances, NOT verified
+here), xmm2 / xmm5 (operands of out[2i]), xmm4 (the coefficient / replacement value). Model columns zzpz.a..d = out[0..3] =
+(entry 0: out[0], out[1]), (entry 1: out[2], out[3]).
