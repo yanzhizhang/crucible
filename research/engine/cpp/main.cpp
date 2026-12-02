@@ -388,6 +388,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : zzko::out_names()) k.push_back(nm);  // ZZKO / ZZOW (families/zzko.hpp)
     for (const auto& nm : zzuc::out_names()) k.push_back(nm);  // ZZUC / ZZHX.d (families/zzuc.hpp)
     for (const auto& nm : zzbo::out_names()) k.push_back(nm);  // ZZBO (families/zzbo.hpp)
+    for (const auto& nm : zzts::out_names()) k.push_back(nm);  // ZZTS (families/zzts.hpp)
   // ZZRG / ZZZS (families/zzrg.hpp)  // ZZGH slot 7 (families/zzgh.hpp)  // ZZJX / ZZSF (families/zzjx.hpp)  // ZZYJ / ZZLK (families/zzyj.hpp): book vs ZZUG band  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
@@ -456,6 +457,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     o = std::get<zzko>(st.fams).outputs(o, tm);
     o = std::get<zzuc>(st.fams).outputs(o, tm);
     o = std::get<zzbo>(st.fams).outputs(o, tm);
+    o = std::get<zzts>(st.fams).outputs(o, st, tm);
     *o++ = std::get<zzxu_pm>(st.fams).mh_out(tm);  // ZZMH from the carried PM Ema (families/zzxu_pm.hpp), not the rule
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);
