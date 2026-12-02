@@ -119,10 +119,13 @@ ZZXO (families/zzxo.hpp, output zzxo): -(sum i x_i) / (sum x_i) over the last n 
 sum, window completed with yesterday's zzxo.r.* tail (seed.bin). Guessed: w = 10 s, n = cfg zzxo.blen (default 30), the
 sentinel flag from cfg zzxo.dump. Both checked in WSL (ZZDW hand-worked, ZZXO vs a Python port, 2009 values) exact.
 Relay asm (2026-12-02): ZZPP's ZZQI fields are ab, a, b, cd, c, d (the guess, now confirmed). ZZXO: n = 30 hard-coded, cfg blen
-= the bin width w (the engine now reads it), the sentinel flag is never set. ZZXC F1 / F2 = q / n; ZZQO f = q; ZZIE Hi = m (Lo
-open, taken as s); ZZLK binds a whole-day mean of a 2-character ZZUG key (open; the engine's s / m guess stands).
+= the bin width w (the engine now reads it), the sentinel flag is never set. ZZXC F1 / F2 = q / n; ZZQO f = q; ZZIE Hi = m, Lo = s
+(both confirmed); ZZLK binds a whole-day mean of a 2-character ZZUG key (open; the engine's s / m guess stands).
 ZZIE (families/zzie.hpp: zzie*.a..c, ptb = qty weights) and ZZXC (zzxc.a..f; interval reset on each scored-window snapshot,
 as ZZJX; e = (Ab - As) / F1 guessed). Checked in WSL on hand-worked books / trades: exact.
+Standard (user, 2026-12-02): a column is good only if bit-exact vs PM's own values, or close with a sound stated reason;
+everything else is explored to the end. WSL ports / hand cases only prove code == reading. Column truth: research/pm_capture
+(LD_PRELOAD shim on LightGBM's public single-row predict API in the sandboxed PM replay; grade.py -> grade_<D>.tsv).
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.

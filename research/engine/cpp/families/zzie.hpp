@@ -1,7 +1,7 @@
 // ZZIE (docs/specs/ZZIE.md) and ZZXC (docs/specs/ZZXC.md).
 // ZZIE a / b / c: resting orders of the first lvlId levels bucketed by age against yesterday's ZZQI thresholds at the current
 // minute (Lo = [0x118], Hi = [0x11c] = 'm'), (B - A) / (A + B) per bucket, A = bids (+0x10), B = asks; weight 1 per order, or
-// the order's remaining qty when cfg <name>.ptb is 1 (zzie2..zzie5 have ptb). Guessed: Lo = 's'; ages in exchange seconds.
+// the order's remaining qty when cfg <name>.ptb is 1 (zzie2..zzie5 have ptb). Lo = 's' (asm-confirmed). Guessed: ages in exchange seconds.
 // ZZXC a..f: per-interval trade counts / qty / amount by side since the previous output call, against yesterday's ZZXC q / n
 // (F1 = q, F2 = n). PM resets the interval inside its output call; here the call happens on every snapshot of the scored-row
 // window (as ZZJX) and the outputs are cached. Guessed: e = (Ab - As) / F1.
