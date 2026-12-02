@@ -64,3 +64,18 @@ Slot 7 rows 1-200 facts (2026-12-03): clk = lunch-free clock ([rsp+0x10]); ring 
 row_b from [0xf8] (bid px), [0x128] (bid qty), [0x110] (ask px), [0x140] (ask qty) (px must be > 0); appends bid qty -> V_bid
 [0x158], ask qty -> V_ask [0x170] (one entry per slot-7 call, i.e. per output event); if L_i > 0 a level-match walk follows
 (0x10b240.., tolerance K 176b00, same pattern as ZZYG). Walk direction / appended values / window tests: UNREAD (next read).
+
+## ZZPZ output formula -- instruction-level facts (97, 2026-12-03: 0x10b4fb..0x10b54a, 0x10bdff..0x10bef5, 0x10befa..0x10bfe3, 0x10b6ab..0x10b7cd)
+K 17af90 = 2.0, K 17afa0 = ln 2, K 17aa30 = -0.0 (sign mask), K 17aa40 = 1.0; xmm4 = 0.0 throughout (pxor at 0x10b0f3).
+Per entry i, at every slot-7 call:
+ - per side (V_bid [0x158], V_ask [0x170], n = len): if n > 1: m = n >> 1; S1 = sum v[0 .. m), S2 = sum v[m .. n) (odd leftover
+   included, 0x10bfbc / 0x10becc); r = S2 / S1; ind = [r >= 2.0] (cmpnlesd 2.0, r -> blendvpd; i.e. 0 when r < 2, else 1).
+   if n <= 1: r = 1.0, ind = 0.   Bid: r_b = xmm5, ind_b = xmm6.  Ask: r_a = xmm2, ind_a = xmm8.
+ - bank1[i] ([0x1a8] + 48 i).push(clk, ind_a); bank2[i] ([0x1c0] + 48 i).push(clk, ind_b)  (inlined 0x1329d0 copy).
+ - out[2i]   = (r_a - r_b) / (r_a + r_b)          NaN / |.| > DBL_MAX -> 0 (rdi = bits of xmm4 = 0.0)
+ - out[2i+1] = bank1[i].s * w1 - bank2[i].s * w2  (each decayed to clk: w = 2^-age, 0 when age >= 20 (xmm4 default), 1 when
+               clk <= t); same NaN / DBL_MAX -> 0.
+ => zzpz.a = out[0], zzpz.b = out[1] (entry 0), zzpz.c = out[2], zzpz.d = out[3] (entry 1).
+V contents: first element appended per call = level-0 qty of row_b = (prev - L_i + 10) mod 10; with L_i > 0 the walk appends the
+qty at the matching level of further rows (level match, tol K 176b00). UNREAD: whether V is cleared per call or persists across
+calls (rows 450-554 trim / re-append), the walk's reference price and direction.
