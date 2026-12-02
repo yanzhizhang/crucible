@@ -86,3 +86,14 @@ Per output k (r14 index; L_k = DWORD [0xf8][k] = zzwj.lb.k; window object r12 = 
   M = max(r15 = 0.0, max over a copy of the ring) (maxsd loop 0x129900..).
   out[k] = (xmm0 - xmm4) / M  ([rsp+0x10] = xmm4, [rsp+8] = xmm0 saved at 0x12989e / 0x1298a4 and reloaded after the copy),
   NaN / |.| > DBL_MAX -> 0.0.
+
+## Slot 5 + side pairing -- facts (97, 2026-12-03: slot 5 0x128790..0x128cbd, slot 7 0x129576..0x129719)
+SLOT 5: time = rec+0x20; tod < 34199.99999 -> return, then the 41550 / afternoon tests (0x1287e6..0x128a1e): ring write IS gated
+by the session tod windows on rec+0x20. c = DWORD [0x198] read at 0x128806; row c written; [0x198] = (c + 1) mod DWORD [0x110]
+at 0x128cb7 (end). So slot 7's now = (c + N - 1) mod N = the latest written snapshot.
+COPY (level object L = [rec+0x48], 10 levels, zero-filled beyond the record's level count DWORD [L]):
+  [0x138] row <- L+0x08 array,  [0x168] row <- L+0x38 array,  [0x180] row <- L+0x20 array,  [0x150] row <- L+0x50 array.
+SLOT 7 PAIRING (one instruction at a time): xmm4 = case-split sum over PRICES [0x138] with QUANTITIES [0x168] (0x129628..0x1296fe,
+equal-price branch 0x1295b4..0x1295ce); xmm0 = over PRICES [0x150] with QUANTITIES [0x180] (0x1295d2..0x129607).
+=> xmm4 side = (price L+0x08, qty L+0x38); xmm0 side = (price L+0x50, qty L+0x20). out = (xmm0 - xmm4) / M.
+Bid / ask naming follows the L layout (the same rec+0x48 arrays ZZPZ / ZZYG copy as +0x08 / +0x38 / +0x20 / +0x50).
