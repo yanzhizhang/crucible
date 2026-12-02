@@ -217,7 +217,7 @@ def load_tables(date: int, prod: Path) -> tuple[list[tuple[str, list[float], lis
             notes.append(f"table {name}: {p} ({len(v)} stocks, {len(lab)} rows x {len(fields)} fields)")
         else:
             notes.append(f"table {name}: MISSING {p}")
-    for name in ("ZZAC",):  # samplerR parquet tables (D-1 folder), ZZSO / ZZOE order-size quantiles
+    for name in ("ZZAC", "ZZCR"):  # samplerR parquet tables (D-1 folder): ZZSO / ZZOE quantiles, ZZWF thresholds
         t, n = samplerR_table(name, date, prod)
         notes.append(n)
         if t is not None:
@@ -245,6 +245,9 @@ def samplerR_table(name: str, date: int, prod: Path):
         return None, f"table {name}: MISSING samplerR before {date} under {root}"
     df = pl.read_parquet(root / days[-1] / "samplerR.parquet")
     fields = [c for c in df.columns if c not in ("sid", "rec_epoch")]
+    if "rec_epoch" not in df.columns:  # per-stock, no time axis (ZZCR): one row at clock 0
+        v = {int(r["sid"]): np.array([[float(r[f]) if r[f] is not None else np.nan for f in fields]]) for r in df.iter_rows(named=True)}
+        return (name, [0.0], fields, v), f"table {name}: {root / days[-1]} ({len(v)} stocks, no time axis, {len(fields)} fields)"
     ep = df["rec_epoch"].to_numpy().astype(np.float64)
     ep = ep / 1e9 if np.nanmax(ep) > 1e12 else ep
     cst = dt.timezone(dt.timedelta(hours=8))

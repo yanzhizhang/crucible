@@ -122,7 +122,8 @@ struct tape {
     double lm = qnan, sp_hi = qnan, sp_lo = qnan, c_high = qnan, c_low = qnan;  // narrower ranges: snapshot prices (session / day), session trades
     double ch_h = qnan, ch_l = qnan;  // zzeg.c: the previous 3 trading days' snapshot high / low (chan.bin)
     double snap_px = qnan, snap_prev = qnan, trade_px = qnan, trade_prev = qnan;
-    double trade_vol = qnan;  // the last trade's qty as recorded (rec+0x40), not amt / px
+    double trade_vol = qnan;
+    double tr_bno = 0, tr_ano = 0;  // the last trade's bid / ask order numbers (rec+0x30 / +0x28)  // the last trade's qty as recorded (rec+0x40), not amt / px
     double bid = qnan, ask = qnan, mid = qnan, hi_f = qnan, lo_f = qnan;
     double raw_hi = 0, raw_lo = 0, raw_op = 0;  // the last snapshot's high / low / open exactly as recorded (0 kept)
     double bid_q = qnan, ask_q = qnan;  // level-1 sizes of the last snapshot (NaN = the source has none)
