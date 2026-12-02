@@ -90,3 +90,7 @@ Session tod gate on the slot-7 time (fmod 86400 + windows); clk = 0x132aa0(t). I
  out = (S_buy - S_sell) / (S_buy + S_sell)   (0xee092 xmm2 = S_buy; subsd xmm2,xmm3; addsd xmm3,xmm0; divsd) -> [0x138] and out[0];
  NaN (0/0) -> 0 path. The +0x90 trade counter and [0x150] are not read by slot 7.
 So zzho = imbalance of decayed band-weighted order+cancel activity, BUY minus SELL (R2 = [0x120] = side 1 = buy, per slots 2 / 4).
+FLAG / TIME (facts, 97 2026-12-03): slots 2 and 4 each call 0x132aa0 on the record time (slot 2: 0xedc3b, 0xedd4f, 0xede84; slot 4:
+0xed902, 0xed970, 0xed998) right before the push (call / jmp rax), so the pushed time is the TRADING CLOCK (0..14400), same as
+slot 7's clk -- not the raw epoch. Flag BYTE [0x168] is cleared to 0 at the start of each walk (slot 2: 0xedcae, 0xeddae; slot 4:
+0xed9d7, 0xeda8f) and tested inside the loop -> it only stops the CURRENT walk.
