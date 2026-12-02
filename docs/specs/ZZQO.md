@@ -53,3 +53,7 @@ f = field DWORD [0x1a0] via 0x1362c0; out+0x20 e = [0x108]-[0x110]; out+0x28 = (
 jmp 0x109199 -> the SAME zeroing block ([0x158]=[0x110]=0, [0x170..0x178], [0x148..0x150], [0x128..0x130], [0x100..0x108] = 0).
 => the interval set is reset AFTER EVERY OUTPUT (both paths). zzqo.e = sum q*p (non-0xff-side records) - sum q*p (0xff side) since
 the previous output call. Slot 8 (0x109320: fmod time test, DWORD [0x1a8] += 1) zeroes the same set too (rows 87-92).
+LISTS CONFIRMED (book code 0x890a0..0x89170 / 0x89430..0x894b5, facts): obj = [impl+0xf0]; per affected order the book appends the
+order object pointer (from 0x84a50) to obj+0x48 when BYTE [obj+0x28] == 0, else to obj+0x90 (push_back: end +0x50 / +0x98, cap
++0x58 / +0xa0). The lambda reads q = e+8, p = e+0x10 of those order objects. Which event pushes (fills vs new) depends on the
+caller of 0x890a0 / 0x89430 (not traced); the side split is the byte [obj+0x28].

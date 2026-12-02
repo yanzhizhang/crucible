@@ -26,3 +26,9 @@ zzoe.hl (Ema@0x118). Grid [0x150..0x158] and side tables [0x168] (SELL) / [0x180
 6. Push +1.0 (BUY) / -1.0 (SELL) into Ema@0x118 at clk.  Non-qualifying orders push nothing.
 Slot 7 unchanged: decayed value, clip [-5, 5] (see above).
 Open: meaning of c (step 3); universe-default table contents (shared with ZZSO).
+c CONFIRMED (book code 0x88230..0x88299, 2026-12-03, facts): impl = [ob+0x30]; r15 = [impl+0xf0] (the "last event" object),
+r14 = [impl+0xf8] (a side level map; this block uses +0xf8 only -- the twin for +0x100 not read). ebx = 0, step the map's levels
+(_Rb_tree_increment) adding 1 per step until a level's price equals the record price [rsp+8] (ucomisd equal, 0x88272); not found
+-> ebx = -1 (0x8828a). DWORD [r15+0x4] = ebx (0x88299). So c = 0-based level index of the record's price on that side's map
+(-1 = price not in the book). Elsewhere c is reset to 0 (0x89163). ZZOE gate "N < 0 or N >= c": the order's price is within the
+first N+1 levels (index <= N) or is a new price level.
