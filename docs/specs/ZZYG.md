@@ -66,3 +66,9 @@ STATE (slot 5, per snapshot, session windows): best bid / best ask appended to v
 OPEN (not chased): exact numerator / sign of x1, the A / B of x2, how btsList bounds the vectors, the 1e-5 level-match
   index (rows 415-559) -- whether it feeds x1 or is bookkeeping.
 INPUTS: runtime-only (snapshot best bid / ask; cfg lists hls / btsList).
+BANK 2 input (slot 5 rows 262-400, 2026-12-03): a third EMA set H = [0x190..0x198] (0x28-byte entries: hl +0x08, weight +0x10,
+  sum +0x18, time +0x20; t' = max(clk, t), shared rule) is updated every snapshot with values taken from the current ring row
+  (xmm5 = [row of [rbx+0x...]] first level, xmm4 = the other side's first level -- read as best bid / best ask level QTY,
+  flag); while looping over H two accumulators are built (xmm11 = A, xmm10 = B: per-entry decayed means of the two sides);
+  then x2 = (A - B) / (A + B) (NaN / DBL_MAX masked) and every bank-2 entry ([0x1c0]) gets push(clk, x2).
+  So <term>.i.b = decayed sum (hl_i) of the touch-qty imbalance (A - B) / (A + B) of the H EMAs. Sign / which side is A: OPEN.
