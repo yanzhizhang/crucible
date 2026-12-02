@@ -65,3 +65,15 @@ BAND CONSTANTS (ctor 0xf1190..0xf11e0, facts): [0x160] = K 17c3e8 = 0.1 (8-byte 
 movapd xmm0,[17c3e0] (16 bytes: 1.0, 0.1) -> movups [rbp+0x150] at 0xf11e0, so [0x150] = 1.0 and [0x158] = 0.1.
 Band test x - [0x158] <= [0x160] therefore uses start 0.1, width 0.1 (units of x still UNREAD: walked distance in price vs levels);
 [0x150] = 1.0 role UNREAD. No cfg / universe table involved (cfg has hl only).
+
+## Slot 4 band loop -- facts (97, 2026-12-03, 0xed8f9..0xedb99) -- supersedes "x - [0x158] <= [0x160]" and the NaN-push reading
+p = the cancel record's price (xmm0), x = 1.0 (K 17c3e0, a code constant; [0x150] is NOT read by slot 4). Side BYTE rec+0x50:
+ side 1: level = 0x86cc0(ob, 0) = best ASK; loop: if BYTE [0x168] != 0 -> exit; if ask_px >= p -> exit; x -= [0x158] (0.1);
+         if x < [0x160] (0.1): BYTE [0x168] = 1; level = 0x86d60(level) (next ask level, outward); repeat.
+ side 0xff: the same on the BID map (0x86dc0(ob, 0)), exit when p >= bid_px (comparison reversed, 0xedad1).
+On exit: R.push(rec+0x18 time, x) with R = [0x108] / [0x120] by side, into R+0x60 (tail jump through the object's push).
+So x = 1.0 - 0.1 * k, k = number of opposite-side levels priced strictly beyond the cancel price (ask < p for a side-1 cancel,
+bid > p for a side-0xff cancel), and the walk stops once x < 0.1 (k >= 10, flag set). x = 1.0 when the best opposite level is
+already >= p (k = 0). The NaN (K 17aa20) default applies only when the book / ob pointer is null.
+OPEN: slot 2 (new orders -> R+0x30) presumably mirrors this (not re-read); [0x150] = 1.0 role (not used in slot 4); the 0xff branch
+was read only at its two distinguishing instructions.
