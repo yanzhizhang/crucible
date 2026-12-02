@@ -1,8 +1,7 @@
 // ZZTS (docs/specs/ZZTS.md, slot 3 exact cedd207): in-session buy / sell trade notional against yesterday's profile.
 // Slot 3: a = price * qty (skip NaN / 0); TOT += a always; inside the local session windows side 1 -> BUY += a, side -1 ->
 // SELL += a. Slot 7 (t <= 0 -> 0): dump mode (cfg zzts.dump != 0) -> (BUY - SELL, BUY, SELL, TOT) then zeroed; normal ->
-// (BUY - F1) / F2, F1 / F2 = ZZTS samplerS "q" at the current row and the row before it (GUESSED: F2's row; 0 when F2 is 0
-// / NaN). On when the ZZTS table is loaded.
+// (BUY - q) / q with q = ZZTS samplerS "q" at the current row (0 when q is 0 / NaN), no reset. On when the table is loaded.
 #pragma once
 
 #include <cmath>
@@ -57,8 +56,8 @@ struct zzts : family {
             return o;
         }
         const long r = static_cast<long>(tb->row_at(tp.book.now_s));
-        const double f1 = tb->at_row(tp.sid, fq, r), f2 = tb->at_row(tp.sid, fq, r > 0 ? r - 1 : 0);
-        *o++ = (f2 == 0 || std::isnan(f2)) ? 0.0 : (buy - f1) / f2;
+        const double q = tb->at_row(tp.sid, fq, r);  // one seek, "q" read twice (0x117768..0x1177dd): F1 = F2
+        *o++ = (q == 0 || std::isnan(q)) ? 0.0 : (buy - q) / q;
         return o;
     }
 };
