@@ -1,0 +1,94 @@
+# Running PM's exec runtime (policyserver_bin + libCtePolicyBTE.so) on 97
+
+How PM's own factor+model runtime is replayed on 97 to get ground truth, and every quirk found doing it. Procedure only:
+no config values (half-lives etc. live in the private runtime_consts.tsv on 97) and no credentials. Sources: the replays of
+2026-11-28 (1127, docs/reports_97/exec_replay_plan.txt), 2026-12-01 (1130) and 2026-12-02 (1202).
+
+## Ground rules
+- Running it needs the user's yes (given for sandboxed replays; each new kind of run, e.g. the capture shim, asked again).
+- Always a COPY: /work/pmrun/<D>/ (exec copy + its own cfg.json + out/). Never edit /work/exec: the user edits
+  /work/exec/cfg.json for their own runs (e.g. its date was set to the next day on 2026-12-02).
+- Sandbox: `unshare -n` (no network), loopback brought up inside (`/usr/sbin/ip link set lo up`), every path under
+  /work/pmrun/<D>, the whole run under `flock /work/locks/heavy.lock` (tickaudit and praxis take the same lock).
+- Never print *.json5, policyserver.xml's `auth=` value or anything from mysql.xml; mask auth / key / passw / secret /
+  token. No raw dumps leave the VDI: send counts, summaries, statistics.
+- 97 is a Docker container: only /work persists (2026-11-30: root recreated; 2026-12-02: /work/crucible_data and
+  /work/pmrun were wiped too). Before planning a run, check the inputs actually exist.
+
+## The package (/work/exec)
+boot_bte.sh, cfg.json, config/ (BTE_MD.xml, futuresinfo.csv), lib/, libCtePolicyBTE.so, mysql.xml, policyserver.xml,
+policyserver_bin, signal.json, tradinghour.xml.
+- policyserver.xml: md type "bte" (config ./config/BTE_MD.xml); policy "cte" = libCtePolicyBTE.so, autostart,
+  config_path ./cfg.json.
+- boot_bte.sh = `LD_LIBRARY_PATH=./lib ./policyserver_bin`. Copies may lose the exec bit: chmod +x in the copy.
+- ldd: libqtapi.so and libstdc++.so.6 come from ./lib (the bundled libstdc++ matters).
+
+## Market data: the shm rings, not cfg's streams
+- The runtime reads the DataYes shm rings named in BTE_MD.xml: /mnt/huge/datayes_shares(_buffer) and
+  /mnt/huge/datayes_shares_order_transaction(_buffer) (read-only hugetlbfs on 97). It NEVER opens cfg.json's 9 `.mp`
+  streams; those only describe PM's recording.
+- The rings hold ONE trading day and restart from slot 0 each day: a day can only be replayed while it is still in the
+  rings (before the next day's feed overwrites them). 97's rings carry the same feed as 224's: never copy 224's rings.
+- BTE_MD.xml arranges by local (receive) time, speed 0 (as fast as possible).
+
+## cfg.json and the date
+- prod_root points at PM's prod tree (on 97: the copied subset); univ HS300; regressor = 3 LightGBM fits x 4 session
+  sub-models (model month = tk5m/<YYYYMM>); featFile = lgb_fn_v1_209_cte.csv (Column_i = data row i, the file has a
+  header line).
+- cfg "date" selects every dated input, with sod naming: loadCpFile = h/HS300/sod/p1_intrading_dcp/<date>.jz = the
+  END of the previous trading day (on 224 a symlink to ../../p1_intrading_dcp/<prev>.jz); hstats/sod/HS300/<FAM>/<date>/
+  samplerS.nc and CEDxr4d/sod/barra/<date>_*.nc hold the previous day's data under the day's name;
+  CEDxr4d/daily/<date>_SOD.nc holds the day itself.
+- PM's live cfg can be stale: on 2026-12-02 the live run still had date 20261201, so the 1202 alpha was written to
+  /tmp/o/sig/20261201/alpha.parquet, seeded from the end of 1130 (there was no end-of-1201 dcp). To reproduce a live day,
+  replay with the SAME (stale) date the live run used, not the calendar date.
+- dumpCpFile is "" in PM's cfg: a replay writes NO end-of-day state. A dump.jz found next to a replay equals the LOADED
+  state (end of D-1), not end of D (md5-verified on 1127). Per-term loadCp / dumpCp flags pair with the .jz.
+
+## Inputs to stage (from 224 prodfiles, read-only, each copy with the user's yes)
+Found originally by strace ENOENT loops on a dry run; rsync -L (224 uses symlinks).
+- the seed .jz (above); models tk5m/<YYYYMM>/lgb/livev1_fit{1,2,3}/model_s{1..4}.txt + the featFile;
+- hstats/sod/HS300/<FAM>/<date>/samplerS.nc for every family the cfg names (ZZAL ZZDS ZZGW ZZHL ZZMS ZZQI ZZQO ZZSQ
+  ZZTS ZZVC ZZWA ZZXC ...), ZZUG/<date>/samplerSS.nc (note: samplerSS, the daily cube zzyj / zzxt / zzlk read), samplerR
+  (ZZAC, ZZCR, ZZAL);
+- CEDxr4d: index/<date>.nc, sod/barra/<date>_{stats,exp}.nc (also _cov / _fret / _rate exist), daily/<date>_SOD.nc,
+  daily/p1..p10/<date>_{SOD,EOD}.nc (symlinks to earlier days on 224), 1min_src/p1..p10/<date>.nc,
+  index/daily_eod/p1..p3, index/1min_src/p1..p3.
+- Stand-ins change the result: the 1127 replay used 1126's barra under 1127's names (corr 0.9856 vs live instead of
+  ~0.9999). Record every stand-in with the run.
+
+## Running
+1. Copy /work/exec to /work/pmrun/<D>/exec, set the copy's cfg.json paths to the staged inputs and its date (see above).
+2. In `unshare -n`: lo up; a dummy listener for the signal sender (signal.json: tcp 127.0.0.1:19845, need_connect true):
+   `ncat -lk 127.0.0.1 19845 > /work/pmrun/<D>/signals.bin &`; then `TZ=Asia/Shanghai` boot_bte.sh from the copy.
+3. Expect: ~20 worker threads (~2000 % CPU), about 7.5x real time; "send to chrono failed!" on signal sends with the dummy
+   peer (harmless); "[ERR] Global trading day cannot be initialized! []" (non-fatal, the calendar comes from mysql, which
+   the sandbox blocks and the HS300 policy never needs: no lib imports qtapi::IKBarSeries); it ends with "Offline
+   simulation finished, stopping ...". out/alpha.parquet is written only at the end.
+
+## Output and how good it is
+- out/alpha.parquet: sid, date, src_epoch (exchange time, epoch s), rec_epoch (receive), alpha; one row per scored
+  snapshot from 09:30:00 to 14:56:59, none stamped in the 11:30-13:00 break; no feature columns.
+- Replay vs PM live, same day: 1130 = 1,406,900 rows, all joined on (sid, src_epoch), 96.95 % bit-identical, 99.95 % within
+  1e-4, corr 0.99988; the mismatches start at 09:30 and decay through the day (a state difference from live receive-time
+  stamping, not inputs). So a replay done before the rings flip is the day's alpha truth.
+- Engine rows vs PM rows (1202): every PM row is one of the engine's; the engine scored ~28.5k more in-session snapshots
+  (cause open). Families whose state advances in PM's output call (ZZJX, ZZXC) depend on that grid.
+
+## Column truth: the LightGBM capture (research/pm_capture)
+- PM's own 209-column input rows are recorded by an LD_PRELOAD shim (lgbm_capture.so) wrapping LightGBM's PUBLIC predict
+  API; nothing of PM's or LightGBM's code is read or changed, calls are forwarded unchanged. User-approved 2026-12-02.
+- libregression.so imports LGBM_BoosterCreateFromModelfile, ..Free, ..PredictForMat, ..PredictForMatSingleRowFast,
+  ..PredictForMatSingleRowFastInit, ..ResetParameter, LGBM_FastConfigFree (no plain ..SingleRow). lib_lightgbm.so carries
+  no version string; FastInit's presence pins LightGBM >= 3.1, so the start_iteration signatures apply. Check the imports
+  again before every capture run (`nm -D --undefined-only lib/libregression.so | grep LGBM_`); stop on any change.
+- Run: `LGBM_CAPTURE_OUT=/work/pmrun/<D>/capture.bin LD_PRELOAD=/work/pmrun/<D>/lgbm_capture.so` added to the replay
+  (about 2.4 GB per day). Grade with grade.py against the engine's matrix_<D>.parquet for the same day and inputs: it checks
+  the rows line up with the replay's alpha before grading; only grade_<D>.tsv (per-column statistics) leaves 97.
+
+## After updating crucible on 97
+/work/crucible has no git: code arrives as an archive or a fetched branch (build archives with
+`git -c core.autocrlf=false archive`: Windows CRLF broke a patch once). Delete research/engine/cpp/build after every update
+(archive mtimes can be older than an old binary, so run_cpp would not rebuild). Python:
+/opt/anaconda3/envs/crucible/bin/python. Files pasted into the VDI must be ASCII (the RDP clipboard rewrites other
+characters); check md5s.
