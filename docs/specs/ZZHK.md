@@ -48,3 +48,14 @@ OPEN (not needed for the model column): what [0x100] is (cfg hl of the Emas or a
 other outputs.
 CTOR BINDINGS (0xf1ff5..0xf2148, facts): double [0x100] = cfg 'hl' (2-char key via the cfg getter, stored 0xf206a) -> the EMA-depth
 path runs when hl > 0; DWORD [0x168] = cfg 'lvlId' (key 0x17a38a, stored 0xf2148) -> counts clipped to lvlId when lvlId > 0.
+
+## MODEL COLUMN IS zzhk.d = out[3] (facts, 97 2026-12-03; grade A shows the model column name "zzhk.d")
+0x89970(ob) = best ASK price (map +0xf8; levels with price 1e-6 or qty 0 skipped), 0x89a50(ob) = best BID price (map +0x100), NaN when
+empty. [rsp+0x28] = best ask (0xed019 / 0xed025).
+argmax: over the BID qty vector [rsp+0x90..0x98] (all walked bid levels), maxsd with first-max-wins (cmova) -> index j_b (0xecd4f..
+0xecda3); the same over the ASK qty vector [rsp+0xb0..] -> j_a (0xecd11..0xecd43).
+out[3] = log(P_bid[j_b] / best_ask)   (xmm0 = [bid px vector + 8 j_b] at 0xed152, xmm2 = [rsp+0x28], divsd 0xed186, log 0xed193;
+          skipped (out[3] stays 0) when either is NaN / not finite: 0xed158..0xed180); stored at out+0x18 (0xed1a2).
+out[2] = log(P_ask[j_a] / X) (0xed0f9..0xed130; X loaded before 0xed0e2 -- most likely best bid; not needed for the model).
+So zzhk.d = log(price of the largest-qty bid level / best ask). Depth / EMA-count rules above do not affect out[3] (argmax runs over
+all walked levels).
