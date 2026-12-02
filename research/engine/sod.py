@@ -36,8 +36,7 @@ SOURCES = {
 
 # engine key, source, variable in that file, status (docs/specs/<FAM>.md)
 TABLE = [
-    # ZZPE looks its five names up verbatim (rodata 17ca4c..: "STREVRS" is 7 chars; the file has STREVRSL): a name the file
-    # lacks leaves that output at its initial 0 (ZZPE.md: "all five start at 0"; the not-found branch itself is unread)
+    # ZZPE's names go through pm_field: "STREVRS" (7 chars in rodata) reads STREVRSL (verified on the 1202 capture)
     ("zzpe.a", "barexp", "STREVRS", "spec"),  # the style exposures are in _exp.nc (97 relay, 2026-12-02), not _stats.nc
     ("zzpe.b", "barexp", "RESVOL", "spec"),
     ("zzpe.c", "barexp", "MOMENTUM", "spec"),
@@ -51,6 +50,21 @@ TABLE = [
     ("zzzl.beta", "barra", "PBeta", "spec"),
     ("zzwa.fs", "dsod", "freeshare", "spec"),  # ZZWA's FS = [0x140]  # input of ZZZL (not an output; ZZZL also needs the live index, not built)
 ]
+
+
+def f32(v: float) -> float:
+    """PM's 4D loader stores cube values as float32 (97, 1202 capture: every start-of-day constant == float32(file value))."""
+    return float(np.float32(v))
+
+
+def pm_field(names, var: str) -> str | None:
+    """PM's field lookup by name (0x136230): the exact label if present, else the first label (file order) starting with it
+    -- "STREVRS" reads STREVRSL (97, 1202 capture: zzpe.a == float32(STREVRSL) on every sampled stock). Exact-first keeps
+    one-letter names like 'a' off 'ab'; the precise compare in 0x136230 is still to be read."""
+    names = list(names)
+    if var in names:
+        return var
+    return next((n for n in names if n.startswith(var)), None)
 
 
 def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, list[float]], list[str]]:
@@ -71,12 +85,13 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
         for k, src, var, _ in TABLE:
             if src in tabs:
                 kv = tabs[src].get(s)
-                if k.startswith("zzpe.") and (kv is None or var not in kv):  # PM's lookup misses: the output keeps its initial 0
+                fld = pm_field(kv, var) if kv is not None else None
+                if k.startswith("zzpe.") and fld is None:  # no such field (or stock): the output keeps its initial 0
                     row.append(0.0)
                     continue
-                if kv is not None and var not in kv:
+                if kv is not None and fld is None:
                     raise SystemExit(f"{SOURCES[src]}: no variable {var!r} (has {sorted(kv)[:12]} ...)")
-                row.append(kv[var] if kv is not None else float("nan"))
+                row.append(f32(kv[fld]) if kv is not None else float("nan"))
         vals[s] = row
     return keys, vals, notes
 
@@ -98,7 +113,7 @@ def nc_cube(path: Path) -> tuple[list[float], list[str], dict[int, np.ndarray]]:
     with h5netcdf.File(path, "r") as f:
         lab = lambda k: [x.decode() if isinstance(x, bytes) else str(x) for x in np.asarray(f.variables[k][...]).ravel().tolist()]  # noqa: E731
         S, I, V = lab("S"), lab("I"), lab("V")
-        x = np.asarray(f.variables["x"][...], dtype=np.float64)[:, 0, :, :]
+        x = np.asarray(f.variables["x"][...], dtype=np.float64)[:, 0, :, :].astype(np.float32).astype(np.float64)  # PM: float32
     out = {}
     for i, sc in enumerate(S):
         code = sc.split(".")[0]
