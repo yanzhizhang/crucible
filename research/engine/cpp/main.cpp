@@ -427,11 +427,11 @@ double ratio(const double* v) { return v[0] + v[1] ? (v[0] - v[1]) / (v[0] + v[1
 // One --marks row in mark_keys order; cnt = events per kind with t >= 0.
 // Families HELD until every guessed detail is confirmed from the asm (user, 2026-12-03: "no guesses, just facts"): their
 // columns are NaN (= not built in the grade). Remove a stem here once its confirm-list items are read exactly.
-const char* const held_families[] = {"zzqo", "zzhk", "zzoe", "zzbs", "zzwf", "zzxt",
+const char* const held_families[] = {"zzqo", "zzoe", "zzbs", "zzwf", "zzxt",
                                      // flagged guesses in older families (user 2026-12-03: "flagged guess till solved")
                                      "zzbo", "zzwa", "zzzl", "zzow", "zzhi", "zzpp", "zzuc", "zzro", "zzag", "zzaa", "zzal",
-                                     "zzgh", "zzdw", "zzie", "zzxo", "zzyj", "zzlk", "zzfb", "zzui", "zzqf", "zzmh", "zzwj",
-                                     "zzef", "zzyg"};  // ZZEF / ZZYG: the level-block bid px / qty offsets are in conflict (open)
+                                     "zzgh", "zzdw", "zzie", "zzxo", "zzyj", "zzlk", "zzfb", "zzui", "zzqf", "zzmh",
+                                     "zzef"};  // ZZEF: re-check its slot 5 against LEVELS.md before unholding
 // columns of held families that already grade bit-exact against PM (rings7, 1202 capture): solved by evidence, not held
 const char* const exact_columns[] = {"zzbt.a", "zzbt2.a", "zzzl.d", "zzzl.f", "zzzl2.b", "zzzl2.c", "zzzl2.d", "zzzl2.e",
                                      "zzzl2.f", "zzzl2.g", "zzzl2.i", "zzxo", "zzvm2"};
@@ -512,7 +512,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     o = std::get<zzrb>(st.fams).outputs(o, tm);
     o = std::get<zzxt>(st.fams).outputs(o, st, tm);
     o = std::get<zzpz>(st.fams).outputs(o, tm);
-    o = std::get<zzwj>(st.fams).outputs(o, tm);
+    o = std::get<zzwj>(st.fams).outputs(o, st, tm);
     *o++ = std::get<zzxu_pm>(st.fams).mh_out(tm);  // ZZMH from the carried PM Ema (families/zzxu_pm.hpp), not the rule
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);

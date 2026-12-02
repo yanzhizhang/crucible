@@ -83,8 +83,8 @@ struct zzyg : family {
         dn = (!(s1 < s2) && !(s3 > s2)) ? 1 : 0;
     }
     static double fin(double x) { return (std::isnan(x) || std::fabs(x) > 1.7976931348623157e308) ? 0.0 : x; }
-    void on_snap(const tape& tp, double t, double, double lsod, double) {
-        if (ents.empty() || !outs::in_window(lsod)) return;
+    void on_snap(const tape& tp, double t, double s_ex, double lsod, double) {
+        if (ents.empty() || !outs::in_window(outs::rec20_tod(lsod, s_ex))) return;  // slot-5 gate on rec+0x20 (0x130fc3)
         for (int j = 0; j < 10; ++j) {  // row c = the current snapshot (0x1310d0)
             bpx[c][j] = tp.lv_bid_px(j);
             apx[c][j] = tp.lv_ask_px(j);

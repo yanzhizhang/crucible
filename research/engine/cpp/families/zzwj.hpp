@@ -94,9 +94,10 @@ struct zzwj : family {
         for (std::size_t k = 0; k < l.size(); ++k) o.push_back(std::string("zzwj.") + nm[k]);
         return o;
     }
-    double* outputs(double* o, double t) const {
+    double* outputs(double* o, const tape& tp, double) const {
+        const bool in = outs::in_window(tp.ev_lsod);  // slot 7: outputs 0 and no ring push outside the tod windows (read)
         for (std::size_t k = 0; k < lb.size(); ++k) {
-            if (!(t > 0)) {
+            if (!in) {
                 *o++ = 0.0;
                 continue;
             }
