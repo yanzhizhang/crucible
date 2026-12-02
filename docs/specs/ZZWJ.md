@@ -57,3 +57,8 @@ Per output k, a rolling-window object r12 (DWORD +0x00 capacity, +0x08 / +0x10 v
 cfg: none (name / type only). INPUTS: runtime-only snapshots (5 levels) + the HS300 lookback list L (universe default,
 OPEN) and the window capacity per output (OPEN: = L_k or a fixed cap).
 OPEN (not chased): x0 / x4 identity, r15 init, capacity, lookback values (empirical k-scan vs capture).
+SIGN NOTE (rows 180-228, 2026-12-03): the step OFI v is in xmm4 (rows 180-228 = 5-level equality / volume-difference case split;
+0x1297d0 xmm1 = xmm4 feeds the (v, v^2) ring update), and the stored out = (xmm0 - xmm4) / M, so v is the SUBTRACTED term:
+out = (X - v) / M with X computed between the ring update and the copy (most likely the ring mean sum / count) -- i.e.
+(mean - v) / M, opposite to the first reading. Ring capacity = DWORD [r12] (set in the ctor per output; = lookback or a
+fixed cap: OPEN). M = maxsd over the raw ring values (no abs), initial value r15 (OPEN: 0.0 or -DBL_MAX).

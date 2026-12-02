@@ -54,3 +54,10 @@ OPEN (not chased): K 17aa20, slot-4 pushed value, band values, side order of S1 
 K 17aa20 = NaN (97 rodata). Slot 2's push(clk, K 17aa20) pushes NaN into R+0x30 on that path: either a decay-only touch (if the
 counter's push treats NaN as "advance time, add nothing", as 0x1329d0's NaN branch 0x132a98 may) or a default overwritten
 on the band-walk path (0xede89 also loads it before jmp 0xedd63). OPEN -- check the R object's push for NaN handling.
+Slot 4 (cancel) read (rows 60-180, 2026-12-03): side BYTE rec+0x50: 1 -> R = [0x120] (buy), 0xff -> R = [0x108] (sell).
+Pushed value defaults to NaN (K 17aa20) and is set to 1.0 (K 17c3e0) only when the band test passes: walking the side's levels
+from the best (0x86cc0 / 0x86dc0 best, 0x86d60 next) until the level price reaches the record's price, x - [0x158] <= [0x160]
+(x = the walked position / distance; [0x158] = band start, [0x160] = band width; flag BYTE [0x168] = 1 when inside).
+So R+0x60 = decayed count of cancels inside the band (NaN push = decay-only touch, to verify). Slot 2 is the same with R+0x30
+(new orders inside the band). Band shape: offset + width in walked LEVELS or price distance from the best (OPEN) -- private
+constants to fit.
