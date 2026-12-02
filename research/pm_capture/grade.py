@@ -255,7 +255,14 @@ def main() -> None:
         raise SystemExit(f"capture has {X.shape[1]} columns, featFile {len(names)}")
     pm = key.with_columns([pl.Series(nm, X[:, i]) for i, nm in enumerate(names)])
     en = pl.read_parquet(a.matrix)
-    j = pm.join(en.select(["sid", "src_epoch"] + [c for c in names if c in en.columns]), on=["sid", "src_epoch"], how="left", suffix="_eng")
+    # join keys: integer sid and the exchange time rounded to 10 us (float epochs from two writers need not be bit-equal)
+    def keyed(df: pl.DataFrame) -> pl.DataFrame:
+        return df.with_columns(pl.col("sid").cast(pl.Int64), (pl.col("src_epoch") * 1e5).round().cast(pl.Int64).alias("_k"))
+    pm = keyed(pm)
+    en = keyed(en.select(["sid", "src_epoch"] + [c for c in names if c in en.columns])).drop("src_epoch")
+    j = pm.join(en, on=["sid", "_k"], how="left", suffix="_eng")
+    hit = int(j.select(pl.any_horizontal([pl.col(c + "_eng").is_not_null() for c in names if c + "_eng" in j.columns])).to_series().sum())         if any(c + "_eng" in j.columns for c in names) else 0
+    print(f"rows with an engine match: {hit} of {j.height}")
     print(f"joined {j.height} PM rows to the engine matrix ({en.height} rows)")
     lines = ["col\tname\tgrade\tn\texact_share\tclose_share\tmax_abs\tmed_abs\tpm_nan_eng_finite\tpm_finite_eng_nan"]
     for i, nm in enumerate(names):
