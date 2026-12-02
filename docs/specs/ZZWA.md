@@ -43,3 +43,11 @@ Five 0x136230(table, name) calls, each result stored as a DWORD field index:
 | [0x2d8] | T2 [0x2c0] (ZZMS samplerS) | "n" | 0x1742c5 (tail of "an") |
 Each table is opened by cd040 / cd170 just before its bindings. So in the formulas above aq / bq / bn / an are the ZZWA
 samplerS columns of those exact names and n is the ZZMS samplerS column "n"; a miss in 0x136230 is fatal (no fallback).
+
+## 0x142780 (R_W) exact (97 listing 2026-12-03) -- supersedes "push (x, t), drop time + W <= t, return the oldest kept"
+Object: W at +0x00, value vector +0x08..+0x18, time vector +0x20..+0x30. Call R_W(t, x):
+1. k = number of leading entries with time_k + W <= t (scan from the front, stop at the first time_k + W > t);
+   if k > 0 erase the first k entries from BOTH vectors (memmove).
+2. push_back time t and value x.
+3. return values[0] (the OLDEST kept entry; equals x when everything older was evicted).
+So R_W = the oldest pushed value with time > t - W (non-strict eviction at exactly W), including the current push.

@@ -55,3 +55,10 @@ stores them again in the listing, yet PM's captured zzfq.b / e are finite and un
 non-zero at 09:30:00 where V = 0 (empty profile). So at the open out = -F / s, i.e. s = -F / out per stock: solve s from
 PM's first-row values and the ZZGW fields to identify it (candidates: another ZZGW column such as a dispersion field, or
 a value set through a path not in the slot files).
+
+## [0x140] / [0x148] SOLVED empirically (97, 1202 capture, 2026-12-03)
+ZZGW samplerS (shifted mirror, 20261202 name): x (300, 1, 236, 6), V = qab, qa, qb, nab, na, nb, I = 236 rows 09:31:00 ..
+14:55:00 (at 09:30 the seek gives row 0). For 20 stocks at the first scored row (09:30:00, empty profile, V = 0):
+s0 = -qa(row0) / zzfq.b and s1 = -na(row0) / zzfq.e match EXACTLY (max |rel diff| 0.0) the per-stock MEAN over all 236
+rows of ZZGW "qab" (s0 = [0x140]) and of "nab" (s1 = [0x148]). Next best candidates were far off (max qb 0.53, max nb
+0.54). So the divisors are the day-means of the ab columns of the prior table, set outside the slot code (table load).
