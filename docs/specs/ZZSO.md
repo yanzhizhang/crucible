@@ -90,3 +90,10 @@ skip is visible in this loop (no lunch constant): every bin-width step from star
 UNREAD: where this label map is used next (most likely the samplerR rows are placed by matching their rec_epoch's HH:MM:SS label,
 i.e. rows matched BY TOD, and lunch labels simply have no row) -- the 0x7fab2.. tail and the row-placement loop after it.
 CURSOR (slot 2, read earlier): DWORD [0x148] starts at 0 (ctor zero), advances while rec+0x18 > grid[cur+1] (strict, never back).
+ROW PLACEMENT (0x7fd36..0x800fc, facts): for each samplerR row: rec_epoch -> (int) -> +28800 -> h/m/s -> snprintf "%02ld:%02ld:%02ld";
+look the label up in the grid's label -> index map (hash find 0x7fe91..0x7fed1); label NOT found -> row skipped. Found: per-sid entry
+vector (created on first sight: n_grid entries of 56 bytes, memset 0; 0x7ff23..0x7ffa5), slot = vec + 56 * index (0x80013..0x8002f),
+and the 7 columns q5 .. q98 written at +0x00 .. +0x30 (0x8004f..0x800fc). So rows are matched BY TIME OF DAY; the date of rec_epoch
+is ignored; grid entries with no matching row stay 0, which fails ZZSO / ZZOE's "q > 0" test (no push in those bins).
+With bin width 300 from 09:35:00 to 15:00:00 (exclusive): grid labels 09:35, 09:40, ..., 14:55 (65 entries incl. lunch); the 48 rows
+fill 09:35-11:30 and 13:05-14:55 by label (row labels come from the file's rec_epoch).
