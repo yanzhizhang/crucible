@@ -8,36 +8,36 @@ Any NEW copy from 224 or 2.23 needs the user's own yes in the relay session.
 ## Shared, every day
 | input | source | used by | engine | on 97 |
 |---|---|---|---|---|
-| L2 snapshots (price, best levels, 10-level depth, cumulative volume / amount, high / low / open / pre-close) | DataYes shm ring `datayes_shares_buffer` (MarketData 568 B), ring_export -> events.bin + levels.bin (CRULV002) | all snapshot families | yes | ? |
-| L3 orders / trades / SZ cancels (order numbers, side, qty, price) | DataYes ring `datayes_shares_order_transaction_buffer` (120 B) | book (hob), all order / trade families | yes | ? |
-| index snapshots 399300.SZ | same ring, event kind 4 | ZZZL, ZZFB | yes | ? |
+| L2 snapshots (price, best levels, 10-level depth, cumulative volume / amount, high / low / open / pre-close) | DataYes shm ring `datayes_shares_buffer` (MarketData 568 B), ring_export -> events.bin + levels.bin (CRULV002) | all snapshot families | yes || yes (/mnt/huge, 19 GB; holds the latest day only -- rolls) |
+| L3 orders / trades / SZ cancels (order numbers, side, qty, price) | DataYes ring `datayes_shares_order_transaction_buffer` (120 B) | book (hob), all order / trade families | yes || yes (/mnt/huge, 129 GB; rolls daily) |
+| index snapshots 399300.SZ | same ring, event kind 4 | ZZZL, ZZFB | yes || yes (same ring) |
 | runtime constants (half-lives, windows, lists flattened `<term>.<key>.<i>`) | private `runtime_consts.tsv` + `flatten_lists.py` from `/work/exec/cfg.json` | all | yes | yes |
-| yesterday's carried state | PM `.jz` (224 `p1_intrading_dcp/<D-1>.jz`) via `--prev` | ZZXU (seeded), ZZGH, ZZXO (seeded); ZZMH (NOT seeded: .t rebase rule open) | partial | ? |
-| prior days' snapshot high / low (zzeg.c) | lake `prev_channel` -> chan.bin | ZZEG | yes (lake path) | ? |
+| yesterday's carried state | PM `.jz` (224 `p1_intrading_dcp/<D-1>.jz`) via `--prev` | ZZXU (seeded), ZZGH, ZZXO (seeded); ZZMH (NOT seeded: .t rebase rule open) | partial || yes: prodfiles 20261130.jz, prodfiles_shift 20261201.jz |
+| prior days' snapshot high / low (zzeg.c) | lake `prev_channel` -> chan.bin | ZZEG | yes (lake path) || not found under /work/tickaudit_lake/*prev_channel* or crucible_data/*chan* -- path differs? |
 
 ## Start-of-day tables / constants
 | class | input | source path | engine | on 97 |
 |---|---|---|---|---|
-| ZZPE a..e | STREVRSL, RESVOL, MOMENTUM, LIQUIDTY, EARNYILD | `CEDxr4d/sod/barra/{D}_exp.nc` | yes | ? |
-| ZZEL a / b | msr / SRisk | `hstats/sod/HS300/ZZDS/{D}/samplerS.nc` / `CEDxr4d/sod/barra/{D}_stats.nc` | yes | ? |
+| ZZPE a..e | STREVRSL, RESVOL, MOMENTUM, LIQUIDTY, EARNYILD | `CEDxr4d/sod/barra/{D}_exp.nc` | yes || yes (shift: 1201, 1202 _cov/_exp/_fret/_stats) |
+| ZZEL a / b | msr / SRisk | `hstats/sod/HS300/ZZDS/{D}/samplerS.nc` / `CEDxr4d/sod/barra/{D}_stats.nc` | yes || yes (ZZDS 1130 / 1201 / 1202; shift 1201 / 1202) |
 | ZZOP h / i / j | ab / a / b (I = 0) | `hstats/sod/HS300/ZZSQ/{D}/samplerS.nc` | yes (exact) | yes |
-| ZZZL | PBeta | `CEDxr4d/sod/barra/{D}_stats.nc` | yes | ? |
+| ZZZL | PBeta | `CEDxr4d/sod/barra/{D}_stats.nc` | yes || yes (sod/barra _stats present) |
 | ZZZL | ret_adj (D and p1..p3) | `CEDxr4d/daily/{D}_SOD.nc`, `CEDxr4d/daily/p{1..3}/{D}_SOD.nc` | yes | yes |
 | ZZZL | open / close of D-1..D-3 | `CEDxr4d/daily/p{1..3}/{D}_EOD.nc` | yes | yes |
 | ZZZL | minute midPriceLastValid lags 1..3 | `1min_src/p{1..3}/{D}.nc` | yes | yes |
 | ZZZL | index open / close, minute lastTradePrice (10399300) | `CEDxr4d/index/daily_eod/p{1..3}/{D}.nc`, `index/1min_src/p{1..3}/{D}.nc` | yes | yes |
-| ZZWA | freeshare | `CEDxr4d/daily/{D}_SOD.nc` | yes | ? |
-| ZZWA | aq / bq / bn / an; n | `hstats/sod/HS300/ZZWA/{D}/samplerS.nc`; `.../ZZMS/{D}/samplerS.nc` | yes | ? |
-| ZZAL | an / bn / da / db; mb | `.../ZZAL/{D}/samplerS.nc`; ZZDS | yes | ? |
-| ZZHI / ZZPP | ZZVC / ZZQI fields | `.../ZZVC/{D}/samplerS.nc`, `.../ZZQI/{D}/samplerS.nc` | yes | ? |
-| ZZYJ / ZZLK (ZZXT) | ZZUG daily cube | `.../ZZUG/{D}/samplerSS.nc` | yes | ? |
-| ZZUC | ab a b cd c d | `.../ZZUG/{D}/samplerS.nc` | yes | ? |
-| ZZXC | q / n | `.../ZZXC/{D}/samplerS.nc` | yes | ? |
-| ZZDW and others | ZZHL n, ZZMS | `.../ZZHL/{D}/samplerS.nc` | yes | ? |
-| ZZTS | q | `.../ZZTS/{D}/samplerS.nc` | yes | ? |
+| ZZWA | freeshare | `CEDxr4d/daily/{D}_SOD.nc` | yes || yes (shift: 1201 / 1202 _SOD / _EOD / _EOD_R / _idx_EOD) |
+| ZZWA | aq / bq / bn / an; n | `hstats/sod/HS300/ZZWA/{D}/samplerS.nc`; `.../ZZMS/{D}/samplerS.nc` | yes || yes (shift 1201 / 1202; prodfiles 1130 / 1201) |
+| ZZAL | an / bn / da / db; mb | `.../ZZAL/{D}/samplerS.nc`; ZZDS | yes || yes (same day set) |
+| ZZHI / ZZPP | ZZVC / ZZQI fields | `.../ZZVC/{D}/samplerS.nc`, `.../ZZQI/{D}/samplerS.nc` | yes || yes (same day set) |
+| ZZYJ / ZZLK (ZZXT) | ZZUG daily cube | `.../ZZUG/{D}/samplerSS.nc` | yes || yes (samplerSS present) |
+| ZZUC | ab a b cd c d | `.../ZZUG/{D}/samplerS.nc` | yes || yes |
+| ZZXC | q / n | `.../ZZXC/{D}/samplerS.nc` | yes || yes |
+| ZZDW and others | ZZHL n, ZZMS | `.../ZZHL/{D}/samplerS.nc` | yes || yes |
+| ZZTS | q | `.../ZZTS/{D}/samplerS.nc` | yes || yes |
 | ZZFQ | qab qa qb nab na nb (+ day means) | `.../ZZGW/{D}/samplerS.nc` | yes | yes |
 | ZZSO / ZZOE | as.q* / bs.q* per 48 bins | `hstats/HS300/ZZAC/<D-1>/samplerR.parquet` | yes | yes |
-| ZZSO | vr | ZZDS samplerS | yes | ? |
+| ZZSO | vr | ZZDS samplerS | yes || yes |
 | ZZWF | as / ps / ab / pb q50..q98 per stock | `hstats/HS300/ZZCR/<D-1>/samplerR.parquet` | yes | yes |
 | ZZEF, ZZEU, ZZYG | list cfg (lvlIdxList, btsList, hls) | private tsv (flattened) | yes (ZZYG not built) | yes |
 
@@ -51,3 +51,18 @@ Any NEW copy from 224 or 2.23 needs the user's own yes in the relay session.
 | ZZQF2 | q.forOut (string list) | engine reads no strings yet |
 | ZZMH | rebase of the carried .t | open (open-clock bucket) |
 | ZZYG / ZZPZ, ZZHK, ZZQO, ZZRB, ZZXT | per decode | pending decode |
+
+## 97 listing of the 1202 mirrors (2026-12-03, names only)
+- `prodfiles`: hstats/sod/HS300/* = 20261130, 20261201 (ZZDS, ZZSQ also 20261202); intraday hstats/HS300/ZZAC, ZZCR, ZZQO
+  = 20261130 ONLY; CEDxr4d/daily 1130 / 1201 (+1202 partial); h/HS300/p1_intrading_dcp/20261130.jz.
+- `prodfiles_shift`: every folder one day later -- sod 20261201, 20261202; intraday ZZAC / ZZCR / ZZQO = 20261201;
+  20261201.jz. So "latest folder before D" = 1130 in prodfiles but 1201 in prodfiles_shift: the engine must read the
+  mirror PM was run with (the capture / grade runs use prodfiles_shift? -- check which one the 1202 capture used).
+- hstats intraday folders present: ZZAC ZZAL ZZCR ZZDS ZZGW ZZHL ZZMS ZZQI ZZQO ZZSQ ZZTS ZZUG ZZVC ZZWA ZZXC (only
+  ZZAC / ZZCR / ZZQO carry a dated folder in the listing above; the rest as .nc per day).
+- 1202 snapshots also in the tickaudit lake (XSHG sse_ua3202_stock source=datayes, cum totalVolume; no SZSE stock snapshot
+  partition for 1202).
+## Missing on 97 (would need a copy -- the user decides each one in the relay session)
+- prev_channel (prior days' high / low) for ZZEG if the engine's lake path is not on 97 -- verify path first.
+- ZZJA's H source: unknown (not ZZMS per the back-solve) -- nothing to copy until identified.
+- More than one prior day of intraday hstats (ZZAC / ZZCR / ZZQO): only one dated folder per mirror; fine for D-1 lookups.
