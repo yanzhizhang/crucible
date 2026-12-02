@@ -21,3 +21,14 @@ Non-finite → handled by the signed-sqrt path (NaN → libm sqrt).
 1. Mode DWORD [0x130] and double [0x1b0]: ctor binding (cfg key / ZZUG field name). The six terms differ by hl / lvlId / mode.
 2. The mode-0 formula needs one more page (rows 201-221) to pin its numerator.
 3. Side meaning of +0x10 vs +0x28 (bids first per 868c0 convention).
+
+## Formula-first block (97 listing 2026-12-03, ctor strings + slot 7 rows 186-226)
+Model columns: zzxt3, zzxt5 (each term one output). Ctor reads cfg 'ls' -> mode DWORD [0x130] (int with a default; no
+zzxt* cfg entry has 'ls' -> the default applies: OPEN which value), 'hl', 'lvlId', 'name', and binds the ZZUG field 'cd'
+(0x1367b0) -> [0x1b0]. So [0x1b0] = ZZUG samplerS 'cd' (sod hstats, day folder as the other ZZUG users).
+OUTPUT: mode != 0: out = (CA - CB) / (CA + CB) (orders priced within [m - s, m + s] in the first lvlId levels of each side;
+  above). mode == 0 (rows 186-226): r = (a - b) / c with c = [0x1b0] (cd) or the EMA std, then a signed square root
+  (sqrt plt 0x1b6d0 on |r|, sign restored; NaN -> libm path) -- out = ssqrt((m - mean) / cd) is the reading (flag).
+STATE: slot 2 per order: running mean / var of the order price rec+0x38 (S@0x100), Ema(mean), Ema(ssqrt var) at cfg hl.
+INPUTS: ZZUG samplerS 'cd' (sod), runtime orders / queue book; cfg hl, lvlId per term.
+OPEN (not chased): the 'ls' default (decides which branch zzxt3 / zzxt5 use), exact a / b / c in mode 0.

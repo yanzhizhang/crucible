@@ -39,3 +39,15 @@ Slot 4 (cancel, 0xed860): side rec+0x50, clk, the same opposite-book band walk a
 Slot 7 reads the +0x48 and +0x78 counters (orders-in-band / all orders as before); the +0x90 trade counter is not in the
 decoded slot-7 rows -- re-check rows 70-95 for a third term. OPEN: slot 2 / 4 push targets (+0x30 vs +0x60) and values,
 the band values for HS300.
+
+## Formula-first block (97 listing 2026-12-03, slot 2 / 4 push sites)
+Model columns: zzho, zzho2 (cfg hl each). Per side object R (sell [0x108], buy [0x120]) has three decayed counters:
+  R+0x30 <- slot 2 (new order, inside the band walk): push(clk, K 17aa20) -- K value not yet printed (an order count if 1.0);
+  R+0x60 <- slot 4 (cancel): after the band test (price - [0x158] vs [0x160], sets flag BYTE [0x168]) push(clk, v), v = a
+           value saved at [rsp+8] (cancel qty or 1.0 -- OPEN);
+  R+0x90 <- slot 3 (trade): push(clk, 1.0).
+OUTPUT (slot 7): S_side = decayed(R+0x30 value +0x48) + decayed(R+0x60 value +0x78); out = (S_sell - S_buy) / (S_sell + S_buy)
+  (R1 = [0x108] first; NaN-guarded), each decayed v * 2^(-(t - t_i) / hl), 0 past 20 half-lives. The +0x90 trade counter
+  is not read by the decoded slot 7 rows.
+INPUTS: runtime-only order book + band [0x158] / [0x160] (universe-keyed default, values OPEN).
+OPEN (not chased): K 17aa20, slot-4 pushed value, band values, side order of S1 / S2.
