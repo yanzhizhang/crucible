@@ -229,6 +229,51 @@ const std::map<int, std::array<double, 16>>& hj_prev_map() {
 }
 
 int zzmh_rule = -1;  // index of zzmh.r in the rule table, set by mark_keys
+int rix_ba_p = -1, rix_ba_r = -1, rix_eg = -1, rix_up_f = -1, rix_up_s = -1;  // rule indices the slot-7 outputs below read
+
+double ema_mean(const stock& st, int i, double& w) {  // sum / wgt of rule i (0 with no weight); w = its weight
+    if (i < 0) {
+        w = 0;
+        return 0.0;
+    }
+    const auto& e = st.emas[static_cast<std::size_t>(i)];
+    w = e.w;
+    return e.w != 0 ? e.s / e.w : 0.0;
+}
+
+// ZZBA slot 7 (docs/specs/ZZBA.md): A = zzba.p, B = zzba.r; B / A when both have weight and A > 0, else whichever has weight.
+double zzba_out(const stock& st) {
+    double wa, wb;
+    const double a = ema_mean(st, rix_ba_p, wa), b = ema_mean(st, rix_ba_r, wb);
+    if (wa != 0 && wb != 0) return a > 0 ? b / a : b;
+    if (wa == 0 && wb != 0) return b;
+    if (wb == 0 && wa != 0) return a;
+    return 0.0;
+}
+
+// ZZEG slot 7 (docs/specs/ZZEG.md): channel mid over its rEma mean; the mid itself when the mean is 0 / NaN or has no weight.
+double zzeg_out(const stock& st, double tm) {
+    if (!(tm > 0)) return 0.0;
+    const double mid = (chan_high(st) + chan_low(st)) / 2;
+    double w;
+    const double e = ema_mean(st, rix_eg, w);
+    return (w == 0 || e == 0 || std::isnan(e)) ? mid : mid / e;
+}
+
+// ZZCB slot 7 (docs/specs/ZZCB.md): the zzcb.r mean, 0 with no weight.
+double zzcb_out(const stock& st) {
+    const auto& cb = std::get<decoded>(st.fams).cb;
+    return cb.w != 0 ? cb.s / cb.w : 0.0;
+}
+
+// ZZUP slot 7 (docs/specs/ZZUP.md): one Ema mean over the other, 0 before the open or with a zero weight / mean.
+// Guessed orientation: fast (zzup.pf) over slow (zzup.ps), the earlier fit; the spec's member order is not mapped yet.
+double zzup_out(const stock& st, double tm) {
+    if (!(tm > 0)) return 0.0;
+    double wf, ws;
+    const double f = ema_mean(st, rix_up_f, wf), sl = ema_mean(st, rix_up_s, ws);
+    return (wf != 0 && ws != 0 && sl != 0) ? f / sl : 0.0;
+}
 
 // ZZMH output: y = mean / m (cfg m, read as [+0x100]); sign(y) sqrt|y|, 0 before the open or with no weight.
 double zzmh_out(const stock& st, double tm) {
@@ -273,6 +318,16 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (std::size_t i = 0; i < rules.size(); ++i)
         if (rules[i].name == "zzmh.r") zzmh_rule = static_cast<int>(i);
     k.emplace_back("zzmh");
+    for (std::size_t i = 0; i < rules.size(); ++i) {
+        const auto& n = rules[i].name;
+        const int ix = static_cast<int>(i);
+        if (n == "zzba.p") rix_ba_p = ix;
+        else if (n == "zzba.r") rix_ba_r = ix;
+        else if (n == "zzeg.c.rEma|c0") rix_eg = ix;
+        else if (n == "zzup.pf") rix_up_f = ix;
+        else if (n == "zzup.ps") rix_up_s = ix;
+    }
+    for (const char* x : {"zzba", "zzeg", "zzcb", "zzup"}) k.emplace_back(x);  // slot-7 outputs on existing state
     for (const auto& s : sod_keys) k.push_back(s);  // start-of-day constants (--sod)
     return k;
 }
@@ -306,6 +361,10 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     o = std::get<outs>(st.fams).outputs(o, tm);
     o = std::get<zzro>(st.fams).outputs(o, st, tm);
     *o++ = zzmh_out(st, tm);
+    *o++ = zzba_out(st);
+    *o++ = zzeg_out(st, tm);
+    *o++ = zzcb_out(st);
+    *o++ = zzup_out(st, tm);
     for (std::size_t i = 0; i < sod_keys.size(); ++i) *o++ = !(tm > 0) ? 0.0 : sod ? (*sod)[i] : qnan;
 }
 

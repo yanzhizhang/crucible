@@ -61,6 +61,11 @@ stamp, the event sort puts kind before sequence) is kept as a debt and applied w
 instrument status ticks (all stocks taken as trading). Open for the families: which clock PM's order time o+0x10 is (ZZYJ).
 Built on it: ZZRO (families/zzro.hpp; terms from <name>.hl / <name>.lvlId; guessed: level f0 = qty, f1 = price). Next on the
 book: ZZYJ (needs ZZUG samplerS), ZZAG, ZZIE, ZZLK, ZZXT, ZZAL, ZZWA, ZZHI, ZZAA.
+Slot-7 outputs on existing engine state (2026-12-02, main.cpp): zzba = mean(zzba.r) / mean(zzba.p) with ZZBA.md's fallbacks;
+zzeg = channel mid / mean(zzeg.c.rEma|c0), the mid when the mean is 0 / NaN / unweighted (NaN when a stock has no
+previous-days channel: PM may hold 0 there, unchecked); zzcb = mean of the decoded zzcb.r; zzup = mean(zzup.pf) /
+mean(zzup.ps) (guessed orientation, from the earlier fit). Not added, member mapping / constants open: ZZVX, ZZPK, ZZHJ
+(acc1 vs acc2), ZZJB (thresholds, 17ca20), ZZFB (17b8f8, index input), ZZAB (reference R / R2), zzeg2 (second term).
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.
