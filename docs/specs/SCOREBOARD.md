@@ -264,6 +264,10 @@ For all 15 the first mismatching row is the first output row of the day (src_epo
 | 2026-12-04 | grades Z / ZA / ZB (ZZPK slots 5 / 7 coded, no seed / D = prev close / PRE=1) | zzpk 0 -> .0022 / .0020 / .0022; PM >= engine on every row (ratio q50 2.15), PM .084 at 09:30:02 vs ours .003 -> carried state | c23d734 | -- |
 | 2026-12-04 | grades ZD / ZE / ZF (ZZPK loadCp seed from the .jz: all / no D / Ema only) | zzpk .0224 / .0010 / 0; ZD corr .9998, ratio q01 / q50 / q99 .977 / 1.0003 / 1.016, exact at the open, drift through the day -> the carried Ema's time (p.wgt ~86 after a full day: PM decays within the day; max() time would not) | (pushed) | probing EMAT |
 | 2026-12-04 | grade ZC (zzhj model column) | built, exact 0: engine zzhj all 0 -- v[k] came from a 16-entry CRUCIBLE_HJ_PREV the grade never sets; PM's v is the .jz zzhj.c.0..151 (seeded since 8cdc989) | 8cdc989 | grade ZG |
+| 2026-12-04 | grade ZG (zzhj seeded from the .jz zzhj.c.0..151) | zzhj 0 -> .454 | d9dce11 | open |
+| 2026-12-04 | grades ZH / ZI (ZZPK EMAT = zero / 14400, header-only tarball) | matrix bit-identical to ZD: NOT REBUILT -- tar xzf restored the archive's (older) mtimes, so run_cpp's mtime check kept the old exe. Deliveries now use tar xzf --touch | -- | void |
+| 2026-12-04 | grade ZJ (97 synced to 8fc3c8d incl. zzab, vs ZG) | zzab 0 -> .0011 (close .0028); zzop.a .037 -> .2346, zzop2.b .008 -> .1554 (LOOKUP=after default); others unchanged | 8fc3c8d | open |
+| 2026-12-04 | grade ZK (rebuilt, CRUCIBLE_ZZPK_EMAT=zero) | zzpk .0224 -> .6086 (close .6088): the carried Ema's time restarts at 0 on today's trading clock | 8c6bb04 | candidate default |
 
 ## Alpha check (2026-12-04, research/pm_capture/alpha_cmp.py on grade S, every 10th 3 s bucket: 138,407 rows, 475 marks)
 Session map (facts, from PM's own rows: the session whose 3-fit mean reproduces alpha): s1 tod 34200..34800 (09:30-09:40),

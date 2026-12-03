@@ -48,7 +48,8 @@ struct pm_ema {
     void update(double now, double x) {
         if (std::isnan(x) || std::isnan(now)) return;
         double nl = has_t && t > now ? t : now;
-        double g = has_t ? (nl - t) / half : 0.0;
+        // t == NaN with has_t: a carried state whose time restarts at its first update (no decay then; carry_time "first")
+        double g = has_t && !std::isnan(t) ? (nl - t) / half : 0.0;
         double d = has_t ? (g > 20.0 ? 0.0 : std::exp(-g * 0.6931471805599453)) : 0.0;
         w = w * d + 1.0;
         s = s * d + x;
@@ -63,6 +64,16 @@ struct pm_ema {
         put(o, key + ".t", t);
     }
 };
+
+// The carried (loadCp) Ema's time on reload, probe CRUCIBLE_CARRY_T: unset -> yesterday's t as saved (on today's trading clock
+// it never decays before ~14500); zero -> 0; first -> restarts at its first update (the rule path's |c0); <number> -> t - number.
+inline void carry_time(pm_ema& e, double saved) {
+    static const std::string m = [] { const char* x = std::getenv("CRUCIBLE_CARRY_T"); return x ? std::string(x) : std::string(); }();
+    if (m.empty()) e.t = saved;
+    else if (m == "zero") e.t = 0.0;
+    else if (m == "first") e.t = std::nan("");
+    else e.t = saved - std::atof(m.c_str());
+}
 
 // First snapshot of each new slot of a fixed-count grid (the runtime's slot samplers: no update past the last slot).
 struct slot_first {

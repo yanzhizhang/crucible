@@ -39,7 +39,7 @@ struct zzeg_pm : family {
         if (!std::isnan(s) && !std::isnan(w) && !std::isnan(t)) {
             e.s = s;
             e.w = w;
-            e.t = t;
+            carry_time(e, t);
             e.has_t = true;
         }
         const double sp = seed_of(row, "zzeg.c.span");

@@ -52,7 +52,7 @@ struct zzab_pm : family {
             if (std::isnan(s) || std::isnan(w) || std::isnan(tt)) continue;
             t.e.s = s;
             t.e.w = w;
-            t.e.t = tt;
+            carry_time(t.e, tt);
             t.e.has_t = true;
         }
     }

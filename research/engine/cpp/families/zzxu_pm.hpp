@@ -27,7 +27,7 @@ struct zzxu_pm : family {
             if (std::isnan(vs) || std::isnan(vw) || std::isnan(vt)) return;
             e.s = vs;
             e.w = vw;
-            e.t = vt;
+            carry_time(e, vt);
             e.has_t = true;
         };
         ema(ep, "zzxu.p.sum", "zzxu.p.wgt", "zzxu.p.t");
@@ -88,7 +88,7 @@ struct zzxu_pm : family {
         if (!std::isnan(vs) && !std::isnan(vw) && !std::isnan(vt)) {
             mh.s = vs;
             mh.w = vw;
-            mh.t = vt;
+            carry_time(mh, vt);
             mh.has_t = true;
         }
     }
