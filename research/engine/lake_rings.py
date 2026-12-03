@@ -66,15 +66,33 @@ def hms_ms(ns: np.ndarray) -> np.ndarray:
 
 
 def write_ring(path: Path, recs: np.ndarray, type_id: int) -> None:
+    """The _buffer data file (128-byte header + slots) plus its 2 MiB descriptor named without _buffer (BTE_MD.xml points at it)."""
     n = len(recs)
     cap = 1 << max(1, int(np.ceil(np.log2(max(n, 2)))))
     each = recs.dtype.itemsize
-    head = struct.pack("<4Q", 128 + cap * each, cap - 1, each, type_id) + b"\0" * 32 + struct.pack("<Q", n) + b"\0" * 56
+    total = 128 + cap * each
+    head = struct.pack("<4Q", total, cap - 1, each, type_id) + b"\0" * 32 + struct.pack("<Q", n) + b"\0" * 56
     assert len(head) == 128
     with path.open("wb") as f:
         f.write(head)
         f.write(recs.tobytes())
         f.write(b"\0" * ((cap - n) * each))
+    # descriptor (relay read of the real 1202 files): u64 176 @0, 1 @8, NUL-terminated abs path of the _buffer @0x10 (< 0x80),
+    # total / each / slots / type @0x90 / 0x98 / 0xa0 / 0xa8, every other byte 0
+    data = str(path.resolve()).encode()
+    assert path.name.endswith("_buffer") and len(data) < 0x80, path
+    desc = bytearray(2_097_152)
+    struct.pack_into("<2Q", desc, 0, 176, 1)
+    desc[0x10:0x10 + len(data)] = data
+    struct.pack_into("<4Q", desc, 0x90, total, each, cap, type_id)
+    path.with_name(path.name[: -len("_buffer")]).write_bytes(bytes(desc))
+
+
+def record_circle(ls: np.ndarray, base: int) -> np.ndarray:
+    """MD slot u64 @0: strictly increasing, base + (local ns - first local ns), ties bumped by 1 (scale of PM's check unread)."""
+    x = base + (ls - ls[0]) if len(ls) else ls
+    k = np.arange(len(x), dtype=np.int64)
+    return (np.maximum.accumulate(x - k) + k).astype(np.uint64)
 
 
 def main() -> None:
@@ -90,6 +108,8 @@ def main() -> None:
     ap.add_argument("--trade-type", type=int, default=13, help="OTExtra.type for a trade record (t_trade_extra)")
     ap.add_argument("--exchange-sh", default="", help="the real rings carry an EMPTY exchange_id")
     ap.add_argument("--exchange-sz", default="")
+    ap.add_argument("--record-circle-base", type=int, default=81380546552813537,
+                    help="MD record_circle of the first slot (default = the real 1202 ring's slot 0); then + local ns deltas")
     ap.add_argument("--sz-cancel-bs-flag", default="N", help="bs_flag on SZ cancel records (encoding still to read)")
     a = ap.parse_args()
     sids = [int(x) for x in a.sids.read_text().split()]
@@ -133,7 +153,11 @@ def main() -> None:
         r["milli_seconds"] = (et % 1000).astype(np.int32)
         md_parts.append((ls, r))
     ls_all = np.concatenate([p[0] for p in md_parts])
-    md = np.concatenate([p[1] for p in md_parts])[np.argsort(ls_all, kind="stable")]
+    order = np.argsort(ls_all, kind="stable")
+    # concatenate the raw 568-byte rows: numpy's structured promotion drops the padding (568 -> 562 packed)
+    md = np.concatenate([p[1].view(np.uint8).reshape(-1, 568) for p in md_parts])[order].reshape(-1).view(MD_DTYPE)
+    md["record_circle"] = record_circle(ls_all[order], a.record_circle_base)
+    assert md.dtype.itemsize == 568
     a.out.mkdir(parents=True, exist_ok=True)
     write_ring(a.out / "datayes_shares_buffer", md, a.md_type)
     print(f"md: {len(md)} records -> {a.out / 'datayes_shares_buffer'}")
