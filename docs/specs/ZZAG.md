@@ -32,3 +32,21 @@ Outputs (out = [this+0x40]); each imbalance is (A - B) / (A + B), 0 when both ar
    bids per the 868c0 convention).
 2. Whether the qty weight is o[+0x8] (as in 868c0's walk) and whether step 2 is restricted to nlvl levels too.
 3. The degenerate path (rows 436-485, sqrt libcalls) only for NaN / negative variances.
+
+## Closure 2026-12-03 (97 listing slot 7 0xc3c70..0xc44e9, lambdas 0xc2a40 / 0xc2c00; facts) -- supersedes the sections above
+Args: first double -> 0x132aa0 (clk; clk <= 0 and BYTE [0x194] == 0 -> memset the 6 outputs to 0, 0xc429e); second double ->
+[rsp+0x38], captured by both lambdas. The band loop (0xc3f9d / 0xc404d) takes age from the FIRST double ([rsp]).
+Three stat blocks, each {min, max, mean, n, var, S2} at 0x100 / 0x130 / 0x160 (reset 0xc3cc2..0xc3d33):
+- lambda 0xc2a40 (all levels of book+0x10): x = t2 - o[+0x10] -> blocks 0x100 and 0x130;
+- lambda 0xc2c00 (all levels of book+0x28): same x -> blocks 0x100 and 0x160.
+Update (no weight): n += 1; mean = (1 - 1/n) mean + x / n; S2 += x^2; var = S2 / n - mean^2; min / max tracked.
+Path select (0xc3ec1): ebx = DWORD [0x190] (lvlId); == 0 -> 0xc41c9; < 0 -> INT_MAX (cmovs, all levels).
+- lvlId == 0: out = (mean_0x100, ss(var_0x100), mean_0x130, ss(var_0x130), mean_0x160, ss(var_0x160)),
+  ss = sign-preserving sqrt (var < 0 -> andpd abs, sqrtsd, xorpd sign: -sqrt(|var|); 0 -> 0).
+- otherwise: sd = ss(var_0x100), lo = mean_0x100 - sd, hi = mean_0x100 + sd; over the first lvlId levels of each side count
+  orders: age > hi -> old, age < lo -> young, else mid (book+0x10 side: xmm4 / xmm9 / xmm8; book+0x28: xmm3 / xmm6 / xmm7).
+  out[0] = (old_28 - old_10) / (old_10 + old_28), out[1] = mid, out[2] = young, same form; 0 when both counts are 0.
+  out[3..5] are not written on this path (stay at their initial 0).
+So the old "degenerate band" reading was the lvlId == 0 path, and there is no qty weight. Engine (2026-12-03): book+0x10 =
+BIDS (as found for ZZYJ / ZZAL), age on the local clock (as graded for ZZYJ). PM 1202 sid 601872 09:30:00:
+zzag2.a / .c / .e = 284.2151 / 284.2146 / 284.2158 = mean age, both / one side / other side (orders from the call auction).
