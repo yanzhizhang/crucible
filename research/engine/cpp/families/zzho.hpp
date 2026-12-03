@@ -59,10 +59,10 @@ struct zzho : family {
         }
     }
     void on_order(const tape& tp, double t, double, double price, double, double side) {
-        if (!terms.empty()) push(tp, t, price, side, tp.order_del);  // the trading clock of rec+0x18 (0xedbc0, read)
+        if (!terms.empty() && outs::in_window(tp.ev_lsod)) push(tp, t, price, side, tp.order_del);  // slot 2: session windows on rec+0x18  // the trading clock of rec+0x18 (0xedbc0, read)
     }
     void on_cancel(const tape& tp, double t, double, double, double side) {
-        if (!terms.empty()) push(tp, t, 0.0, side, true);  // rec+0x18 (0xed880, read); an SZ cancel carries no price
+        if (!terms.empty() && outs::in_window(tp.ev_lsod)) push(tp, t, 0.0, side, true);  // slot 4: session windows on rec+0x18  // rec+0x18 (0xed880, read); an SZ cancel carries no price
     }
     static std::vector<std::string> out_names() { return names(); }
     double* outputs(double* o, const tape& tp, double t) const {

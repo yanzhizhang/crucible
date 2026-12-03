@@ -11,7 +11,7 @@ Fields the lake does not carry are written 0 / "" (the comparison then shows whe
 type values, exchange_id strings and instrument format are parameters: take them from the real rings' headers / records.
 
     python research/engine/lake_rings.py --date 20261202 --lake <lake> --sids <file: one sid per line> --out <dir> \
-        [--md-type 0 --ot-type 14 --sz-bs-flag N]  (defaults = the 1202 rings' headers; SSE limits are not in the lake)
+        [--md-type 0 --ot-type 14 --sz-cancel-bs-flag N]  (defaults = the 1202 rings' headers; SSE limits are not in the lake)
 """
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ def main() -> None:
     ap.add_argument("--trade-type", type=int, default=13, help="OTExtra.type for a trade record (t_trade_extra)")
     ap.add_argument("--exchange-sh", default="", help="the real rings carry an EMPTY exchange_id")
     ap.add_argument("--exchange-sz", default="")
-    ap.add_argument("--sz-bs-flag", default="N", help="bs_flag written on SZ trades (take it from a real record)")
+    ap.add_argument("--sz-cancel-bs-flag", default="N", help="bs_flag on SZ cancel records (encoding still to read)")
     a = ap.parse_args()
     sids = [int(x) for x in a.sids.read_text().split()]
     sh, so, st, qs, qz = L.check(a.date, a.snap_source, a.lake)
@@ -212,7 +212,11 @@ def build_ot(con, a, sh: Path, so: Path, st: Path, day: bytes) -> np.ndarray:
     t["amount"] = np.rint(t["price"] * d["qty"].to_numpy()).astype(np.uint64)
     t["bid_order"], t["ask_order"] = d["bno"].to_numpy(), d["sno"].to_numpy()
     t["function_code"] = np.where(fill, b"F", b"C")
-    t["bs_flag"], t["is_szse"], t["order_kind"] = a.sz_bs_flag.encode(), 1, b"0"
+    # SZ fills carry B / S in the real ring (1202 tail: 30,097 B / 19,903 S, no N): B when the bid leg is the later order
+    # (bidApplSeqNum > offerApplSeqNum), as ring_export / lake.py side them -- check the full-day counts against the ring
+    aggr_b = d["bno"].to_numpy() > d["sno"].to_numpy()
+    t["bs_flag"] = np.where(fill, np.where(aggr_b, b"B", b"S"), a.sz_cancel_bs_flag.encode())
+    t["is_szse"], t["order_kind"] = 1, b"0"
     out.append((d["ls"].to_numpy(), t.view(np.uint8).reshape(-1, 120)))
     ls_all = np.concatenate([o[0] for o in out])
     raw = np.concatenate([o[1] for o in out])[np.argsort(ls_all, kind="stable")]
