@@ -111,9 +111,16 @@ struct zzpp_term {
             for (int i = 0; i < 6; ++i) *o++ = 0.0;
             return;
         }
-        double da = 0, db = 0;
-        tp.book.levels(hob::ask, nlvl, [&](double, double, int cnt, const hob::level&) { da += cnt; });
-        tp.book.levels(hob::bid, nlvl, [&](double, double, int cnt, const hob::level&) { db += cnt; });
+        // probe CRUCIBLE_ZZPP_W = cnt (default, decoded: lvlPlain level+0x10) | lots (level qty / 100) | shares (level qty)
+        static const int wm = [] {
+            const char* e = std::getenv("CRUCIBLE_ZZPP_W");
+            const std::string s = e ? e : "cnt";
+            return s == "lots" ? 1 : (s == "shares" ? 2 : 0);
+        }();
+        auto w = [](double qty, int cnt) { return wm == 1 ? qty / 100.0 : (wm == 2 ? qty : static_cast<double>(cnt)); };
+        double da = 0, db = 0, qa = 0, qb = 0;
+        tp.book.levels(hob::ask, nlvl, [&](double, double qty, int cnt, const hob::level&) { da += w(qty, cnt); qa += qty / 100.0; });
+        tp.book.levels(hob::bid, nlvl, [&](double, double qty, int cnt, const hob::level&) { db += w(qty, cnt); qb += qty / 100.0; });
         const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         double F[6];
         const char* nm[6] = {"ab", "a", "b", "cd", "c", "d"};
@@ -132,9 +139,9 @@ struct zzpp_term {
             tp.book.levels(hob::bid, nlvl, [&](double, double, int, const hob::level&) { ++nl[1]; });
             tp.book.levels(hob::ask, -1, [&](double, double, int, const hob::level&) { ++na[0]; });
             tp.book.levels(hob::bid, -1, [&](double, double, int, const hob::level&) { ++na[1]; });
-            std::fprintf(stderr, "ZZPPDBG %s t=%.3f lsod=%.3f capA=%d capB=%d DA=%.0f DB=%.0f F=%g,%g,%g,%g,%g,%g\n", name.c_str(), t, now,
-                         nl[0] < na[0], nl[1] < na[1],
-                         da, db, F[0], F[1], F[2], F[3], F[4], F[5]);
+            std::fprintf(stderr, "ZZPPDBG %s t=%.3f lsod=%.3f capA=%d capB=%d DA=%.0f DB=%.0f QA=%.0f QB=%.0f F=%g,%g,%g,%g,%g,%g\n", name.c_str(), t,
+                         now, nl[0] < na[0], nl[1] < na[1],
+                         da, db, qa, qb, F[0], F[1], F[2], F[3], F[4], F[5]);
         }
         *o++ = std::cbrt(tt - F[0]);  // 0xffdb9 / 0xffddb / 0xffdf8: cbrt of the difference
         *o++ = std::cbrt(da - F[1]);
