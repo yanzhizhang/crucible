@@ -778,6 +778,7 @@ int main(int argc, char** argv) {
                 std::get<zzgh2>(st.fams).seed(row, "zzgh2");
                 std::get<zzxo>(st.fams).seed(row);
                 std::get<zzpk_pm>(st.fams).seed(row);
+                std::get<decoded>(st.fams).seed_hj(row);
             }
             if (auto c = chan.find(ev[ranges[r].first].sid); c != chan.end()) {
                 st.ch_h = c->second.high;

@@ -88,7 +88,16 @@ struct decoded : family {
     // zzcb (slots 3 / 5 @ d2760 / d3a00): [+0xf8] summed level-1 size, [+0x100] its level-1 price, [+0x108] summed sell amount
     double cb_q = 0, cb_px = std::nan(""), cb_sell = 0;
     bool cb_bid = [] { const char* s = std::getenv("CRUCIBLE_ZZCB_SIDE"); return s && std::string(s) == "bid"; }();  // side probe; default ask
-    double hj_cy[16] = {};      // yesterday's zzhj.c.0..15 (CRUCIBLE_HJ_PREV), read before today's overwrite
+    std::vector<double> hj_cy = std::vector<double>(16, 0.0);  // yesterday's zzhj.c.* (.jz loadCp: 152 on 1130; CRUCIBLE_HJ_PREV: 16)
+    void seed_hj(const std::vector<double>* row) {  // the .jz table zzhj.c.0..N-1 (slot 5 0xe71e0 reads v[k], vector [0x170])
+        std::vector<double> v;
+        for (int i = 0;; ++i) {
+            const double x = seed_of(row, "zzhj.c." + std::to_string(i));
+            if (std::isnan(x) && seed_index().find("zzhj.c." + std::to_string(i)) == seed_index().end()) break;
+            v.push_back(std::isnan(x) ? 0.0 : x);
+        }
+        if (!v.empty()) hj_cy = std::move(v);
+    }
     double hj_acc1 = 0, hj_acc2 = 0;  // [+0x100]: sum of x * log(mid / c_yesterday[idx]); 1 = idx on the 30 s slot, 2 = quarter-hour index
     std::deque<double> ui_win, ui_lp;  // ui_lp: the |lp probe, the snapshot price instead of the mid
     double kama_lp = std::nan(""), er_lp = std::nan(""), er_lp10 = std::nan("");
@@ -125,8 +134,8 @@ struct decoded : family {
             if (!std::isnan(px) && px > 0 && hj_last > 0) {
                 long i1 = static_cast<long>(std::floor(t / hj_slot.step));
                 long i2 = static_cast<long>(std::floor((t + 30.0) / 900.0));
-                if (i1 >= 0 && i1 < 16 && hj_cy[i1] > 1e-10) hj_acc1 += hj_last * std::log(px / hj_cy[i1]);
-                if (i2 >= 0 && i2 < 16 && hj_cy[i2] > 1e-10) hj_acc2 += hj_last * std::log(px / hj_cy[i2]);
+                if (i1 >= 0 && i1 < static_cast<long>(hj_cy.size()) && hj_cy[i1] > 1e-10) hj_acc1 += hj_last * std::log(px / hj_cy[i1]);
+                if (i2 >= 0 && i2 < static_cast<long>(hj_cy.size()) && hj_cy[i2] > 1e-10) hj_acc2 += hj_last * std::log(px / hj_cy[i2]);
             }
             hj.update(t, hj_last);
             hj_prev = amount;
