@@ -87,6 +87,8 @@ def main() -> None:
     ap.add_argument("--subset", type=int, default=209)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--skip", default="zzbs", help="families left off in the made-up constants (zzbs crashes on made-up values)")
+    ap.add_argument("--drop", default="zzyg", help="families left out of --cols in the drop check (zzyg alone: its outputs() "
+                    "resets zzqo.e's accumulators, so a skipped zzyg block would change zzqo.e)")
     ap.add_argument("--no-fake-consts", action="store_true", help="keep $CRUCIBLE_RUNTIME_CONSTS as it is")
     a = ap.parse_args()
     os.environ["CRUCIBLE_UNHOLD"] = "1"
@@ -110,6 +112,19 @@ def main() -> None:
                 raise SystemExit(f"{tag}: {len(bad)} stocks differ (first sid {bad[0]})")
             n = sum(len(v) for v in ra.values()) // 8 // (4 + len(cols))
             print(f"{tag}: {len(cols)} columns, {n} rows, {len(ra)} stocks: identical")
+        # Leaving whole families out of --cols must not change any other column: several outputs() push state (PM's slot 7
+        # does too), so a skipped block would shift later values. Engine B, all keys vs the keys of every other family.
+        def stem(k: str) -> str:
+            s = k.split(".")[0]
+            return s.rstrip("0123456789")
+        stateful = set(a.drop.split(","))
+        kept = [i for i, k in enumerate(keys) if stem(k) not in stateful]
+        full, part = run(a.b, events, keys, tmp, "drop_full"), run(a.b, events, [keys[i] for i in kept], tmp, "drop_part")
+        idx = np.r_[0:4, 4 + np.array(kept)]
+        bad = [s for s in full if np.frombuffer(full[s], "<f8").reshape(-1, 4 + len(keys))[:, idx].tobytes() != part.get(s)]
+        if bad:
+            raise SystemExit(f"drop: leaving {sorted(stateful)} out changed other columns in {len(bad)} stocks (first sid {bad[0]})")
+        print(f"drop: {len(keys) - len(kept)} columns of {sorted(stateful)} left out, the other {len(kept)} unchanged")
 
 
 if __name__ == "__main__":

@@ -457,8 +457,8 @@ void set_held(const std::vector<std::string>& keys) {
     }
 }
 
-// --rows speed-up: a segment = one family's output block. A row only runs the segments that hold a requested column; widths
-// are measured once (calibrate) on a fresh stock, so skipping never shifts a column. mark_values reads st as const: no side effects.
+// A segment = one family's output block (seg below): every row runs every block; the block starts (widths)
+// are measured once (calibrate) on a fresh stock. NOT side-effect free: outputs() may update mutable state, so only the ema block is cut.
 struct seg_plan {
     std::vector<std::size_t> start;      // first column of each segment, filled by calibration
     std::vector<std::uint8_t> need;      // run the segment for this row (empty = run all)
@@ -733,19 +733,14 @@ int main(int argc, char** argv) {
         plan.calibrating = true;
         mark_values(cal, cnt0, tmp.data(), 0.0, nullptr, &plan);
         plan.calibrating = false;
-        const std::size_t ns = plan.start.size() - 1, ne = cal.emas.size();
-        plan.need.assign(ns, 0);
+        // Every family block runs on every scored row: several outputs() update mutable state (zzpz banks, zzwj ring, zzhk Emas,
+        // zzho cache, zzyg resets zzqo.e), as PM's slot 7 does, so skipping one would change later values. Only the plain ema
+        // block (a read of st.emas) is cut to the requested columns. calibrate still measures the block starts (profile names).
+        const std::size_t ne = cal.emas.size();
+        plan.need.clear();  // empty = run all blocks
         plan.ema_need.assign(ne, 0);
-        for (int c : col_at) {
-            if (c < 0) continue;
-            const auto cc = static_cast<std::size_t>(c);
-            if (cc < ne) plan.ema_need[cc] = 1;
-            for (std::size_t k = 0; k < ns; ++k)
-                if (cc >= plan.start[k] && cc < plan.start[k + 1]) plan.need[k] = 1;
-        }
-        std::size_t run = 0;
-        for (auto x : plan.need) run += x;
-        std::printf("engine: --rows runs %zu of %zu family blocks\n", run, ns);
+        for (int c : col_at)
+            if (c >= 0 && static_cast<std::size_t>(c) < ne) plan.ema_need[static_cast<std::size_t>(c)] = 1;
     }
     const std::size_t nc = cols.size(), rec_len = 4 + nc;
     g_prof = std::getenv("CRUCIBLE_PROFILE") && *std::getenv("CRUCIBLE_PROFILE") == '1';
