@@ -51,6 +51,7 @@ CPP = Path(__file__).resolve().parent / "cpp"
 # yesterday's .jz keys the decoded families seed from (ZZXU's slot-12 save)
 SEED_KEYS = [f"zzxu.{k}" for k in ("p.sum", "p.wgt", "p.t", "a.sum", "a.wgt", "a.t", "high", "low", "lower", "upper", "last", "dir")]
 SEED_KEYS += [f"zzpk.{k}" for k in ("high", "low", "open", "p.sum", "p.wgt", "p.t")]  # ZZPK loadCp (families/zzpk_pm.hpp)
+SEED_KEYS += [f"zzab2.r.{k}" for k in ("sum", "wgt", "t")]  # ZZAB zzab2 loadCp (families/zzab_pm.hpp)
 FIVE = np.arange(300.0, 14101.0, 300.0)  # trading-clock seconds 09:35 ... 14:55, as feature_intraday.MARKS
 
 
