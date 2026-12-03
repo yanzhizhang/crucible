@@ -29,6 +29,7 @@ struct zzeg_pm : family {
     }
     zzeg_pm() {
         e.half = rc("zzeg.hl");
+        if (const char* x = std::getenv("CRUCIBLE_ZZEG_HL")) e.half = std::atof(x);  // probe: the rule path's 300 s
         on = !std::isnan(e.half);
         const double lc = rc("zzeg.loadCp");
         load = !std::isnan(lc) && lc != 0;
@@ -46,7 +47,8 @@ struct zzeg_pm : family {
         if (!std::isnan(sp)) span = sp;
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
-        if (!on || !outs::in_window(lsod) || !(t > 0)) return;
+        static const bool all = std::getenv("CRUCIBLE_ZZEG_ALL") != nullptr;  // probe: every snapshot, as the rule path
+        if (!on || (!all && (!outs::in_window(lsod) || !(t > 0)))) return;
         const double m = chan_span(tp);
         if (std::isnan(m)) return;
         span = m;
