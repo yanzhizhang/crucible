@@ -32,3 +32,17 @@ F3..F5 = their dispersion; d..f are z-scores of today's depth within nlvl levels
   empty book (0xfffb0): out[k] = cbrt(F_k), k = 0..5.
 - Table seek on the slot's second argument (the captured time), as the other ZZQI / ZZVC readers.
 Open: none in the code read; grade decides.
+
+## Correction 2026-12-03 (97 listings 0xff990..0x10005d, 0x84120, hob writes; grade N / O samples) -- facts
+- 0xffa5f..0xffa77: eax = DWORD [0x110] (lvlId); test eax,eax; je 0xfffb0. So the cbrt(F) block is the **lvlId == 0** path,
+  not an empty-book test: lvlId 0 -> out[k] = cbrt(F_k), k = 0..5 (ab, a, b, cd, c, d), and no book is read. lvlId < 0 -> all levels.
+  PM zzpp (lvlId 0), 603392 13:30:57: a / b / e = 20.885 / 21.096 / 17.986, i.e. cbrt of ~9110 / 9388 / 5818 (engine's ZZQI row:
+  ab 9049.96, a 9607.53, c 5656.27). PM zzpp rises with the table through the day (6.07 -> 21.98), as cbrt(F) does.
+- Slot 7 op order (unchanged, re-read): seek 0x136170(table [0x100], second arg); F_k = 0x1362c0(table, field [0x114 + 4k]) into
+  [0x130 + 8k]; s1 = sum int over side +0x10, s2 over +0x28 (cvtsi2sd, addsd), T = s1 + s2; a = cbrt(T - F0), b = cbrt(s1 - F1),
+  c = cbrt(s2 - F2); d = (T - F0) / F3, e = (s1 - F1) / F4, f = (s2 - F2) / F5, each 0 when the divisor is 0.
+- lvlPlain level+0x10 = hob level +0x20 copied at 0x8431c (qty +0x08 from hob +0x08). Hob +0x20: set 0 on a new level (0x8935c),
+  written on add (0x890bb), decremented at 0x876c0, 0x87a26, 0x87b75, 0x88bae, 0x88eb5 -> a live order count (engine's cnt).
+- Probe CRUCIBLE_ZZPP_W=lots (grade O): zzpp2.d / e exact .0124 / .0127 -> .0001 / .0008; disproven, removed.
+- Open: zzpp2 (lvlId > 0) fits the formula with the engine's F to ~1% (zzpp2.d PM -1.5905 vs -1.583), not exactly; the PM cubes
+  above also differ from the engine's row by 1-3%: the ZZQI row / seek time may be off by a bin.

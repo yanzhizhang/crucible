@@ -1,7 +1,8 @@
 // ZZHI (docs/specs/ZZHI.md) and ZZPP (docs/specs/ZZPP.md): resting order sizes / counts in the first lvlId book levels
 // against yesterday's same-bin profile (ZZVC / ZZQI samplerS, daytab.hpp). Both are computed at output time (slot 7 only).
 // ZZHI's order size = remaining qty in shares (grade F samples: lots gave PM / 100). ZZPP read 2026-12-03: per-level int = lvlPlain
-// level+0x10 order count, side A = asks (lvlPlain +0x10), F0..F5 = ZZQI ab, a, b, cd, c, d (ctor 0x1034ec..0x1036b5), a..c = cbrt.
+// level+0x10 order count (= hob level +0x20, copied at 0x8431c; live: 5 decrement sites), side A = asks (lvlPlain +0x10), F0..F5 =
+// ZZQI ab, a, b, cd, c, d (ctor 0x1034ec..0x1036b5), a..c = cbrt; lvlId == 0 -> cbrt(F) only (0xffa75).
 #pragma once
 
 #include <algorithm>
@@ -111,21 +112,16 @@ struct zzpp_term {
             for (int i = 0; i < 6; ++i) *o++ = 0.0;
             return;
         }
-        // probe CRUCIBLE_ZZPP_W = cnt (default, decoded: lvlPlain level+0x10) | lots (level qty / 100) | shares (level qty)
-        static const int wm = [] {
-            const char* e = std::getenv("CRUCIBLE_ZZPP_W");
-            const std::string s = e ? e : "cnt";
-            return s == "lots" ? 1 : (s == "shares" ? 2 : 0);
-        }();
-        auto w = [](double qty, int cnt) { return wm == 1 ? qty / 100.0 : (wm == 2 ? qty : static_cast<double>(cnt)); };
-        double da = 0, db = 0, qa = 0, qb = 0;
-        tp.book.levels(hob::ask, nlvl, [&](double, double qty, int cnt, const hob::level&) { da += w(qty, cnt); qa += qty / 100.0; });
-        tp.book.levels(hob::bid, nlvl, [&](double, double qty, int cnt, const hob::level&) { db += w(qty, cnt); qb += qty / 100.0; });
+        double da = 0, db = 0;
+        tp.book.levels(hob::ask, nlvl, [&](double, double, int cnt, const hob::level&) { da += cnt; });
+        tp.book.levels(hob::bid, nlvl, [&](double, double, int cnt, const hob::level&) { db += cnt; });
         const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         double F[6];
         const char* nm[6] = {"ab", "a", "b", "cd", "c", "d"};
         for (int i = 0; i < 6; ++i) F[i] = tq ? tq->at(tp.sid, tq->field(nm[i]), now) : qnan;
-        if (tp.book.bids.empty() && tp.book.asks.empty()) {  // empty book (0xfffb0): cbrt of each raw field
+        // 0xffa75 tests DWORD [0x110] (lvlId), je 0xfffb0: lvlId == 0 writes cbrt of each raw field and reads no book (grade N,
+        // 603392 13:30:57: PM zzpp a / b / e = 20.885 / 21.096 / 17.986 ~ cbrt(ab / a / c)); it is not an empty-book test
+        if (nlvl == 0) {
             for (double x : F) *o++ = std::cbrt(x);
             return;
         }
@@ -139,9 +135,9 @@ struct zzpp_term {
             tp.book.levels(hob::bid, nlvl, [&](double, double, int, const hob::level&) { ++nl[1]; });
             tp.book.levels(hob::ask, -1, [&](double, double, int, const hob::level&) { ++na[0]; });
             tp.book.levels(hob::bid, -1, [&](double, double, int, const hob::level&) { ++na[1]; });
-            std::fprintf(stderr, "ZZPPDBG %s t=%.3f lsod=%.3f capA=%d capB=%d DA=%.0f DB=%.0f QA=%.0f QB=%.0f F=%g,%g,%g,%g,%g,%g\n", name.c_str(), t,
-                         now, nl[0] < na[0], nl[1] < na[1],
-                         da, db, qa, qb, F[0], F[1], F[2], F[3], F[4], F[5]);
+            std::fprintf(stderr, "ZZPPDBG %s t=%.3f lsod=%.3f capA=%d capB=%d DA=%.0f DB=%.0f F=%g,%g,%g,%g,%g,%g\n", name.c_str(), t, now,
+                         nl[0] < na[0], nl[1] < na[1],
+                         da, db, F[0], F[1], F[2], F[3], F[4], F[5]);
         }
         *o++ = std::cbrt(tt - F[0]);  // 0xffdb9 / 0xffddb / 0xffdf8: cbrt of the difference
         *o++ = std::cbrt(da - F[1]);
@@ -164,7 +160,10 @@ struct zzhi : family {
         tvc = find_table("ZZVC");
         tqi = find_table("ZZQI");
         for (const auto& nm : outs::terms("zzhi", "lvlId")) hi.push_back({nm, lvl(nm)});
-        for (const auto& nm : outs::terms("zzpp", "lvlId")) pp.push_back({nm, lvl(nm)});
+        for (const auto& nm : outs::terms("zzpp", "lvlId")) {  // ZZPP keeps lvlId 0 (its cbrt(F) path); < 0 -> all levels
+            const double l = rc((nm + ".lvlId").c_str());
+            pp.push_back({nm, std::isnan(l) || l < 0 ? -1 : static_cast<int>(l)});
+        }
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
