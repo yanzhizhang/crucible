@@ -94,3 +94,5 @@ FLAG / TIME (facts, 97 2026-12-03): slots 2 and 4 each call 0x132aa0 on the reco
 0xed902, 0xed970, 0xed998) right before the push (call / jmp rax), so the pushed time is the TRADING CLOCK (0..14400), same as
 slot 7's clk -- not the raw epoch. Flag BYTE [0x168] is cleared to 0 at the start of each walk (slot 2: 0xedcae, 0xeddae; slot 4:
 0xed9d7, 0xeda8f) and tested inside the loop -> it only stops the CURRENT walk.
+TIME OPERAND (fact): slot 2 loads xmm1 = rec+0x18 (0xedbc0) -> movapd xmm0,xmm1 (0xedc37) -> 0x132aa0; slot 4 loads xmm2 = rec+0x18
+(0xed880) -> movapd xmm0,xmm2 (0xed8f9) -> 0x132aa0. So ZZHO's clock is the LOCAL receive time (rec+0x18), not rec+0x20.

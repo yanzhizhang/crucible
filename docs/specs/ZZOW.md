@@ -22,3 +22,5 @@ Caution: the A = bids / B = asks assignment follows the copy order (book+0x10 fi
 MODE BYTE READ (ctor 0xfed1f..0xfed66, 2026-12-03, facts): WORD [0x158] = 0 (0xfec1c); then BYTE [0x158] = (cfg 'dir' == "s")
 (compare with the string at 0x17656f = "s", sete). cfg: zzow dir = "s" -> mode 1 = log1p(qty) / i; zzow2 dir = "ns" -> mode 0 =
 order count / i. cfg keys read: 'ls', 'hl' (-> [0x150]), 'dir', 'name'.
+BOOK WRAPPER TYPE (fact): ctor 0xfeb9b..0xfebb3: [this+0xf8] = dynamic_cast<misc::hob::lvlPlain*>(misc::hob::IOb*) (typeinfo 0x1b52c8
+= N4misc3hob8lvlPlainE, source 0x1b5208 = N4misc3hob3IObE). So ZZOW's level vectors +0x10 / +0x28 are misc::hob::lvlPlain's.
