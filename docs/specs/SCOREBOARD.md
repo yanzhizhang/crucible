@@ -268,6 +268,11 @@ For all 15 the first mismatching row is the first output row of the day (src_epo
 | 2026-12-04 | grades ZH / ZI (ZZPK EMAT = zero / 14400, header-only tarball) | matrix bit-identical to ZD: NOT REBUILT -- tar xzf restored the archive's (older) mtimes, so run_cpp's mtime check kept the old exe. Deliveries now use tar xzf --touch | -- | void |
 | 2026-12-04 | grade ZJ (97 synced to 8fc3c8d incl. zzab, vs ZG) | zzab 0 -> .0011 (close .0028); zzop.a .037 -> .2346, zzop2.b .008 -> .1554 (LOOKUP=after default); others unchanged | 8fc3c8d | open |
 | 2026-12-04 | grade ZK (rebuilt, CRUCIBLE_ZZPK_EMAT=zero) | zzpk .0224 -> .6086 (close .6088): the carried Ema's time restarts at 0 on today's trading clock | 8c6bb04 | candidate default |
+| 2026-12-04 | grades ZL / ZO / ZP / ZQ (EMAT = p.t - 14400 / 14200 / 13800 / 12600) | zzpk .6286 / .6998 / .5823 / .4717. Misses only 09:30-10:00 (engine / PM ratio 1.0000 at q05..q95 after 10:00). Carried p.t in the .jz = 14490..14549 (end of yesterday's window on the trading clock), p.wgt 81..113; same for zzeg.c.rEma, zzab2.r, zzxu.p | -- | -- |
+| 2026-12-04 | ZZEG slot 5 0xdbe20 read; grades ZM / ZN (zzeg_pm, raw carried t; W0 hold / mid) | H [0x128] / L [0x130] from rec+0x78 / +0x80; span [0x138] = (H + L) * 0.5; Ema@0x148.push(e, span). zzeg .701 (rule path) -> .158 both: bias all day (ratio q95 1.005) | 2ef3559 | carry time |
+| 2026-12-04 | grades ZR / ZS / ZT (CRUCIBLE_CARRY_T = first / 14400 / zero on every loadCp Ema, vs ZM) | zzeg .158 -> .662 / .658 / .662; zzpk .609 / .629 / .609; zzxu.a .022 -> .236 / .255 / .236, zzxu.b .022 -> .227 / .249 / .226 | 422cb4d | -- |
+| 2026-12-04 | grades ZU / ZV (zzeg half-life 300 / + push on every snapshot) | ZU = ZM (no change); ZV zzeg .157 | 478eb68 | disproven |
+| 2026-12-04 | grades ZW / ZX / ZY / ZZ (CARRY_T shift 14300 / 14100, absolute =300 / =200) | zzpk .656 / .639 / .719 / .646; zzxu.a .283 / .266 / .348 / .273; zzxu.b .275 / .259 / .334 / .266; zzeg ~.643-.657 flat. One absolute restart time beats any per-stock shift | 40978bc | sweeping |
 
 ## Alpha check (2026-12-04, research/pm_capture/alpha_cmp.py on grade S, every 10th 3 s bucket: 138,407 rows, 475 marks)
 Session map (facts, from PM's own rows: the session whose 3-fit mean reproduces alpha): s1 tod 34200..34800 (09:30-09:40),
