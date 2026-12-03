@@ -247,8 +247,21 @@ struct outs : family {
     static double rec20_tod(double lsod, double s) { return rec20_exchange() ? s : lsod; }
     // the slot-5 ring gate of ZZPZ / ZZYG / ZZWJ (0x1052a0..0x105564, read): tod = (int)rec+0x20 + 8 h mod 1 day (whole
     // seconds), 34199.99999 <= tod < 41550 or 46799.99999 <= tod <= 54150
+    // CRUCIBLE_RINGGATE: unset = the read gate on rec+0x20 as the exchange second; "local" = on the local second (the
+    // snapshot struct's +0x20 may differ from the trade struct's); "open" = every snapshot (pre-open rows in the ring).
+    // Grade tests for PM's ring having rows before 09:30:00 at its first output (1202 samples: zzpz / zzyg).
+    static int ring_gate_mode() {
+        static const int m = [] {
+            const char* v = std::getenv("CRUCIBLE_RINGGATE");
+            if (!v) return 0;
+            const std::string x(v);
+            return x == "open" ? 2 : x == "local" ? 1 : 0;
+        }();
+        return m;
+    }
     static bool ring_gate(double lsod, double s) {
-        const double tod = std::floor(rec20_tod(lsod, s));
+        if (ring_gate_mode() == 2) return true;
+        const double tod = std::floor(ring_gate_mode() == 1 ? lsod : rec20_tod(lsod, s));
         return (34199.99999 <= tod && tod < 41550) || (46799.99999 <= tod && tod <= 54150);
     }
     static double rec20_clk(double t, double s) { return rec20_exchange() ? (s < 46800.0 ? s - 34200.0 : s - 39600.0) : t; }

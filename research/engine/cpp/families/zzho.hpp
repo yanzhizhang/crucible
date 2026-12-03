@@ -15,13 +15,25 @@
 namespace eng {
 
 struct zzho : family {
-    bool on = false;
-    pm_ema bo, bc, so, sc;  // buy orders / cancels, sell orders / cancels
-    mutable double cclk = std::nan(""), cout_ = 0;
+    struct term {
+        std::string name;
+        pm_ema bo, bc, so, sc;  // buy orders / cancels, sell orders / cancels
+        mutable double cclk = std::nan(""), cout_ = 0;
+    };
+    std::vector<term> terms;
+    static std::vector<std::string> names() {
+        std::vector<std::string> o;
+        for (const char* nm : {"zzho", "zzho2"})
+            if (!std::isnan(rc((std::string(nm) + ".hl").c_str()))) o.emplace_back(nm);
+        return o;
+    }
     zzho() {
-        const double h = rc("zzho.hl");
-        on = !std::isnan(h);
-        bo.half = bc.half = so.half = sc.half = h;
+        for (const auto& n : names()) {
+            term t;
+            t.name = n;
+            t.bo.half = t.bc.half = t.so.half = t.sc.half = rc((n + ".hl").c_str());
+            terms.push_back(std::move(t));
+        }
     }
     static double walk(const tape& tp, double p, bool buy) {
         double x = 1.0;
@@ -41,36 +53,32 @@ struct zzho : family {
         if (!(side > 0) && !(side < 0)) return;
         const bool buy = side > 0;
         const double x = walk(tp, p, buy);
-        pm_ema& e = buy ? (cancel ? bc : bo) : (cancel ? sc : so);
-        e.update(clk, x);  // stamped with the trading clock (0x132aa0 before each push, read)
+        for (auto& t : terms) {
+            pm_ema& e = buy ? (cancel ? t.bc : t.bo) : (cancel ? t.sc : t.so);
+            e.update(clk, x);
+        }
     }
-    void on_order(const tape& tp, double t, double s, double price, double, double side) {
-        if (!on) return;
-        (void)s;
-        push(tp, t, price, side, tp.order_del);  // the trading clock of rec+0x18 (local; 0xedbc0, read)
+    void on_order(const tape& tp, double t, double, double price, double, double side) {
+        if (!terms.empty()) push(tp, t, price, side, tp.order_del);  // the trading clock of rec+0x18 (0xedbc0, read)
     }
-    void on_cancel(const tape& tp, double t, double s, double, double side) {
-        (void)s;
-        if (on) push(tp, t, 0.0, side, true);  // rec+0x18 (0xed880, read)  // an SZ cancel record carries no price (0)
+    void on_cancel(const tape& tp, double t, double, double, double side) {
+        if (!terms.empty()) push(tp, t, 0.0, side, true);  // rec+0x18 (0xed880, read); an SZ cancel carries no price
     }
-    static std::vector<std::string> out_names() {
-        std::vector<std::string> o;
-        if (!std::isnan(rc("zzho.hl"))) o.emplace_back("zzho");
-        return o;
-    }
+    static std::vector<std::string> out_names() { return names(); }
     double* outputs(double* o, const tape& tp, double t) const {
-        if (!on) return o;
-        if (!outs::in_window(tp.ev_lsod)) {
-            *o++ = 0.0;
-            return o;
+        for (const auto& w : terms) {
+            if (!outs::in_window(tp.ev_lsod)) {
+                *o++ = 0.0;
+                continue;
+            }
+            if (t != w.cclk) {
+                w.cclk = t;
+                const double sb = ema_decayed_sum(w.bo, t) + ema_decayed_sum(w.bc, t), ss = ema_decayed_sum(w.so, t) + ema_decayed_sum(w.sc, t);
+                const double x = (sb - ss) / (sb + ss);
+                w.cout_ = std::isfinite(x) ? x : 0.0;
+            }
+            *o++ = w.cout_;
         }
-        if (t != cclk) {
-            cclk = t;
-            const double sb = ema_decayed_sum(bo, t) + ema_decayed_sum(bc, t), ss = ema_decayed_sum(so, t) + ema_decayed_sum(sc, t);
-            const double x = (sb - ss) / (sb + ss);
-            cout_ = std::isfinite(x) ? x : 0.0;
-        }
-        *o++ = cout_;
         return o;
     }
 };
