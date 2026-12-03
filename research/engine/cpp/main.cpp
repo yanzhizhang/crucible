@@ -465,9 +465,13 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
         *o++ = x;
     const auto& jb = std::get<zzjb>(st.fams);
     const auto& jb2 = std::get<zzjb2>(st.fams);
-    *o++ = jb.out_b(tm, st);
+    // zzjb.b / zzjb2.b = slot 7 (0xf5a60) out[1] = r = [0xf8] / [0x100] - 1: the last trade price (slot 5) over the previous close,
+    // independent of blen (PM 0.010487 for both on 1202); 0 before the open. out[0] is the band / bin code (not a model column).
+    const double jr = !(tm > 0) ? 0.0 : ((st.last > 0 && st.pc > 0) ? st.last / st.pc - 1.0 : qnan);
+    (void)jb2;
+    *o++ = jr;
     *o++ = jb.out_a(st);
-    *o++ = jb2.out_b(tm, st);
+    *o++ = jr;
     *o++ = (st.last > 0 && st.pc > 0) ? st.last / st.pc - 1.0 : qnan;  // the return on the last trade price (slot 5 writes [+0xf8])
     const auto& dz = std::get<decoded>(st.fams);
     *o++ = dz.hj_out_last();
