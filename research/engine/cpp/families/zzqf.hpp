@@ -43,7 +43,7 @@ struct denoi_sgraph {
     double pos = 0, yhat = qnan;
     long n_over = 0;
     int cap = 0;            // probe CRUCIBLE_ZZQF_CAP=N: keep only the newest N confirmed swings (0 = keep all, as decoded)
-    bool rev = false, rel = false, drop_ge = false;  // probes CRUCIBLE_ZZQF_SUM = rev (newest first) / rel (x - t); CRUCIBLE_ZZQF_DROP_GE=1 (drop at age >= h)
+    bool old_drop = false;  // probe CRUCIBLE_ZZQF_DROP=old: the pre-read rule (drop at t - x > h)
     bool node_win = false;  // probe CRUCIBLE_ZZQF_NODE_WINDOW=1: drop confirmed swings older than now - h  // output calls with more than 6 swing points (PM throws "invalid len")
 
     // Epanechnikov weight of distance u (the "m1" tricube kernel is never configured)
@@ -51,21 +51,16 @@ struct denoi_sgraph {
 
     void add(double t, double lv) {
         win.emplace_back(t, lv);
-        while (!win.empty() && (drop_ge ? t - win.front().first >= h : t - win.front().first > h)) win.pop_front();
+        const double cut = t - h;  // 0x107184: t - h first, then the front goes while its time <= that (old_drop: t - x > h)
+        while (!win.empty() && (old_drop ? t - win.front().first > h : win.front().first <= cut)) win.pop_front();
         double s0 = 0, s1 = 0, s2 = 0, t0 = 0, t1 = 0;
-        const double c = rel ? t : 0.0;  // rel: sums over x - t, so the estimate is at 0
-        auto acc = [&](double x, double y) {
-            const double w = kern(std::fabs(x - t) / h), xx = x - c;
-            s0 += w, s1 += w * xx, s2 += w * xx * xx, t0 += w * y, t1 += w * xx * y;
-        };
-        if (rev)
-            for (auto it = win.rbegin(); it != win.rend(); ++it) acc(it->first, it->second);
-        else
-            for (const auto& [x, y] : win) acc(x, y);
+        for (const auto& [x, y] : win) {  // 0x1070e0: oldest first, raw x (not centred), w = (1 - u u) 0.75
+            double w = kern(std::fabs(x - t) / h);
+            s0 += w, s1 += w * x, s2 += w * x * x, t0 += w * y, t1 += w * x * y;
+        }
         double d = s0 * s2 - s1 * s1;
-        const double x0 = t - c;
         if (deg == 1 && win.size() > 2 && !(std::fabs(d) < 1e-10))
-            yhat = ((s2 - s1 * x0) * t0 + (s0 * x0 - s1) * t1) / d;
+            yhat = ((s2 - s1 * t) * t0 + (s0 * t - s1) * t1) / d;
         else
             yhat = s0 != 0 ? t0 / s0 : qnan;
         if (!std::isnan(yhat)) swing(t, yhat);
@@ -160,8 +155,7 @@ struct zzqf : family {
         const double tm = env_mult("CRUCIBLE_ZZQF_THR_MULT"), hm = env_mult("CRUCIBLE_ZZQF_H_MULT");
         const char* cs = std::getenv("CRUCIBLE_ZZQF_CAP");
         const char* nw = std::getenv("CRUCIBLE_ZZQF_NODE_WINDOW");
-        const char* sum = std::getenv("CRUCIBLE_ZZQF_SUM");
-        const char* dg = std::getenv("CRUCIBLE_ZZQF_DROP_GE");
+        const char* dg = std::getenv("CRUCIBLE_ZZQF_DROP");
         const char* f3 = std::getenv("CRUCIBLE_ZZQF_THR_F32");
         const bool f32 = f3 && std::string(f3) == "1";
         for (const auto& nm : zzqf_terms()) {
@@ -173,9 +167,7 @@ struct zzqf : family {
             d.thr = is_int ? (jv > 0 ? 0.01 / jv : 0.005) : jv;  // cfg int jumpval N -> 0.01 / N (0.005 when N <= 0)
             d.thr *= tm;
             if (f32) d.thr = static_cast<double>(static_cast<float>(d.thr));  // probe CRUCIBLE_ZZQF_THR_F32=1: threshold held as a float
-            d.rev = sum && std::string(sum) == "rev";
-            d.rel = sum && std::string(sum) == "rel";
-            d.drop_ge = dg && std::string(dg) == "1";
+            d.old_drop = dg && std::string(dg) == "old";
             d.cap = cs ? std::atoi(cs) : 0;
             d.node_win = nw && std::string(nw) == "1";
             d.h *= hm;
