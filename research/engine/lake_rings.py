@@ -90,6 +90,7 @@ def main() -> None:
     ap.add_argument("--trade-type", type=int, default=13, help="OTExtra.type for a trade record (t_trade_extra)")
     ap.add_argument("--exchange-sh", default="SSE")
     ap.add_argument("--exchange-sz", default="SZSE")
+    ap.add_argument("--sz-bs-flag", default="N", help="bs_flag written on SZ trades (take it from a real record)")
     a = ap.parse_args()
     sids = [int(x) for x in a.sids.read_text().split()]
     sh, so, st, qs, qz = L.check(a.date, a.snap_source, a.lake)
@@ -133,7 +134,86 @@ def main() -> None:
     a.out.mkdir(parents=True, exist_ok=True)
     write_ring(a.out / "datayes_shares_buffer", md, a.md_type)
     print(f"md: {len(md)} records -> {a.out / 'datayes_shares_buffer'}")
-    print("OT ring: TODO -- orders / trades / SZ cancels from merged sse_tick / szse_order / szse_trade (next commit)")
+    ot = build_ot(con, a, sh, so, st, day)
+    write_ring(a.out / "datayes_shares_order_transaction_buffer", ot, a.ot_type)
+    print(f"ot: {len(ot)} records -> {a.out / 'datayes_shares_order_transaction_buffer'}")
+    con.close()
+
+
+def build_ot(con, a, sh: Path, so: Path, st: Path, day: bytes) -> np.ndarray:
+    """Orders / trades / SZ cancels, one 120-byte OTExtra each, in local-receive order (ring_export's reading, reversed)."""
+    out = []  # (ls array, records)
+
+    def cols_of(src: Path) -> set:
+        return set(con.sql(f"DESCRIBE SELECT * FROM read_parquet('{src}')").pl()["column_name"].to_list())
+
+    def z(c: str, have: set, cast: str = "BIGINT") -> str:
+        return f"{c}::{cast}" if c in have else f"0::{cast}"
+
+    def stamp(r, ls, tns, sid, suf):
+        r["code"] = sid.astype(np.uint64)
+        r["localtime"] = ls.astype(np.uint64)
+        r["exchange_time"] = hms_ms(tns).astype(np.uint64)
+        r["instrument_id"] = [b"%06d" % x + suf for x in sid.tolist()]
+        r["trading_day"] = day
+
+    # SH: merged sse_tick, type A / D = orders, T = trades (price x1e3, qty x1e3)
+    hv = cols_of(sh)
+    ls_sh = L.recv(sh, "datayes")
+    q = (f"SELECT securityId::INT AS sid, {ls_sh}::BIGINT AS ls, tickTimeNs::BIGINT AS tns, type, flag, (price / 1e3)::DOUBLE AS px, "
+         f"(qty / 1e3)::DOUBLE AS qty, buyOrderNo::BIGINT AS bno, sellOrderNo::BIGINT AS sno, bizIndex::BIGINT AS biz, "
+         f"{z('channelNo', hv, 'INT')} AS ch, {z('tradeIndex', hv)} AS tix FROM read_parquet('{sh}') x JOIN want w ON w.sid = x.securityId "
+         f"WHERE stream LIKE '%_stock'")
+    d = con.sql(q).pl()
+    od, tr = d.filter(pl.col("type").is_in(["A", "D"])), d.filter(pl.col("type") == "T")
+    r = np.zeros(od.height, dtype=ORDER_DTYPE)
+    stamp(r, od["ls"].to_numpy(), od["tns"].to_numpy(), od["sid"].to_numpy(), b".SH")
+    r["type"], r["price"], r["volumn"], r["channel_no"] = a.order_type, od["px"].to_numpy(), od["qty"].to_numpy().astype(np.uint32), od["ch"].to_numpy()
+    r["order_kind"] = [x.encode() for x in od["type"].to_list()]
+    r["function_code"] = [x.encode() for x in od["flag"].to_list()]
+    r["order_no"] = np.where(od["flag"].to_numpy() == "S", od["sno"].to_numpy(), od["bno"].to_numpy())
+    r["biz_index"] = od["biz"].to_numpy()
+    out.append((od["ls"].to_numpy(), r.view(np.uint8).reshape(-1, 120)))
+    t = np.zeros(tr.height, dtype=TRADE_DTYPE)
+    stamp(t, tr["ls"].to_numpy(), tr["tns"].to_numpy(), tr["sid"].to_numpy(), b".SH")
+    t["type"], t["price"], t["volumn"], t["channel_no"] = a.trade_type, tr["px"].to_numpy(), tr["qty"].to_numpy().astype(np.uint32), tr["ch"].to_numpy()
+    t["amount"] = np.rint(tr["px"].to_numpy() * tr["qty"].to_numpy()).astype(np.uint64)
+    t["ask_order"], t["bid_order"], t["biz_index"], t["index"] = tr["sno"].to_numpy(), tr["bno"].to_numpy(), tr["biz"].to_numpy(), tr["tix"].to_numpy()
+    t["bs_flag"] = [x.encode() for x in tr["flag"].to_list()]
+    t["function_code"], t["is_szse"] = b"F", 0
+    out.append((tr["ls"].to_numpy(), t.view(np.uint8).reshape(-1, 120)))
+    # SZ orders: merged szse_order (price x1e4, qty x1e2)
+    hv = cols_of(so)
+    q = (f"SELECT securityId::INT AS sid, {L.recv(so, 'datayes')}::BIGINT AS ls, transactTimeNs::BIGINT AS tns, side::VARCHAR AS side, "
+         f"ordType::VARCHAR AS ot, (price / 1e4)::DOUBLE AS px, (orderQty / 1e2)::DOUBLE AS qty, applSeqNum::BIGINT AS seq, "
+         f"{z('channelNo', hv, 'INT')} AS ch FROM read_parquet('{so}') x JOIN want w ON w.sid = x.securityId WHERE stream LIKE '%_stock'")
+    d = con.sql(q).pl()
+    r = np.zeros(d.height, dtype=ORDER_DTYPE)
+    stamp(r, d["ls"].to_numpy(), d["tns"].to_numpy(), d["sid"].to_numpy(), b".SZ")
+    r["type"], r["price"], r["volumn"], r["channel_no"], r["order"] = a.order_type, d["px"].to_numpy(), d["qty"].to_numpy().astype(np.uint32), d["ch"].to_numpy(), d["seq"].to_numpy()
+    r["order_kind"] = [x.encode()[:1] if x else b"" for x in d["ot"].to_list()]
+    r["function_code"] = [b"B" if x == "1" else b"S" if x == "2" else b"" for x in d["side"].to_list()]
+    out.append((d["ls"].to_numpy(), r.view(np.uint8).reshape(-1, 120)))
+    # SZ trades / cancels: merged szse_trade, execType F = fill, 4 = cancel (function_code 'C')
+    hv = cols_of(st)
+    q = (f"SELECT securityId::INT AS sid, {L.recv(st, 'datayes')}::BIGINT AS ls, transactTimeNs::BIGINT AS tns, execType::VARCHAR AS et, "
+         f"(lastPx / 1e4)::DOUBLE AS px, (lastQty / 1e2)::DOUBLE AS qty, bidApplSeqNum::BIGINT AS bno, offerApplSeqNum::BIGINT AS sno, "
+         f"applSeqNum::BIGINT AS seq, {z('channelNo', hv, 'INT')} AS ch FROM read_parquet('{st}') x JOIN want w ON w.sid = x.securityId "
+         f"WHERE stream LIKE '%_stock' AND execType::VARCHAR IN ('F', '4')")
+    d = con.sql(q).pl()
+    t = np.zeros(d.height, dtype=TRADE_DTYPE)
+    stamp(t, d["ls"].to_numpy(), d["tns"].to_numpy(), d["sid"].to_numpy(), b".SZ")
+    fill = d["et"].to_numpy() == "F"
+    t["type"], t["volumn"], t["channel_no"], t["index"] = a.trade_type, d["qty"].to_numpy().astype(np.uint32), d["ch"].to_numpy(), d["seq"].to_numpy()
+    t["price"] = np.where(fill, d["px"].to_numpy(), 0.0)
+    t["amount"] = np.rint(t["price"] * d["qty"].to_numpy()).astype(np.uint64)
+    t["bid_order"], t["ask_order"] = d["bno"].to_numpy(), d["sno"].to_numpy()
+    t["function_code"] = np.where(fill, b"F", b"C")
+    t["bs_flag"], t["is_szse"] = a.sz_bs_flag.encode(), 1
+    out.append((d["ls"].to_numpy(), t.view(np.uint8).reshape(-1, 120)))
+    ls_all = np.concatenate([o[0] for o in out])
+    raw = np.concatenate([o[1] for o in out])[np.argsort(ls_all, kind="stable")]
+    return raw.reshape(-1).view(np.dtype([("b", "u1", 120)]))
 
 
 if __name__ == "__main__":
