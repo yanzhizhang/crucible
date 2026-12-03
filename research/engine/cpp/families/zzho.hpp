@@ -3,8 +3,8 @@
 // Slots 2 / 4: x = 1.0; buy -> walk the ASK side from the best while ask_px < p (stop when the flag is set): x -= 0.1, x <
 // 0.1 -> flag; sell -> the BID side while bid_px > p; R.push(rec+0x18, x). Slot 7 (session windows): S_side = dec(orders)
 // + dec(cancels) at clk = the trading clock (cached while clk is unchanged); out = (S_buy - S_sell) / (S_buy + S_sell).
-// HELD: whether flag [0x168] resets per call (coded: yes) and the push time's form (rec+0x18 local; decay at the trading
-// clock -> coded literally with the local second) are unread.
+// Flag cleared per walk and pushes stamped with the trading clock (read). HELD: which record time feeds that clock at the
+// push (coded rec+0x20, as ZZRB / ZZSO).
 #pragma once
 
 #include <cmath>
@@ -26,7 +26,7 @@ struct zzho : family {
     }
     static double walk(const tape& tp, double p, bool buy) {
         double x = 1.0;
-        bool flag = false;  // [0x168]: reset per call (UNREAD)
+        bool flag = false;  // [0x168]: cleared at the start of each walk (read)
         tp.book.levels(buy ? hob::ask : hob::bid, -1, [&](double px, double, int, const hob::level&) {
             if (flag) return;
             if (buy ? !(px < p) : !(p < px)) {
@@ -38,19 +38,19 @@ struct zzho : family {
         });
         return x;
     }
-    void push(const tape& tp, double p, double side, bool cancel) {
+    void push(const tape& tp, double clk, double p, double side, bool cancel) {
         if (!(side > 0) && !(side < 0)) return;
         const bool buy = side > 0;
         const double x = walk(tp, p, buy);
         pm_ema& e = buy ? (cancel ? bc : bo) : (cancel ? sc : so);
-        e.update(tp.ev_lsod, x);  // rec+0x18 (local)
+        e.update(clk, x);  // stamped with the trading clock (0x132aa0 before each push, read)
     }
-    void on_order(const tape& tp, double, double, double price, double, double side) {
+    void on_order(const tape& tp, double t, double s, double price, double, double side) {
         if (!on) return;
-        push(tp, price, side, tp.order_del);
+        push(tp, outs::rec20_clk(t, s), price, side, tp.order_del);
     }
-    void on_cancel(const tape& tp, double, double, double, double side) {
-        if (on) push(tp, 0.0, side, true);  // an SZ cancel record carries no price (0)
+    void on_cancel(const tape& tp, double t, double s, double, double side) {
+        if (on) push(tp, outs::rec20_clk(t, s), 0.0, side, true);  // an SZ cancel record carries no price (0)
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
