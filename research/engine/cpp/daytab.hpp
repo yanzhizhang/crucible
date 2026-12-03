@@ -28,11 +28,22 @@ struct day_table {
     // probe CRUCIBLE_TAB_AHEAD=<name>[,<name>...]: read the row AFTER the last label <= now (capped at the last row; row 0 before the
     // first label stays). Grade P (ZZPP lvlId 0 = cbrt(ZZQI)): every PM value equals the engine's 0..60 s later (lag quantiles
     // 3 / 15 / 30 / 45 / 60 s on a one-minute table), i.e. PM reads the next minute's row.
-    bool ahead() const {
-        static const std::string e = [] { const char* x = std::getenv("CRUCIBLE_TAB_AHEAD"); return x ? std::string(",") + x + "," : std::string(); }();
-        return !e.empty() && e.find("," + name + ",") != std::string::npos;
+    // probe CRUCIBLE_TAB_CEIL=<name>[,...]: the FIRST label >= now (end-labelled bars: the bar that contains now; the last row
+    // after the last label). Differs from AHEAD only when now equals a label exactly.
+    static std::string env_list(const char* var) {
+        const char* x = std::getenv(var);
+        return x ? std::string(",") + x + "," : std::string();
     }
+    static bool listed(const std::string& l, const std::string& nm) {
+        return !l.empty() && l.find("," + nm + ",") != std::string::npos;
+    }
+    bool ahead() const { static const std::string l = env_list("CRUCIBLE_TAB_AHEAD"); return listed(l, name); }
+    bool ceil_() const { static const std::string l = env_list("CRUCIBLE_TAB_CEIL"); return listed(l, name); }
     std::size_t row_at(double now) const {
+        if (ceil_()) {
+            const auto it = std::lower_bound(lab.begin(), lab.end(), now);
+            return it == lab.end() ? lab.size() - 1 : static_cast<std::size_t>(it - lab.begin());
+        }
         const auto it = std::upper_bound(lab.begin(), lab.end(), now);  // labels ascend (a repeat stays adjacent)
         if (it == lab.begin()) return 0;
         const auto r = static_cast<std::size_t>(it - lab.begin() - 1);
