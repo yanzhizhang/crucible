@@ -256,3 +256,19 @@ For all 15 the first mismatching row is the first output row of the day (src_epo
 | 2026-12-03 | grade R (CRUCIBLE_TAB_AHEAD=ZZQI) | zzpp.a / b / e .013 -> .999946; zzpp2.e .0127 -> .9757; zzpp2.d .0124 -> .9537; zzie.c .0030 -> .0038 | c6e0cc8 | ZZQI read one row ahead |
 | 2026-12-03 | grade S (CRUCIBLE_TAB_CEIL=ZZQI + run_cpp --grade gate) | CEIL (first label >= t) = AHEAD on every graded row (no column changed vs R). C++ in-place grade tsv == grade.py tsv on the same run: GATE_IDENTICAL. Totals: >= .999 25, .95-.999 14, .5-.95 42, < .5 128, not built 0 | 552007c | gate passed |
 | 2026-12-03 | grade T (TAB_AHEAD on all 14 samplerS tables) | AHEAD is per table: better for ZZVC (zzhi.b / h .02 -> .94, zzhi2.e / f / l .75 -> .98-.99, zzhi2.b / c / h / i .01 -> .81-.84), ZZHL (zzdw .004 -> .725), ZZGW (zzfq.b / e .002 -> .042); WORSE for ZZAL (zzal.d / e / f / g .63-.76 -> .006-.010) and the ZZWA set (zzwa.a..e .76-.86 -> .007-.46); no change elsewhere. Next: AHEAD = ZZQI, ZZVC, ZZHL, ZZGW only; find what separates the two groups | -- | open |
+
+## Alpha check (2026-12-04, research/pm_capture/alpha_cmp.py on grade S, every 10th 3 s bucket: 138,407 rows, 475 marks)
+Session map (facts, from PM's own rows: the session whose 3-fit mean reproduces alpha): s1 tod 34200..34800 (09:30-09:40),
+s2 34801..36000 (-10:00), s3 36001..52200 (-14:30), s4 52201..close. 1 row unmatched. PM rows through the models: |d| q99 1.3e-13,
+per-mark Spearman 1.0000 (pipeline verified; only the fits' summation order differs).
+| rows | exact | Pearson | per-mark Spearman | decile overlap |
+|---|---|---|---|---|
+| engine, all | 0 | 0.394 | 0.538 (475 marks) | 0.424 |
+| s1 09:30-09:40 | 0 | -0.041 | 0.084 | 0.209 |
+| s2 09:40-10:00 | 0 | 0.437 | 0.382 | 0.366 |
+| s3 10:00-14:30 | 0 | 0.554 | 0.555 | 0.422 |
+| s4 14:30-close | 0 | 0.729 | 0.713 | 0.562 |
+Gain share in columns already >= .999 exact: 0.240. Families by lost = sum(gain share x (1 - exact)): zzqf .036, zzgh .032, zzfb .030,
+zzwa .028, zzro .026, zzxu .026, zzeu .023, zzsf .022, zzjx .021, zzsa .021, zzeg .013, zzab .012, zzuc .012, zzpk .012, zzqo .011,
+zzhj .011, zzal .011, zzup .011, zzop .010. Top columns: zzfb2.a .019, zzgh2.b .016, zzro2.c .016, zzgh.b .016, zzxu.a .013,
+zzxu.b .013, zzeu .012, zzpk .012, zzwa.j .012, zzfb.b .012, zzsf.c .011, zzeu2 .011, zzjx3.b .011, zzsf.d .011, zzhj .011.
