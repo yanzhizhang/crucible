@@ -1,7 +1,7 @@
 // ZZUC (docs/specs/ZZUC.md, complete) and ZZHX.d (docs/specs/ZZHX.md, complete for d). Both run on a binned sampler
 // (0x133d50, k = floor(t / blen)) and act once per new bin.
 // ZZUC: at a new bin, M = weighted mean order size (lots) over the full-depth book (both sides / asks / bids, as ZZHI);
-//       F = ZZUG samplerS ab / a / b and D = cd / c / d at the record time; R1_i.push(M_i - F_i), R2_i.push(clip((M_i -
+//       F = ZZUG samplerS ab / a / b at the record time, D = whole-day means of yesterday's cd / c / d; R1_i.push(M_i - F_i), R2_i.push(clip((M_i -
 //       F_i) / D_i, -10, 10)) unless D_i is 0 / NaN. Out a..c = cbrt(R1 mean), d..f = R2 mean. cfg zzuc.hl, zzuc.blen.
 // ZZHX: at a new bin k >= 2 with 0 < mid < 1e20, d = B[k-1] - B[k-2] (the last two completed bins); U / D Emas (hl) of max(d, 0) / max(-d, 0); RSI = 100 - 100 /
 //       (1 + U / D) (D < 1e-7 -> 100); Ema_hlf(RSI); zzhx.d = its mean. cfg zzhx.hl, zzhx.hlf, zzhx.blen.
@@ -26,6 +26,8 @@ struct zzuc : family {
     const day_table* tug = nullptr;
     int fF[3] = {-1, -1, -1}, fD[3] = {-1, -1, -1};
     pm_ema hu, hd, hr;
+    std::int32_t dsid = -1;
+    double dday[3] = {std::nan(""), std::nan(""), std::nan("")};
     zzuc() {
         const double h = rc("zzuc.hl"), b = rc("zzuc.blen");
         uc = !std::isnan(h) && !std::isnan(b) && b > 0;
@@ -70,8 +72,15 @@ struct zzuc : family {
             if (buc.last > kuc) {
                 kuc = buc.last;
                 const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
+                // D = whole-day means of yesterday's ZZUG cd / c / d (ctor 0x11f21b / 0x11f26f / 0x11f2c3 -> 0x1367b0 into
+                // [0x170] / [0x178] / [0x180]; slot 5 seeks only F0..F2), as ZZHI's day aggregates
+                static const char* dn[3] = {"cd", "c", "d"};
+                if (dsid != tp.sid) {
+                    dsid = tp.sid;
+                    for (int i = 0; i < 3; ++i) dday[i] = zzhi::day_mean(tug, tp.sid, dn[i]);
+                }
                 for (int i = 0; i < 3; ++i) {
-                    const double F = tug ? tug->at(tp.sid, fF[i], now) : std::nan(""), D = tug ? tug->at(tp.sid, fD[i], now) : std::nan("");
+                    const double F = tug ? tug->at(tp.sid, fF[i], now) : std::nan(""), D = dday[i];
                     const double dev = wmean(tp, i) - F;
                     r1[i].update(t, dev);
                     if (D != 0 && !std::isnan(D)) r2[i].update(t, std::min(10.0, std::max(-10.0, dev / D)));

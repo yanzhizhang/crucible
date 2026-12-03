@@ -32,3 +32,12 @@ Slot 7 (seek ZZUG to t first; each output 0 when its weight is 0):
 - a, b, c = cbrt(s / w) of R1's three Ema (always cube root -- there is no plain-vs-cbrt flag);
 - d, e, f = s / w of R2's three Ema (plain).
 Model columns: zzuc.c = cbrt(EMA of M_bid - F_b), zzuc.d = EMA of z_both, zzuc.f = EMA of z_bid. No open items.
+
+## 97 read 2026-12-03 (slot 5 0x1185d0..0x1189a8 in full, ctor 0x11f1c0..0x11f2d0)
+- Gate: 0x1336f0(rec time) session gate, then clock 0x132aa0 > 0 or BYTE [0x1d8] (engine's t > 0 matches; flag not set by cfg).
+- Pushes: R1 Ema0 <- M[O+0x138] - F0 'ab', Ema1 <- M[O+0x68] - F1 'a', Ema2 <- M[O+0xd0] - F2 'b'; R2 the same divided by
+  D0 / D1 / D2 and clipped to [-10, 10] (zero / NaN D: no push). O's stats in order = asks, bids, both (ZZHI S1 / S2 / S3),
+  so the pairing both / ask / bid <-> ab / a / b holds.
+- D0 / D1 / D2 = [0x170] / [0x178] / [0x180] are written ONLY in the ctor: 0x1367b0(ZZUG, "cd" / "c" / "d") = the whole-day
+  mean of yesterday's file (as ZZHI's [0x1b0..0x1c0]); slot 5 re-seeks only F0..F2. Engine changed from the per-bin seek.
+- Units: order size kept in lots for ZZUC (grade I2 09:30 sample: PM c = -13.85, engine in lots -13.80; shares would be far off).
