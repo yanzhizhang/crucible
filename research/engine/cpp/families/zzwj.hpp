@@ -42,7 +42,7 @@ struct zzwj : family {
     }
     static double z(double v) { return std::isnan(v) ? 0.0 : v; }  // the copy zero-fills past the level count
     void on_snap(const tape& tp, double, double s_ex, double lsod, double) {
-        if (lb.empty() || !outs::in_window(outs::rec20_tod(lsod, s_ex))) return;  // slot 5 gate on rec+0x20 (read)
+        if (lb.empty() || !outs::ring_gate(lsod, s_ex)) return;  // slot 5 gate on rec+0x20 (read)
         for (int j = 0; j < 10; ++j) {
             bpx[c][j] = z(tp.lv_bid_px(j));
             apx[c][j] = z(tp.lv_ask_px(j));

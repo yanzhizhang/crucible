@@ -245,6 +245,12 @@ struct outs : family {
         return x;
     }
     static double rec20_tod(double lsod, double s) { return rec20_exchange() ? s : lsod; }
+    // the slot-5 ring gate of ZZPZ / ZZYG / ZZWJ (0x1052a0..0x105564, read): tod = (int)rec+0x20 + 8 h mod 1 day (whole
+    // seconds), 34199.99999 <= tod < 41550 or 46799.99999 <= tod <= 54150
+    static bool ring_gate(double lsod, double s) {
+        const double tod = std::floor(rec20_tod(lsod, s));
+        return (34199.99999 <= tod && tod < 41550) || (46799.99999 <= tod && tod <= 54150);
+    }
     static double rec20_clk(double t, double s) { return rec20_exchange() ? (s < 46800.0 ? s - 34200.0 : s - 39600.0) : t; }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!in_window(lsod) || !(t > 0)) return;
