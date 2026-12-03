@@ -1,6 +1,6 @@
 // ZZUC (docs/specs/ZZUC.md, complete) and ZZHX.d (docs/specs/ZZHX.md, complete for d). Both run on a binned sampler
 // (0x133d50, k = floor(t / blen)) and act once per new bin.
-// ZZUC: at a new bin, M = weighted mean order size (lots) over the full-depth book (both sides / asks / bids, as ZZHI);
+// ZZUC: at a new bin, M = mean order size (shares) accumulated in the AOS view since the last bin (both / asks / bids);
 //       F = ZZUG samplerS ab / a / b at the record time, D = whole-day means of yesterday's cd / c / d; R1_i.push(M_i - F_i), R2_i.push(clip((M_i -
 //       F_i) / D_i, -10, 10)) unless D_i is 0 / NaN. Out a..c = cbrt(R1 mean), d..f = R2 mean. cfg zzuc.hl, zzuc.blen.
 // ZZHX: at a new bin k >= 2 with 0 < mid < 1e20, d = B[k-1] - B[k-2] (the last two completed bins); U / D Emas (hl) of max(d, 0) / max(-d, 0); RSI = 100 - 100 /
@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -27,6 +29,26 @@ struct zzuc : family {
     int fF[3] = {-1, -1, -1}, fD[3] = {-1, -1, -1};
     pm_ema hu, hd, hr;
     std::int32_t dsid = -1;
+    // misc::hob::AOS (0x7e210, read 2026-12-03): per record with local tod in [34200, 41400] U [46800, 53820] (and rec+0x38 > 0),
+    // every order of two lists S+0x48 / S+0x90 adds int(size) to its side histogram and to "both". Guessed: the lists are the
+    // snapshot's best-level order queues (feitu buy/sellLevelQueueNo01, <= 50 orders), here the engine book's first 50 orders
+    // at each touch; only snapshot records; list 1 = asks (CRUCIBLE_ZZUC_AOS_SWAP=1 swaps). [0] both, [1] asks, [2] bids.
+    double as[3] = {0, 0, 0}, an[3] = {0, 0, 0};
+    void aos_add(const tape& tp, double lsod) {
+        if (!((34200 <= lsod && lsod <= 41400) || (46800 <= lsod && lsod <= 53820)) || !(tp.snap_px > 0)) return;
+        static const bool swap = [] { const char* e = std::getenv("CRUCIBLE_ZZUC_AOS_SWAP"); return e && e[0] == '1'; }();
+        for (int k = 0; k < 2; ++k) {
+            const int i = (k == 0) != swap ? 1 : 2;
+            int n = 0;
+            tp.book.levels(k == 0 ? hob::ask : hob::bid, 1, [&](double, double, int, const hob::level& l) {
+                tp.book.queue(l, [&](const hob::order& od) {
+                    if (n++ >= 50) return;
+                    const double x = static_cast<double>(static_cast<std::int32_t>(od.rem));
+                    as[i] += x; an[i] += 1.0; as[0] += x; an[0] += 1.0;
+                });
+            });
+        }
+    }
     double dday[3] = {std::nan(""), std::nan(""), std::nan("")};
     zzuc() {
         const double h = rc("zzuc.hl"), b = rc("zzuc.blen");
@@ -81,11 +103,14 @@ struct zzuc : family {
                 }
                 for (int i = 0; i < 3; ++i) {
                     const double F = tug ? tug->at(tp.sid, fF[i], now) : std::nan(""), D = dday[i];
-                    const double dev = wmean(tp, i) - F;
+                    const double M = an[i] > 0 ? as[i] / an[i] : 0.0;  // 0x85bb0 on an empty AOS histogram: 0
+                    const double dev = M - F;
                     r1[i].update(t, dev);
                     if (D != 0 && !std::isnan(D)) r2[i].update(t, std::min(10.0, std::max(-10.0, dev / D)));
                 }
+                for (int i = 0; i < 3; ++i) as[i] = an[i] = 0.0;  // slot 5 clears O's histograms after the push
             }
+            aos_add(tp, lsod);  // the AOS view updates after the family slot (PM's first bin sees M = 0)
         }
         if (hx) {
             const double p = outs::mid_of(tp);

@@ -41,3 +41,16 @@ Model columns: zzuc.c = cbrt(EMA of M_bid - F_b), zzuc.d = EMA of z_both, zzuc.f
 - D0 / D1 / D2 = [0x170] / [0x178] / [0x180] are written ONLY in the ctor: 0x1367b0(ZZUG, "cd" / "c" / "d") = the whole-day
   mean of yesterday's file (as ZZHI's [0x1b0..0x1c0]); slot 5 re-seeks only F0..F2. Engine changed from the per-bin seek.
 - Units: order size kept in lots for ZZUC (grade I2 09:30 sample: PM c = -13.85, engine in lots -13.80; shares would be far off).
+
+## O = misc::hob::AOS (97 read 2026-12-03, facts unless marked)
+- ZZUC ctor 0x11eb32: [0x108] = dynamic_cast<IOb -> typeinfo 0x1b5218 = N4misc3hob3AOSE> (not lvlPlain 0x1b52c8).
+- AOS vtable 0x1b1970: 0x7a420 / 0x7a520 dtors, 0x7e210 update, 0x7a280 x3 no-op, 0x7a200 / 210 / 220 / 230, 0x7a350.
+- 0x7e210(this, rec): tod = local seconds of rec+0x18 (+28800 mod 86400, fraction kept); continue only if tod in
+  [34200, 41400] or [46800, 53820] and rec+0x38 > 0. S = [[[[this+8]+0x48]+0x30]+0xf0]; byte S[0] != 1 only prints a short
+  diagnostic. For each order pointer p in vector S+0x48..+0x50: hist O+0x10 and O+0xe0 += int([p+8]); for S+0x90..+0x98:
+  O+0x78 and O+0xe0. ZZUC slot 5 reads the means at a new bin, pushes, then clears O.
+- So M is accumulated over the records of the previous bin, not taken from one book state; PM's 09:30 values are exactly -F
+  (grade L samples), i.e. the first bin is empty.
+- Guessed (engine 2026-12-03): S+0x48 / S+0x90 = the snapshot's best-level order queues (feitu buy/sellLevelQueueNo01), taken
+  as the engine book's first 50 orders at each touch on each in-session snapshot, after the family slot; list 1 = asks
+  (probe CRUCIBLE_ZZUC_AOS_SWAP=1). zzuc.d (both sides) does not depend on the side guess.
