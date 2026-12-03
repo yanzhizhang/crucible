@@ -170,8 +170,9 @@ struct zzqf : family {
     static double tc_of(double s) { return s <= 41400 ? s - 34200 : (s < 46800 ? 7200.0 : s - 46800 + 7200); }
     void on_snap(const tape& tp, double t, double s, double lsod, double) {
         if (g.empty() || !((34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150))) return;
+        // 0x132aa0 is not clamped: the 09:30:00.000 snapshot has clock 0 and earlier exchange stamps are negative; slot 5 has
+        // no clock check (only the local-time session gate), so those points enter the smoother too.
         double tt = local ? t : tc_of(s);
-        if (!(tt > 0)) return;
         double a = tp.ask, b = tp.bid;  // NaN when not > 0
         if (!(a >= 1e-10 && b >= 1e-10 && a >= b)) return;
         double mid = (a + b) * 0.5;

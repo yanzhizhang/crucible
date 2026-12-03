@@ -10,7 +10,10 @@ ptdata (ZZDS samplerS, read by a base class; not used by the computation below),
 Values stay in the private constants file.
 
 ## Per snapshot (slot 5)
-Session gate on the local time; t = trading clock of record+0x20 (exchange time, to confirm). Book: ask1 = [rec+0x48]->[+8],
+Session gate on the local time; t = trading clock 0x132aa0(record+0x20). 0x132aa0 (97 listing 2026-12-03, facts): x = fmod(t, 86400);
+x < 12600 -> x - 5400 (NOT clamped: pre-09:30 exchange stamps give negative clocks, 09:30:00.000 gives 0); 12600 <= x <= 18000 -> 7200;
+x > 18000 -> x - 10800. Slot 5 has no clock check, so a snapshot with clock <= 0 that passes the local-time gate is added.
+(Engine before 2026-12-03 dropped clock <= 0: grade F showed PM nonzero at 09:30:03 with the engine at 0.) Book: ask1 = [rec+0x48]->[+8],
 bid1 = [+0x20]; mid only when both >= 1e-10, ask >= bid, mid > 0. DenoiSGraph.add(t, log mid).
 
 ## DenoiSGraph
