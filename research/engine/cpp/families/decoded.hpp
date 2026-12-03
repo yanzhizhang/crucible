@@ -72,6 +72,7 @@ inline void carry_time(pm_ema& e, double saved) {
     if (m.empty()) e.t = saved;
     else if (m == "zero") e.t = 0.0;
     else if (m == "first") e.t = std::nan("");
+    else if (m[0] == '=') e.t = std::atof(m.c_str() + 1);  // probe: one absolute restart time for every stock
     else e.t = saved - std::atof(m.c_str());
 }
 
