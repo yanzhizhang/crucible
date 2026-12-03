@@ -498,3 +498,14 @@ Stock keys are bare numbers in daily / barra (`'1'` = 000001) and Wind codes in 
 D = T-1 (on the morning of T the latest EOD / Barra is yesterday's). Not a definition change.
 `research/compare_ced.py --ext .nc` reads this layout and compares each file with our dataset
 on the file's own D.
+
+## Lake replay of PM's exec, 1202 (2026-12-03, 97 sandbox exec_lake, lake_rings at e137e1c)
+PM's own policyserver fed the DataYes lake (HS300) rewritten as rings instead of the colo shm capture: rc 0, 12 min,
+tickNum 65,659,562 (md 1,539,759 + ot 64,139,012 records). Output 1,382,113 alpha rows -- the same row set as the
+ring-fed capture (every (sid, src_epoch) matched; rec_epoch differs, it is the replay's receive time).
+Bit-identical 0.0%. |d|: median 1.9e-5, p90 1.2e-4, max 3.97e-3 (alpha std 3.7e-4); share |d| <= 1e-5: 31.8%, <= 1e-4: 87.6%.
+corr 0.950, rank corr 0.954; median cross-sectional corr per src_epoch 0.982; by half hour 0.888 (09:30) .. 0.984,
+0.936 in the last half hour. Reading: the lake is NOT a bit-exact stand-in for PM's live feed -- the same binary on the two
+inputs differs on every row. The engine can be graded bit-exact only against ring_inputs (the shm capture); against
+the lake the ceiling is ~0.95 corr. Which input fields differ (receive times, pre-open rows, SZ cancels, snapshot
+fields) is not yet localized.
