@@ -54,3 +54,8 @@ Model columns: zzuc.c = cbrt(EMA of M_bid - F_b), zzuc.d = EMA of z_both, zzuc.f
 - Guessed (engine 2026-12-03): S+0x48 / S+0x90 = the snapshot's best-level order queues (feitu buy/sellLevelQueueNo01), taken
   as the engine book's first 50 orders at each touch on each in-session snapshot, after the family slot; list 1 = asks
   (probe CRUCIBLE_ZZUC_AOS_SWAP=1). zzuc.d (both sides) does not depend on the side guess.
+- Grade M (139e0bc, 2026-12-03): zzuc.c / d / f 0 -> .0006 / .0005 / .0006 only. Samples refute "first bin empty" in general:
+  09:30:00 PM zzuc.c 603260 = +4.32 (engine -9.72 = -cbrt(F)), zzuc.d sid 408 = +2.03 (engine -0.35); earlier 601872 / 600019 /
+  688041 / 600028 / 600489 were about -F. So AOS takes records before the first ZZUC push for some stocks (orders / trades at
+  09:30:00.x?), i.e. 0x7e210 runs on non-snapshot records and S+0x48 / S+0x90 are not (only) the snapshot queues. Open: who
+  fills S ([impl+0xf0]) and its two order-pointer vectors.
