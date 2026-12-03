@@ -3,8 +3,7 @@
 // Slots 2 / 4: x = 1.0; buy -> walk the ASK side from the best while ask_px < p (stop when the flag is set): x -= 0.1, x <
 // 0.1 -> flag; sell -> the BID side while bid_px > p; R.push(rec+0x18, x). Slot 7 (session windows): S_side = dec(orders)
 // + dec(cancels) at clk = the trading clock (cached while clk is unchanged); out = (S_buy - S_sell) / (S_buy + S_sell).
-// Flag cleared per walk and pushes stamped with the trading clock (read). HELD: which record time feeds that clock at the
-// push (coded rec+0x20, as ZZRB / ZZSO).
+// Flag cleared per walk; pushes stamped with the trading clock of rec+0x18 (local) -- all read.
 #pragma once
 
 #include <cmath>
@@ -47,10 +46,12 @@ struct zzho : family {
     }
     void on_order(const tape& tp, double t, double s, double price, double, double side) {
         if (!on) return;
-        push(tp, outs::rec20_clk(t, s), price, side, tp.order_del);
+        (void)s;
+        push(tp, t, price, side, tp.order_del);  // the trading clock of rec+0x18 (local; 0xedbc0, read)
     }
     void on_cancel(const tape& tp, double t, double s, double, double side) {
-        if (on) push(tp, outs::rec20_clk(t, s), 0.0, side, true);  // an SZ cancel record carries no price (0)
+        (void)s;
+        if (on) push(tp, t, 0.0, side, true);  // rec+0x18 (0xed880, read)  // an SZ cancel record carries no price (0)
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;

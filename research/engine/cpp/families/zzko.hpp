@@ -3,8 +3,8 @@
 // ZZKO: per trade, r = fmod(local second, 60) > fxs -> clear both sums, skip; else add price * qty by side, x =
 //       (S1 - S0) / (S1 + S0) (non-finite -> 0, clip [-3, 3]), push. cfg zzko.hl, zzko.fxs.
 // ZZOW: per snapshot, S = sum over the book's levels (best = 1) of count / i (dir "ns") or log1p(qty) / i ("s"),
-//       x = (S_ask - S_bid) / (S_bid + S_ask), push; out = Ema mean. Two terms: zzow (dir "s" -> mode 1, log1p qty) and
-//       zzow2 (dir "ns" -> mode 0, count) (ctor 0xfed1f..0xfed66, read); cfg <term>.hl. Held: the +0x10 / +0x28 sides.
+//       x = (S_bid - S_ask) / (S_bid + S_ask) (sides read: lvlPlain +0x10 asks / +0x28 bids), push; out = Ema mean. Two terms: zzow (dir "s" -> mode 1, log1p qty) and
+//       zzow2 (dir "ns" -> mode 0, count) (ctor 0xfed1f..0xfed66, read); cfg <term>.hl. Held: the x = 0 pre-open path and the both-empty NaN branch.
 #pragma once
 
 #include <algorithm>
@@ -68,7 +68,7 @@ struct zzko : family {
         if (!ow || !outs::in_window(lsod) || !(t > 0)) return;
         for (auto& w : ows) {
             const double sa = side_sum(tp, hob::ask, w.lq), sb = side_sum(tp, hob::bid, w.lq);
-            w.e.update(t, (sa - sb) / (sb + sa));
+            w.e.update(t, (sb - sa) / (sb + sa));  // (S_bid - S_ask) / (..): lvlPlain +0x10 = asks, +0x28 = bids (read)
         }
     }
     static std::vector<std::string> out_names() {
