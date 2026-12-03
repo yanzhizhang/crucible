@@ -317,6 +317,7 @@ double zzba_out(const stock& st) {
 
 // ZZEG slot 7 (docs/specs/ZZEG.md): channel mid over its rEma mean; the mid itself when the mean is 0 / NaN or has no weight.
 double zzeg_out(const stock& st, double tm) {
+    if (!std::getenv("CRUCIBLE_ZZEG_OLD")) return std::get<zzeg_pm>(st.fams).out(tm);  // families/zzeg_pm.hpp (PM slots 5 / 7)
     if (!(tm > 0)) return 0.0;
     const double mid = (chan_high(st) + chan_low(st)) / 2;
     double w;
@@ -782,6 +783,7 @@ int main(int argc, char** argv) {
                 std::get<zzpk_pm>(st.fams).seed(row);
                 std::get<decoded>(st.fams).seed_hj(row);
                 std::get<zzab_pm>(st.fams).seed(row);
+                std::get<zzeg_pm>(st.fams).seed(row);
             }
             if (auto c = chan.find(ev[ranges[r].first].sid); c != chan.end()) {
                 st.ch_h = c->second.high;
