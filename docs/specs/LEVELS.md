@@ -27,3 +27,13 @@ ZZPZ specs before this date are SWAPPED; their member offsets are right. Read ev
 - ZZBS slot 5 P fallback (0xcbf17..): xmm5 = +0x08[0] = best ASK, xmm4 = +0x20[0] = best BID; comisd ask,bid; jb -> crossed path
   (ask < bid) uses rec+0x58; a normal book (ask >= bid, both valid) takes mid = 0.5 (ask + bid) (0xcc0c0). The ZZBS spec's
   "normal -> rec+0x58, crossed -> mid" is INVERTED; one side empty -> the other side's best stays as written.
+
+## misc::hob book views per family (ctor dynamic_cast targets, 97 2026-12-03, facts)
+- misc::hob::lvlPlain (typeinfo 0x1b52c8): ZZOW, ZZXT, ZZRO, ZZAL, ZZAG, ZZAA, ZZPP, ZZIE.
+  Layout (update method 0x84120, read): +0x10 = ASK levels (ascending), +0x28 = BID levels (descending), level element 0x30 B:
+  +0x00 price, +0x08 qty, +0x10 int order count. Best level first in both vectors.
+- misc::hob::BOS (0x1b51f0): ZZHI.   misc::hob::AOS (0x1b5218): ZZUC.  (layouts not read yet)
+- No cast found in the ctor window for ZZDW, ZZGH, ZZFB, ZZUI, ZZMH, ZZBO (they do not read a hob view there).
+Consequences: ZZRO f0 = level +0 = PRICE, f1 = +8 = QTY (so SA = sum of prices, MA = sum(qty * px) / sum(px) as written in ZZRO.md --
+the engine's guess f0 = qty is the opposite); side A (+0x10) = asks, B (+0x28) = bids for every lvlPlain family above
+(ZZAL "side 1", ZZAG / ZZAA "side A", ZZPP "side A" questions: A = +0x10 = ASK).
