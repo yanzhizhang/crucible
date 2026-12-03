@@ -124,6 +124,8 @@ struct tape {
     double snap_px = qnan, snap_prev = qnan, trade_px = qnan, trade_prev = qnan;
     double trade_vol = qnan;
     double tr_bno = 0, tr_ano = 0;  // the last trade's bid / ask order numbers (rec+0x30 / +0x28)  // the last trade's qty as recorded (rec+0x40), not amt / px
+    double tr_b_os = std::nan(""), tr_a_os = std::nan("");  // exchange second of the trade's bid / ask order before the book applies the fill (nan = not in the book's order table)
+    double op_prior[3] = {std::nan(""), std::nan(""), std::nan("")};  // ZZOP priors ab / a / b (sod keys zzop.h / i / j)
     double bid = qnan, ask = qnan, mid = qnan, hi_f = qnan, lo_f = qnan;
     double raw_hi = 0, raw_lo = 0, raw_op = 0;  // the last snapshot's high / low / open exactly as recorded (0 kept)
     double bid_q = qnan, ask_q = qnan;  // level-1 sizes of the last snapshot (NaN = the source has none)
