@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -24,9 +25,18 @@ struct day_table {
             if (fields[i] == f) return static_cast<int>(i);
         return -1;
     }
+    // probe CRUCIBLE_TAB_AHEAD=<name>[,<name>...]: read the row AFTER the last label <= now (capped at the last row; row 0 before the
+    // first label stays). Grade P (ZZPP lvlId 0 = cbrt(ZZQI)): every PM value equals the engine's 0..60 s later (lag quantiles
+    // 3 / 15 / 30 / 45 / 60 s on a one-minute table), i.e. PM reads the next minute's row.
+    bool ahead() const {
+        static const std::string e = [] { const char* x = std::getenv("CRUCIBLE_TAB_AHEAD"); return x ? std::string(",") + x + "," : std::string(); }();
+        return !e.empty() && e.find("," + name + ",") != std::string::npos;
+    }
     std::size_t row_at(double now) const {
         const auto it = std::upper_bound(lab.begin(), lab.end(), now);  // labels ascend (a repeat stays adjacent)
-        return it == lab.begin() ? 0 : static_cast<std::size_t>(it - lab.begin() - 1);
+        if (it == lab.begin()) return 0;
+        const auto r = static_cast<std::size_t>(it - lab.begin() - 1);
+        return ahead() && r + 1 < lab.size() ? r + 1 : r;
     }
     double at_row(std::int32_t sid, int f, long row) const {  // by row index (minute tables: row = minute from 09:15)
         const auto it = v.find(sid);
