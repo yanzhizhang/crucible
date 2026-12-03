@@ -65,8 +65,9 @@ struct zzhi_term {
         int_hist s1, s2, s3;  // asks, bids, both
         auto walk = [&](hob::side_t sd, int_hist& own) {
             tp.book.levels(sd, nlvl, [&](double, double, int, const hob::level& l) {
-                std::map<std::int32_t, std::int32_t> lv;  // this level's (size in lots, number of orders)
-                tp.book.queue(l, [&](const hob::order& od) { ++lv[static_cast<std::int32_t>(od.rem)];  // shares, not lots: grade F had engine = PM / 100 });
+                std::map<std::int32_t, std::int32_t> lv;  // this level's (size in shares, number of orders)
+                // order size in shares, not lots (grade F samples: lots gave engine = PM / 100)
+                tp.book.queue(l, [&](const hob::order& od) { ++lv[static_cast<std::int32_t>(od.rem)]; });
                 for (const auto& [x, w] : lv) {
                     own.add(x, w);
                     s3.add(x, w);
