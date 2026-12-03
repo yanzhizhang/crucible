@@ -285,6 +285,48 @@ struct hob {
     }
 };
 
+// The book's resting orders copied once per scored row into flat arrays, in exactly the order hob::levels + hob::queue walk
+// them (levels best first, each level's queue in arrival order). ZZAG / ZZIE / ZZYJ / ZZHI read this instead of walking the
+// book (and one hash lookup per order) once per term: same orders, same order, so every sum is accumulated identically.
+struct book_flat {
+    struct ord {
+        double t, s, rem;  // arrival trading clock (local), arrival exchange second, remaining qty
+    };
+    struct lvl {
+        double px, qty;  // yuan, level qty
+        int cnt;
+        std::uint32_t b, e;  // this level's orders: o[side][b .. e)
+    };
+    std::vector<ord> o[2];  // indexed by hob::side_t (bid = 0, ask = 1)
+    std::vector<lvl> l[2];
+    bool valid = false;
+    void build(const hob& bk) {
+        for (int sd = 0; sd < 2; ++sd) {
+            auto& O = o[sd];
+            auto& L = l[sd];
+            O.clear();
+            L.clear();
+            bk.levels(static_cast<hob::side_t>(sd), -1, [&](double px, double qty, int cnt, const hob::level& lv) {
+                lvl x{px, qty, cnt, static_cast<std::uint32_t>(O.size()), 0};
+                bk.queue(lv, [&](const hob::order& od) { O.push_back({od.t, od.s, od.rem}); });
+                x.e = static_cast<std::uint32_t>(O.size());
+                L.push_back(x);
+            });
+        }
+        valid = true;
+    }
+    // levels of the first nlvl (nlvl < 0 = all), as hob::levels counts them
+    std::size_t nlev(hob::side_t sd, int nlvl) const {
+        const std::size_t n = l[sd].size();
+        return nlvl < 0 ? n : std::min(n, static_cast<std::size_t>(nlvl));
+    }
+    // end of the orders of the first nlvl levels: o[sd][0 .. end)
+    std::uint32_t end(hob::side_t sd, int nlvl) const {
+        const std::size_t k = nlev(sd, nlvl);
+        return k == 0 ? 0 : l[sd][k - 1].e;
+    }
+};
+
 // Session helpers on the exchange second of day (tickaudit base/Session.h).
 inline bool hob_cont(double s) { return (s >= 34200 && s < 41400) || (s >= 46800 && s < 53820); }
 inline bool hob_pause(double s) { return s >= 33900 && s < 34200; }  // 09:25-09:30

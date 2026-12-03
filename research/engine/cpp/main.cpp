@@ -482,6 +482,11 @@ inline std::int64_t now_ns() {
 
 void mark_values(const stock& st, const double* cnt, double* o, double tm, const std::vector<double>* sod, seg_plan* pl = nullptr) {
     double* const o0 = o;
+    st.flat.build(st.book);  // one walk of the book for this row, shared by the book families (hob.hpp book_flat)
+    struct flat_off {  // invalid again once the row is done: outside mark_values the families walk the book themselves
+        const stock& s;
+        ~flat_off() { s.flat.valid = false; }
+    } flat_guard{st};
     std::size_t k = 0;  // segment counter
     auto seg = [&](auto&& f) {  // run (or skip by its measured width) the next family block
         if (pl && pl->calibrating) pl->start.push_back(static_cast<std::size_t>(o - o0));

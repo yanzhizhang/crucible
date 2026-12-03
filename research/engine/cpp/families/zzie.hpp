@@ -87,21 +87,26 @@ struct zzie : family {
     double* outputs(double* o, const tape& tp, double t) const {
         const double now = tp.book.now_s, seek = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         const double lo = tqi ? tqi->at(tp.sid, f_lo, seek) : qnan, hi = tqi ? tqi->at(tp.sid, f_hi, seek) : qnan;
+        thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
+        if (!tp.flat.valid && !ts.empty()) own.build(tp.book);
+        const book_flat& F = tp.flat.valid ? tp.flat : own;
         for (const auto& z : ts) {
             if (!(t > 0) || std::isnan(lo) || std::isnan(hi)) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;
                 continue;
             }
             double y[2] = {0, 0}, m[2] = {0, 0}, od[2] = {0, 0};  // [0] A = bids, [1] B = asks
-            for (int sd = 0; sd < 2; ++sd)
-                tp.book.levels(sd == 0 ? hob::ask : hob::bid, z.nlvl, [&](double, double, int, const hob::level& l) {
-                    tp.book.queue(l, [&](const hob::order& q) {
-                        const double age = now - q.s, wgt = z.by_qty ? q.rem : 1.0;
-                        if (age < lo) y[sd] += wgt;
-                        else if (age > hi) od[sd] += wgt;
-                        else m[sd] += wgt;
-                    });
-                });
+            for (int sd = 0; sd < 2; ++sd) {
+                const hob::side_t side = sd == 0 ? hob::ask : hob::bid;
+                const auto& O = F.o[side];
+                for (std::uint32_t i = 0, e = F.end(side, z.nlvl); i < e; ++i) {
+                    const auto& q = O[i];
+                    const double age = now - q.s, wgt = z.by_qty ? q.rem : 1.0;
+                    if (age < lo) y[sd] += wgt;
+                    else if (age > hi) od[sd] += wgt;
+                    else m[sd] += wgt;
+                }
+            }
             const bool a_empty = tp.book.bids.empty();  // an empty side-A vector: a = b = 0, c computed
             *o++ = a_empty ? 0.0 : imb(y[0], y[1]);
             *o++ = a_empty ? 0.0 : imb(m[0], m[1]);

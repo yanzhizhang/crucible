@@ -57,22 +57,31 @@ struct zzyj : family {
         // 'w' = local wall clock (lunch included), back from the lunch-free clock: ZZAG grade J samples (same field o+0x10)
         auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
         const double now = agek[0] == 'w' ? wall(t) : (agek[0] == 'l' ? t : tcx(tp.book.now_s));
+        thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
+        if (!tp.flat.valid && band && !yj.empty()) own.build(tp.book);
+        const book_flat& F = tp.flat.valid ? tp.flat : own;
         for (const auto& z : yj) {
             if (!band) {
                 for (int i = 0; i < 4; ++i) *o++ = 0.0;
                 continue;
             }
             double all[2] = {0, 0}, below[2] = {0, 0}, in[2] = {0, 0}, above[2] = {0, 0};  // [0] asks, [1] bids
-            for (int sd = 0; sd < 2; ++sd)
-                tp.book.levels(sd == 0 ? hob::ask : hob::bid, z.nlvl, [&](double px, double, int, const hob::level& l) {
-                    tp.book.queue(l, [&](const hob::order& od) {
+            for (int sd = 0; sd < 2; ++sd) {
+                const hob::side_t side = sd == 0 ? hob::ask : hob::bid;
+                const auto& O = F.o[side];
+                const auto& L = F.l[side];
+                for (std::size_t k = 0, nk = F.nlev(side, z.nlvl); k < nk; ++k) {
+                    const double px = L[k].px;
+                    for (std::uint32_t i = L[k].b; i < L[k].e; ++i) {
+                        const auto& od = O[i];
                         const double age = now - (agek[1] == 'w' ? wall(od.t) : (agek[1] == 'l' ? od.t : tcx(od.s)));
                         all[sd] += age;
                         if (px > hi) above[sd] += age;
                         else if (px < lo) below[sd] += age;
                         else in[sd] += age;
-                    });
-                });
+                    }
+                }
+            }
             // grade F samples (2026-12-03): PM = -engine at equal magnitude with (ask - bid) -> the imbalance is bid - ask
             *o++ = imb(all[1], all[0]);
             *o++ = imb(below[1], below[0]);

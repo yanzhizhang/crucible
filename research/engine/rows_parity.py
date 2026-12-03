@@ -46,10 +46,59 @@ def fake_consts(dst: Path, skip: tuple[str, ...] = ()) -> None:
     dst.write_text("\n".join(lines) + "\n")
 
 
+EXTRA: list[str] = []  # engine args every run here gets (--tab with the made-up tables)
+
+
+def book_flow(ev: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Give selftest.synth's order / trade / cancel records order numbers, so the order-level book (hob) fills up: limit and
+    best-own adds near the price, SH-style deletes, cancels and trades between live orders. Made-up flow, never PM data."""
+    ev = ev.copy()
+    for sid in np.unique(ev["sid"]):
+        idx = np.flatnonzero(ev["sid"] == sid)
+        live: list[int] = []
+        nxt = 1
+        for i in idx:
+            e = ev[i]
+            k = int(e["kind"])
+            if k == 2:
+                if live and rng.random() < 0.25:  # delete a resting order (SH D)
+                    no = live.pop(int(rng.integers(len(live))))
+                    e["f"][2], e["f"][3] = no, 2
+                    continue
+                buy = rng.random() < 0.5
+                px = round(float(e["price"]) + (-1 if buy else 1) * 0.01 * int(rng.integers(0, 6)), 2)
+                e["price"] = px if px > 0 else 10.0
+                e["f"][0], e["f"][1] = float(rng.integers(1, 30) * 100), 1.0 if buy else -1.0
+                e["f"][2], e["f"][3], e["f"][4] = nxt, 1, 3.0 if rng.random() < 0.05 else 2.0
+                live.append(nxt)
+                nxt += 1
+            elif k == 1 and len(live) >= 2:
+                b, s = rng.choice(len(live), 2, replace=False)
+                e["f"][2], e["f"][3] = live[int(b)], live[int(s)]
+                e["f"][0] = float(rng.integers(1, 10) * 100)
+            elif k == 3 and live:
+                e["f"][2] = live.pop(int(rng.integers(len(live))))
+                e["f"][0] = 0.0
+    return ev
+
+
+def fake_tables(dst: Path, sids: list[int]) -> None:
+    """Made-up prior-day tables (tab.bin) for the book families: ZZQI (age bands), ZZVC (size profile), ZZUGSS (price band)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from sod import write_tables  # noqa: PLC0415
+    lab = list(np.arange(34200.0, 54000.0, 300.0))
+    def tab(name: str, fields: dict[str, float]) -> tuple:
+        row = list(fields.values())
+        return (name, lab, list(fields), {s: row * len(lab) for s in sids})
+    write_tables([tab("ZZQI", {"s": 60.0, "m": 900.0, "ab": 40.0, "a": 20.0, "b": 20.0, "cd": 5.0, "c": 3.0, "d": 3.0}),
+                  tab("ZZVC", {"ab": 800.0, "a": 700.0, "b": 900.0, "ef": 500.0, "e": 400.0, "f": 600.0, "cd": 50.0, "c": 40.0, "d": 60.0}),
+                  ("ZZUGSS", [34200.0], ["m", "s"], {s: [10.03, 9.97] for s in sids})], dst)
+
+
 def mark_keys(exe: str, events: Path, tmp: Path) -> list[str]:
     """The engine's full key list, read from a one-mark --marks file header."""
     mk = tmp / "k.bin"
-    subprocess.run([exe, str(events), "-", str(tmp / "s.json"), "--marks", "300", "--marks-out", str(mk), "--threads", "1"],
+    subprocess.run([exe, str(events), "-", str(tmp / "s.json"), "--marks", "300", "--marks-out", str(mk), "--threads", "1"] + EXTRA,
                    check=True, stdout=subprocess.DEVNULL)
     b = mk.read_bytes()
     nm = int(np.frombuffer(b, "<u4", 1, 16)[0])
@@ -73,7 +122,7 @@ def run(exe: str, events: Path, cols: list[str], tmp: Path, tag: str) -> dict[in
     c = tmp / f"cols_{tag}.txt"
     c.write_text("".join(k + "\n" for k in cols))
     r = tmp / f"rows_{tag}.bin"
-    subprocess.run([exe, str(events), "-", str(tmp / f"s_{tag}.json"), "--rows", str(r), "--cols", str(c), "--threads", "4"],
+    subprocess.run([exe, str(events), "-", str(tmp / f"s_{tag}.json"), "--rows", str(r), "--cols", str(c), "--threads", "4"] + EXTRA,
                    check=True, stdout=subprocess.DEVNULL)
     return rows_by_sid(r)
 
@@ -90,12 +139,22 @@ def main() -> None:
     ap.add_argument("--drop", default="zzyg", help="families left out of --cols in the drop check (zzyg alone: its outputs() "
                     "resets zzqo.e's accumulators, so a skipped zzyg block would change zzqo.e)")
     ap.add_argument("--no-fake-consts", action="store_true", help="keep $CRUCIBLE_RUNTIME_CONSTS as it is")
+    ap.add_argument("--no-book", action="store_true", help="no order numbers / tables: the order-level book stays empty")
+    ap.add_argument("--deep", type=float, default=0.0, help="share of trade / cancel records turned into adds (0.85: a deep book)")
     a = ap.parse_args()
     os.environ["CRUCIBLE_UNHOLD"] = "1"
     rng = np.random.default_rng(a.seed)
     ev = np.concatenate([synth(rng, 600000 + i, int(a.events * rng.uniform(0.2, 1.8))) for i in range(a.stocks)])
+    if not a.no_book:
+        if a.deep > 0:  # turn that share of trade / cancel records into adds: thousands of resting orders, as on a real day
+            k = ev["kind"]
+            ev["kind"][((k == 1) | (k == 3)) & (rng.random(len(ev)) < a.deep)] = 2
+        ev = book_flow(ev, rng)
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
+        if not a.no_book:
+            fake_tables(tmp / "tab.bin", [600000 + i for i in range(a.stocks)])
+            EXTRA[:] = ["--tab", str(tmp / "tab.bin")]
         if not a.no_fake_consts:
             fake_consts(tmp / "consts.tsv", tuple(a.skip.split(",")))
             os.environ["CRUCIBLE_RUNTIME_CONSTS"] = str(tmp / "consts.tsv")
@@ -112,6 +171,14 @@ def main() -> None:
                 raise SystemExit(f"{tag}: {len(bad)} stocks differ (first sid {bad[0]})")
             n = sum(len(v) for v in ra.values()) // 8 // (4 + len(cols))
             print(f"{tag}: {len(cols)} columns, {n} rows, {len(ra)} stocks: identical")
+            if tag == "all" and not a.no_book:  # the book families must really compute here, or the test proves nothing
+                m = np.concatenate([np.frombuffer(v, "<f8").reshape(-1, 4 + len(cols)) for v in ra.values()])[:, 4:]
+                for fam in ("zzag", "zzie", "zzyj", "zzhi"):
+                    ci = [i for i, k in enumerate(cols) if k.split(".")[0].rstrip("0123456789") == fam]
+                    share = float(np.mean((m[:, ci] != 0) & np.isfinite(m[:, ci]))) if ci else 0.0
+                    print(f"  {fam}: {len(ci)} columns, {share:.1%} of values nonzero")
+                    if share == 0:
+                        raise SystemExit(f"{fam} is all zero: the synthetic book does not exercise it")
         # Leaving whole families out of --cols must not change any other column: several outputs() push state (PM's slot 7
         # does too), so a skipped block would shift later values. Engine B, all keys vs the keys of every other family.
         def stem(k: str) -> str:
