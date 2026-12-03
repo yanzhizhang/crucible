@@ -6,6 +6,8 @@
 // cage reference moves. Not modelled: SH instrument status ticks (every stock is taken as trading).
 // Fills and deletes may arrive before their order (ties on the receive stamp sort by kind): the book keeps them as a debt.
 #pragma once
+#include <string>
+#include <cstdlib>
 
 #include <algorithm>
 #include <cmath>
@@ -51,6 +53,18 @@ struct hob {
     double now_s = 0;  // exchange second of the stock's latest event (the "now" of a slot-7 walk)
     // ZZAA slot 4 (docs/specs/ZZAA.md): per side (0 = buy, 1 = sell) all-day cancelled qty, count and resting-time sum
     double cx_qty[2] = {0, 0}, cx_cnt[2] = {0, 0}, cx_age[2] = {0, 0};
+    // misc::hob::AOS inputs (0x89119 / 0x8948e push into the record's S+0x48 / S+0x90; AOS 0x7e210 adds int(order +8)):
+    // [1] = orders that come to rest (S+0x48), [2] = resting orders taken by a match (state 2, S+0x90; read as fills here,
+    // CRUCIBLE_AOS_B=cancel probes cancels), [0] = both. Only while aos_on (local tod in the AOS session window). ZZUC reads
+    // and clears these at each new bin.
+    mutable double aos_s[3] = {0, 0, 0}, aos_n[3] = {0, 0, 0};  // cleared by the reader (ZZUC slot 5)
+    bool aos_on = false;
+    void aos(int k, double q) {
+        if (!aos_on) return;
+        const double x = static_cast<double>(static_cast<std::int32_t>(q));
+        aos_s[k] += x; aos_n[k] += 1.0; aos_s[0] += x; aos_n[0] += 1.0;
+    }
+    static bool aos_b_cancel() { static const bool v = [] { const char* e = std::getenv("CRUCIBLE_AOS_B"); return e && std::string(e) == "cancel"; }(); return v; }
     struct cx_info {
         bool buy = false;
         double px = 0;  // the cancelled order's price (yuan)
@@ -149,6 +163,7 @@ struct hob {
             ++n_held;
         } else if (to_book) {
             enter(slot);
+            aos(1, slot.rem);
         }
     }
 
@@ -162,6 +177,7 @@ struct hob {
                 cx_qty[sd] += q;
                 cx_cnt[sd] += 1;
                 cx_age[sd] += s - o.s;
+                if (aos_b_cancel() && o.in_book) aos(2, o.rem);
                 last_cx.buy = o.buy;
                 last_cx.px = yuan(o.px);
                 ++cx_hits;
@@ -193,6 +209,7 @@ struct hob {
         order& o = it->second;
         if (o.held) enter(o);  // the exchange already booked it
         const double q = std::min(qty, o.rem);
+        if (o.in_book && !aos_b_cancel()) aos(2, o.rem);  // a resting order taken by a match: its qty before the fill
         if (o.in_book) {
             if (o.floating && o.px != px) {  // a market order's remainder follows the trade price
                 reduce(o, o.rem, true);

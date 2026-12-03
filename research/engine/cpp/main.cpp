@@ -817,6 +817,7 @@ int main(int argc, char** argv) {
                     st.book.now_s = e.s;
                 } else if (e.kind != 4) {  // index records do not touch the stock's book or its clock
                     const long hits = st.book.cx_hits;
+                    st.book.aos_on = (34200 <= e.lsod && e.lsod <= 41400) || (46800 <= e.lsod && e.lsod <= 53820);  // AOS 0x7e210 gate
                     book_event(st.book, e);
                     if (st.book.cx_hits != hits) std::get<zzjx>(st.fams).on_cancel_hit(st, e.t, e.lsod);  // ZZSF slot 4
                 }  // the book moves first: the family hooks of this event see it after

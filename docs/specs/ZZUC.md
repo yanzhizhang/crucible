@@ -59,3 +59,11 @@ Model columns: zzuc.c = cbrt(EMA of M_bid - F_b), zzuc.d = EMA of z_both, zzuc.f
   688041 / 600028 / 600489 were about -F. So AOS takes records before the first ZZUC push for some stocks (orders / trades at
   09:30:00.x?), i.e. 0x7e210 runs on non-snapshot records and S+0x48 / S+0x90 are not (only) the snapshot queues. Open: who
   fills S ([impl+0xf0]) and its two order-pointer vectors.
+- WHO FILLS S (97 read 2026-12-03, hob impl 0x88fe4..0x894ae): the record's order handling pushes order pointers into
+  S = [impl+0xf0]: S+0x48 <- the order allocated (0x89420 -> 0x890a6) and inserted at its level (level qty += [o+8],
+  count += 1) = orders that come to REST; S+0x90 <- an existing order found in map [impl+0x48] after its state byte [o+1] = 2,
+  inside the loop that walks the opposite levels comparing prices (0x89382..0x89407) = resting orders taken by a MATCH
+  (read as fills; not proven). The same code pushes the level-update entry into S+0xd8 (lvlPlain's input). So AOS a = sizes of
+  orders that rested, b = sizes of matched resting orders, both = all, accumulated per bin -- not ask / bid sides, not snapshot
+  queues. Engine (this commit): hob::aos_s / aos_n fed from add (rest) and fill (resting side, qty before the fill), gated to
+  the AOS window; probe CRUCIBLE_AOS_B=cancel feeds b from cancels instead.

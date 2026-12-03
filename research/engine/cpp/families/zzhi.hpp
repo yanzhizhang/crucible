@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstdio>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -122,6 +124,18 @@ struct zzpp_term {
         }
         const double tt = da + db;
         auto q = [](double num, double den) { return den == 0 ? 0.0 : num / den; };
+        // debug: CRUCIBLE_ZZPP_DBG=<sid> prints the parts per mark to stderr (counts and table fields; no cfg values)
+        static const long dbg = [] { const char* e = std::getenv("CRUCIBLE_ZZPP_DBG"); return e ? std::atol(e) : -1L; }();
+        if (dbg == tp.sid) {
+            int nl[2] = {0, 0}, na[2] = {0, 0};
+            tp.book.levels(hob::ask, nlvl, [&](double, double, int, const hob::level&) { ++nl[0]; });
+            tp.book.levels(hob::bid, nlvl, [&](double, double, int, const hob::level&) { ++nl[1]; });
+            tp.book.levels(hob::ask, -1, [&](double, double, int, const hob::level&) { ++na[0]; });
+            tp.book.levels(hob::bid, -1, [&](double, double, int, const hob::level&) { ++na[1]; });
+            std::fprintf(stderr, "ZZPPDBG %s t=%.3f lsod=%.3f capA=%d capB=%d DA=%.0f DB=%.0f F=%g,%g,%g,%g,%g,%g\n", name.c_str(), t, now,
+                         nl[0] < na[0], nl[1] < na[1],
+                         da, db, F[0], F[1], F[2], F[3], F[4], F[5]);
+        }
         *o++ = std::cbrt(tt - F[0]);  // 0xffdb9 / 0xffddb / 0xffdf8: cbrt of the difference
         *o++ = std::cbrt(da - F[1]);
         *o++ = std::cbrt(db - F[2]);
