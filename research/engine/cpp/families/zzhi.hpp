@@ -1,7 +1,7 @@
 // ZZHI (docs/specs/ZZHI.md) and ZZPP (docs/specs/ZZPP.md): resting order sizes / counts in the first lvlId book levels
 // against yesterday's same-bin profile (ZZVC / ZZQI samplerS, daytab.hpp). Both are computed at output time (slot 7 only).
-// ZZHI's order size = remaining qty in shares (grade F samples: lots gave PM / 100); guessed: ZZPP's per-level int = the level's order count,
-// side A = asks (lvlPlain +0x10, read), and F0..F5 = ZZQI ab, a, b, cd, c, d (by analogy with ZZHI's bindings; ZZPP.md open 1).
+// ZZHI's order size = remaining qty in shares (grade F samples: lots gave PM / 100). ZZPP read 2026-12-03: per-level int = lvlPlain
+// level+0x10 order count, side A = asks (lvlPlain +0x10), F0..F5 = ZZQI ab, a, b, cd, c, d (ctor 0x1034ec..0x1036b5), a..c = cbrt.
 #pragma once
 
 #include <algorithm>
@@ -116,15 +116,15 @@ struct zzpp_term {
         double F[6];
         const char* nm[6] = {"ab", "a", "b", "cd", "c", "d"};
         for (int i = 0; i < 6; ++i) F[i] = tq ? tq->at(tp.sid, tq->field(nm[i]), now) : qnan;
-        if (tp.book.bids.empty() && tp.book.asks.empty()) {  // empty book: the raw fields
-            for (double x : F) *o++ = x;
+        if (tp.book.bids.empty() && tp.book.asks.empty()) {  // empty book (0xfffb0): cbrt of each raw field
+            for (double x : F) *o++ = std::cbrt(x);
             return;
         }
         const double tt = da + db;
         auto q = [](double num, double den) { return den == 0 ? 0.0 : num / den; };
-        *o++ = tt - F[0];
-        *o++ = da - F[1];
-        *o++ = db - F[2];
+        *o++ = std::cbrt(tt - F[0]);  // 0xffdb9 / 0xffddb / 0xffdf8: cbrt of the difference
+        *o++ = std::cbrt(da - F[1]);
+        *o++ = std::cbrt(db - F[2]);
         *o++ = q(tt - F[0], F[3]);
         *o++ = q(da - F[1], F[4]);
         *o++ = q(db - F[2], F[5]);
