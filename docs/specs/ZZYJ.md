@@ -26,3 +26,13 @@ zzyj2.a: PM = -engine at near-equal magnitude (0.9541 vs -0.9542, -0.5870 vs 0.5
 imb(ask, bid) -> the imbalances are (bid - ask) / (bid + ask). Engine flipped. At src_epoch 09:30:00.000 PM writes 0 while the
 engine (gate on its local trading clock > 0) is nonzero: PM's slot-7 clock is <= 0 at that instant -- consistent with the exchange
 time through 0x132aa0, but slot 7's time argument is UNREAD; not changed. Small magnitude gaps (0.96737 vs 0.96864) remain: age clock.
+
+## Age clock, graded (1202, 2026-12-03, CRUCIBLE_ZZYJ_AGE probe; exact share zzyj2.a / zzyj4.a / zzyj5.a)
+| now / order time | exact |
+| --- | --- |
+| exchange / exchange (xx) | .003 / .003 / .003 |
+| local / exchange (lx) | .003 / .003 / .003 |
+| exchange / local (xl) | .003 / .003 / .003 |
+| **local / local (ll)** | **.573 / .669 / .573**, median abs 0 |
+So age = (trading clock of slot 7's local time) - (trading clock of the order's local receive time rec+0x18); engine default ll.
+Band columns (.b / .c / .d) unchanged by the clock (.001 - .07): the ZZUG band (m / s orientation, bucketing) is still open.

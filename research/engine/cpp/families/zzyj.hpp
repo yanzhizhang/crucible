@@ -51,8 +51,8 @@ struct zzyj : family {
         const double hi = tug ? tug->at(tp.sid, f_m, 0) : qnan, lo = tug ? tug->at(tp.sid, f_s, 0) : qnan;
         const bool band = !std::isnan(hi) && !std::isnan(lo) && t > 0;
         // probe CRUCIBLE_ZZYJ_AGE = <now><order>, each x (exchange) or l (local), all on the lunch-free trading clock;
-        // default xx (spec open: the clock of o+0x10 and of slot 7's time)
-        static const std::string agek = [] { const char* e = std::getenv("CRUCIBLE_ZZYJ_AGE"); return std::string(e ? e : "xx"); }();
+        // default ll: graded 2026-12-03 (ZZYJ.md)
+        static const std::string agek = [] { const char* e = std::getenv("CRUCIBLE_ZZYJ_AGE"); return std::string(e ? e : "ll"); }();
         auto tcx = [](double s) { return s <= 41400 ? s - 34200 : (s < 46800 ? 7200.0 : s - 46800 + 7200); };
         const double now = agek[0] == 'l' ? t : tcx(tp.book.now_s);
         for (const auto& z : yj) {
