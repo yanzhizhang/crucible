@@ -1,6 +1,6 @@
 // ZZAL (docs/specs/ZZAL.md): full-depth book sizes / notionals per side vs the mid and vs yesterday's profile (ZZAL samplerS
 // an / bn / da / db at the current time, ZZDS mb). Term key: zzal.hl. Slot 5 on each in-session snapshot, outputs a..h.
-// Guessed (spec open items): side 1 = asks (lvlPlain +0x10, read LEVELS.md); the slot-5 session gate as ZZRO's; tables read at the stock's latest exchange second.
+// side 1 (book+0x10) = BIDS: grade I2 zzal.c = -engine exactly with asks (SCOREBOARD 218e088); the slot-5 session gate as ZZRO's; tables read at the stock's latest exchange second.
 #pragma once
 
 #include <cmath>
@@ -36,13 +36,13 @@ struct zzal : family {
         const double np = (a && b) ? (tp.ask + tp.bid) * 0.5 : a ? tp.ask : b ? tp.bid : tp.last;
         if (!std::isnan(np) && np != 0) pref = np;  // kept when invalid
         q1 = q2 = pq1 = pq2 = 0;
-        tp.book.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
+        tp.book.levels(hob::bid, -1, [&](double px, double q, int, const hob::level&) {
             if (px != 1e-6) {
                 q1 += q;
                 pq1 += px * q;
             }
         });
-        tp.book.levels(hob::bid, -1, [&](double px, double q, int, const hob::level&) {
+        tp.book.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
             if (px != 1e6) {
                 q2 += q;
                 pq2 += px * q;

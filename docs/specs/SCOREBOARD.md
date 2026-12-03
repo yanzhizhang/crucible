@@ -234,3 +234,12 @@ For all 15 the first mismatching row is the first output row of the day (src_epo
 |  | 605117 | 14:21:55 | 0.04882451146841049 | -0.3388369083404541 |  |
 | zzal.a | 601872 | 09:30:00 | 0.04483228921890259 | -0.031238842755556107 | sign differs, magnitude ~0.7x |
 |  | 605117 | 14:21:55 | 0.041398681700229645 | -0.028476791456341743 |  |
+
+## Fix log (worst first)
+| date | columns | evidence | change | commit / next grade |
+|---|---|---|---|---|
+| 2026-12-03 | zzal.a..h | zzal.c PM = -engine exactly on all 4 samples (full-depth notional difference) | ZZAL side 1 (book+0x10) = BIDS again, reverting c76a095 for ZZAL only | this commit; regrade |
+| 2026-12-03 | zzag2.a / c / e | PM 284.215 / 284.2146 / 284.2158 at 09:30:00 (age-like, ~09:25:16 order time), 9760-10051 later; engine imbalances ~0 | none yet: output store order of slot 7 0xc3c70 to be reread (spec maps a..c to imbalances) | relay read |
+| 2026-12-03 | zzpp.a / b / e | PM 6 / 22 vs engine 1680 / -7013 | none yet: ZZQI field binding [0x114..0x128] and the int at level+0x10 | relay read |
+| 2026-12-03 | zzjb.b / zzjb2.b | PM 0.010487 for BOTH blen variants (blen-independent ratio); engine's 25 idx + 5 b + code encoding is wrong | none yet: slot 7 f5a60 output .b | relay read |
+| 2026-12-03 | zzuc.c / d / f | 09:30 close (-13.85 vs -13.80), apart later | none yet: AOS layout (open) | relay read |
