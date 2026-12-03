@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -49,7 +50,11 @@ struct zzyj : family {
     double* outputs(double* o, const tape& tp, double t) const {
         const double hi = tug ? tug->at(tp.sid, f_m, 0) : qnan, lo = tug ? tug->at(tp.sid, f_s, 0) : qnan;
         const bool band = !std::isnan(hi) && !std::isnan(lo) && t > 0;
-        const double now = tp.book.now_s;
+        // probe CRUCIBLE_ZZYJ_AGE = <now><order>, each x (exchange) or l (local), all on the lunch-free trading clock;
+        // default xx (spec open: the clock of o+0x10 and of slot 7's time)
+        static const std::string agek = [] { const char* e = std::getenv("CRUCIBLE_ZZYJ_AGE"); return std::string(e ? e : "xx"); }();
+        auto tcx = [](double s) { return s <= 41400 ? s - 34200 : (s < 46800 ? 7200.0 : s - 46800 + 7200); };
+        const double now = agek[0] == 'l' ? t : tcx(tp.book.now_s);
         for (const auto& z : yj) {
             if (!band) {
                 for (int i = 0; i < 4; ++i) *o++ = 0.0;
@@ -59,7 +64,7 @@ struct zzyj : family {
             for (int sd = 0; sd < 2; ++sd)
                 tp.book.levels(sd == 0 ? hob::ask : hob::bid, z.nlvl, [&](double px, double, int, const hob::level& l) {
                     tp.book.queue(l, [&](const hob::order& od) {
-                        const double age = now - od.s;
+                        const double age = now - (agek[1] == 'l' ? od.t : tcx(od.s));
                         all[sd] += age;
                         if (px > hi) above[sd] += age;
                         else if (px < lo) below[sd] += age;
