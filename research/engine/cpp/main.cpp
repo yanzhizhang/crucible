@@ -7,6 +7,7 @@
 // --sod sod.bin: start-of-day constants (research/engine/sod.py), one extra column each.
 // --rows rows.bin --cols cols.txt [--rows-window a,b]: after every snapshot with exchange second in [a, b) (default
 // 09:30:00 .. 14:57:00), one row of the cols.txt keys (one mark key per line, in order; a key the engine lacks = NaN).
+#include <algorithm>
 #include <cstdlib>
 #include <array>
 #include <fcntl.h>
@@ -455,9 +456,52 @@ void set_held(const std::vector<std::string>& keys) {
     }
 }
 
-void mark_values(const stock& st, const double* cnt, double* o, double tm, const std::vector<double>* sod) {
+// --rows speed-up: a segment = one family's output block. A row only runs the segments that hold a requested column; widths
+// are measured once (calibrate) on a fresh stock, so skipping never shifts a column. mark_values reads st as const: no side effects.
+struct seg_plan {
+    std::vector<std::size_t> start;      // first column of each segment, filled by calibration
+    std::vector<std::uint8_t> need;      // run the segment for this row (empty = run all)
+    std::vector<std::uint8_t> ema_need;  // per ema column (empty = all)
+    bool calibrating = false;
+};
+
+// CRUCIBLE_PROFILE=1: time spent per family block in --rows rows, plus row vs event time per thread, printed at the end.
+bool g_prof = false;
+struct prof_acc {
+    std::vector<std::int64_t> seg_ns;
+    std::int64_t row_ns = 0, all_ns = 0;
+};
+prof_acc& prof_local() {
+    thread_local prof_acc a;
+    return a;
+}
+inline std::int64_t now_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void mark_values(const stock& st, const double* cnt, double* o, double tm, const std::vector<double>* sod, seg_plan* pl = nullptr) {
     double* const o0 = o;
-    for (const auto& e : st.emas) *o++ = e.w != 0 ? e.s / e.w : qnan;
+    std::size_t k = 0;  // segment counter
+    auto seg = [&](auto&& f) {  // run (or skip by its measured width) the next family block
+        if (pl && pl->calibrating) pl->start.push_back(static_cast<std::size_t>(o - o0));
+        if (!pl || pl->calibrating || pl->need.empty() || pl->need[k]) {
+            if (g_prof && pl && !pl->calibrating) {
+                const auto t0 = now_ns();
+                f(o);
+                auto& a = prof_local().seg_ns;
+                if (a.size() <= k) a.resize(k + 1, 0);
+                a[k] += now_ns() - t0;
+            } else
+                f(o);
+        } else
+            o = o0 + (k + 1 < pl->start.size() ? pl->start[k + 1] : pl->start.back());
+        ++k;
+    };
+    if (pl && !pl->ema_need.empty()) {
+        for (std::size_t i = 0; i < st.emas.size(); ++i, ++o)
+            if (pl->ema_need[i]) *o = st.emas[i].w != 0 ? st.emas[i].s / st.emas[i].w : qnan;
+    } else
+        for (const auto& e : st.emas) *o++ = e.w != 0 ? e.s / e.w : qnan;
     const double buy_sell[2] = {st.buy, st.sell};
     for (double x : {st.high, st.high, st.high, st.low, st.low, st.low, st.open, st.last, st.last, st.last, st.vol, st.vol, st.amt, st.amt,
                      ratio(buy_sell), ratio(st.nb_vol), ratio(st.nb_cnt), ratio(st.nb_snappx), ratio(st.nb_ord), ratio(st.nb_ordvol), st.hm,
@@ -474,47 +518,50 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     *o++ = dz.hj_out_now();
     *o++ = dz.hj_out1();
     *o++ = dz.hj_out2();
-    double q[2 + 2 * zzqf_nc + 1];
-    for (auto g : std::get<zzqf>(st.fams).g) {  // a copy: outputs() counts overflows on the instance it runs on
-        g.outputs(q);
-        for (int i = 0; i < 2 + zzqf_nc; ++i) *o++ = q[i];
-    }
-    o = std::get<outs>(st.fams).outputs(o, tm);
-    o = std::get<zzro>(st.fams).outputs(o, st, tm);
-    o = std::get<zzag>(st.fams).outputs(o, st, tm);
-    o = std::get<zzal>(st.fams).outputs(o, st, tm);
-    o = std::get<zzhi>(st.fams).outputs(o, st, tm);
-    o = std::get<zzxu_pm>(st.fams).outputs(o, tm);
-    o = std::get<zzyj>(st.fams).outputs(o, st, tm);
-    o = std::get<zzjx>(st.fams).outputs(o, tm);
-    std::get<zzgh>(st.fams).out(o, tm);
-    std::get<zzgh2>(st.fams).out(o, tm);
-    o = std::get<zzdw>(st.fams).outputs(o);
-    std::get<zzxo>(st.fams).out(o, tm);
-    o = std::get<zzie>(st.fams).outputs(o, st, tm);
-    o = std::get<zzor>(st.fams).outputs(o, st, tm);
-    o = std::get<zzrg>(st.fams).outputs(o, tm);
-    o = std::get<zzbt>(st.fams).outputs(o, tm);
-    o = std::get<zzwa>(st.fams).outputs(o, st, tm);
-    o = std::get<zzri>(st.fams).outputs(o, st, tm);
-    o = std::get<zzzl>(st.fams).outputs(o, st, tm);
-    o = std::get<zzko>(st.fams).outputs(o, tm);
-    o = std::get<zzuc>(st.fams).outputs(o, tm);
-    o = std::get<zzbo>(st.fams).outputs(o, tm);
-    o = std::get<zzts>(st.fams).outputs(o, st, tm);
-    o = std::get<zzfq>(st.fams).outputs(o, st, tm);
-    o = std::get<zzef>(st.fams).outputs(o, tm);
-    o = std::get<zzbs>(st.fams).outputs(o, tm);
-    o = std::get<zzso>(st.fams).outputs(o, tm);
-    o = std::get<zzwf>(st.fams).outputs(o, tm);
-    o = std::get<zzoe>(st.fams).outputs(o, tm);
-    o = std::get<zzhk>(st.fams).outputs(o, st, tm);
-    o = std::get<zzyg>(st.fams).outputs(o, tm);
-    o = std::get<zzrb>(st.fams).outputs(o, tm);
-    o = std::get<zzxt>(st.fams).outputs(o, st, tm);
-    o = std::get<zzpz>(st.fams).outputs(o, tm);
-    o = std::get<zzwj>(st.fams).outputs(o, st, tm);
-    o = std::get<zzho>(st.fams).outputs(o, st, tm);
+    seg([&](double*& o) {
+        double q[2 + 2 * zzqf_nc + 1];
+        for (auto g : std::get<zzqf>(st.fams).g) {  // a copy: outputs() counts overflows on the instance it runs on
+            g.outputs(q);
+            for (int i = 0; i < 2 + zzqf_nc; ++i) *o++ = q[i];
+        }
+    });
+    seg([&](double*& o) { o = std::get<outs>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzro>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzag>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzal>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzhi>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzxu_pm>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzyj>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzjx>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { std::get<zzgh>(st.fams).out(o, tm); });
+    seg([&](double*& o) { std::get<zzgh2>(st.fams).out(o, tm); });
+    seg([&](double*& o) { o = std::get<zzdw>(st.fams).outputs(o); });
+    seg([&](double*& o) { std::get<zzxo>(st.fams).out(o, tm); });
+    seg([&](double*& o) { o = std::get<zzie>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzor>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzrg>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzbt>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzwa>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzri>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzzl>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzko>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzuc>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzbo>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzts>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzfq>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzef>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzbs>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzso>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzwf>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzoe>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzhk>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzyg>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzrb>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzxt>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzpz>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzwj>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzho>(st.fams).outputs(o, st, tm); });
+    if (pl && pl->calibrating) pl->start.push_back(static_cast<std::size_t>(o - o0));  // end of the last segment
     *o++ = std::get<zzxu_pm>(st.fams).mh_out(tm);  // ZZMH from the carried PM Ema (families/zzxu_pm.hpp), not the rule
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);
@@ -548,6 +595,7 @@ int main(int argc, char** argv) {
     const char* marks_out = nullptr;
     const char* rows_out = nullptr;
     const char* cols_path = nullptr;
+    bool no_state = false;  // --no-state: skip the day-end state dump (grade rounds only need --rows)
     double row_lo = 34200.0, row_hi = 53820.0;  // exchange seconds 09:30:00 .. 14:57:00 (PM's alpha window ends 14:56:59)
     std::vector<double> marks;
     int threads = static_cast<int>(std::thread::hardware_concurrency());
@@ -563,6 +611,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--marks-out") && i + 1 < argc) marks_out = argv[++i];
         else if (!std::strcmp(argv[i], "--rows") && i + 1 < argc) rows_out = argv[++i];
         else if (!std::strcmp(argv[i], "--cols") && i + 1 < argc) cols_path = argv[++i];
+        else if (!std::strcmp(argv[i], "--no-state")) no_state = true;
         else if (!std::strcmp(argv[i], "--rows-window") && i + 1 < argc) {
             if (std::sscanf(argv[++i], "%lf,%lf", &row_lo, &row_hi) != 2) {
                 std::fprintf(stderr, "--rows-window wants a,b (exchange seconds of day)\n");
@@ -654,10 +703,41 @@ int main(int argc, char** argv) {
         flags.resize((flags.size() + 7) / 8 * 8, '\0');
         rows_f.write(flags.data(), static_cast<std::streamsize>(flags.size()));
     }
+    seg_plan plan;  // --rows: which family blocks a row must run (measured once on a fresh stock)
+    if (rows_out && !(std::getenv("CRUCIBLE_ALLCOLS") && *std::getenv("CRUCIBLE_ALLCOLS") == '1')) {
+        stock cal(rules);
+        std::vector<double> tmp(nk);
+        const double cnt0[4] = {0, 0, 0, 0};
+        plan.calibrating = true;
+        mark_values(cal, cnt0, tmp.data(), 0.0, nullptr, &plan);
+        plan.calibrating = false;
+        const std::size_t ns = plan.start.size() - 1, ne = cal.emas.size();
+        plan.need.assign(ns, 0);
+        plan.ema_need.assign(ne, 0);
+        for (int c : col_at) {
+            if (c < 0) continue;
+            const auto cc = static_cast<std::size_t>(c);
+            if (cc < ne) plan.ema_need[cc] = 1;
+            for (std::size_t k = 0; k < ns; ++k)
+                if (cc >= plan.start[k] && cc < plan.start[k + 1]) plan.need[k] = 1;
+        }
+        std::size_t run = 0;
+        for (auto x : plan.need) run += x;
+        std::printf("engine: --rows runs %zu of %zu family blocks\n", run, ns);
+    }
     const std::size_t nc = cols.size(), rec_len = 4 + nc;
+    g_prof = std::getenv("CRUCIBLE_PROFILE") && *std::getenv("CRUCIBLE_PROFILE") == '1';
+    std::mutex prof_mu;
+    prof_acc prof_tot;
+    std::vector<std::size_t> order(ranges.size());  // largest stocks first: the last thread to finish is not stuck on a big one
+    for (std::size_t r = 0; r < order.size(); ++r) order[r] = r;
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t x, std::size_t y) {
+        return ranges[x].second - ranges[x].first > ranges[y].second - ranges[y].first;
+    });
     std::atomic<std::size_t> next{0};
     auto work = [&] {
-        for (std::size_t r; (r = next.fetch_add(1)) < ranges.size();) {
+        for (std::size_t q; (q = next.fetch_add(1)) < ranges.size();) {
+            const std::size_t r = order[q];
             stock st(rules);
             st.sid = ev[ranges[r].first].sid;
             {
@@ -696,6 +776,13 @@ int main(int argc, char** argv) {
                 mrow = mout[r].data();
             }
             std::vector<double> all(rows_out ? nk : 0), rbuf;  // one full mark row, then this stock's selected rows
+            if (rows_out) {  // size the row buffer once: one record per scored snapshot
+                std::size_t nsnap = 0;
+                for (std::uint64_t i = ranges[r].first; i < ranges[r].second; ++i)
+                    nsnap += ev[i].kind == 0 && ev[i].s >= row_lo && ev[i].s < row_hi;
+                rbuf.reserve(nsnap * rec_len);
+            }
+            const std::int64_t stock_t0 = g_prof ? now_ns() : 0;
             for (std::uint64_t i = ranges[r].first; i < ranges[r].second; ++i) {
                 const event& e = ev[i];
                 for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j], sodv);  // every event at or before the mark is in
@@ -732,7 +819,8 @@ int main(int argc, char** argv) {
                 // the row PM scores on this snapshot, after it is applied; none inside the lunch break -- PM DOES score the snapshot
                 // stamped exactly 11:30:00 (1202 capture: all 250 PM-only rows were at 11:30:00)
                 if (rows_out && e.kind == 0 && e.s >= row_lo && e.s < row_hi && !(e.s > 41400.0 && e.s < 46800.0)) {
-                    mark_values(st, cnt, all.data(), e.t, sodv);
+                    const std::int64_t row_t0 = g_prof ? now_ns() : 0;
+                    mark_values(st, cnt, all.data(), e.t, sodv, &plan);
                     const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
                     rbuf.push_back(0.0);
                     std::memcpy(&rbuf.back(), &sid64, 8);
@@ -740,15 +828,25 @@ int main(int argc, char** argv) {
                     rbuf.push_back(e.t);
                     rbuf.push_back(e.lsod);
                     for (int c : col_at) rbuf.push_back(c >= 0 ? all[static_cast<std::size_t>(c)] : qnan);
+                    if (g_prof) prof_local().row_ns += now_ns() - row_t0;
                 }
             }
+            if (g_prof) prof_local().all_ns += now_ns() - stock_t0;
             for (; j < nm; ++j) mark_values(st, cnt, mrow + j * nk, marks[j], sodv);
             if (!rbuf.empty()) {
                 std::lock_guard<std::mutex> g(rows_mu);
                 rows_f.write(reinterpret_cast<const char*>(rbuf.data()), static_cast<std::streamsize>(rbuf.size() * 8));
                 n_rows += rbuf.size() / rec_len;
             }
-            out[r] = dump(st, rules);
+            out[r] = no_state ? std::string("{}") : dump(st, rules);
+        }
+        if (g_prof) {  // fold this thread's timers into the totals before the thread (and its thread_local) ends
+            std::lock_guard<std::mutex> g(prof_mu);
+            const auto& a = prof_local();
+            if (prof_tot.seg_ns.size() < a.seg_ns.size()) prof_tot.seg_ns.resize(a.seg_ns.size(), 0);
+            for (std::size_t s = 0; s < a.seg_ns.size(); ++s) prof_tot.seg_ns[s] += a.seg_ns[s];
+            prof_tot.row_ns += a.row_ns;
+            prof_tot.all_ns += a.all_ns;
         }
     };
     if (threads < 1) threads = 1;
@@ -756,6 +854,18 @@ int main(int argc, char** argv) {
     for (int i = 1; i < threads; ++i) pool.emplace_back(work);
     work();
     for (auto& t : pool) t.join();
+    if (g_prof) {  // summed over threads: CPU seconds, not wall
+        std::printf("profile: stocks %.2fs cpu, of which scored rows %.2fs, events %.2fs\n", prof_tot.all_ns * 1e-9,
+                    prof_tot.row_ns * 1e-9, (prof_tot.all_ns - prof_tot.row_ns) * 1e-9);
+        std::vector<std::pair<std::int64_t, std::size_t>> by;
+        for (std::size_t s = 0; s < prof_tot.seg_ns.size(); ++s) by.emplace_back(prof_tot.seg_ns[s], s);
+        std::sort(by.rbegin(), by.rend());
+        for (const auto& [ns, s] : by) {
+            if (ns <= 0) continue;
+            const std::string nm = s < plan.start.size() && plan.start[s] < mkeys.size() ? family_stem(mkeys[plan.start[s]]) : "?";
+            std::printf("profile: block %2zu %-8s %8.3fs\n", s, nm.c_str(), ns * 1e-9);
+        }
+    }
     std::ofstream f(argv[3], std::ios::binary);
     f << '{';
     for (std::size_t r = 0; r < ranges.size(); ++r) {

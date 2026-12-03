@@ -18,6 +18,7 @@ r"""Grade every model column: PM's own input rows (lgbm_capture.so's capture.bin
 from __future__ import annotations
 
 import argparse
+import json
 import struct
 import sys
 from pathlib import Path
@@ -239,9 +240,32 @@ def main() -> None:
     ap.add_argument("--close", type=float, default=1e-9, help="'close' tolerance, relative to max(1, |PM|)")
     ap.add_argument("--min-align", type=float, default=0.99, help="required share of rows whose ensemble equals the alpha")
     ap.add_argument("--out", type=Path, default=Path("."))
+    ap.add_argument("--no-cache", action="store_true", help="re-parse the capture even if <capture>.pm.parquet is current")
     a = ap.parse_args()
     names = feature_names(a.feature_csv)
     samples = set(x for x in (a.samples or "").split(",") if x)
+    # PM's side (capture -> keyed rows) is the same every round: parsed once, then read from <capture>.pm.parquet while the
+    # capture, alpha and featFile are unchanged (size + mtime in <capture>.pm.json). --no-cache forces a re-parse.
+    cache = a.capture.with_name(a.capture.name + ".pm.parquet")
+    stamp_f = a.capture.with_name(a.capture.name + ".pm.json")
+    stamp = json.dumps({"files": {str(p): [p.stat().st_size, p.stat().st_mtime_ns] for p in (a.capture, a.alpha, a.feature_csv)},
+                        "fits": a.fits, "by_order": a.by_order, "min_align": a.min_align}, sort_keys=True)
+    pm = None
+    if not a.no_cache and cache.exists() and stamp_f.exists() and stamp_f.read_text() == stamp:
+        pm = pl.read_parquet(cache)
+        print(f"PM side from cache {cache} ({pm.height} rows)")
+    if pm is None:
+        pm = pm_side(a, names)
+        tmp = cache.with_name(cache.name + ".tmp")
+        pm.write_parquet(tmp)
+        tmp.replace(cache)
+        stamp_f.write_text(stamp)
+        print(f"PM side cached -> {cache}")
+    grade(a, names, samples, pm)
+
+
+def pm_side(a: argparse.Namespace, names: list[str]) -> pl.DataFrame:
+    """PM's input rows from the capture, keyed (sid, src_epoch) via the replay's alpha: the slow part, once per capture."""
     al = pl.read_parquet(a.alpha)
     by_content = not a.by_order
     if not by_content:
@@ -270,8 +294,13 @@ def main() -> None:
         key = al.select("sid", "src_epoch").head(n)
     if X.shape[1] != len(names):
         raise SystemExit(f"capture has {X.shape[1]} columns, featFile {len(names)}")
-    pm = key.with_columns([pl.Series(nm, X[:, i]) for i, nm in enumerate(names)])
-    en = pl.read_parquet(a.matrix)
+    return key.with_columns([pl.Series(nm, X[:, i]) for i, nm in enumerate(names)])
+
+
+def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.DataFrame) -> None:
+    """Join the engine matrix to PM's rows and grade every column: the per-round part."""
+    have = set(pl.read_parquet_schema(a.matrix))
+    en = pl.read_parquet(a.matrix, columns=["sid", "src_epoch"] + [c for c in names if c in have])  # only the graded columns
     # join keys: integer sid and the exchange time rounded to 10 us (float epochs from two writers need not be bit-equal)
     def keyed(df: pl.DataFrame) -> pl.DataFrame:
         return df.with_columns(pl.col("sid").cast(pl.Int64), (pl.col("src_epoch") * 1e5).round().cast(pl.Int64).alias("_k"))

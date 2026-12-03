@@ -32,10 +32,14 @@ struct zzjx_term {
         bins[static_cast<std::size_t>(k)] = v;
         if (k > last) last = k;
     }
-    std::vector<double> filled() const {
-        std::vector<double> o;
+    void filled_into(std::vector<double>& o) const {  // the valid bins, oldest first, into a reused buffer
+        o.clear();
         for (long j = 0; j <= last; ++j)
             if (ok(bins[static_cast<std::size_t>(j)])) o.push_back(bins[static_cast<std::size_t>(j)]);
+    }
+    std::vector<double> filled() const {
+        std::vector<double> o;
+        filled_into(o);
         return o;
     }
     void freeze() {  // faba0: every valid bin not yet in the history gets log(bin) - x
@@ -44,7 +48,9 @@ struct zzjx_term {
         for (std::size_t i = hist.size(); i < v1.size(); ++i) hist.push_back(std::log(v1[i]) - lx);
     }
     void out(double*& o, double t) const {
-        const auto v1 = filled();
+        thread_local std::vector<double> v1, sum, cnt;  // reused per thread: same values, no per-row allocation
+        thread_local std::vector<int> cell;
+        filled_into(v1);
         if (!(t > 0) || v1.empty() || lx == 0 || std::isnan(lx)) {
             *o++ = 0.0;
             *o++ = 0.0;
@@ -61,8 +67,9 @@ struct zzjx_term {
             lo = std::min(lo, v1[i]);
             hi = std::max(hi, v1[i]);
         }
-        std::vector<int> cell(n);
-        std::vector<double> sum(static_cast<std::size_t>(nb), 0.0), cnt(static_cast<std::size_t>(nb), 0.0);
+        cell.assign(n, 0);
+        sum.assign(static_cast<std::size_t>(nb), 0.0);
+        cnt.assign(static_cast<std::size_t>(nb), 0.0);
         for (std::size_t i = 0; i < n; ++i) {
             int c = hi == lo ? 1 : std::min(static_cast<int>(std::floor((v1[i] - lo) / (hi - lo) * nb)) + 1, nb);
             cell[i] = c;
