@@ -65,11 +65,13 @@ struct pm_ema {
     }
 };
 
-// The carried (loadCp) Ema's time on reload, probe CRUCIBLE_CARRY_T: unset -> yesterday's t as saved (on today's trading clock
+// The carried (loadCp) Ema's time on reload, probe CRUCIBLE_CARRY_T: raw -> yesterday's t as saved (on today's trading clock
 // it never decays before ~14500); zero -> 0; first -> restarts at its first update (the rule path's |c0); <number> -> t - number.
 inline void carry_time(pm_ema& e, double saved) {
-    static const std::string m = [] { const char* x = std::getenv("CRUCIBLE_CARRY_T"); return x ? std::string(x) : std::string(); }();
-    if (m.empty()) e.t = saved;
+    // default "hl": the best fit of grades ZR..YG (zzpk .022 -> .719, zzxu.a / b .022 -> .348 / .334, zzeg .158 -> .657); "raw"
+    // keeps the saved time. Empirical: PM's restore code is not read yet.
+    static const std::string m = [] { const char* x = std::getenv("CRUCIBLE_CARRY_T"); return x ? std::string(x) : std::string("hl"); }();
+    if (m == "raw") e.t = saved;
     else if (m == "zero") e.t = 0.0;
     else if (m == "first") e.t = std::nan("");
     else if (m[0] == '=') e.t = std::atof(m.c_str() + 1);  // probe: one absolute restart time for every stock

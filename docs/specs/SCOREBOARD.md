@@ -273,6 +273,7 @@ For all 15 the first mismatching row is the first output row of the day (src_epo
 | 2026-12-04 | grades ZR / ZS / ZT (CRUCIBLE_CARRY_T = first / 14400 / zero on every loadCp Ema, vs ZM) | zzeg .158 -> .662 / .658 / .662; zzpk .609 / .629 / .609; zzxu.a .022 -> .236 / .255 / .236, zzxu.b .022 -> .227 / .249 / .226 | 422cb4d | -- |
 | 2026-12-04 | grades ZU / ZV (zzeg half-life 300 / + push on every snapshot) | ZU = ZM (no change); ZV zzeg .157 | 478eb68 | disproven |
 | 2026-12-04 | grades ZW / ZX / ZY / ZZ (CARRY_T shift 14300 / 14100, absolute =300 / =200) | zzpk .656 / .639 / .719 / .646; zzxu.a .283 / .266 / .348 / .273; zzxu.b .275 / .259 / .334 / .266; zzeg ~.643-.657 flat. One absolute restart time beats any per-stock shift | 40978bc | sweeping |
+| 2026-12-04 | grades YA..YG (CARRY_T absolute =450 / =700 / =1100 / =1800, hl, =250, =350) | zzpk .633 / .586 / .542 / .482, hl .7195 (= =300 bitwise), .668 / .677; zzxu.a .260 / .221 / .197 / .183, hl .348, .294 / .304; zzeg .56-.66. Peak exactly at t = the term's half-life: the carried Ema does not decay for one half-life after the open. Made the default (CARRY_T=raw restores the old path); PM's restore code still unread | a270736 | default (empirical) |
 
 ## Alpha check (2026-12-04, research/pm_capture/alpha_cmp.py on grade S, every 10th 3 s bucket: 138,407 rows, 475 marks)
 Session map (facts, from PM's own rows: the session whose 3-fit mean reproduces alpha): s1 tod 34200..34800 (09:30-09:40),
