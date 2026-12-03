@@ -83,6 +83,72 @@ struct zzbt_term {
         return hit;
     }
     double lg(double q) const { return (q == 0 || std::isnan(q) || p == 0 || std::isnan(p)) ? 0.0 : std::log(p / q); }
+
+    // Speed (same results bit for bit): the 8 outputs of one row from each level's two decayed weights computed ONCE
+    // (f / best above recompute decayed() up to 4 times per level per side). Same iteration order and comparisons.
+    struct scratch {
+        std::vector<double> px, wb, wa;  // ascending price, buy / sell weight decayed to clk
+    };
+    void outputs8(double*& o, double clk, scratch& w) const {
+        const std::size_t n = lv.size();
+        w.px.resize(n);
+        w.wb.resize(n);
+        w.wa.resize(n);
+        std::size_t i = 0;
+        for (const auto& [price, l] : lv) {
+            w.px[i] = price;
+            w.wb[i] = decayed(l.b, clk);
+            w.wa[i] = decayed(l.a, clk);
+            ++i;
+        }
+        const double d = decayed(tot, clk);
+        // passes(): up walks high -> low on buy weights, else low -> high on sell weights
+        auto pass = [&](bool up, double& r, double& v) {
+            const std::vector<double>& wt = up ? w.wb : w.wa;
+            double w_all = 0, cnt = 0;
+            for (std::size_t k = 0; k < n; ++k) {
+                const std::size_t j = up ? n - 1 - k : k;
+                if (up ? p > w.px[j] : w.px[j] > p) break;
+                w_all += wt[j];
+                cnt += 1;
+            }
+            const double thr = cut * w_all;
+            double s = 0, nsel = 0;
+            for (std::size_t k = 0; k < n; ++k) {
+                const std::size_t j = up ? n - 1 - k : k;
+                s += wt[j];
+                if (s < thr) nsel += 1;
+                else break;
+            }
+            r = cnt > 0 ? (up ? nsel / cnt : -(nsel / cnt)) : 0.0;
+            v = d > 0 ? s / d : 0.0;
+        };
+        // best(): high -> low, strict >, first wins; no positive weight -> the highest price
+        auto best_w = [&](bool above, bool buy) {
+            if (n == 0) return 0.0;
+            const std::vector<double>& wt = buy ? w.wb : w.wa;
+            double bw = 0, hit = w.px[n - 1];
+            for (std::size_t k = n; k-- > 0;) {
+                if (!(above ? w.px[k] > p : p > w.px[k])) continue;
+                if (wt[k] > bw) {
+                    bw = wt[k];
+                    hit = w.px[k];
+                }
+            }
+            return hit;
+        };
+        double r, v;
+        pass(true, r, v);
+        *o++ = r;
+        *o++ = v;
+        pass(false, r, v);
+        *o++ = r;
+        *o++ = v;
+        *o++ = lg(best_w(false, true));
+        *o++ = lg(best_w(false, false));
+        *o++ = lg(best_w(true, true));
+        *o++ = lg(best_w(true, false));
+    }
 };
 
 struct zzbt : family {
@@ -126,17 +192,8 @@ struct zzbt : family {
                 for (int i = 0; i < 8; ++i) *o++ = 0.0;
                 continue;
             }
-            double r, v;
-            x.f(+1, t, r, v);
-            *o++ = r;
-            *o++ = v;
-            x.f(-1, t, r, v);
-            *o++ = r;
-            *o++ = v;
-            *o++ = x.lg(x.best(false, true, t));
-            *o++ = x.lg(x.best(false, false, t));
-            *o++ = x.lg(x.best(true, true, t));
-            *o++ = x.lg(x.best(true, false, t));
+            thread_local zzbt_term::scratch w;  // reused across rows: no allocation once grown
+            x.outputs8(o, t, w);
         }
         return o;
     }
