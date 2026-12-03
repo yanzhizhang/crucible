@@ -363,7 +363,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const char* x : {"zzpk.high", "zzvx.high", "zzxu.high", "zzpk.low", "zzvx.low", "zzxu.low", "zzpk.open", "zzxu.last", "zzxo.last",
                           "cdc.lp", "zzqj.v", "zzvm.c.v", "zzqj.tpv", "zzvm.c.tpv", "zzgh.nb", "zzgh.nb|vol", "zzgh.nb|cnt", "zzgh.nb|snappx",
                           "zzgh.nb|ord", "zzgh.nb|ordvol", "zzmh.hm", "zzgh.nsnap", "zzgh.ntrade", "zzgh.norder", "zzgh.ncancel",
-                          "zzeg.c.high", "zzeg.c.low", "zzeg.c.span", "zzjb.b", "zzjb.a", "zzjb2.b", "zzjb.at", "zzhj.o1", "zzhj.o2", "zzhj.out1", "zzhj.out2"})
+                          "zzeg.c.high", "zzeg.c.low", "zzeg.c.span", "zzjb.b", "zzjb.a", "zzjb2.b", "zzjb.at", "zzhj.o1", "zzhj.o2", "zzhj.out1", "zzhj.out2", "zzhj"})
         k.emplace_back(x);
     for (const auto& nm : zzqf_terms()) {  // ZZQF slot-7 outputs the model reads: a, b, c1..c5 per configured term
         k.push_back(nm + ".a");
@@ -437,7 +437,7 @@ const char* const held_families[] = {"zzqo", "zzoe", "zzso", "zzbs", "zzwf", "zz
                                      // flagged guesses in older families (user 2026-12-03: "flagged guess till solved")
                                      "zzbo", "zzwa", "zzzl", "zzow", "zzhi", "zzpp", "zzuc", "zzro", "zzag", "zzaa", "zzal",
                                      "zzgh", "zzdw", "zzie", "zzxo", "zzyj", "zzlk", "zzfb", "zzui", "zzqf", "zzmh",
-                                     "zzef", "zzop", "zzpk"};  // ZZOP intraday: lookup moment / side offset / age unit to grade; ZZEF: re-check its slot 5 against LEVELS.md before unholding
+                                     "zzef", "zzop", "zzpk", "zzhj"};  // ZZOP intraday: lookup moment / side offset / age unit to grade; ZZEF: re-check its slot 5 against LEVELS.md before unholding
 // columns of held families that already grade bit-exact against PM (rings7, 1202 capture): solved by evidence, not held
 const char* const exact_columns[] = {"zzbt.a", "zzbt2.a", "zzzl.d", "zzzl.f", "zzzl2.b", "zzzl2.c", "zzzl2.d", "zzzl2.e",
                                      "zzzl2.f", "zzzl2.g", "zzzl2.i", "zzxo", "zzvm2", "zzop.h", "zzop.i", "zzop.j"};
@@ -531,6 +531,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     *o++ = dz.hj_out_now();
     *o++ = dz.hj_out1();
     *o++ = dz.hj_out2();
+    *o++ = dz.hj_model(tm);
     seg([&](double*& o) {
         double q[2 + 2 * zzqf_nc + 1];
         for (auto g : std::get<zzqf>(st.fams).g) {  // a copy: outputs() counts overflows on the instance it runs on

@@ -195,6 +195,17 @@ struct decoded : family {
     // ZZHJ term output (slot 7 @ e5150): [+0x100] / (s / w) of the zzhj.p average = its last input over its mean (0 before 09:30).
     double hj_out_last() const { return (hj.has_t && hj.w != 0 && hj.s != 0) ? hj_last / (hj.s / hj.w) : std::nan(""); }
     double hj_out1() const { return (hj.has_t && hj.w != 0 && hj.s != 0) ? hj_acc1 / (hj.s / hj.w) : std::nan(""); }
+    // Model column zzhj, slot 7 0xe5150 (read on screen 2026-12-04): t <= 0 -> 0; weight [0x120] == 0 or mean == 0 -> NOT
+    // written (previous value kept); else [0x100] / (sum [0x128] / weight). [0x100] = hj_acc1 (slot 5 0xe71e0: += delta amount
+    // * log(px / v[k]), k = the zzhj.p slot index). Open: PM's px (rec+0x60, else book mid, else rec+0x58) vs our snapshot price.
+    mutable double hj_hold = 0.0;
+    double hj_model(double tm) const {
+        if (!(tm > 0)) return hj_hold = 0.0;
+        if (hj.w == 0) return hj_hold;
+        const double m = hj.s / hj.w;
+        if (m == 0) return hj_hold;
+        return hj_hold = hj_acc1 / m;
+    }
     double hj_out2() const { return (hj.has_t && hj.w != 0 && hj.s != 0) ? hj_acc2 / (hj.s / hj.w) : std::nan(""); }
     double hj_out_now() const { return (hj.has_t && hj.w != 0 && hj.s != 0) ? (amt_now - hj_prev) / (hj.s / hj.w) : std::nan(""); }
     void dump(std::string& o, const tape&) {
