@@ -1,7 +1,7 @@
 // ZZOP intraday outputs a..g (docs/specs/ZZOP.md, complete): order age at the fill, Emas C (all) / A (buy) / B (sell), hl = cfg.
 // Priors (t = 0 update) = ZZSQ samplerS ab / a / b, the sod keys zzop.h / i / j (zzop.i / j exact on 1202); zzop2 uses the same
-// file (unread: its own ptdata). HELD: the order lookup moment (before vs after the book applies the fill, probe
-// CRUCIBLE_ZZOP_LOOKUP=after), which record order side 1 maps to (rec+0x28 per spec; CRUCIBLE_ZZOP_SWAP=1) and the age unit (exchange second of the trade minus the order's).
+// file (unread: its own ptdata). Order lookup AFTER the book applies the fill (grades W / Y; CRUCIBLE_ZZOP_LOOKUP=before probes
+// the other). Side 1 = rec+0x28 (SWAP=1 grades 0). HELD: the age unit (exchange second of the trade minus the order's).
 #pragma once
 
 #include <cmath>
@@ -37,7 +37,7 @@ struct zzop : family {
     static bool lookup_after() {
         static const bool v = [] {
             const char* e = std::getenv("CRUCIBLE_ZZOP_LOOKUP");
-            return e && std::string(e) == "after";
+            return !(e && std::string(e) == "before");  // default after: grade Y (zzop.a .037 -> .235, zzop2.b .008 -> .155)
         }();
         return v;
     }
