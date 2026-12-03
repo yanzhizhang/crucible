@@ -20,3 +20,9 @@ Per side (asks = side 0, bids = side 1) over the first lvlId levels of the per-l
 order o contributes age = t - o.time: ALL += age; ABOVE (o.price > hi) / IN (lo <= price <= hi) / BELOW (price < lo) += age.
 a = imb(ALL), b = imb(BELOW), c = imb(IN), d = imb(ABOVE), imb(X) = (X_ask - X_bid) / (X_ask + X_bid), 0 when both are 0.
 Engine needs an order-level book with each resting order's arrival time.
+
+## Grade F samples (2026-12-03, facts)
+zzyj2.a: PM = -engine at near-equal magnitude (0.9541 vs -0.9542, -0.5870 vs 0.5871, 0.7483 vs -0.7492) with the engine's
+imb(ask, bid) -> the imbalances are (bid - ask) / (bid + ask). Engine flipped. At src_epoch 09:30:00.000 PM writes 0 while the
+engine (gate on its local trading clock > 0) is nonzero: PM's slot-7 clock is <= 0 at that instant -- consistent with the exchange
+time through 0x132aa0, but slot 7's time argument is UNREAD; not changed. Small magnitude gaps (0.96737 vs 0.96864) remain: age clock.

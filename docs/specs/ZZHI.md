@@ -29,3 +29,7 @@ g = (mean_both - ab) / cd, h = (mean_ask - a) / c, i = (mean_bid - b) / d,
 j = (med_both - ef) / cd, k = (med_ask - e) / c, l = (med_bid - f) / d
 (per-bin values from the ZZVC row with label <= t; cd / c / d = the day aggregate). Open: that the level's two int arrays are
 (order size, count).
+
+## Grade F samples (2026-12-03, facts)
+zzhi.b: engine = PM / 100.08 with order size in 100-share lots (1.27632 vs 0.0127528; 0.354791 vs 0.00354791); PM clips at 10.0.
+So the level's size array is in SHARES (remaining qty). Engine changed to int(rem).

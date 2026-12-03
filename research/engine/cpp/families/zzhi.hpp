@@ -1,6 +1,6 @@
 // ZZHI (docs/specs/ZZHI.md) and ZZPP (docs/specs/ZZPP.md): resting order sizes / counts in the first lvlId book levels
 // against yesterday's same-bin profile (ZZVC / ZZQI samplerS, daytab.hpp). Both are computed at output time (slot 7 only).
-// Guessed: ZZHI's order size = remaining qty in 100-share lots (truncated); ZZPP's per-level int = the level's order count,
+// ZZHI's order size = remaining qty in shares (grade F samples: lots gave PM / 100); guessed: ZZPP's per-level int = the level's order count,
 // side A = asks (lvlPlain +0x10, read), and F0..F5 = ZZQI ab, a, b, cd, c, d (by analogy with ZZHI's bindings; ZZPP.md open 1).
 #pragma once
 
@@ -66,7 +66,7 @@ struct zzhi_term {
         auto walk = [&](hob::side_t sd, int_hist& own) {
             tp.book.levels(sd, nlvl, [&](double, double, int, const hob::level& l) {
                 std::map<std::int32_t, std::int32_t> lv;  // this level's (size in lots, number of orders)
-                tp.book.queue(l, [&](const hob::order& od) { ++lv[static_cast<std::int32_t>(od.rem / 100.0)]; });
+                tp.book.queue(l, [&](const hob::order& od) { ++lv[static_cast<std::int32_t>(od.rem)];  // shares, not lots: grade F had engine = PM / 100 });
                 for (const auto& [x, w] : lv) {
                     own.add(x, w);
                     s3.add(x, w);

@@ -66,10 +66,11 @@ struct zzyj : family {
                         else in[sd] += age;
                     });
                 });
-            *o++ = imb(all[0], all[1]);
-            *o++ = imb(below[0], below[1]);
-            *o++ = imb(in[0], in[1]);
-            *o++ = imb(above[0], above[1]);
+            // grade F samples (2026-12-03): PM = -engine at equal magnitude with (ask - bid) -> the imbalance is bid - ask
+            *o++ = imb(all[1], all[0]);
+            *o++ = imb(below[1], below[0]);
+            *o++ = imb(in[1], in[0]);
+            *o++ = imb(above[1], above[0]);
         }
         for (const auto& z : lk) {
             if (!band) {
