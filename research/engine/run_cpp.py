@@ -26,6 +26,7 @@ import argparse
 import gzip
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -161,6 +162,9 @@ def main() -> None:
     ap.add_argument("--save-events", type=Path, help="copy this run's events.bin / levels.bin (+ md5) into this dir")
     ap.add_argument("--matrix-only", action="store_true", help="grade rounds: skip the day-end state dump (state.json + gzip); "
                     "--matrix output is unchanged")
+    ap.add_argument("--grade", type=Path, help="PM's rows (<capture>.pm.bin, from grade.py once per capture): the engine grades "
+                    "in place and writes <out>/grade_<date>.tsv, no matrix parquet (add --write-matrix to keep it); needs --matrix")
+    ap.add_argument("--write-matrix", action="store_true", help="--grade: also write matrix_<date>.parquet")
     ap.add_argument("--snap-source", default="datayes", help="--lake: the tick/ source the snapshots come from (not merged yet)")
     ap.add_argument("--local-source", default="datayes", help="--lake: whose receive stamp orders the events (local_<src>), or 'first'")
     a = ap.parse_args()
@@ -254,11 +258,21 @@ def main() -> None:
             SOD.write_tables(tabs, work / "tab.bin")
             cmd += ["--tab", str(work / "tab.bin")]
     names = MX.feature_names(a.matrix) if a.matrix else None
+    if a.grade and names is None:
+        raise SystemExit("--grade needs --matrix (the featFile: the column order)")
+    rows_file = names is not None and (not a.grade or a.write_matrix)
     if names is not None:
         MX.write_cols(names, MX.read_alias(a.alias), work / "cols.txt")
-        cmd += ["--rows", str(work / "rows.bin"), "--cols", str(work / "cols.txt")]
+        cmd += ["--cols", str(work / "cols.txt")] + (["--rows", str(work / "rows.bin")] if rows_file else [])
+    if a.grade:
+        a.out.mkdir(parents=True, exist_ok=True)
+        cmd += ["--grade", str(a.grade.resolve()), "--grade-out", str((a.out / f"grade_{a.date}.tsv").resolve()), "--grade-date", str(a.date)]
+    # the exact engine call: later rounds on the same day (after an engine rebuild) rerun just this, no Python (keep the work dir)
+    env = "".join(f"export {k}={shlex.quote(os.environ[k])}\n" for k in ("CRUCIBLE_RUNTIME_CONSTS",) if k in os.environ)
+    (work / "engine_cmd.sh").write_text("#!/bin/bash\nset -e\n" + env + shlex.join(cmd) + "\n")
+    print(f"{a.date}: engine call saved -> {work / 'engine_cmd.sh'} (rerun it for the next round of the same day; needs --keep)", flush=True)
     subprocess.run(cmd, check=True)
-    if names is not None:
+    if rows_file:
         MX.build(work / "rows.bin", int(a.date), names, a.out, a.gain)
         (work / "rows.bin").unlink()
     if marks is not None:
@@ -286,7 +300,7 @@ def main() -> None:
             if (work / f).exists():
                 shutil.copyfile(work / f, a.save_events / f)
                 print(f"saved {a.save_events / f} md5 {hashlib.md5((a.save_events / f).read_bytes()).hexdigest()}", flush=True)
-    if not a.keep:
+    if not a.keep and not a.events_from:  # links to a saved export cost nothing: kept, so engine_cmd.sh stays runnable
         (work / "events.bin").unlink()
         (work / "levels.bin").unlink(missing_ok=True)
     print(f"{a.date}: stop {stop:.3f} -> {dst} ({time.perf_counter() - t0:.0f}s total)")
