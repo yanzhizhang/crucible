@@ -407,6 +407,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : zzho::out_names()) k.push_back(nm);  // ZZHO (families/zzho.hpp)
     for (const auto& nm : zzop::out_names()) k.push_back(nm);  // ZZOP intraday a..g (families/zzop.hpp)
     for (const auto& nm : zzfb_pm::out_names()) k.push_back(nm);  // ZZFB a / b (families/zzfb_out.hpp)
+    for (const auto& nm : zzpk_pm::out_names()) k.push_back(nm);  // ZZPK intraday (families/zzpk_pm.hpp)
   // ZZRG / ZZZS (families/zzrg.hpp)  // ZZGH slot 7 (families/zzgh.hpp)  // ZZJX / ZZSF (families/zzjx.hpp)  // ZZYJ / ZZLK (families/zzyj.hpp): book vs ZZUG band  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
@@ -436,7 +437,7 @@ const char* const held_families[] = {"zzqo", "zzoe", "zzso", "zzbs", "zzwf", "zz
                                      // flagged guesses in older families (user 2026-12-03: "flagged guess till solved")
                                      "zzbo", "zzwa", "zzzl", "zzow", "zzhi", "zzpp", "zzuc", "zzro", "zzag", "zzaa", "zzal",
                                      "zzgh", "zzdw", "zzie", "zzxo", "zzyj", "zzlk", "zzfb", "zzui", "zzqf", "zzmh",
-                                     "zzef", "zzop"};  // ZZOP intraday: lookup moment / side offset / age unit to grade; ZZEF: re-check its slot 5 against LEVELS.md before unholding
+                                     "zzef", "zzop", "zzpk"};  // ZZOP intraday: lookup moment / side offset / age unit to grade; ZZEF: re-check its slot 5 against LEVELS.md before unholding
 // columns of held families that already grade bit-exact against PM (rings7, 1202 capture): solved by evidence, not held
 const char* const exact_columns[] = {"zzbt.a", "zzbt2.a", "zzzl.d", "zzzl.f", "zzzl2.b", "zzzl2.c", "zzzl2.d", "zzzl2.e",
                                      "zzzl2.f", "zzzl2.g", "zzzl2.i", "zzxo", "zzvm2", "zzop.h", "zzop.i", "zzop.j"};
@@ -575,6 +576,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     seg([&](double*& o) { o = std::get<zzho>(st.fams).outputs(o, st, tm); });
     seg([&](double*& o) { o = std::get<zzop>(st.fams).outputs(o, tm); });
     seg([&](double*& o) { o = std::get<zzfb_pm>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzpk_pm>(st.fams).outputs(o, tm); });
     if (pl && pl->calibrating) pl->start.push_back(static_cast<std::size_t>(o - o0));  // end of the last segment
     *o++ = std::get<zzxu_pm>(st.fams).mh_out(tm);  // ZZMH from the carried PM Ema (families/zzxu_pm.hpp), not the rule
     *o++ = zzba_out(st);
