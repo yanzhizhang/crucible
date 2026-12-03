@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import os
 import re
 import shutil
 import subprocess
@@ -138,7 +139,8 @@ def main() -> None:
     ap.add_argument("--universe", required=True, help="pm:<state .jz> | thr:<samplerR parquet> | all")
     ap.add_argument("--stop", type=float, help="local second of day PM stopped at (default: from the state file, else 15:02:30)")
     ap.add_argument("--catalog", type=Path, default=CATALOG)
-    ap.add_argument("--threads", type=int, default=8, help="engine threads (stock chunks)")
+    ap.add_argument("--threads", type=int, default=max(1, (os.cpu_count() or 4) - 2),
+                    help="engine threads (stock chunks); default all cores but 2, so the box stays usable")
     ap.add_argument("--prev", type=Path, help="previous day's state (PM .jz or engine file) for the |c<N> carry variants")
     ap.add_argument("--seed-all", default="", help="c<N> / w<N> / wt<N>: seed EVERY ema from --prev (N s of decay), not only the |c<N> variants")
     ap.add_argument("--out", type=Path, default=Path("data/engine"))
@@ -157,6 +159,8 @@ def main() -> None:
     ap.add_argument("--rings", help="'<L2 data file>,<L3 data file>': events from the shm rings (ring_export), not the lake")
     ap.add_argument("--events-from", type=Path, help="a saved ring export dir (events.bin + levels.bin): rerun a day after its rings rolled")
     ap.add_argument("--save-events", type=Path, help="copy this run's events.bin / levels.bin (+ md5) into this dir")
+    ap.add_argument("--matrix-only", action="store_true", help="grade rounds: skip the day-end state dump (state.json + gzip); "
+                    "--matrix output is unchanged")
     ap.add_argument("--snap-source", default="datayes", help="--lake: the tick/ source the snapshots come from (not merged yet)")
     ap.add_argument("--local-source", default="datayes", help="--lake: whose receive stamp orders the events (local_<src>), or 'first'")
     a = ap.parse_args()
@@ -188,9 +192,13 @@ def main() -> None:
     if seed_keys:  # the decoded families' carried state (families/zzxu_pm.hpp): one row per stock, NaN = not in the file
         SOD.write(seed_keys, {s: [kv.get(k, float("nan")) for k in seed_keys] for s, kv in prev_state.items()}, work / "seed.bin")
     if a.events_from:  # the exact engine input of an earlier ring export; the sid / stop filter was applied when it was made
-        for f in ("events.bin", "levels.bin"):
+        for f in ("events.bin", "levels.bin"):  # linked, not copied: the saved files are GBs and never written to
+            (work / f).unlink(missing_ok=True)
             if (a.events_from / f).exists():
-                shutil.copyfile(a.events_from / f, work / f)
+                try:
+                    os.symlink((a.events_from / f).resolve(), work / f)
+                except OSError:
+                    shutil.copyfile(a.events_from / f, work / f)
         print(f"{a.date}: events from {a.events_from} (saved ring export)", flush=True)
         ev = None
     elif a.rings:
@@ -208,7 +216,6 @@ def main() -> None:
             write_levels(lv[0], work / "levels.bin")
     elif a.pm_mp:
         from export_mp import constants, load_events_mp  # noqa: PLC0415
-        import os  # noqa: PLC0415
         from export_mp import hybrid  # noqa: PLC0415
         if os.environ.get("PM_MP_MODE", "all") == "snap":
             ev = hybrid(load_events_mp(a.pm_mp, sids, stop, constants(con, int(a.date), sids), trades=False), load_events(con, int(a.date), sids, stop))
@@ -229,7 +236,7 @@ def main() -> None:
     t1 = time.perf_counter()
     print(f"{a.date}: {len(ev) if ev is not None else 'ring'} events, {len(sids)} stocks wanted, {len(names)} rules, {n_prev} carry seeds, {n_chan} channel rows exported ({t1 - t0:.0f}s)", flush=True)
     cmd = [str(exe), str(work / "events.bin"), str(work / "rules.tsv"), str(work / "state.json"), "--prev", str(work / "prev.bin"),
-           "--threads", str(a.threads)] + (["--chan", str(work / "chan.bin")] if n_chan else []) + (["--band", str(work / "band.bin")] if n_band else [])         + (["--levels", str(work / "levels.bin")] if (work / "levels.bin").exists() else [])         + (["--seed", str(work / "seed.bin")] if seed_keys else [])
+           "--threads", str(a.threads)] + (["--no-state"] if a.matrix_only else []) + (["--chan", str(work / "chan.bin")] if n_chan else []) + (["--band", str(work / "band.bin")] if n_band else [])         + (["--levels", str(work / "levels.bin")] if (work / "levels.bin").exists() else [])         + (["--seed", str(work / "seed.bin")] if seed_keys else [])
     marks = mark_grid(a.marks) if a.marks else None
     if marks is not None:
         cmd += ["--marks", ",".join(repr(float(x)) for x in marks), "--marks-out", str(work / "marks.bin")]
@@ -267,8 +274,11 @@ def main() -> None:
         g = index_grids(raw)
         print(f"{a.date}: index grids {sorted(g)} from {raw} -> {inject_index(work / 'state.json', g)} stocks", flush=True)
     dst = a.out / f"engine_{a.date}.json.gz"
-    with (work / "state.json").open("rb") as f, gzip.open(dst, "wb") as g:
-        shutil.copyfileobj(f, g)
+    if a.matrix_only:  # the state is not dumped in a grade round: no gzip of an empty file
+        dst = a.out / f"matrix_{a.date}.parquet"
+    else:
+        with (work / "state.json").open("rb") as f, gzip.open(dst, "wb") as g:
+            shutil.copyfileobj(f, g)
     if a.save_events:
         import hashlib
         a.save_events.mkdir(parents=True, exist_ok=True)
