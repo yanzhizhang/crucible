@@ -228,7 +228,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--capture", type=Path, required=True)
     ap.add_argument("--alpha", type=Path, required=True, help="the same replay's alpha.parquet")
-    ap.add_argument("--matrix", type=Path, required=True)
+    ap.add_argument("--matrix", type=Path, help="the engine matrix parquet (not needed with --pm-bin-only)")
     ap.add_argument("--feature-csv", type=Path, default=Path("/work/crucible_data/prod_models/lgb_fn_v1_209_cte.csv"))
     ap.add_argument("--date", type=int, required=True)
     ap.add_argument("--by-order", action="store_true", help="group fits by call order and align rows to alpha by position "
@@ -241,6 +241,8 @@ def main() -> None:
     ap.add_argument("--min-align", type=float, default=0.99, help="required share of rows whose ensemble equals the alpha")
     ap.add_argument("--out", type=Path, default=Path("."))
     ap.add_argument("--no-cache", action="store_true", help="re-parse the capture even if <capture>.pm.parquet is current")
+    ap.add_argument("--pm-bin-only", action="store_true", help="only write <capture>.pm.bin for the engine's --grade, then stop "
+                    "(--matrix is not read)")
     a = ap.parse_args()
     names = feature_names(a.feature_csv)
     samples = set(x for x in (a.samples or "").split(",") if x)
@@ -261,7 +263,34 @@ def main() -> None:
         tmp.replace(cache)
         stamp_f.write_text(stamp)
         print(f"PM side cached -> {cache}")
+    pm_bin = a.capture.with_name(a.capture.name + ".pm.bin")
+    if not pm_bin.exists() or pm_bin.stat().st_mtime_ns < cache.stat().st_mtime_ns:
+        write_pm_bin(pm, names, capture_dtype(a.capture) == 0, pm_bin)
+    if a.pm_bin_only:
+        return
+    if a.matrix is None:
+        raise SystemExit("--matrix is required unless --pm-bin-only")
     grade(a, names, samples, pm)
+
+
+def write_pm_bin(pm: pl.DataFrame, names: list[str], f32: bool, dst: Path) -> None:
+    """PM's rows for the engine's in-place grade (engine --grade, cpp/inline_grade.hpp): "CRUPM001", n (u64), ncol (u32),
+    float32 flag (u32), names length (u64), names; per row sid (i64), key = rint(src_epoch * 1e5) (i64), src_epoch, values.
+    The engine computes its key with the same rule (nearbyint = round half to even), whatever polars' round does."""
+    src = pm["src_epoch"].to_numpy().astype("<f8")
+    rec = np.empty((pm.height, 3 + len(names)), "<f8")
+    rec[:, 0] = pm["sid"].cast(pl.Int64).to_numpy().astype("<i8").view("<f8")
+    rec[:, 1] = np.rint(src * 1e5).astype("<i8").view("<f8")
+    rec[:, 2] = src
+    for i, nm in enumerate(names):
+        rec[:, 3 + i] = pm[nm].to_numpy()
+    keys = "".join(n + "\n" for n in names).encode()
+    tmp = dst.with_name(dst.name + ".tmp")
+    with tmp.open("wb") as f:
+        f.write(b"CRUPM001" + struct.pack("<QII", pm.height, len(names), int(f32)) + struct.pack("<Q", len(keys)) + keys)
+        f.write(rec.tobytes())
+    tmp.replace(dst)
+    print(f"PM rows for the engine's in-place grade -> {dst} ({pm.height} rows)")
 
 
 def pm_side(a: argparse.Namespace, names: list[str]) -> pl.DataFrame:

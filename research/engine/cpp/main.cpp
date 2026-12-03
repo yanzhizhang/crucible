@@ -35,6 +35,7 @@
 
 #include "event.hpp"
 #include "rules.hpp"
+#include "inline_grade.hpp"
 
 namespace {
 
@@ -599,6 +600,10 @@ int main(int argc, char** argv) {
     const char* marks_out = nullptr;
     const char* rows_out = nullptr;
     const char* cols_path = nullptr;
+    const char* grade_path = nullptr;  // --grade pm.bin: compare each row with PM's in place (needs --cols, --grade-out, --grade-date)
+    const char* grade_out = nullptr;
+    int grade_date = 0;
+    double grade_close = 1e-9;
     bool no_state = false;  // --no-state: skip the day-end state dump (grade rounds only need --rows)
     double row_lo = 34200.0, row_hi = 53820.0;  // exchange seconds 09:30:00 .. 14:57:00 (PM's alpha window ends 14:56:59)
     std::vector<double> marks;
@@ -616,6 +621,10 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--rows") && i + 1 < argc) rows_out = argv[++i];
         else if (!std::strcmp(argv[i], "--cols") && i + 1 < argc) cols_path = argv[++i];
         else if (!std::strcmp(argv[i], "--no-state")) no_state = true;
+        else if (!std::strcmp(argv[i], "--grade") && i + 1 < argc) grade_path = argv[++i];
+        else if (!std::strcmp(argv[i], "--grade-out") && i + 1 < argc) grade_out = argv[++i];
+        else if (!std::strcmp(argv[i], "--grade-date") && i + 1 < argc) grade_date = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--grade-close") && i + 1 < argc) grade_close = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--rows-window") && i + 1 < argc) {
             if (std::sscanf(argv[++i], "%lf,%lf", &row_lo, &row_hi) != 2) {
                 std::fprintf(stderr, "--rows-window wants a,b (exchange seconds of day)\n");
@@ -631,10 +640,15 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "--marks and --marks-out go together\n");
         return 2;
     }
-    if ((rows_out == nullptr) != (cols_path == nullptr)) {
-        std::fprintf(stderr, "--rows and --cols go together\n");
+    if ((rows_out || grade_path) != (cols_path != nullptr)) {
+        std::fprintf(stderr, "--cols goes with --rows and / or --grade\n");
         return 2;
     }
+    if (grade_path && (!grade_out || grade_date <= 0)) {
+        std::fprintf(stderr, "--grade needs --grade-out and --grade-date YYYYMMDD\n");
+        return 2;
+    }
+    const bool want_rows = rows_out || grade_path;  // scored rows are built for the file, the in-place grade, or both
     auto t0 = std::chrono::steady_clock::now();
     std::vector<rule> rules = std::strcmp(argv[2], "-") ? read_rules(argv[2]) : builtin_rules();  // "-" = the families' own table
     compiled_rules cr(rules);
@@ -677,7 +691,7 @@ int main(int argc, char** argv) {
     std::ofstream rows_f;
     std::mutex rows_mu;
     std::uint64_t n_rows = 0;
-    if (rows_out) {
+    if (want_rows) {
         std::ifstream cf(cols_path);
         if (!cf) throw std::runtime_error(std::string("cannot open ") + cols_path);
         for (std::string x; std::getline(cf, x);) {
@@ -692,6 +706,8 @@ int main(int argc, char** argv) {
         }
         // "CRURW001", n_cols (u32), pad (u32), keys length (u64), keys (newline-joined), resolved flag per column (u8, padded
         // to 8); then records until EOF: sid (i64), exchange second, trading clock, local second, the n_cols values.
+    }
+    if (rows_out) {
         rows_f.open(rows_out, std::ios::binary);
         std::string keys;
         for (const auto& c : cols) keys += c + '\n';
@@ -708,7 +724,9 @@ int main(int argc, char** argv) {
         rows_f.write(flags.data(), static_cast<std::streamsize>(flags.size()));
     }
     seg_plan plan;  // --rows: which family blocks a row must run (measured once on a fresh stock)
-    if (rows_out && !(std::getenv("CRUCIBLE_ALLCOLS") && *std::getenv("CRUCIBLE_ALLCOLS") == '1')) {
+    inline_grader grader;
+    if (grade_path) grader.load(grade_path, cols, grade_date, grade_close);
+    if (want_rows && !(std::getenv("CRUCIBLE_ALLCOLS") && *std::getenv("CRUCIBLE_ALLCOLS") == '1')) {
         stock cal(rules);
         std::vector<double> tmp(nk);
         const double cnt0[4] = {0, 0, 0, 0};
@@ -779,12 +797,12 @@ int main(int argc, char** argv) {
                 mout[r].assign(nm * nk, qnan);
                 mrow = mout[r].data();
             }
-            std::vector<double> all(rows_out ? nk : 0), rbuf;  // one full mark row, then this stock's selected rows
-            if (rows_out) {  // size the row buffer once: one record per scored snapshot
+            std::vector<double> all(want_rows ? nk : 0), rbuf;  // one full mark row, then this stock's selected rows
+            if (want_rows) {  // size the row buffer once: one record per scored snapshot
                 std::size_t nsnap = 0;
                 for (std::uint64_t i = ranges[r].first; i < ranges[r].second; ++i)
                     nsnap += ev[i].kind == 0 && ev[i].s >= row_lo && ev[i].s < row_hi;
-                rbuf.reserve(nsnap * rec_len);
+                rbuf.reserve((rows_out ? nsnap : 1) * rec_len);  // grade only: one record at a time
             }
             const std::int64_t stock_t0 = g_prof ? now_ns() : 0;
             for (std::uint64_t i = ranges[r].first; i < ranges[r].second; ++i) {
@@ -822,7 +840,7 @@ int main(int argc, char** argv) {
                 } else on_order(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 // the row PM scores on this snapshot, after it is applied; none inside the lunch break -- PM DOES score the snapshot
                 // stamped exactly 11:30:00 (1202 capture: all 250 PM-only rows were at 11:30:00)
-                if (rows_out && e.kind == 0 && e.s >= row_lo && e.s < row_hi && !(e.s > 41400.0 && e.s < 46800.0)) {
+                if (want_rows && e.kind == 0 && e.s >= row_lo && e.s < row_hi && !(e.s > 41400.0 && e.s < 46800.0)) {
                     const std::int64_t row_t0 = g_prof ? now_ns() : 0;
                     mark_values(st, cnt, all.data(), e.t, sodv, &plan);
                     const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
@@ -832,12 +850,14 @@ int main(int argc, char** argv) {
                     rbuf.push_back(e.t);
                     rbuf.push_back(e.lsod);
                     for (int c : col_at) rbuf.push_back(c >= 0 ? all[static_cast<std::size_t>(c)] : qnan);
+                    if (grade_path) grader.row(sid64, e.s, rbuf.data() + rbuf.size() - nc, col_at);
+                    if (!rows_out) rbuf.clear();  // grade only: nothing kept
                     if (g_prof) prof_local().row_ns += now_ns() - row_t0;
                 }
             }
             if (g_prof) prof_local().all_ns += now_ns() - stock_t0;
             for (; j < nm; ++j) mark_values(st, cnt, mrow + j * nk, marks[j], sodv);
-            if (!rbuf.empty()) {
+            if (rows_out && !rbuf.empty()) {
                 std::lock_guard<std::mutex> g(rows_mu);
                 rows_f.write(reinterpret_cast<const char*>(rbuf.data()), static_cast<std::streamsize>(rbuf.size() * 8));
                 n_rows += rbuf.size() / rec_len;
@@ -896,6 +916,7 @@ int main(int argc, char** argv) {
             g.write(reinterpret_cast<const char*>(mout[r].data()), static_cast<std::streamsize>(nm * nk * 8));
         }
     }
+    if (grade_path) grader.finish(grade_out, col_at);
     if (rows_out) {
         std::size_t hit = 0;
         for (int c : col_at) hit += c >= 0;
