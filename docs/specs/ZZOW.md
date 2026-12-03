@@ -24,3 +24,9 @@ MODE BYTE READ (ctor 0xfed1f..0xfed66, 2026-12-03, facts): WORD [0x158] = 0 (0xf
 order count / i. cfg keys read: 'ls', 'hl' (-> [0x150]), 'dir', 'name'.
 BOOK WRAPPER TYPE (fact): ctor 0xfeb9b..0xfebb3: [this+0xf8] = dynamic_cast<misc::hob::lvlPlain*>(misc::hob::IOb*) (typeinfo 0x1b52c8
 = N4misc3hob8lvlPlainE, source 0x1b5208 = N4misc3hob3IObE). So ZZOW's level vectors +0x10 / +0x28 are misc::hob::lvlPlain's.
+lvlPlain SIDES READ (vtable 0x1b1b68, update method 0x84120, facts): per book record entry r12 (stride 0x20, from [impl+0xf0]+0xd8..0xe0):
+side byte [r12+8] == 1 (BUY) -> jump 0x84407 -> level vector at +0x28 (binary search descending, comisd / ja); otherwise (SELL) -> level
+vector at +0x10 (ascending). Level element 0x30 bytes: +0x00 price, +0x08 qty, +0x10 int order count (+ more).
+=> lvlPlain +0x10 = ASK levels, +0x28 = BID levels (best first).
+ZZOW CORRECTION: V_A = +0x10 = ASKS, V_B = +0x28 = BIDS, so x = (S_B - S_A) / (S_A + S_B) = (S_bid - S_ask) / (S_bid + S_ask)
+(the earlier "A = bids" reading was inverted).

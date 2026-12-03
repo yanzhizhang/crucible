@@ -37,3 +37,6 @@ CORRECTION (ctor 0x12f05a, 2026-12-03): DWORD [0x130] is loaded with cfg key 'lv
 Sign categories on 97 (values not printed): zzxt, zzxt2 NEG; zzxt3, zzxt4 ZERO; zzxt5, zzxt6 POS.
 => model zzxt3 = mode-0 formula (ssqrt over cd), zzxt5 = band count (CA - CB) / (CA + CB) over the first lvlId levels.
 'ls' sets another member (likely the pre-open flag BYTE [0x1b8]) -- OPEN, low priority.
+SIDES: if ZZXT's [this+0xf8] is the same misc::hob::lvlPlain (see ZZOW.md; ZZXT's own dynamic_cast target not re-read), +0x10 = ASKS and
++0x28 = BIDS, so out = (CA - CB) / (CA + CB) = (asks in band - bids in band) / (...). ZZXT's 24-byte stride differs from lvlPlain's 0x30
+levels -> ZZXT's object may be another hob view (e.g. an order-queue view): confirm its typeinfo before relying on this.
