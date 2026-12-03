@@ -175,6 +175,7 @@ int main(int argc, char** argv) {
     const char *md = nullptr, *ot = nullptr, *sids_path = nullptr, *ev_out = nullptr, *lv_out = nullptr;
     double stop = 54150.0;
     int index_code = 399300;
+    std::unordered_set<int> amt_codes = {399300, 399905};  // ZZFB slot 6: CSI 300 / CSI 500 SZ copies (r246); --index-amt "" disables
     for (int i = 1; i + 1 < argc; i += 2) {
         const std::string k = argv[i];
         if (k == "--md") md = argv[i + 1];
@@ -184,9 +185,19 @@ int main(int argc, char** argv) {
         else if (k == "--events") ev_out = argv[i + 1];
         else if (k == "--levels") lv_out = argv[i + 1];
         else if (k == "--index") index_code = std::atoi(argv[i + 1]);
+        else if (k == "--index-amt") {  // comma list of SZ index codes whose cumulative amount goes into kind-4 events
+            amt_codes.clear();
+            const std::string s = argv[i + 1];
+            for (std::size_t p = 0; p < s.size();) {
+                std::size_t q = s.find(',', p);
+                if (q == std::string::npos) q = s.size();
+                if (q > p) amt_codes.insert(std::atoi(s.substr(p, q - p).c_str()));
+                p = q + 1;
+            }
+        }
     }
     if (!md || !ot || !sids_path || !ev_out || !lv_out) {
-        std::fprintf(stderr, "usage: ring_export --md F --ot F --sids F --stop S --events F --levels F [--index 399300]\n");
+        std::fprintf(stderr, "usage: ring_export --md F --ot F --sids F --stop S --events F --levels F [--index 399300] [--index-amt 399300,399905]\n");
         return 2;
     }
     std::unordered_set<int> want;
@@ -197,6 +208,12 @@ int main(int argc, char** argv) {
     std::vector<ev_key> evs;
     std::vector<std::array<double, 42>> levels;
     std::vector<std::pair<int64_t, std::pair<double, double>>> index_ticks;  // (local ns, (exchange s, level)) of the index
+    struct amt_tick {
+        int64_t ls;
+        double s, amount;
+        int code;
+    };
+    std::vector<amt_tick> amt_ticks;  // amt_codes records: cumulative amount (PM rec+0x30)
     long n_md = 0, n_ot = 0, skipped_type = 0;
 
     {  // L2 snapshots (+ the index)
@@ -210,7 +227,7 @@ int main(int argc, char** argv) {
             ++n_md;
             const char* inst = p + offsetof(MarketData, instrument_id);  // filter on the code before copying the record
             const int sid0 = sid_of(inst);
-            if (sid0 != index_code && !want.count(sid0)) return;
+            if (sid0 != index_code && !amt_codes.count(sid0) && !want.count(sid0)) return;
             MarketData m;
             std::memcpy(&m, p, sizeof m);  // the base prefix of any MarketData variant
             const int sid = sid_of(m.instrument_id);
@@ -218,8 +235,9 @@ int main(int argc, char** argv) {
             const int64_t ls = static_cast<int64_t>(m.timestamp_s) * 1000000000LL + m.timestamp_ns;
             const double lsod = sod(ls);
             if (!(lsod <= stop)) return;
-            if (sid == index_code && mkt == mkt_szse) {
-                if (m.last_price > 0) index_ticks.push_back({ls, {hms(m.exchange_time), m.last_price}});
+            if (mkt == mkt_szse && (sid == index_code || amt_codes.count(sid))) {
+                if (amt_codes.count(sid) && m.amount > 0) amt_ticks.push_back({ls, hms(m.exchange_time), m.amount, sid});
+                if (sid == index_code && m.last_price > 0) index_ticks.push_back({ls, {hms(m.exchange_time), m.last_price}});
                 return;
             }
             if (sid < 0 || is_index(sid, mkt) || !want.count(sid)) return;
@@ -355,6 +373,26 @@ int main(int argc, char** argv) {
             for (double& v : k.e.f) v = 0.0;
             k.e.f[9] = std::nan("");
             k.ls = ls;
+            evs.push_back(k);
+        }
+    // index amounts (ZZFB slot 6): separate kind-4 records with price 0 (no level), f[0] = amount, f[1] = the index code
+    for (int sid : want)
+        for (const auto& a : amt_ticks) {
+            ev_key k{};
+            k.lvl = -1;
+            k.e.sid = sid;
+            k.e.mkt = mkt_szse;
+            k.e.kind = 4;
+            const double lsod = sod(a.ls);
+            k.e.t = tc(lsod);
+            k.e.s = a.s;
+            k.e.lsod = lsod;
+            k.e.price = 0.0;
+            for (double& v : k.e.f) v = 0.0;
+            k.e.f[0] = a.amount;
+            k.e.f[1] = a.code;
+            k.e.f[9] = std::nan("");
+            k.ls = a.ls;
             evs.push_back(k);
         }
     std::stable_sort(evs.begin(), evs.end(), [](const ev_key& a, const ev_key& b) {

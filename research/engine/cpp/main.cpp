@@ -406,6 +406,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : zzwj::out_names()) k.push_back(nm);  // ZZWJ (families/zzwj.hpp)
     for (const auto& nm : zzho::out_names()) k.push_back(nm);  // ZZHO (families/zzho.hpp)
     for (const auto& nm : zzop::out_names()) k.push_back(nm);  // ZZOP intraday a..g (families/zzop.hpp)
+    for (const auto& nm : zzfb_pm::out_names()) k.push_back(nm);  // ZZFB a / b (families/zzfb_out.hpp)
   // ZZRG / ZZZS (families/zzrg.hpp)  // ZZGH slot 7 (families/zzgh.hpp)  // ZZJX / ZZSF (families/zzjx.hpp)  // ZZYJ / ZZLK (families/zzyj.hpp): book vs ZZUG band  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
@@ -573,6 +574,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     seg([&](double*& o) { o = std::get<zzwj>(st.fams).outputs(o, st, tm); });
     seg([&](double*& o) { o = std::get<zzho>(st.fams).outputs(o, st, tm); });
     seg([&](double*& o) { o = std::get<zzop>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzfb_pm>(st.fams).outputs(o, tm); });
     if (pl && pl->calibrating) pl->start.push_back(static_cast<std::size_t>(o - o0));  // end of the last segment
     *o++ = std::get<zzxu_pm>(st.fams).mh_out(tm);  // ZZMH from the carried PM Ema (families/zzxu_pm.hpp), not the rule
     *o++ = zzba_out(st);
@@ -846,7 +848,8 @@ int main(int argc, char** argv) {
                         st.idx_last = e.price;
                         st.idx_s = e.s;
                     }
-                    st.fams_index(e.t, e.s, e.price);
+                    if (e.f[1] > 0) std::get<zzfb_pm>(st.fams).on_index_amount(e.lsod, e.f[1], e.f[0]);  // ZZFB slot 6: f[0] = amount (rec+0x30), f[1] = index code (ring_export --index-amt)
+                    if (e.price > 0) st.fams_index(e.t, e.s, e.price);  // amount-only records (price 0) carry no level
                 } else on_order(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 // the row PM scores on this snapshot, after it is applied; none inside the lunch break -- PM DOES score the snapshot
                 // stamped exactly 11:30:00 (1202 capture: all 250 PM-only rows were at 11:30:00)
