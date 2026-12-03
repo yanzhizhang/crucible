@@ -33,24 +33,32 @@ struct zzag_term {
     static double imb(double a, double b) { return (a == 0 && b == 0) ? 0.0 : (a - b) / (a + b); }
     // sign-preserving sqrt (0xc4326: andpd abs, sqrtsd, xorpd sign)
     static double ssq(double v) { return v < 0 ? -std::sqrt(-v) : std::sqrt(v); }
-    void out(double*& o, const hob& b, double t) const {
+    void out(double*& o, const hob& b, const book_flat& fl, double t) const {
         if (!(t > 0)) {  // slot 7: 0x132aa0(first arg) <= 0 -> memset 0 (unless BYTE [0x194])
             for (int i = 0; i < 6; ++i) *o++ = 0.0;
             return;
         }
+        // the row's flat copy of the book (same orders, same order as levels + queue); built here when called outside a row
+        thread_local book_flat own;
+        if (!fl.valid) own.build(b);
+        const book_flat& F = fl.valid ? fl : own;
         // age = now - arrival on the local wall clock: the slot's raw time minus the order's raw time (o+0x10); 0x132aa0 only
         // gates. Both ends come back from the lunch-free clock (exact except arrivals inside the lunch break: none sent)
         auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
         const double now = wall(t);
-        auto age = [&](const hob::order& od) { return now - wall(od.t); };
+        auto age = [&](const book_flat::ord& od) { return now - wall(od.t); };
         // book+0x10 = ASKS (walked first), book+0x28 = BIDS: block 0x100 = both sides, 0x130 = asks, 0x160 = bids
         mom all, ak, bd;
-        b.levels(hob::ask, -1, [&](double, double, int, const hob::level& l) {
-            b.queue(l, [&](const hob::order& od) { const double x = age(od); all.add(x); ak.add(x); });
-        });
-        b.levels(hob::bid, -1, [&](double, double, int, const hob::level& l) {
-            b.queue(l, [&](const hob::order& od) { const double x = age(od); all.add(x); bd.add(x); });
-        });
+        for (const auto& od : F.o[hob::ask]) {
+            const double x = age(od);
+            all.add(x);
+            ak.add(x);
+        }
+        for (const auto& od : F.o[hob::bid]) {
+            const double x = age(od);
+            all.add(x);
+            bd.add(x);
+        }
         if (lvl == 0) {  // 0xc41c9: (mean, sd) of all / asks / bids
             *o++ = all.mean; *o++ = ssq(all.var);
             *o++ = ak.mean;  *o++ = ssq(ak.var);
@@ -61,14 +69,13 @@ struct zzag_term {
         const double sd = ssq(all.var), lo = all.mean - sd, hi = all.mean + sd;
         double yb = 0, mb = 0, ob = 0, ya = 0, ma = 0, oa = 0;
         auto count = [&](hob::side_t s_, double& y, double& m, double& old) {
-            b.levels(s_, lvl < 0 ? -1 : lvl, [&](double, double, int, const hob::level& l) {
-                b.queue(l, [&](const hob::order& od) {
-                    const double x = age(od);
-                    if (x > hi) old += 1.0;
-                    else if (x < lo) y += 1.0;
-                    else m += 1.0;
-                });
-            });
+            const auto& O = F.o[s_];
+            for (std::uint32_t i = 0, e = F.end(s_, lvl < 0 ? -1 : lvl); i < e; ++i) {
+                const double x = age(O[i]);
+                if (x > hi) old += 1.0;
+                else if (x < lo) y += 1.0;
+                else m += 1.0;
+            }
         };
         count(hob::ask, ya, ma, oa);
         count(hob::bid, yb, mb, ob);
@@ -102,7 +109,7 @@ struct zzag : family {
         return o;
     }
     double* outputs(double* o, const tape& tp, double t) const {
-        for (const auto& z : ts) z.out(o, tp.book, t);
+        for (const auto& z : ts) z.out(o, tp.book, tp.flat, t);
         const bool on = t > 0;
         *o++ = on ? tp.book.cx_age[0] - tp.book.cx_age[1] : 0.0;
         *o++ = on ? tp.book.cx_cnt[0] - tp.book.cx_cnt[1] : 0.0;

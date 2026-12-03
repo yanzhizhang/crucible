@@ -57,30 +57,59 @@ struct int_hist {
     }
 };
 
+// int_hist's mean / median from the values sorted once: the same (value, count) runs in ascending order as the map, so the
+// same arithmetic; integer counts do not depend on the order the values were added.
+struct sorted_hist {
+    std::vector<std::int32_t> v;
+    void done() { std::sort(v.begin(), v.end()); }
+    double mean() const {
+        double s = 0, w = 0;
+        for (std::size_t i = 0; i < v.size();) {
+            std::size_t j = i;
+            while (j < v.size() && v[j] == v[i]) ++j;
+            const auto n = static_cast<std::int32_t>(j - i);
+            s += static_cast<double>(v[i]) * n;
+            w += n;
+            i = j;
+        }
+        return w > 0 ? s / w : 0.0;
+    }
+    double median() const {
+        const auto w = static_cast<std::int64_t>(v.size());
+        if (w <= 0) return 0.0;
+        const std::int32_t v1 = v[static_cast<std::size_t>((w - 1) / 2)], v2 = v[static_cast<std::size_t>(w / 2)];
+        return static_cast<double>((v1 + v2) / 2);
+    }
+};
+
 struct zzhi_term {
     std::string name;
     int nlvl = -1;
-    void out(double*& o, const tape& tp, double t, const day_table* tv, const double* agg) const {
+    void out(double*& o, const tape& tp, double t, const day_table* tv, const double* agg, const int* fi) const {
         if (!(t > 0)) {
             for (int i = 0; i < 12; ++i) *o++ = 0.0;
             return;
         }
-        int_hist s1, s2, s3;  // asks, bids, both
-        auto walk = [&](hob::side_t sd, int_hist& own) {
-            tp.book.levels(sd, nlvl, [&](double, double, int, const hob::level& l) {
-                std::map<std::int32_t, std::int32_t> lv;  // this level's (size in shares, number of orders)
-                // order size in shares, not lots (grade F samples: lots gave engine = PM / 100)
-                tp.book.queue(l, [&](const hob::order& od) { ++lv[static_cast<std::int32_t>(od.rem)]; });
-                for (const auto& [x, w] : lv) {
-                    own.add(x, w);
-                    s3.add(x, w);
-                }
-            });
+        thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
+        if (!tp.flat.valid) own.build(tp.book);
+        const book_flat& F = tp.flat.valid ? tp.flat : own;
+        thread_local sorted_hist s1, s2, s3;  // asks, bids, both; reused per thread
+        // order size in shares, not lots (grade F samples: lots gave engine = PM / 100)
+        auto take = [&](hob::side_t sd, sorted_hist& h) {
+            h.v.clear();
+            const auto& O = F.o[sd];
+            for (std::uint32_t i = 0, e = F.end(sd, nlvl); i < e; ++i) h.v.push_back(static_cast<std::int32_t>(O[i].rem));
         };
-        walk(hob::ask, s1);
-        walk(hob::bid, s2);
+        take(hob::ask, s1);
+        take(hob::bid, s2);
+        s3.v.assign(s1.v.begin(), s1.v.end());
+        s3.v.insert(s3.v.end(), s2.v.begin(), s2.v.end());
+        s1.done();
+        s2.done();
+        s3.done();
         const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
-        auto f = [&](const char* nm) { return tv ? tv->at(tp.sid, tv->field(nm), now) : qnan; };
+        int k = 0;  // fi: the six field indices, looked up once per stock (zzhi::fields)
+        auto f = [&](const char*) { const int fx = fi[k++]; return tv ? tv->at(tp.sid, fx, now) : qnan; };
         const double ab = f("ab"), a = f("a"), b = f("b"), ef = f("ef"), e = f("e"), ff = f("f");
         const double mb = s3.mean(), ma = s1.mean(), mbid = s2.mean();
         const double db = s3.median(), da = s1.median(), dbid = s2.median();
@@ -184,9 +213,21 @@ struct zzhi : family {
         for (std::size_t r = 0; r < nr; ++r) s += it->second[r * nf + static_cast<std::size_t>(f)];
         return nr ? s / static_cast<double>(nr) : qnan;
     }
+    // per stock, computed on the first output call (the table and the sid never change after it): same values, once
+    mutable bool cache_ok = false;
+    mutable double agg_c[3] = {0, 0, 0};
+    mutable int fidx[6] = {-1, -1, -1, -1, -1, -1};
     double* outputs(double* o, const tape& tp, double t) const {
-        const double agg[3] = {day_mean(tvc, tp.sid, "cd"), day_mean(tvc, tp.sid, "c"), day_mean(tvc, tp.sid, "d")};
-        for (const auto& h : hi) h.out(o, tp, t, tvc, agg);
+        if (!cache_ok) {
+            agg_c[0] = day_mean(tvc, tp.sid, "cd");
+            agg_c[1] = day_mean(tvc, tp.sid, "c");
+            agg_c[2] = day_mean(tvc, tp.sid, "d");
+            const char* nm[6] = {"ab", "a", "b", "ef", "e", "f"};  // zzhi_term::out's f() calls, in its order
+            for (int i = 0; i < 6; ++i) fidx[i] = tvc ? tvc->field(nm[i]) : -1;
+            cache_ok = true;
+        }
+        const double* agg = agg_c;
+        for (const auto& h : hi) h.out(o, tp, t, tvc, agg, fidx);
         for (const auto& p : pp) p.out(o, tp, t, tqi);
         return o;
     }
