@@ -50,3 +50,13 @@ Path select (0xc3ec1): ebx = DWORD [0x190] (lvlId); == 0 -> 0xc41c9; < 0 -> INT_
 So the old "degenerate band" reading was the lvlId == 0 path, and there is no qty weight. Engine (2026-12-03): book+0x10 =
 BIDS (as found for ZZYJ / ZZAL), age on the local clock (as graded for ZZYJ). PM 1202 sid 601872 09:30:00:
 zzag2.a / .c / .e = 284.2151 / 284.2146 / 284.2158 = mean age, both / one side / other side (orders from the call auction).
+
+## Grade J 2026-12-03 (532d56c, UNHOLD, 1202) and the fix that followed
+- zzag2.a (both-sides mean age) 0 -> .393 exact (median |err| 3.05); zzag.a .006 -> .416; zzag2.c / .e / .f stayed 0.
+- Samples (facts): PM zzag2.c = engine zzag2.e and PM e = engine c (sid 301165 14:-- : 2555.33 / 2663.41 swapped; sid 975 the
+  same) -> for ZZAG book+0x10 = ASKS (the lvlPlain convention of ZZOW.md), block 0x130 = asks, 0x160 = bids.
+- Afternoon rows: PM ages exceed the engine's lunch-free ages by up to 5400 s (sid 600066 at 14:21:55: 12189 vs 8395;
+  300628: 10653 vs 5543) -> age = raw now - raw arrival = local WALL seconds; 0x132aa0 only gates the call.
+- Slot 7 zeroes all six stat blocks at entry (0xc3cc2..0xc3d33, movups 0x100..0x180), so blocks are per call.
+Fix: walk asks first, (mean, sd) order = all, asks, bids; band imbalance = (bids - asks) / (...); age on the wall clock
+recovered from the lunch-free clock (x <= 7200 -> x, else x + 5400).

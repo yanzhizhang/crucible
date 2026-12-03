@@ -1,6 +1,8 @@
 // ZZAG (docs/specs/ZZAG.md) and ZZAA (docs/specs/ZZAA.md): order-age statistics of the order-level book (tape::book).
 // ZZAG slot 7 read 2026-12-03 (0xc3c70, lambdas 0xc2a40 / 0xc2c00): lvlId 0 -> (mean, sd) of order age over both sides /
-// bids / asks; else band counts (old, mid, young) as (ask - bid) / (ask + bid). Age on the local clock (as ZZYJ).
+// asks / bids; else band counts (old, mid, young) as (bid - ask) / (ask + bid). Age = local WALL seconds (lunch included).
+// Grade J samples (2026-12-03): PM c = engine e and PM e = engine c (sid 301165: 2555.33 / 2663.41) -> book+0x10 = ASKS here
+// (lvlPlain convention, ZZOW.md); afternoon PM ages exceed the lunch-free ones by up to 5400 s (600066 14:21:55: 12189 vs 8395).
 // Guessed: ZZAA's outputs are the all-day sums with buy as the "other" side.
 #pragma once
 
@@ -36,20 +38,23 @@ struct zzag_term {
             for (int i = 0; i < 6; ++i) *o++ = 0.0;
             return;
         }
-        // age clock: local on both ends (graded for ZZYJ 2026-12-03; same book and order-time field o+0x10)
-        auto age = [&](const hob::order& od) { return t - od.t; };
-        // book+0x10 = BIDS (walked first), book+0x28 = ASKS: block 0x100 = both sides, 0x130 = bids, 0x160 = asks
-        mom all, bd, ak;
-        b.levels(hob::bid, -1, [&](double, double, int, const hob::level& l) {
-            b.queue(l, [&](const hob::order& od) { const double x = age(od); all.add(x); bd.add(x); });
-        });
+        // age = now - arrival on the local wall clock: the slot's raw time minus the order's raw time (o+0x10); 0x132aa0 only
+        // gates. Both ends come back from the lunch-free clock (exact except arrivals inside the lunch break: none sent)
+        auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
+        const double now = wall(t);
+        auto age = [&](const hob::order& od) { return now - wall(od.t); };
+        // book+0x10 = ASKS (walked first), book+0x28 = BIDS: block 0x100 = both sides, 0x130 = asks, 0x160 = bids
+        mom all, ak, bd;
         b.levels(hob::ask, -1, [&](double, double, int, const hob::level& l) {
             b.queue(l, [&](const hob::order& od) { const double x = age(od); all.add(x); ak.add(x); });
         });
-        if (lvl == 0) {  // 0xc41c9: (mean, sd) of all / bids / asks
+        b.levels(hob::bid, -1, [&](double, double, int, const hob::level& l) {
+            b.queue(l, [&](const hob::order& od) { const double x = age(od); all.add(x); bd.add(x); });
+        });
+        if (lvl == 0) {  // 0xc41c9: (mean, sd) of all / asks / bids
             *o++ = all.mean; *o++ = ssq(all.var);
-            *o++ = bd.mean;  *o++ = ssq(bd.var);
             *o++ = ak.mean;  *o++ = ssq(ak.var);
+            *o++ = bd.mean;  *o++ = ssq(bd.var);
             return;
         }
         // band on the both-sides moments; count the first lvl levels of each side (old: age > hi, young: age < lo)
@@ -65,12 +70,12 @@ struct zzag_term {
                 });
             });
         };
-        count(hob::bid, yb, mb, ob);
         count(hob::ask, ya, ma, oa);
-        // 0xc40be..: out = (B - A) / (A + B) with A = book+0x10 (bids), B = book+0x28 (asks); old, mid, young order
-        *o++ = imb(oa, ob);
-        *o++ = imb(ma, mb);
-        *o++ = imb(ya, yb);
+        count(hob::bid, yb, mb, ob);
+        // 0xc40be..: out = (B - A) / (A + B) with A = book+0x10 (asks), B = book+0x28 (bids); old, mid, young order
+        *o++ = imb(ob, oa);
+        *o++ = imb(mb, ma);
+        *o++ = imb(yb, ya);
         *o++ = 0.0;  // d..f are not written on this path (keep their initial 0)
         *o++ = 0.0;
         *o++ = 0.0;

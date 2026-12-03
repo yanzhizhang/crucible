@@ -52,9 +52,11 @@ struct zzyj : family {
         const bool band = !std::isnan(hi) && !std::isnan(lo) && t > 0;
         // probe CRUCIBLE_ZZYJ_AGE = <now><order>, each x (exchange) or l (local), all on the lunch-free trading clock;
         // default ll: graded 2026-12-03 (ZZYJ.md)
-        static const std::string agek = [] { const char* e = std::getenv("CRUCIBLE_ZZYJ_AGE"); return std::string(e ? e : "ll"); }();
+        static const std::string agek = [] { const char* e = std::getenv("CRUCIBLE_ZZYJ_AGE"); return std::string(e ? e : "ww"); }();
         auto tcx = [](double s) { return s <= 41400 ? s - 34200 : (s < 46800 ? 7200.0 : s - 46800 + 7200); };
-        const double now = agek[0] == 'l' ? t : tcx(tp.book.now_s);
+        // 'w' = local wall clock (lunch included), back from the lunch-free clock: ZZAG grade J samples (same field o+0x10)
+        auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
+        const double now = agek[0] == 'w' ? wall(t) : (agek[0] == 'l' ? t : tcx(tp.book.now_s));
         for (const auto& z : yj) {
             if (!band) {
                 for (int i = 0; i < 4; ++i) *o++ = 0.0;
@@ -64,7 +66,7 @@ struct zzyj : family {
             for (int sd = 0; sd < 2; ++sd)
                 tp.book.levels(sd == 0 ? hob::ask : hob::bid, z.nlvl, [&](double px, double, int, const hob::level& l) {
                     tp.book.queue(l, [&](const hob::order& od) {
-                        const double age = now - (agek[1] == 'l' ? od.t : tcx(od.s));
+                        const double age = now - (agek[1] == 'w' ? wall(od.t) : (agek[1] == 'l' ? od.t : tcx(od.s)));
                         all[sd] += age;
                         if (px > hi) above[sd] += age;
                         else if (px < lo) below[sd] += age;

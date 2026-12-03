@@ -36,3 +36,6 @@ time through 0x132aa0, but slot 7's time argument is UNREAD; not changed. Small 
 | **local / local (ll)** | **.573 / .669 / .573**, median abs 0 |
 So age = (trading clock of slot 7's local time) - (trading clock of the order's local receive time rec+0x18); engine default ll.
 Band columns (.b / .c / .d) unchanged by the clock (.001 - .07): the ZZUG band (m / s orientation, bucketing) is still open.
+
+2026-12-03 (later): default age mode "ww" = local wall clock (lunch included), from the ZZAG grade J samples (same order-time
+field o+0x10; PM afternoon ages include the 5400 s lunch). "ll" stays as a probe (CRUCIBLE_ZZYJ_AGE=ll).
