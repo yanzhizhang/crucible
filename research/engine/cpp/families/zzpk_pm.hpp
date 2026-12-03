@@ -27,6 +27,28 @@ struct zzpk_pm : family {
     }
     static bool pre() { static const bool v = env_is("CRUCIBLE_ZZPK_PRE", "1"); return v; }
     static bool d_pc() { static const bool v = env_is("CRUCIBLE_ZZPK_D", "pc"); return v; }
+    // loadCp: PM restores H / L / D and the Ema from yesterday's .jz (keys zzpk.high / low / open / p.sum / p.wgt / p.t; the
+    // last price is not saved). Probe CRUCIBLE_ZZPK_SEED = all (default) | nod (no D) | ema (Ema only) | 0 (none).
+    static std::string seed_mode() {
+        const char* x = std::getenv("CRUCIBLE_ZZPK_SEED");
+        return x ? std::string(x) : std::string("all");
+    }
+    void seed(const std::vector<double>* row) {
+        static const std::string m = seed_mode();
+        if (!on || m == "0") return;
+        auto z = [](double v) { return std::isnan(v) ? 0.0 : v; };
+        const double s = seed_of(row, "zzpk.p.sum"), w = seed_of(row, "zzpk.p.wgt"), t = seed_of(row, "zzpk.p.t");
+        if (!std::isnan(s) && !std::isnan(w) && !std::isnan(t)) {
+            e.s = s;
+            e.w = w;
+            e.t = t;
+            e.has_t = true;
+        }
+        if (m == "ema") return;
+        H = z(seed_of(row, "zzpk.high"));
+        L = z(seed_of(row, "zzpk.low"));
+        if (m != "nod") D = z(seed_of(row, "zzpk.open"));
+    }
     zzpk_pm() {
         e.half = rc("zzpk.hl");
         on = !std::isnan(e.half);
