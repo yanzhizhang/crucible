@@ -40,3 +40,6 @@ Constants: 0.5 (176480), 1e-6, 1e6, 1e-10 (1790b8). log = libm log (plt 1b240).
 1. Which book side is bid: side 1 = book+0x10 follows the 868c0 convention (ZZYJ), not verified for this book object.
 2. The equality guards (price == 1e-6 / 1e6) as sentinel skips: confirm against the book's empty-level fill value.
 3. Slot 8 (clock gate, 59 rows): assumed identical to ZZWA's.
+
+2026-12-03 (grades K / L, facts): side 1 (book+0x10) = ASKS. With c4f0174's bids walk-first (grade K) zzal.a..h were 0 exact; with
+asks (grade L, 00a7eda) .634-.759. The earlier "PM = -engine on 4 samples" reading (grade I2) does not hold on the full grade.
