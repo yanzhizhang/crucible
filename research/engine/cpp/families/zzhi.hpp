@@ -1,7 +1,7 @@
 // ZZHI (docs/specs/ZZHI.md) and ZZPP (docs/specs/ZZPP.md): resting order sizes / counts in the first lvlId book levels
 // against yesterday's same-bin profile (ZZVC / ZZQI samplerS, daytab.hpp). Both are computed at output time (slot 7 only).
 // Guessed: ZZHI's order size = remaining qty in 100-share lots (truncated); ZZPP's per-level int = the level's order count,
-// side A = bids, and F0..F5 = ZZQI ab, a, b, cd, c, d (by analogy with ZZHI's bindings; ZZPP.md open 1).
+// side A = asks (lvlPlain +0x10, read), and F0..F5 = ZZQI ab, a, b, cd, c, d (by analogy with ZZHI's bindings; ZZPP.md open 1).
 #pragma once
 
 #include <algorithm>
@@ -109,8 +109,8 @@ struct zzpp_term {
             return;
         }
         double da = 0, db = 0;
-        tp.book.levels(hob::bid, nlvl, [&](double, double, int cnt, const hob::level&) { da += cnt; });
-        tp.book.levels(hob::ask, nlvl, [&](double, double, int cnt, const hob::level&) { db += cnt; });
+        tp.book.levels(hob::ask, nlvl, [&](double, double, int cnt, const hob::level&) { da += cnt; });
+        tp.book.levels(hob::bid, nlvl, [&](double, double, int cnt, const hob::level&) { db += cnt; });
         const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         double F[6];
         const char* nm[6] = {"ab", "a", "b", "cd", "c", "d"};

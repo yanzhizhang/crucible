@@ -94,7 +94,7 @@ struct zzie : family {
             }
             double y[2] = {0, 0}, m[2] = {0, 0}, od[2] = {0, 0};  // [0] A = bids, [1] B = asks
             for (int sd = 0; sd < 2; ++sd)
-                tp.book.levels(sd == 0 ? hob::bid : hob::ask, z.nlvl, [&](double, double, int, const hob::level& l) {
+                tp.book.levels(sd == 0 ? hob::ask : hob::bid, z.nlvl, [&](double, double, int, const hob::level& l) {
                     tp.book.queue(l, [&](const hob::order& q) {
                         const double age = now - q.s, wgt = z.by_qty ? q.rem : 1.0;
                         if (age < lo) y[sd] += wgt;

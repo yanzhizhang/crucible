@@ -1,6 +1,6 @@
 // ZZAG (docs/specs/ZZAG.md) and ZZAA (docs/specs/ZZAA.md): order-age statistics of the order-level book (tape::book).
 // Ages are exchange seconds: now = the stock's latest event, order time = its record's time (spec: raw times).
-// Guessed (spec open items): side A = bids; a / b / c = young / mid / old; the weighted set = qty-weighted (West) moments
+// Guessed (spec open items): side A = asks (lvlPlain +0x10, read); a / b / c = young / mid / old; the weighted set = qty-weighted (West) moments
 // of age over side A; ZZAA's outputs are the all-day sums with buy as the "other" side.
 #pragma once
 
@@ -38,13 +38,13 @@ struct zzag_term {
         }
         const double now = b.now_s;
         mom a1, a1w, b2;
-        b.levels(hob::bid, -1, [&](double, double, int, const hob::level& l) {
+        b.levels(hob::ask, -1, [&](double, double, int, const hob::level& l) {
             b.queue(l, [&](const hob::order& od) {
                 a1.add(now - od.s);
                 a1w.add(now - od.s, od.rem);
             });
         });
-        b.levels(hob::ask, -1, [&](double, double, int, const hob::level& l) {
+        b.levels(hob::bid, -1, [&](double, double, int, const hob::level& l) {
             b.queue(l, [&](const hob::order& od) { b2.add(now - od.s); });
         });
         if (a1.n == 0) {  // degenerate band: a = mean age, the rest the standard deviations
@@ -68,8 +68,8 @@ struct zzag_term {
                 });
             });
         };
-        count(hob::bid, ya, ma, oa);
-        count(hob::ask, yb, mb, ob);
+        count(hob::ask, ya, ma, oa);
+        count(hob::bid, yb, mb, ob);
         *o++ = imb(ya, yb);
         *o++ = imb(ma, mb);
         *o++ = imb(oa, ob);
