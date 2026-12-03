@@ -38,7 +38,15 @@ struct day_table {
         return !l.empty() && l.find("," + nm + ",") != std::string::npos;
     }
     bool ahead() const { static const std::string l = env_list("CRUCIBLE_TAB_AHEAD"); return listed(l, name); }
-    bool ceil_() const { static const std::string l = env_list("CRUCIBLE_TAB_CEIL"); return listed(l, name); }
+    // Default seek by the table's own label convention (grade U, 1202): a table whose first label is after the 09:30:00 open is
+    // END-labelled (ZZQI / ZZVC / ZZHL / ZZGW / ZZUG 09:31.., ZZAC 09:35..) and PM reads the bar containing now = the first
+    // label >= now; START-labelled tables (ZZAL / ZZTS / ZZWA / ZZXC / ZZMS, first label 09:30) keep the last label <= now.
+    // CRUCIBLE_TAB_CEIL / CRUCIBLE_TAB_FLOOR=<name>[,...] force either seek for a probe.
+    bool end_labelled() const { return lab.size() > 1 && lab.front() > 34200.0; }
+    bool ceil_() const {
+        static const std::string c = env_list("CRUCIBLE_TAB_CEIL"), f = env_list("CRUCIBLE_TAB_FLOOR");
+        return listed(c, name) || (end_labelled() && !listed(f, name));
+    }
     std::size_t row_at(double now) const {
         if (ceil_()) {
             const auto it = std::lower_bound(lab.begin(), lab.end(), now);
