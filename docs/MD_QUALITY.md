@@ -3,7 +3,7 @@
 A trading day of market data may feed bars, factors or a backtest only after it passes this
 standard. The checks live in `src/quarry/quality.py`, the thresholds in
 `cfg/md_quality.toml` (the same file the praxis C++ live checker is meant to read), and the
-runner is `research/md_quality/run.py`, which writes
+runner is `research/md_quality/run.py --date D [--source feitu_v3] [--raw ...]`, which writes
 `/work/crucible_data/quality/date=<d>/source=<s>/checks.parquet` and a `verdict.json`.
 
 ## Grades
@@ -12,7 +12,7 @@ runner is `research/md_quality/run.py`, which writes
 |---|---|---|
 | PASS | within every threshold | used |
 | WARN | measurable defect, small enough to use with care | used; the report says what |
-| FAIL | defect large enough to bias results | **refused**, unless run with an explicit override that is logged |
+| FAIL | defect large enough to bias results | **refused** (`research/build_bars_from_l2.py` exits; `--allow-fail` builds anyway with a printed WARNING) |
 | SKIP | specified here but not implemented yet, or its input is absent | listed in the report so the gap is visible |
 
 A day's verdict is the worst grade among its checks. SKIP never improves or worsens it.
@@ -54,17 +54,21 @@ Which vendor column carries the shared sequence is set per exchange in `[sequenc
 |---|---|---|---|---|
 | `timestamps.missing` | records with a zero/negative timestamp | -- | 1 | |
 | `timestamps.negative_latency_frac` | share of records arriving more than 5 ms *before* their exchange time | 1e-7 | 1e-4 | the capture clock is behind the exchange: not jitter, a sync fault |
-| `timestamps.latency_p99_ms` | 99th percentile latency, per stream | order/trade 500, quote 2500 | 2000 / 5000 | a slow capture shifts every point-in-time decision |
-| `timestamps.drift_ms` | range of the 15-minute median latency over the day | 50 | 500 | a walking clock |
-| `timestamps.resolution_ms` | coarsest unit every exchange timestamp is a multiple of | order/trade 10 | 1000 | bounds what the stream can order |
+| `timestamps.latency_p99_ms` | 99th percentile latency, per stream, steady state only | order/trade 500, quotation/index 4000 | 2000 / 8000 | a slow capture shifts every point-in-time decision |
+| `timestamps.drift_ms` | range of the steady-state 15-minute median latencies | 50 | 500 | a walking clock |
+| `timestamps.burst_backlog_s` | worst latency of the day, seconds | 5 | -- | the open backlog; a PIT backtest must replay it, so it warns but never drops the day |
+| `timestamps.resolution_ms` | coarsest unit every exchange timestamp is a multiple of (order/trade) | 100 | 1000 | bounds what the stream can order |
+
+Steady state = 15-minute buckets fully inside `steady_windows` (default 09:45-11:30 and
+13:15-14:57 local), i.e. continuous trading away from the opens.
 
 Latency quantiles come from a log-binned histogram (bins ~0.5% wide), so a full day is
 processed in constant memory.
 
 A small negative latency is tolerated (5 ms) because the capture clock and the exchange clock
 are different machines; the first 20260615 profile showed snapshot latencies down to -2.4 ms.
-Snapshot `time` is floored to whole seconds, so up to ~1 s of apparent quote latency is format,
-not delay -- hence the looser quotation thresholds.
+Snapshot `time` is floored to whole seconds and SZSE snapshots come every 3 s, so seconds of
+apparent quote latency are format, not delay -- hence the looser quotation thresholds.
 
 Event **ordering** inside a second must use the channel sequence, never timestamps.
 
@@ -77,12 +81,13 @@ Event **ordering** inside a second must use the channel sequence, never timestam
 | `consistency.crossed_book_frac` | continuous-session stock snapshots with bid1 >= ask1 > 0 | 1e-6 | 1e-4 | |
 | `consistency.price_outside_limits` | stock trades outside the day's limit prices | -- | 1 | |
 | `consistency.off_tick_prices` | stock trades not on the 0.01 grid | -- | 1 | a price-scaling bug |
-| `consistency.book_vs_mbo_match` | order book rebuilt from orders+trades vs snapshot top-N | -- | -- | **SKIP** until the stage-7 replay kernel exists |
+| `consistency.book_vs_mbo_match` | order book rebuilt from orders+trades vs snapshot top-N | -- | -- | **SKIP** in the runner; the stage-7 replay exists, and `research/bt/audit_book.py` runs this audit standalone (docs/BACKTEST.md) |
 
 ### 5. Multi-source consistency
 
 | check | reference | status |
 |---|---|---|
+| `multisource.daily_volume_mismatch_frac` / `daily_amount_mismatch_frac` / `coverage_missing_frac` | TDX official end-of-day package, per stock (amount rel. tolerance 1e-4); WARN 1e-4, FAIL 1e-3 | implemented; SKIP when `data/public_cache/tdx_daily/date=<d>/part.parquet` is not cached |
 | `multisource.daily_totals_vs_wind` | Wind `w.wsd` daily volume/amount must match exactly | **SKIP** until the Wind terminal is logged in |
 | 1-minute OHLCV vs Wind `w.wsi` | tolerance table (to be set from the first comparison) | planned |
 | XTP / XTP-X quote recordings vs feitu | same checks, plus which source arrives first | planned (praxis md) |

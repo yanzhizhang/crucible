@@ -9,12 +9,17 @@ produces real predictions.
 
 | step | module | output |
 |---|---|---|
-| raw order / transaction / quotation -> one MBO event stream per stock, venue-normalised, SZSE market orders tagged | `bt/events.py` | `/work/crucible_data/store/bt_events/date=D/{events,limits}.parquet` |
+| raw order / transaction / quotation -> one MBO event stream per stock, venue-normalised, SZSE market orders tagged | `bt/events.py` | `/work/crucible_data/store/bt_events/date=D/{events,limits}.parquet` (`bt_events_<src>` when `CRUCIBLE_SOURCE` is not `feitu`) |
 | replay the book, simulate trips (numba, one stock per call, GIL released) | `bt/engine.py` | fills matrix |
 | fills -> CNY, fees (`toll.CostModel`), per-fill PnL decomposition | `bt/pnl.py` | |
 | realism ladder + latency sweep over a universe, thread pool | `bt/run.py` | `/work/crucible_data/store/bt/date=D/{fills,summary,sweep}.parquet` |
 | replay audit: rebuilt level 1 vs exchange snapshots | `bt/audit_book.py` | match rates |
 | venue / instrument rules | `bt/venues.py` | |
+
+`bt/events.py` caches per day with a `VERSION` file (`EVENTS_VERSION`, now 3); a cache of another
+version is rebuilt. A day whose snapshots carry no price limits gets a pre_close +-30 % band
+(`band_from_pre_close`, commit 0df5788). The replayed book is also reused outside the backtest:
+`research/pm_factors/full_book.py` (commit 84dfe3c) and `research/featgen/book_day.py`.
 
 ## Venue semantics (why SSE and SZSE replay differently)
 

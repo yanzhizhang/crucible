@@ -17,7 +17,9 @@ GPU paths (LightGBM CUDA, cudf-polars, CuPy) cannot be validated on the dev box.
 ## W1 -- decode one day of feitu v3 dumps
 
 Input: ~29 GB of zstd capnp per day (order 12 GB, quotation 11 GB, transaction 6.9 GB,
-index 0.1 GB), one file per minute per stream.
+index 0.1 GB), one file per minute per stream. `research/decode_feitu_day.py` now also reads the
+TickRepository archive (one file per stream, day and exchange) and multi-day folders
+(`<root>/v3_<kind>/YYYY_MM_DD/`); the numbers below are for minute dumps.
 
 ### Python (pycapnp) vs C++ (kernels/, nanobind)
 
@@ -65,7 +67,7 @@ decoding with 12 threads unbounded ran the VM out of memory. Fixes now in place:
 * streaming zstd input in the kernel (no whole-file decompressed buffer; reads chunked, because
   9p fails very large single reads with ENOMEM);
 * a weighted memory budget in `research/decode_feitu_day.py` (5x compressed size per task,
-  default 60% of available memory, largest files scheduled first);
+  `--mem-frac`, default 60% of available memory, largest files scheduled first);
 * quality-check latency quantiles from a log-binned histogram instead of an exact quantile
   over a 3e8-row column (which was OOM-killed).
 
