@@ -30,9 +30,10 @@ struct zzfb_pm : family {
         static const bool lvl = [] { const char* e = std::getenv("CRUCIBLE_ZZFB_V"); return e && std::string(e) == "level"; }();
         return lvl ? level : amount;
     }
-    // probe CRUCIBLE_ZZFB_SUM = a | b: denominator from 399300 only / 399905 only (default both)
+    // denominator = 399300 only by default (FB3 on 1203: zzfb2.a exact .99934 -- PM's B instrument never arrives on this feed);
+    // probe CRUCIBLE_ZZFB_SUM = ab (both) / b (399905 only)
     static int sum_mode() {
-        static const int m = [] { const char* e = std::getenv("CRUCIBLE_ZZFB_SUM"); return !e ? 0 : std::string(e) == "a" ? 1 : std::string(e) == "b" ? 2 : 0; }();
+        static const int m = [] { const char* e = std::getenv("CRUCIBLE_ZZFB_SUM"); return !e ? 1 : std::string(e) == "ab" ? 0 : std::string(e) == "b" ? 2 : 1; }();
         return m;
     }
     static std::vector<std::string> names() {
@@ -94,7 +95,8 @@ struct zzfb_pm : family {
                     const double s0 = A + B;
                     t.o0 = s0 == 0 ? 0.0 : F * 800.0 / s0;
                     const std::size_t i = static_cast<std::size_t>(k);
-                    const double s1 = t.sa.v[i] + t.sb.v[i];
+                    // a bin vector that was never pushed reads 0, not NaN (PM's vectors are plain doubles)
+                    const double s1 = (t.sa.last < 0 ? 0.0 : t.sa.v[i]) + (t.sb.last < 0 ? 0.0 : t.sb.v[i]);
                     t.o1 = s1 == 0 ? 0.0 : t.sf.v[i] * 800.0 / s1;
                 }
             }
