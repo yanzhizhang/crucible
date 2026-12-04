@@ -20,6 +20,12 @@ exchange_time or update_time. Check: 1204 real rings, PM's dumped Ema .t (zzba.p
 equals the last in-window MD record's timestamp_s + ns (trade keys: the last trade's localtime) to 1e-6 on 000001 / 000002 / 300750 /
 600000 / 600036; the exchange clocks are whole seconds and differ.
 
+Replays at night miss PM's start-of-day reset. In a replay (dc_day, cp1204: real 1204 rings, run 01:47) PM's dumped day-level keys keep
+yesterday's value: zzqj.v / tpv and zzvm.c.v / tpv = seed + today; zzpk / zzvx / zzxu high, zzmh.hm = max(seed, today); their lows =
+min(seed, today); zzpk.open = the seed's; zzfb.c5 = the seed's bins unchanged (1.000 of 300 stocks each; zzeg.c.high / low .997).
+224's live file shows the reset (its end-of-1203 zzqj.v equals the engine's today-only 1203 volume). The trigger is not in the rings
+(same rings in both runs); not read yet. Engine-vs-replay state compares exclude these keys; the engine follows live (reset).
+
 ## Start-of-day tables / constants
 | class | input | source path | engine | on 97 |
 |---|---|---|---|---|
