@@ -4,6 +4,9 @@ The current grade of the engine against PM's own LightGBM inputs, the open cause
 in git; this file holds the current state only.
 
 ## How the grade is made
+- Caveat: every capture so far comes from a sandboxed replay that logs "Failed to initialize trading day" and skips PM's
+  start-of-day reset (docs/PM_DAILY_PIPELINE.md S10). Grades of families with day-total state (zzvm, zzvx, zzeg, zzeg2, zzxu,
+  zzmh, zzpk) are against that replay, not against live PM.
 - Truth: PM's 209 model inputs per scored snapshot, recorded by the LightGBM capture shim on a PM replay of the day on 97
   (research/pm_capture, docs/PM_RUNTIME_RUN.md). Rows are matched to PM's alpha bit for bit (grade.py).
 - The engine runs on the same rings, the same prod mirror and the same seed .jz (run_cpp --lake --sod-prod --prev), with
