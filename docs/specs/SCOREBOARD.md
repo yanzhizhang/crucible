@@ -322,3 +322,7 @@ Carry rule and zzbo (2026-12-04 night, relay eng3 / eng4, 97 engine synced to HE
 - 1203 zzeg with chan.bin (--lake): .366 -> .585; the earlier 1203 runs had no channel rows. zzbo.c b - a confirmed (.0024).
 - zzbo.a: no zzbo keys in the seed .jz (carry ruled out). pm/eng median by 10 min on 1203 rises 1.01 (09:30) -> 1.42
   (10:50) -> 1.08 (11:30), then 1.0000 from 13:00: a morning-only difference cleared at the lunch boundary.
+1204 (third graded day; day-chain rings, capture cap4, synced engine, --lake): exact >= .999 29 / 209, >= .9 55, mean exact
+.4422; pearson >= .999 81, .99 19, .9 22, .5 36, < .5 35, nan 16. PM replay deterministic (alpha md5 equal in two runs).
+Double-clock scan of every slot listing: only ZZBO slot 5 feeds a clock result back into 132aa0 (zzbo fix in eng6);
+ZZHO / ZZQF / ZZUI call it twice on the same or a fresh input (not double).
