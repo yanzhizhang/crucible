@@ -111,8 +111,9 @@ def main() -> None:
     ap.add_argument("--record-circle-base", type=int, default=81380546552813537,
                     help="MD record_circle of the first slot (default = the real 1202 ring's slot 0); then + local ns deltas")
     ap.add_argument("--sz-cancel-bs-flag", default="N", help="bs_flag on SZ cancel records (encoding still to read)")
-    ap.add_argument("--index", default="", help="SZ index codes to add as MD records from tick/XSHE/szse_309011 "
-                    "(e.g. 399300,399905: ZZFB's index amounts)")
+    ap.add_argument("--index", default="", help="index Wind codes (code + market, a bare code is refused: 000300 is both an "
+                    "SH index and an SZ code) to add as MD records, from tick/XSHE/szse_309011 (.SZ) and "
+                    "tick/XSHG/sse_ua3113 (.SH), e.g. 399300.SZ,399905.SZ,000300.SH")
     a = ap.parse_args()
     sids = [int(x) for x in a.sids.read_text().split()]
     sh, so, st, qs, qz = L.check(a.date, a.snap_source, a.lake)
@@ -171,37 +172,62 @@ def main() -> None:
     con.close()
 
 
+# per market: lake stream, scale of the index levels / volume / amount (tickaudit reader.py sse_index / szse_index)
+INDEX_SRC = {"SZ": ("XSHE", "szse_309011", 1e6, 1e2, 1e4), "SH": ("XSHG", "sse_ua3113", 1e5, 1e3, 1e5)}
+
+
+def index_codes(spec: str) -> list[tuple[int, str]]:
+    """'399300.SZ,000300.SH' -> [(399300, 'SZ'), (300, 'SH')]; a code without its market suffix is an error."""
+    out = []
+    for x in (y.strip() for y in spec.split(",")):
+        if not x:
+            continue
+        code, _, mkt = x.partition(".")
+        if len(code) != 6 or not code.isdigit() or mkt not in INDEX_SRC:
+            raise SystemExit(f"--index {x!r}: need a Wind code with its suffix, e.g. 399300.SZ / 000300.SH")
+        out.append((int(code), mkt))
+    return out
+
+
 def index_md(con, a, day: bytes) -> tuple[np.ndarray, np.ndarray]:
-    """SZ index snapshots (lake tick/XSHE/szse_309011) as MD records, laid out as the real ring's (1203 ring, 399300.SZ /
-    399905.SZ): "<code>.SZ", empty exchange_id, index levels = lake / 1e6, volume = totalVolume / 100, amount =
-    totalValue / 1e4, close_price / turn_num / book arrays 0."""
-    src = a.lake / "tick" / "XSHE" / "szse_309011" / f"day={a.date}" / f"source={a.snap_source}" / "data.parquet"
-    if not src.exists():
-        raise SystemExit(f"no index snapshots: {src}")
-    codes = [int(x) for x in a.index.split(",") if x]
-    df = con.sql(f"SELECT securityId::INT AS sid, CASE WHEN localNs > 0 THEN localNs ELSE timeNs END AS ls, timeNs AS tns, "
-                 f"(lastIdx / 1e6)::DOUBLE AS last, (openIdx / 1e6)::DOUBLE AS op, (highIdx / 1e6)::DOUBLE AS hi, "
-                 f"(lowIdx / 1e6)::DOUBLE AS lo, (preCloseIdx / 1e6)::DOUBLE AS pc, (totalVolume / 100)::DOUBLE AS vol, "
-                 f"(totalValue / 1e4)::DOUBLE AS amt FROM read_parquet('{src}') "
-                 f"WHERE securityId IN ({', '.join(map(str, codes))}) ORDER BY ls").pl()
-    for c in codes:
-        n = df.filter(pl.col("sid") == c).height
-        print(f"index {c}: {n} records")
-        if n == 0:
-            raise SystemExit(f"index {c}: 0 records in {src}")
+    """Index snapshots as MD records, laid out as the real ring's (1203 ring: 399300.SZ / 399905.SZ / 000300.SH): "<code>.<mkt>",
+    empty exchange_id, levels / volume / amount scaled per market (INDEX_SRC), close_price / turn_num / book arrays 0.
+    SH units are tickaudit's reader scales: check one day's amounts against the real ring before trusting them."""
+    parts = []
+    for mkt in ("SZ", "SH"):
+        codes = [c for c, m in index_codes(a.index) if m == mkt]
+        if not codes:
+            continue
+        mic, stream, ks, kv, ka = INDEX_SRC[mkt]
+        src = a.lake / "tick" / mic / stream / f"day={a.date}" / f"source={a.snap_source}" / "data.parquet"
+        if not src.exists():
+            raise SystemExit(f"no {mkt} index snapshots: {src}")
+        df = con.sql(f"SELECT securityId::INT AS sid, CASE WHEN localNs > 0 THEN localNs ELSE timeNs END AS ls, timeNs AS tns, "
+                     f"(lastIdx / {ks})::DOUBLE AS last, (openIdx / {ks})::DOUBLE AS op, (highIdx / {ks})::DOUBLE AS hi, "
+                     f"(lowIdx / {ks})::DOUBLE AS lo, (preCloseIdx / {ks})::DOUBLE AS pc, (totalVolume / {kv})::DOUBLE AS vol, "
+                     f"(totalValue / {ka})::DOUBLE AS amt FROM read_parquet('{src}') "
+                     f"WHERE securityId IN ({', '.join(map(str, codes))}) ORDER BY ls").pl()
+        for c in codes:
+            n = df.filter(pl.col("sid") == c).height
+            print(f"index {c:06d}.{mkt}: {n} records")
+            if n == 0:
+                raise SystemExit(f"index {c:06d}.{mkt}: 0 records in {src}")
+        parts.append(df.with_columns(pl.lit(mkt).alias("mkt")))
+    df = pl.concat(parts).sort("ls", maintain_order=True)
     r = np.zeros(df.height, dtype=MD_DTYPE)
     ls = df["ls"].to_numpy().astype(np.int64)
     r["timestamp_s"], r["timestamp_ns"] = ls // 1_000_000_000, ls % 1_000_000_000
     r["exchange_time"] = hms_ms(df["tns"].to_numpy().astype(np.int64))
-    r["instrument_id"] = [b"%06d.SZ" % s for s in df["sid"].to_list()]
-    r["trading_day"], r["exchange_id"] = day, a.exchange_sz.encode()
+    r["instrument_id"] = [b"%06d.%s" % (s, m.encode()) for s, m in zip(df["sid"].to_list(), df["mkt"].to_list())]
+    r["trading_day"] = day
+    r["exchange_id"] = [(a.exchange_sh if m == "SH" else a.exchange_sz).encode() for m in df["mkt"].to_list()]
     for f, c in (("last_price", "last"), ("open_price", "op"), ("highest_price", "hi"), ("lowest_price", "lo"),
                  ("pre_close_price", "pc"), ("volume", "vol"), ("amount", "amt")):
         r[f] = df[c].to_numpy()
     et = r["exchange_time"]
     r["update_time"] = [b"%02d:%02d:%02d" % (x // 10_000_000, x // 100_000 % 100, x // 1000 % 100) for x in et.tolist()]
     r["milli_seconds"] = (et % 1000).astype(np.int32)
-    last = df.group_by("sid").agg(pl.col("vol").last(), pl.col("amt").last()).sort("sid")
+    last = df.group_by("mkt", "sid").agg(pl.col("vol").last(), pl.col("amt").last()).sort("mkt", "sid")
     print("index last vol / amt:", last.rows())
     return ls, r
 
