@@ -67,7 +67,8 @@ zzgh / zzgh2: c.<i> is a sparse table; the engine has 0-8 fewer non-zero entries
 - zzeg: needs chan.bin (--lake); remaining gap open. zzeg2: no output.
 - zzfe / zzfe2: solved (7c81f3d): the first in-window snapshot pushes a return of 0. zzfe .99991 / .99988, zzfe2 .99983 / .99974 (1202 / 1203), pearson 1.
 - zzuc: the engine's order-size means are ~2x PM's: the book counts aggressors and both legs of a trade where PM counts orders that come to rest and the resting leg only. Probe under grade.
-- zzie*.c, zzht: wrong from the first scored row (PM already has values at 09:30:00; the engine 0 on SZ): pre-open input or side mapping, open.
+- zzht: solved: slot 5 zeroes the buy / sell accumulators after each push (ring of per-interval notionals). zzht .99984 / .99987 / .99979 (1202 / 1203 / 1204), pearson 1.
+- zzie*.c: wrong from the first scored row (PM already has values at 09:30:00; the engine 0 on SZ): pre-open input or side mapping, open.
 - Columns with no output (group N) and inverted ones (group I): not yet decoded or wired.
 - Alpha (1204, alpha_cmp): engine vs PM pearson .825 (s1 .521, s2 .583, s3 .877, s4 .903), exact 0; gain share already in
   columns >= .999: .290. Priority by lost gain (gain share x (1 - exact)): zzqf .036, zzgh .032, zzwa .028, zzro .027,
