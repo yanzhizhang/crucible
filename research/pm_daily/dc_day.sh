@@ -3,7 +3,8 @@
 # env: INDEX=<Wind codes> (index records in lake rings; default = the real ring's 399300.SZ / 399905.SZ / 000300.SH: without them
 #      PM's index families (zzfb A = 399300.SZ, B = 399905.SZ) see nothing), LOCK=<flock file> (default heavy.lock; give each day its own to run days in parallel -- every day starts from its own
 #      seed .jz, so days are independent), CAPTURE=1 (same PM run also loads lgbm_capture.so -> $R/capture.bin)
-# static data = 224 prodfiles (read-only rsync, never *.json5); market data = the datayes rings only. PM dumps its end-of-day state.
+# static data = 224 prodfiles (read-only rsync, never *.json5); market data = the datayes rings only. PM dumps its end-of-day state
+# (dumpCp on: $R/dump_end.jz).
 set -u
 LK=${LOCK:-/work/locks/heavy.lock}
 D=$1; P1=$2; SRC=$3; SEED=${4:-}; R=/work/pmrun/dc/$D; P=$R/prodfiles; mkdir -p $P $R/rings; cd $R
@@ -14,6 +15,9 @@ echo "== stage $D (prev $P1, rings $SRC) $(date +%T)"
 [ -d $R/exec ] || command cp -a /work/exec $R/exec; chmod +x $R/exec/policyserver_bin
 C=$R/exec/cfg.json
 sed -i "s#/tmp/data/prodfiles#$P#g; s#\"date\" *: *\"\?[0-9]\{8\}\"\?#\"date\": \"$D\"#; s#\"dumpCpFile\" *: *\"[^\"]*\"#\"dumpCpFile\": \"$R/dump_end.jz\"#" $C
+# dumpCp: true beside every loadCp (the getter reads a missing key as false): PM writes its end-of-day state to dumpCpFile
+grep -q '"dumpCp"' $C || sed -i 's/"loadCp" *: *\(true\|false\)/&, "dumpCp": true/g' $C
+echo "dumpCp: $(grep -o '"dumpCp"' $C | wc -l) of $(grep -o '"loadCp"' $C | wc -l) loadCp"
 echo "cfg: $(grep -o '"date"[^,]*' $C | head -1) | $(grep -o '"dumpCpFile"[^,]*' $C | head -1) | tmp/data left $(grep -c /tmp/data $C)"
 sed -i "s#/mnt/huge/#$R/rings/#g" $R/exec/config/BTE_MD.xml; echo "BTE rings: $(grep -o "$R/rings/[A-Za-z_]*" $R/exec/config/BTE_MD.xml | sort -u | tr '\n' ' ')"
 [ -e $P/.seeded ] || { command cp -as /work/crucible_data/prodfiles_224/. $P/ 2>/dev/null; touch $P/.seeded; }
