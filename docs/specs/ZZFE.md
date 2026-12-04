@@ -1,10 +1,12 @@
 # ZZFE (cte::TermZZFE)
 
-Status: spec. Grade 1202-1204: exact .99, pearson ~.02.
+Status: complete. Grade (zzfe0): zzfe exact .99991 / .99988, zzfe2 .99983 / .99974 (1202 / 1203), pearson .999999.
 Source: slot 5 0xdad90, slot 7 0xdbb60. Terms zzfe, zzfe2 (one output each; window lengths differ).
 
 ## Slot 5 (snapshot; session windows)
-P = mid of the best levels (valid side alone if the other is missing; K-guarded). If [0x138] (previous P) is set:
+P = mid of the best levels (valid side alone if the other is missing; K-guarded). The stock's first snapshot pushes r = 0
+(previous P starts at P): 1203 sid 333, PM's -t is 1/sqrt 2 and 2/sqrt 3 on the first two rows after the open = rings {0, x}
+and {0, x, x}. Then, with [0x138] = previous P:
 r = P / [0x138] - 1 (snapshot return); if r is finite and |r| < DBL_MAX: push r into a ring of length N = DWORD [0x100]
 (buffer [0x108], cursor [0x120], fill [0x124]) keeping running sum r = [0x128] and sum r^2 = [0x130] (old value
 subtracted). [0x138] = P.
@@ -18,6 +20,3 @@ Reading: negative t-statistic of the last N snapshot mid returns (a short-horizo
 
 ## Open
 1. cfg key behind N for zzfe / zzfe2.
-2. About 10 rows at 09:30:06-09:30:08 where PM gives +-2/sqrt(3) (its window holds (x, x, 0): a ZERO return from a
-   repeated snapshot) while the engine's three near-equal returns give |out| in the thousands. Likely the engine skips
-   the repeated first snapshot that PM pushes as r = 0; verify and push the zero return.

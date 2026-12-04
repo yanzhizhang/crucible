@@ -97,7 +97,10 @@ struct zzfe_term {
     double s1 = 0, s2 = 0, prev = std::nan("");
     void snap(double p) {
         if (!(p > 0)) return;
-        if (!std::isnan(prev) && n > 0) {
+        // the first snapshot pushes a 0 return (prev starts at p): 1203 sid 333, PM -t = 1/sqrt 2 at 09:30:03 and 2/sqrt 3 at
+        // 09:30:06 are rings {0, x} / {0, x, x} (x = the two equal mid returns); without the 0 the second row is 2 equal values -> 25893
+        if (std::isnan(prev)) prev = p;
+        if (n > 0) {
             double x = p / prev - 1.0;
             if (std::isfinite(x)) {
                 s1 += x - r[cur];

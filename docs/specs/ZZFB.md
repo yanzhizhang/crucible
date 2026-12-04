@@ -1,6 +1,7 @@
 # ZZFB (cte::TermZZFB)
 
-Status: spec (outputs). State exact on PM's feed (1.000). Latest grade: out[0] (zzfb2.a) exact .99934 with A = 399300.SZ only.
+Status: complete. State exact on PM's feed (1.000). Grade (cb342d3): zzfb.b exact .9999 / .99995 / .99993 (1202 / 1203 / 1204);
+zzfb2.a .99995 / .99993 (1203 / 1204).
 Engine: A = 399300.SZ, B = 399905.SZ (receive clock); B enters term zzfb only, zzfb2 uses A alone; ring_export and lake_rings key index records by code AND market
 (bea2f8d, 2f0f9ba).
 Source: slot 5 0xddf40, slot 6 0xde0a0, slot 7 0xde280; vtable 0x1b1d70 (13 slots: 0 / 1 = 0x6b880 / 0x6b8b0, 2-4 =
@@ -35,15 +36,15 @@ The index inputs (399300.SZ, 399905.SZ, 000300.SH amount records) are all in the
   previous values).
 - out[0] = [0xf8] * 800 [17b8f8] / ([0x1c0] + [0x1c8]); 0 when the sum == 0 (NaN sum -> NaN).
 - out[1] = [0x128][k] * 800 / ([0x1a8][k] + [0x168][k]); 0 when the sum == 0.
-So out[0] = 800 * stock amount / (amount A + amount B); out[1] the same per bin k: the stock's share of the two index
-instruments' turnover.
+So out[0] = 800 * stock amount / (amount A + amount B) now; out[1] the same ratio from YESTERDAY's bin k. The three bin
+vectors are loadCp state (.jz zzfb.c / c3 / c5 .<k>, 711 bins: the stock's, A's and B's cumulative amount per 20 s bin on
+the receive clock); today's pushes do not reach the slots out[1] reads, and the day's bins are dumped for tomorrow. Check:
+1204, sid 600000, 800 * F_1203[k] / (c3 + c5)[k] equals PM's zzfb.b to 1e-6 at k = 0..3, 355, 356 (PM holds one value
+per bin). zzfb2 has no .jz bins.
+F / A / B take the record's value before the e > 0 test, so out[0] has a value from the first row after the open
+(A from the last index record before 09:30).
+Note: dcp_build.load_state drops every <name>.c.<digit> key as a histogram bin, zzfb.c included.
 
 ## Open
-1. The instrument names behind [0x1d0] / [0x1d8] (registry 1b7e10). out[0] is exact with A = 399300.SZ alone; summing a
-   second index of the same size would break it, so B is either not 000300.SH or never fires.
-2. out[1] (zzfb.b): PM holds one value per 20 s bin (changes at the first row at or after each 20 s edge), above zzfb2.a
-   and smoother; the engine's zzfb.b equals zzfb2.a. Ruled out: a narrower index-sampler width, an auction-excluded
-   ratio, a running mean of the per-bin ratio, per-bin increments. Next: the ctor stores of the sampler widths / counts
-   [0x140] / [0x144] / [0x180] / [0x184].
-3. zzfb2.a is 0 for the first rows at 09:30:00-09:30:06 where PM has a value: the engine drops records with e <= 0 before
-   setting F / A (PM keeps A from the open-auction record).
+1. The instrument names behind [0x1d0] / [0x1d8] (registry 1b7e10) are not read; A = 399300.SZ and B = 399905.SZ are
+   fixed by the grade (and by the .jz bins c3 / c5 equal to those indices' cumulative amounts).
