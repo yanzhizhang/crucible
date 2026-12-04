@@ -308,3 +308,10 @@ Triage:
 - shape right, numbers off (exact < .9, pearson >= .9999): 32 cols 1202 / 34 1203: zzwa.a-e, zzal.*, zzag2.*, zzpk, zzdw, zzab/2, zzaa.a/b, zzgh.b / zzgh2.b, zzow2, zzav/2, zzko, zzrb, zzbt.b, zzxu.a, zzhj, (1203) zzro.a/b, zzef/2.
 - zzfb.b: the lake rebuild drops 000300.SH (raw 1203 ring 8720 recs, lake ring 0), but zzfb2.a is exact with 399300 alone, so B = 000300.SH is unproven: registry 1b7e10 names first.
 - 1202 PROFILE: 1053 s cpu (scored rows 719 s, events 335 s); top blocks zzhi 137, zzag 57, zzbs 46, zzri 21, zzhk 14 s.
+Triage fixes (1203, relay, pushed 1b621b7): zzeu / zzeu2 .0003 -> .99949 / .99948 (sides swapped: V1 = ask qty, V2 = bid qty;
+CRUCIBLE_ZZEU_SIDE=old), zzbo.c = b - a (pearson -.983 -> +.983, exact .00009 -> .00245; zzbo.a scale still off, close .11;
+CRUCIBLE_ZZBO_C=ab), zzsa / zzsa2 .957-.976 (zzsa_pm, misses 1 float32 ulp). zzeg: the drop is ffed1b9's carry_time = hl
+(1202 .701 -> .657, 1203 .585 -> .366), waits on PM's carried-Ema restore read. zzfb.b: PM holds one value per 20 s bin, above
+zzfb2.a; ruled out on 1203 (600519 / 601318 / 300750): narrower index bins, auction-excluded ratio, running mean of the per-bin
+ratio, per-bin increments; next = ctor widths [0x140]/[0x180] + registry 1b7e10. zzfe / zzfe2 outliers: 10 rows at 34206-34208
+where PM's window holds a zero return (repeated snapshot) the engine lacks.
