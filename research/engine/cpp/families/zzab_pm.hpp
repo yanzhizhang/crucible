@@ -47,6 +47,10 @@ struct zzab_pm : family {
             terms.push_back(std::move(t));
         }
     }
+    void dump(std::string& o, const tape&) const {
+        for (const auto& t : terms)
+            if (t.load) put_ema(o, t.name + ".r", t.e);
+    }
     void seed(const std::vector<double>* row) {
         for (auto& t : terms) {
             if (!t.load) continue;

@@ -7,6 +7,7 @@
 // --sod sod.bin: start-of-day constants (research/engine/sod.py), one extra column each.
 // --rows rows.bin --cols cols.txt [--rows-window a,b]: after every snapshot with exchange second in [a, b) (default
 // 09:30:00 .. 14:57:00), one row of the cols.txt keys (one mark key per line, in order; a key the engine lacks = NaN).
+#include <unordered_set>
 #include <algorithm>
 #include <cstdlib>
 #include <array>
@@ -254,22 +255,34 @@ const std::vector<std::string>& pm_alias(const std::vector<rule>& rules) {
 }
 
 // Stock::dump, under PM's key names: the averages, then each family's own keys.
+// A decoded family that carries an Ema under a rule's name (zzpk.p, zzab2.r, zzeg.c.rEma, zzxu.p / a, zzmh.r) writes it
+// itself (put_ema): that Ema is the one its outputs use, so the rule Ema of the same name is not written.
 std::string dump(stock& st, const std::vector<rule>& rules) {
+    std::string f;
+    f.reserve(1 << 15);
+    st.fams_dump(f);
+    std::unordered_set<std::string> fam_keys;  // put() writes "key":value, -- the keys are the quoted names
+    for (std::size_t i = 0; i < f.size();) {
+        const std::size_t e = f.find('"', i + 1);
+        fam_keys.emplace(f, i + 1, e - i - 1);
+        i = f.find(',', e) + 1;
+    }
     std::string o;
     o.reserve(1 << 16);
     o += '{';
+    auto put_rule = [&](const std::string& nm, const ema& m) {
+        if (fam_keys.count(nm + ".sum")) return;
+        put(o, nm + ".sum", m.s);
+        put(o, nm + ".wgt", m.w);
+        if (m.has_t) put(o, nm + ".t", m.t);
+    };
     for (std::size_t i = 0; i < rules.size(); ++i) {
-        put(o, rules[i].name + ".sum", st.emas[i].s);
-        put(o, rules[i].name + ".wgt", st.emas[i].w);
-        if (st.emas[i].has_t) put(o, rules[i].name + ".t", st.emas[i].t);
+        put_rule(rules[i].name, st.emas[i]);
         const std::string& pm = pm_alias(rules)[i];  // a lone tagged rule is also PM's own key
-        if (!pm.empty()) {
-            put(o, pm + ".sum", st.emas[i].s);
-            put(o, pm + ".wgt", st.emas[i].w);
-            if (st.emas[i].has_t) put(o, pm + ".t", st.emas[i].t);
-        }
+        if (!pm.empty()) put_rule(pm, st.emas[i]);
     }
-    st.fams_dump(o);
+    o += f;
+    if (o.size() == 1) o += ' ';
     o.back() = '}';
     return o;
 }

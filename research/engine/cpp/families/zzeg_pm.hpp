@@ -34,6 +34,9 @@ struct zzeg_pm : family {
         const double lc = rc("zzeg.loadCp");
         load = !std::isnan(lc) && lc != 0;
     }
+    void dump(std::string& o, const tape&) const {
+        if (on && load) put_ema(o, "zzeg.c.rEma", e);
+    }
     void seed(const std::vector<double>* row) {
         if (!on || !load) return;
         const double s = seed_of(row, "zzeg.c.rEma.sum"), w = seed_of(row, "zzeg.c.rEma.wgt"), t = seed_of(row, "zzeg.c.rEma.t");

@@ -70,6 +70,14 @@ struct pm_ema {
 // (1204: zzpk 09:30 bucket .51 -> 0) wherever graded.
 inline void carry_time(pm_ema& e, double /*saved*/) { e.t = e.half; }
 
+// A decoded family's carried Ema in the day-end state, under PM's dumpCp key names <prefix>.sum / .wgt / .t (the names it seeds
+// from). main.cpp's dump() lets these win over a rule Ema of the same name.
+inline void put_ema(std::string& o, const std::string& prefix, const pm_ema& e) {
+    put(o, prefix + ".sum", e.s);
+    put(o, prefix + ".wgt", e.w);
+    if (e.has_t) put(o, prefix + ".t", e.t);
+}
+
 // First snapshot of each new slot of a fixed-count grid (the runtime's slot samplers: no update past the last slot).
 struct slot_first {
     double step = std::nan(""), count = 0;

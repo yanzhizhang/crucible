@@ -55,6 +55,9 @@ struct zzpk_pm : family {
         L = z(seed_of(row, "zzpk.low"));
         if (m != "nod") D = z(seed_of(row, "zzpk.open"));
     }
+    void dump(std::string& o, const tape&) const {
+        if (on) put_ema(o, "zzpk.p", e);
+    }
     zzpk_pm() {
         e.half = rc("zzpk.hl");
         on = !std::isnan(e.half);

@@ -72,6 +72,15 @@ struct zzxu_pm : family {
         }
     }
     static std::vector<std::string> out_names() { return {"zzxu.a", "zzxu.b"}; }
+    // day-end state under PM's key names (the seed's): the two Emas, the band, and ZZMH's carried Ema when it is on
+    void dump(std::string& o, const tape&) const {
+        put_ema(o, "zzxu.p", ep);
+        put_ema(o, "zzxu.a", er);
+        put(o, "zzxu.lower", lo_b);
+        put(o, "zzxu.upper", up_b);
+        put(o, "zzxu.dir", dir);
+        if (mh_on) put_ema(o, "zzmh.r", mh);
+    }
     // ZZMH (docs/specs/ZZMH.md, loadCp keys r.sum / r.wgt / r.t / hm): zzmh.r is PM's Ema carried from yesterday's .jz
     // (time = max(t, now), so the carry is not decayed at the open: PM has a value on the first snapshot). hm itself is
     // today's high from 09:30 (the engine's fresh hm matched PM's day-end .jz, R193), so only the average is seeded.
