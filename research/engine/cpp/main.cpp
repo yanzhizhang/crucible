@@ -411,6 +411,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : zzpk_pm::out_names()) k.push_back(nm);  // ZZPK intraday (families/zzpk_pm.hpp)
     for (const auto& nm : zzab_pm::out_names()) k.push_back(nm);  // ZZAB zzab / zzab2 (families/zzab_pm.hpp)
     for (const auto& nm : zzja::out_names()) k.push_back(nm);  // ZZJA (families/zzja.hpp)
+    for (const auto& nm : zzsa_pm::out_names()) k.push_back(nm);  // ZZSA a / b (families/zzsa_pm.hpp)
   // ZZRG / ZZZS (families/zzrg.hpp)  // ZZGH slot 7 (families/zzgh.hpp)  // ZZJX / ZZSF (families/zzjx.hpp)  // ZZYJ / ZZLK (families/zzyj.hpp): book vs ZZUG band  // ZZXU as decoded (families/zzxu_pm.hpp)  // ZZHI / ZZPP (families/zzhi.hpp): book vs ZZVC / ZZQI  // ZZAL (families/zzal.hpp): book sizes vs yesterday's profile  // book order ages (families/zzag.hpp: ZZAG, ZZAA)
     zzmh_rule = -1;  // ZZMH slot 7 (docs/specs/ZZMH.md) reads the zzmh.r average
     for (std::size_t i = 0; i < rules.size(); ++i)
@@ -583,6 +584,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     seg([&](double*& o) { o = std::get<zzpk_pm>(st.fams).outputs(o, tm); });
     seg([&](double*& o) { o = std::get<zzab_pm>(st.fams).outputs(o, tm); });
     seg([&](double*& o) { o = std::get<zzja>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzsa_pm>(st.fams).outputs(o, tm); });
     if (pl && pl->calibrating) pl->start.push_back(static_cast<std::size_t>(o - o0));  // end of the last segment
     *o++ = std::get<zzxu_pm>(st.fams).mh_out(tm);  // ZZMH from the carried PM Ema (families/zzxu_pm.hpp), not the rule
     *o++ = zzba_out(st);
@@ -785,6 +787,7 @@ int main(int argc, char** argv) {
                 std::get<zzpk_pm>(st.fams).seed(row);
                 std::get<decoded>(st.fams).seed_hj(row);
                 std::get<zzab_pm>(st.fams).seed(row);
+                std::get<zzsa_pm>(st.fams).seed(row);
                 std::get<zzeg_pm>(st.fams).seed(row);
             }
             if (auto c = chan.find(ev[ranges[r].first].sid); c != chan.end()) {

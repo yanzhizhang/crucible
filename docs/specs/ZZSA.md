@@ -52,3 +52,13 @@ fields: previous close, adj factor, ...). Decoding 0x71c70's loader or matching 
 - The 224 1130 checkpoint (.jz) holds no zzsa* key, so in production the lookup path that runs must be the "missing" one
   (find-guarded, or a different checkpoint file); confirm which before building. Plan: the empirical match against PM's
   captured zzsa.b (q = V_k / (1 + b)) together with the open-clock work.
+
+## 1203 capture back-solve (2026-12-04) -- supersedes "P = mid" and "q constant"
+Join every capture row to the latest snapshot by exchange time (zzsa_solve.ring), then:
+- high / (1 + a) == low / (1 + b) on 100% of nonzero rows (median rel. gap 2.6e-10 = float32 capture), for zzsa and zzsa2.
+  With mid or last in place of high: 0.02% / 1.7%. So a = H[k] / r - 1, b = L[k] / r - 1 with H = the day HIGH (rec+0x78)
+  and L = the day LOW (rec+0x80) binned by trading clock, and r one number per row.
+- r is NOT a per-day constant (drifts 1-2% over the day): it moves like an Ema of the last price. zzsa2's r equals zzab2's
+  implied r = last / (1 + zzab2) on 72% of rows (< 1e-6; 87% < 1e-4); zzsa's r vs zzab's: 0.4% (different hl / seed).
+- Engine: families/zzsa_pm.hpp (Ema of last with zzsa.hl, zzzl_bins of high / low with zzsa.blen; probe
+  CRUCIBLE_ZZSA_SEED=ab seeds from zzab<sfx>.r.*). Graded on 1203: see SCOREBOARD.
