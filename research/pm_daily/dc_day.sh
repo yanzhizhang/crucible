@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # day-chained PM replay: dc_day.sh <D> <prev D> <ring source: live | lake> [seed .jz; default = 224's sod/<D>.jz]
-# env: LOCK=<flock file> (default heavy.lock; give each day its own to run days in parallel -- every day starts from its own
+# env: INDEX=<Wind codes> (index records in lake rings; default = the real ring's 399300.SZ / 399905.SZ / 000300.SH: without them
+#      PM's index families (zzfb A = 399300.SZ, B = 399905.SZ) see nothing), LOCK=<flock file> (default heavy.lock; give each day its own to run days in parallel -- every day starts from its own
 #      seed .jz, so days are independent), CAPTURE=1 (same PM run also loads lgbm_capture.so -> $R/capture.bin)
 # static data = 224 prodfiles (read-only rsync, never *.json5); market data = the datayes rings only. PM dumps its end-of-day state.
 set -u
@@ -33,7 +34,7 @@ echo "sids: $(wc -l < $R/sids.txt)"
 if [ $SRC = live ]; then
   [ -s $R/rings/datayes_shares_buffer ] || flock $LK sh -c "command cp /mnt/huge/datayes_shares /mnt/huge/datayes_shares_buffer /mnt/huge/datayes_shares_order_transaction /mnt/huge/datayes_shares_order_transaction_buffer $R/rings/"
 else
-  [ -s $R/rings/datayes_shares_buffer ] || flock $LK /opt/anaconda3/envs/crucible/bin/python /work/crucible/research/engine/lake_rings.py --date $D --lake /work/tickaudit_lake --sids $R/sids.txt --out $R/rings > $R/lake_rings.log 2>&1
+  [ -s $R/rings/datayes_shares_buffer ] || flock $LK /opt/anaconda3/envs/crucible/bin/python /work/crucible/research/engine/lake_rings.py --date $D --lake /work/tickaudit_lake --sids $R/sids.txt --index ${INDEX:-399300.SZ,399905.SZ,000300.SH} --out $R/rings > $R/lake_rings.log 2>&1
 fi
 ls -la $R/rings | tail -4
 echo "== run $(date +%T)"; cd $R/exec && command rm -f alpha.parquet $R/dump_end.jz $R/open.trace
