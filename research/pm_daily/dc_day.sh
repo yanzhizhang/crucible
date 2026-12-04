@@ -14,6 +14,9 @@ echo "cfg: $(grep -o '"date"[^,]*' $C | head -1) | $(grep -o '"dumpCpFile"[^,]*'
 sed -i "s#/mnt/huge/#$R/rings/#g" $R/exec/config/BTE_MD.xml; echo "BTE rings: $(grep -o "$R/rings/[A-Za-z_]*" $R/exec/config/BTE_MD.xml | sort -u | tr '\n' ' ')"
 [ -e $P/.seeded ] || { command cp -as /work/crucible_data/prodfiles_224/. $P/ 2>/dev/null; touch $P/.seeded; }
 [ -e $P/models ] || command cp -a /work/pmrun/20261203/prodfiles/models $P/models
+MM=${D:0:6}  # PM loads tk5m/<YYYYMM of D>; the 1203 copy holds 202612 only. Months are links (202611 -> 202609): copy the target
+[ -e $P/models/tk5m/$MM/lgb ] || { command rm -rf $P/models/tk5m/$MM; command cp -aL /work/crucible_data/prod_models/tk5m/$MM $P/models/tk5m/$MM; }
+echo "models: $(ls $P/models/tk5m | tr '\n' ' ')"
 ssh -o BatchMode=yes $H "cd /tmp/data/prodfiles && find -L . \( -path \"*$D*\" -o -path \"*$P1*\" \) -type f ! -name '*.json5' 2>/dev/null" | sed 's#^\./##' > $R/dated_list.txt
 echo "dated files: $(wc -l < $R/dated_list.txt)"
 flock /work/locks/heavy.lock rsync -aLR --timeout=900 --ignore-missing-args --exclude='*.json5' -e "ssh -o BatchMode=yes" --files-from=$R/dated_list.txt $H:/tmp/data/prodfiles/ $P/ > $R/dated_rsync.log 2>&1; echo "rsync rc=$?"
