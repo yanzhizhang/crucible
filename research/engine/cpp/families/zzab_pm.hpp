@@ -1,7 +1,8 @@
 // ZZAB terms zzab / zzab2 (docs/specs/ZZAB.md; vtable 0x1b1530, slots 5 0xc3400 / 7 0xc3610 / 12 0xc3720, read on screen
 // 2026-12-04):
-//   slot 5 (stock snapshot, session window, trading clock e > 0 unless byte [0x170]): px = the runtime price (mid / side /
-//     snapshot price, decoded::px_of); NaN -> skip. Ema@0xf8.push(e, px) (weight [0x108], sum [0x110]);
+//   slot 5 (stock snapshot, session window, trading clock e > 0 unless byte [0x170]): px = the snapshot's LAST price
+//     (rec+0x60; 1203 capture back-solve zzab_solve.py: PM's implied Ema r = last / (1 + out) is smooth, with mid it is not,
+//     and a stock whose last never moved reads 2.2e-16); NaN / 0 -> skip. Probe CRUCIBLE_ZZAB_PX=mid keeps decoded::px_of. Ema@0xf8.push(e, px) (weight [0x108], sum [0x110]);
 //     sampler@0x130.push(e, px) (0x133d50: width DWORD [0x130] = blen, count DWORD [0x134], vector [0x158]).
 //   slot 7: e <= 0 -> 0; r = sum / weight (0 when weight == 0); r <= 0 (or NaN) -> 0; else B[k] / r - 1 (17aa40 = 1.0),
 //     k = floor(e / blen), B[k] = NaN (17aa20) outside [0, count).
@@ -10,6 +11,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -58,8 +60,9 @@ struct zzab_pm : family {
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (terms.empty() || !outs::in_window(lsod) || !(t > 0)) return;
-        const double px = decoded::px_of(tp);
-        if (std::isnan(px)) return;
+        static const bool mid = [] { const char* e = std::getenv("CRUCIBLE_ZZAB_PX"); return e && std::string(e) == "mid"; }();
+        const double px = mid ? decoded::px_of(tp) : tp.snap_px;
+        if (!(px > 0)) return;
         for (auto& tm : terms) {
             tm.e.update(t, px);
             tm.b.push(t, px);
