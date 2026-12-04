@@ -50,6 +50,7 @@ Scripts: research/pm_daily/{dc_day.sh, ev_day.sh, ev_ring.py, cmp_jz.py} -> /wor
 CED inputs (CEDxr4d) started as the user's files and PM may have converted them: always use PM's copies as opened, and when a CED-fed family (ZZZL / ZZWA / ZZJA / ZZPE / ZZEL) disagrees, check PM's conversion before the formula.
 Sources of statics / answers: 224 prodfiles and 2.23's prod tree (read-only; PM's working host, it also holds p1_intrading_dcp).
 
+0. Code: every file of 97's research/engine tree md5-matches the commit the run claims (12-04: three stale files made two runs use the old zzbo.c sign and zzfb matching).
 1. cfg date (string) == ring day; mirror kind (plain / shifted) and why.
 2. realpath + md5 of every input in section 2 that PM opened (strace open + openat), and no <D>-named file with an mtime
    after D 09:15.
