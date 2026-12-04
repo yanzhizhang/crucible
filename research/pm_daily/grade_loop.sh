@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# grade loop: gl.sh <tag> [day ...]  -- engine on every day of /work/gradeloop/days.tsv (or the given days) in parallel at the installed
+# tree, grade vs PM's capture, state vs the answer .jz; then gl_cmp.py: per-day totals, columns whose exact moved > 1e-3 vs the
+# previous tag, state grade per term. days.tsv: D <tab> input (--rings a,b | --events-from dir) <tab> sod-prod dir <tab> seed .jz <tab>
+# capture.bin <tab> alpha.parquet <tab> answer .jz (or -)
+set -u; PY=/opt/anaconda3/envs/crucible/bin/python; W=/work/crucible_data; G=/work/gradeloop; T=$1; shift; mkdir -p $G/$T; cd /work/crucible
+want=" $* "; echo "== $T $(date +%T) | tree md5 $(find research/engine/cpp -name '*.?pp' -type f | sort | xargs cat | md5sum | cut -c1-12)"
+one() {
+  local D=$1 IN=$2 SP=$3 U=$4 CAP=$5 AL=$6 ANS=$7 O=$G/$T/$1; rm -rf $O; mkdir -p $O
+  env CRUCIBLE_UNHOLD=1 CRUCIBLE_RUNTIME_CONSTS=$W/private/runtime_consts.tsv $PY research/engine/run_cpp.py --date $D --universe pm:$U --prev $U \
+    $IN --lake /work/tickaudit_lake --sod-prod $SP --matrix $W/prod_models/lgb_fn_v1_209_cte.csv --out $O --work $O/work --threads 16 \
+    --write-matrix > $O/engine.log 2>&1; local e=$?; rm -rf $O/work
+  $PY research/pm_capture/grade.py --capture $CAP --alpha $AL --matrix $O/matrix_$D.parquet --date $D --out $O/grade > $O/grade.log 2>&1; local g=$?
+  local s=-; if [ "$ANS" != - ] && [ -s "$ANS" ]; then $PY research/engine/eng_vs_jz.py --engine $O/engine_$D.json.gz --jz $ANS --tsv $O/state.tsv > $O/state.log 2>&1; s=$?; fi
+  echo "$D engine rc=$e grade rc=$g state rc=$s"; rm -f $O/engine_$D.json.gz.keep
+}
+first=1
+while IFS=$'\t' read -r D IN SP U CAP AL ANS; do
+  case "$D" in \#*|"") continue;; esac; [ "$want" = "  " ] || [[ "$want" == *" $D "* ]] || continue
+  if [ $first = 1 ]; then one "$D" "$IN" "$SP" "$U" "$CAP" "$AL" "$ANS"; first=0; else one "$D" "$IN" "$SP" "$U" "$CAP" "$AL" "$ANS" & sleep 3; fi
+done < $G/days.tsv; wait
+$PY /work/crucible/research/pm_daily/grade_loop_cmp.py $G $T | tee $G/$T/summary.txt; echo GL_DONE $T $(date +%T)
