@@ -20,11 +20,21 @@ exchange_time or update_time. Check: 1204 real rings, PM's dumped Ema .t (zzba.p
 equals the last in-window MD record's timestamp_s + ns (trade keys: the last trade's localtime) to 1e-6 on 000001 / 000002 / 300750 /
 600000 / 600036; the exchange clocks are whole seconds and differ.
 
-Replays at night miss PM's start-of-day reset. In a replay (dc_day, cp1204: real 1204 rings, run 01:47) PM's dumped day-level keys keep
+Day-level keys carry across days in every PM replay. In a replay (dc_day, cp1204: real 1204 rings) PM's dumped day-level keys keep
 yesterday's value: zzqj.v / tpv and zzvm.c.v / tpv = seed + today; zzpk / zzvx / zzxu high, zzmh.hm = max(seed, today); their lows =
 min(seed, today); zzpk.open = the seed's; zzfb.c5 = the seed's bins unchanged (1.000 of 300 stocks each; zzeg.c.high / low .997).
-224's live file shows the reset (its end-of-1203 zzqj.v equals the engine's today-only 1203 volume). The trigger is not in the rings
-(same rings in both runs); not read yet. Engine-vs-replay state compares exclude these keys; the engine follows live (reset).
+The end-of-day .jz on 224 (p1_intrading_dcp/<D>.jz, written ~19:30 by the upstream job, PM_DAILY_PIPELINE S9) shows day-level
+keys of D only (its end-of-1203 zzqj.v equals the engine's today-only 1203 volume).
+Nothing in PM's code resets them at a day change:
+- The policy's OnSwitchTradingDay / OnEndTradingDay (policy vtable 1b57c8 +0x78 / +0x80) are the shared empty stub 0x8c440.
+  qtapi's PolicyThreadProc handles message 500 (IPolicy::SwitchTradingDay) by writing IGlobal::g_TradingDay, calling
+  SwitchTradingDayToTraders and then that stub.
+- g_TradingDay is set only by an account login (policyserver CPolicyServer::Load -> CAcctCenter::Load; the BTE mock account
+  writes strftime(localtime(time()))). policyserver.xml has no account, hence "[ERR] Failed to initialize trading day! []";
+  libCtePolicyBTE never reads g_TradingDay (it fills YYYYMMDD in paths from cfg "date").
+- The policy's time / localtime / strftime / clock_gettime calls are quill logging (file names, timestamps, rdtsc calibration).
+So the reset in 224's .jz comes from how the upstream job runs (seed or cfg), which is not visible. Engine-vs-replay state
+compares exclude these keys.
 
 ## Start-of-day tables / constants
 | class | input | source path | engine | on 97 |
