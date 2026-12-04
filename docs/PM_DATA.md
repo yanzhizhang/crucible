@@ -89,7 +89,7 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
   13:05 .. 15:00); bars are right-closed and labelled by their end.
 - Each cell is the median over the last 22 trading days, D included, of a per-(stock, bar) daily value. N is even, so
   the median is the mean of the two middle values.
-- Daily values checked against PM (`research/pm_factors/basics.py --convention pm`, scored by `window_probe.py`).
+- Daily values were checked against PM cell by cell.
   SSE ticks are timed by spider_ts - 25 ms, SZSE ticks by exchange time; the opening auction is left out of trade
   flows. Flows come from the trade stream, not from snapshot differences.
 

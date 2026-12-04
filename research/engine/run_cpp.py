@@ -8,7 +8,7 @@ into ``<work>/<date>/``, build ``cpp/build/engine`` if it is missing or older th
 
 ``--marks five`` (or a comma list of trading-clock seconds) also writes the state as of each 5-minute mark (09:35 ... 14:55,
 every event received by the mark applied) to ``<out>/marks_<date>.parquet``: one row per (sid, mark), each rule as
-``<name>.sum`` with ``<name>.wgt`` = 1, the running scalars, and event counts since 09:30 -- ``ic_score``'s state input.
+``<name>.sum`` with ``<name>.wgt`` = 1, the running scalars, and event counts since 09:30.
 
 ``--rings <L2 data file>,<L3 data file>`` reads the day's events straight from the MDGateway DataYes shm rings PM's runtime
 replays (97: /mnt/huge/datayes_shares_buffer,/mnt/huge/datayes_shares_order_transaction_buffer; ring_export, the same event
@@ -57,7 +57,7 @@ FIVE = np.arange(300.0, 14101.0, 300.0)  # trading-clock seconds 09:35 ... 14:55
 
 
 def mark_grid(spec: str) -> np.ndarray:
-    """'five', 'rand:N[:seed]' (N random trading-clock seconds in (0, 13800), the same list as ic_score.mark_grid) or a comma list."""
+    """'five', 'rand:N[:seed]' (N random trading-clock seconds in (0, 13800), the same list as dcp_build.mark_grid) or a comma list."""
     if spec == "five":
         return FIVE
     if spec.startswith("rand:"):

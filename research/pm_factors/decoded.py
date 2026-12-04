@@ -1,4 +1,4 @@
-r"""Features decoded from the runtime's value slots (11-26/27), as extra ic_score candidates.
+r"""Features decoded from the runtime's value slots (11-26/27).
 
 From the engine's state at the marks (gen.dz_*):
   dz_eg = channel mid / its 300 s average  (ZZEG slot 7: [+0x138] = (hi + lo) / 2 over the EMA's mean)

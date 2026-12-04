@@ -1,7 +1,7 @@
 r"""Stage 4: rebuild PM's day-end state fields from our ticks, and score them key by key against PM.
 
-Every rule here was confirmed on 9 trade days (0429, 0922-0930, 1008, 1009) by ``diag_dcp*`` /
-``dcp_multiday`` and earlier runs of this script (docs/PM_DATA.md, "day-end state"). PM's live
+Every rule here was confirmed on 9 trade days (0429, 0922-0930, 1008, 1009) by ``dcp_multiday``
+and earlier runs of this script (docs/PM_DATA.md, "day-end state"). PM's live
 process loses SSE trades (SZSE is complete), so keys are scored per exchange and SZSE is the
 reference.
 
@@ -40,6 +40,7 @@ import warnings
 from pathlib import Path
 
 import duckdb
+import numpy as np
 import polars as pl
 
 warnings.filterwarnings("ignore", message="Sortedness of columns")
@@ -54,6 +55,66 @@ CLOCK_TOL = 0.01  # seconds; PM's receive clock differs from ours by a few ms
 def tc(s: str) -> str:
     """Trading clock: seconds since 09:30 with the lunch break removed."""
     return f"CASE WHEN {s} <= 41400 THEN {s} - 34200 WHEN {s} < 46800 THEN 7200 ELSE {s} - 46800 + 7200 END"
+
+
+def mark_grid(spec: str) -> np.ndarray:
+    """'five' = the 5-minute marks; 'rand:N[:seed]' = N random trading-clock seconds in (0, 13800) (the same list in
+    ``run_cpp.py``): PM scores at every snapshot, so mid-bar times sample its training distribution; else a comma list.
+    """
+    if spec == "five":
+        return np.arange(300.0, 13801.0, 300.0)
+    if spec.startswith("rand:"):
+        n, *seed = (int(x) for x in spec[5:].split(":"))
+        return np.sort(np.random.default_rng(seed[0] if seed else 0).choice(np.arange(1, 13800), n, replace=False)).astype(float)
+    return np.array([float(x) for x in spec.split(",")])
+
+
+INDEXES = {"hs300": (300, 3553), "zz500": (905, 3553), "zz1000": (852, 3553), "sh": (1, 3553), "sz": (399001, 3554)}
+
+
+def index_series(con: duckdb.DuckDBPyConnection, date: int, stop: float) -> dict[str, tuple[np.ndarray, np.ndarray, float]]:
+    """Index snapshots received by the stop: name -> (trading-clock local time, log level, log previous close); {} without raw_index."""
+    want = " OR ".join(f"(symbol_id = {c} AND market_id = {m})" for c, m in INDEXES.values())
+    try:
+        df = con.sql(f"""SELECT symbol_id, market_id, {tc(LSOD)} AS t_local, last_price::DOUBLE AS lp, pre_close_price::DOUBLE AS pc
+            FROM raw_index WHERE date = {date} AND ({want}) AND {LSOD} <= {stop} AND last_price > 0 ORDER BY spider_ts""").pl()
+    except duckdb.Error:
+        return {}
+    out = {}
+    for name, (c, m) in INDEXES.items():
+        g = df.filter((pl.col("symbol_id") == c) & (pl.col("market_id") == m))
+        pc = g.filter(pl.col("pc") > 0)["pc"]
+        if g.height > 2 and pc.len():
+            out[name] = (g["t_local"].to_numpy().astype(float), np.log(g["lp"].to_numpy()), float(np.log(pc[0])))
+    return out
+
+
+def pm_daily(root: Path, d: str, sids: list[int], rule: str = "before", pick: str | None = None) -> pl.DataFrame | None:
+    """PM's own morning inputs for day d (/tmp/s/stsfile): stats/sod msr / mb / vr, index weights (SH50 HS300 A500 ZZ500
+    ZZ1000 ZZ2000) and the exchange dummies. Which file: ``pick`` (a day, e.g. the one 224's log shows it loaded) -> the latest
+    on or before it; else rule ``before`` = the latest before d, ``on`` = the latest on or before d."""
+    import xarray as xr
+
+    def latest(sub: str, prefix: str = "") -> Path | None:
+        lim = pick or d
+        ok = (lambda x: x <= lim) if (pick or rule == "on") else (lambda x: x < lim)
+        fs = sorted(p for p in (root / sub).glob(f"{prefix}2*.xr") if ok(p.stem.removeprefix(prefix)))
+        return fs[-1] if fs else None
+
+    out = pl.DataFrame({"sid": sids}, schema={"sid": pl.Int64})
+    found = False
+    for sub, prefix, tag in (("stats/sod", "", "pm"), ("index", "index-", "pmw"), ("ex", "ex-", "pmx")):
+        f = latest(sub, prefix)
+        if f is None:
+            continue
+        print(f"{d}: stsfile {sub}/{f.name}")
+        with xr.open_dataset(f) as ds:
+            x = ds["x"].squeeze(drop=True)
+            cols = {f"{tag}.{v}": x.sel(V=v).values.astype(float) for v in ds["V"].values}
+            t = pl.DataFrame({"sid": np.array([int(v) for v in ds["S"].values], np.int64), **cols})
+        out = out.join(t, on="sid", how="left")
+        found = True
+    return out if found else None
 
 
 def build(con: duckdb.DuckDBPyConnection, date: int, sids: list[int], stop_sod: float) -> pl.DataFrame:

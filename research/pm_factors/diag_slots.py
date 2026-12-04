@@ -1,6 +1,6 @@
 r"""Stage 4g: PM's per-slot profiles (``<p>.c.<bin>``) as today's intraday time grids, against our ticks.
 
-``diag_profile`` showed the bin counts divide the 14220 s continuous session (09:30-11:30,
+The bin counts divide the 14220 s continuous session (09:30-11:30,
 13:00-14:57) exactly: zzhj 474 = 30 s, zzfb 711 = 20 s, zzgh / zzjb 948 = 15 s, zzgh2 / zzjb2
 1422 = 10 s. Slot k covers trading-clock seconds [k L, (k + 1) L). Tested here:
 

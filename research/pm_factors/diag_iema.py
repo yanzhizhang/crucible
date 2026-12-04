@@ -1,6 +1,6 @@
 r"""Stage 4c: fit PM's day-end weighted averages (``<p>.sum / .wgt / .t``) as intraday EMAs.
 
-``diag_ema`` showed the day-end ``wgt`` does not depend on the previous day's (one-day recursion
+The day-end ``wgt`` does not depend on the previous day's (one-day recursion
 fits nothing), and each prefix's ``.t`` is the fast (snapshot) or slow (trade) clock. So each
 average is fitted as an EMA over that day's updates:
 

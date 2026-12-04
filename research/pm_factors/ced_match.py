@@ -173,7 +173,6 @@ def main() -> None:
             import dcp_ema as E
             import duckdb
             import feature_intraday as FI
-            import ic_score as IC
             con = con or duckdb.connect(str(B.CATALOG), read_only=True)
             tz = pm.filter(pl.col("key") == "zzba.p.t")["pm"].max()
             stop = (tz + 34200 if tz <= 7200 else tz - 7200 + 46800) + 0.005
@@ -183,7 +182,7 @@ def main() -> None:
             per_mark: dict[str, list[np.ndarray]] = {}
             order = [s for s in sids if s in slow and s in base]
             for s in order:
-                built = FI.rebuild(None, slow[s], IC.MARKS)
+                built = FI.rebuild(None, slow[s], B.mark_grid("five"))
                 b = base[s]
                 with np.errstate(divide="ignore", invalid="ignore"):
                     vals = {"amt_adv20": built["zzqj.tpv"] / b["adv20"], "vol_avg20": built["zzqj.v"] / b["avgvol20"],

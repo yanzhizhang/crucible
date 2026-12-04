@@ -128,7 +128,7 @@ def main() -> None:
     ap.add_argument("--rows", type=Path, required=True)
     ap.add_argument("--date", type=int, required=True)
     ap.add_argument("--feature-csv", type=Path, default=Path("/work/crucible_data/prod_models/lgb_fn_v1_209_cte.csv"))
-    ap.add_argument("--gain", type=Path, help="'col<TAB>gain' per column (gain_share output) for the coverage report")
+    ap.add_argument("--gain", type=Path, help="'col<TAB>gain' per column (the model's split-gain share) for the coverage report")
     ap.add_argument("--out", type=Path, default=Path("data/engine"))
     a = ap.parse_args()
     build(a.rows, a.date, feature_names(a.feature_csv), a.out, a.gain)

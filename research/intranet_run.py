@@ -25,10 +25,7 @@ Steps (``--only`` / ``--skip`` take these names):
 ``export``     every PM ``samplerS.nc`` / ``sampler*.nc`` / ``samplerR.parquet`` /
                ``1min_src`` file -> long parquet (``compare_pm.py --export``); prints dims
 ``bars``       ``research/build_bars_from_l2.py`` for each date
-``sampler_r``  our samplerR, all variants, for each date and the session before it
-``candidates`` ``research/pm_factors/candidates.py`` for each date
-``compare``    samplerR vs PM (per variant), 1-minute bars vs ``1min_src`` (root and p1..p10),
-               ``rank_candidates.py`` per family with candidates
+``compare``    1-minute bars vs ``1min_src`` (root and p1..p10)
 ``bundle``     ``data/intranet_run/<ts>.tar.gz``: logs, reports, the step table -- **no PM
                data** (the exports stay on the intranet; reports hold match statistics and at
                most five sample rows per column)
@@ -53,13 +50,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("CRUCIBLE_DATA", "/work/crucible_data"))
 PY = sys.executable
-STEPS = ("calendar", "preflight", "inventory", "models", "decode", "catalog", "ced", "export", "bars",
-         "sampler_r", "candidates", "compare", "bundle")
+STEPS = ("calendar", "preflight", "inventory", "models", "decode", "catalog", "ced", "export", "bars", "compare", "bundle")
 CAL_CACHE = DATA / "store" / "ced" / "calendar" / "exchange=SSE.parquet"
 DB_ENV = ("CRUCIBLE_WIND_URL", "CRUCIBLE_JY_URL", "CRUCIBLE_ZY_URL")
-CANDIDATE_FAMILIES = ("ZZUG", "ZZDS", "ZZQI", "ZZVC", "ZZHL", "ZZMS", "ZZGW", "ZZXC", "ZZTS", "ZZQO",
-                      "ZZWA", "ZZAL", "ZZSQ", "ZZCR")  # families research/pm_factors/candidates.py builds
-SAMPLER_R_VARIANTS = ("order_all", "order_cont", "trade_all")
 
 
 class Runner:
@@ -238,31 +231,14 @@ def main() -> None:
     if "ced" in steps and trade_days:
         r.run("ced", "all_hist", ["research/run_ced.py", "all-hist", "--start", a.ced_start or trade_days[0],
                                   "--end", trade_days[-1]], timeout=12 * 3600)
-    exported: list[Path] = sorted(export_dir.glob("*.parquet"))
     if "export" in steps:
-        exported = exports(r, a.prod, export_dir)
+        exports(r, a.prod, export_dir)
     have_raw = [d for d in trade_days if all(raw_present(d).values())]
     if "bars" in steps:
         for d in have_raw:
             r.run("bars", d, ["research/build_bars_from_l2.py", "--date", d])
-    if "sampler_r" in steps and have_raw:
-        r.run("sampler_r", "all", ["research/pm_factors/sampler_r.py", "--dates", ",".join(have_raw)])
-    if "candidates" in steps and have_raw:
-        r.run("candidates", "all", ["research/pm_factors/candidates.py", "--dates", ",".join(have_raw)])
     if "compare" in steps:
         rep = out / "reports"
-        sr = DATA / "store" / "pm_factors" / "sampler_r"
-        for f in sorted(a.prod.glob("hstats/**/samplerR.parquet")):
-            day = f.parent.name
-            ours_day = prev_session(day) if "/sod/" in f.as_posix() else day
-            fam = f.parent.parent.name
-            tag = "sod" if "/sod/" in f.as_posix() else "plain"
-            for v in SAMPLER_R_VARIANTS:
-                ours = sr / f"variant={v}" / f"date={ours_day}" / "samplerR.parquet"
-                if ours.exists():
-                    r.run("compare", f"samplerR_{fam}_{tag}_{day}_{v}",
-                          ["research/compare_pm.py", "--pm", str(f), "--ours", str(ours), "--keys", "sid",
-                           "--atol", "0.5", "--out", str(rep / "stage3" / f"{fam}_{tag}_{day}_{v}.parquet")])
         for f in sorted({*a.prod.glob("1min_src/*.nc"), *a.prod.glob("1min_src/p*/*.nc")}):
             day = f.stem
             ours = DATA / "store" / "bars" / "1min" / f"date={day}" / "part.parquet"
@@ -272,12 +248,6 @@ def main() -> None:
                 r.run("compare", f"bars_{tag}_{day}",
                       ["research/compare_pm.py", "--pm", str(f), "--ours", str(ours), "--keys", "symbol,ts",
                        "--out", str(rep / "stage2" / f"1min_src_{tag}_{day}.parquet")])
-        for f in exported:
-            fam = next((p for p in f.stem.split("__") if p in CANDIDATE_FAMILIES), None)
-            if fam and "samplerS" in f.stem:
-                r.run("compare", f"rank_{f.stem}",
-                      ["research/pm_factors/rank_candidates.py", "--family", fam, "--pm", str(f),
-                       "--out", str(rep / "stage4" / f"{f.stem}.parquet")])
     (out / "steps.json").write_text(json.dumps(r.table, indent=1, default=str))
     bad = [t for t in r.table if t.get("ok") is False]
     print(f"\n{len(r.table)} steps, {len(bad)} with problems:")

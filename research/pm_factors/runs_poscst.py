@@ -33,7 +33,7 @@ def main() -> None:
     ap.add_argument("--dates", required=True)
     ap.add_argument("--sts", type=Path, default=Path("/work/crucible_data/pm_stsfile"))
     a = ap.parse_args()
-    from ic_score import pm_daily
+    from dcp_build import pm_daily
     c = pl.col
     for d in [x for x in a.dates.split(",") if x]:
         f = a.orders / f"date={d}" / "decisions.parquet"

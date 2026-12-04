@@ -177,7 +177,7 @@ def main() -> None:
 
     try:  # 2 lthr
         import polars as pl
-        from ic_score import pm_daily
+        from dcp_build import pm_daily
 
         msr = dict(pm_daily(a.sts, a.date, sorted({r["sid"] for r in rows}), "on").select("sid", "pm.msr").iter_rows())
         aft = [r for r in rows if r["dec"] and r["sod"] >= 46800 and r["lthr"] != 0 and msr.get(r["sid"]) is not None]

@@ -27,7 +27,7 @@ def main() -> None:
     ap.add_argument("--date", required=True)
     ap.add_argument("--sts", type=Path, default=Path("/work/crucible_data/pm_stsfile"))
     a = ap.parse_args()
-    from ic_score import pm_daily
+    from dcp_build import pm_daily
     c = pl.col
     t = pl.read_parquet(a.orders / f"date={a.date}" / "decisions.parquet").with_columns(
         c("sid").cast(pl.Int64), *[c(k).cast(pl.Float64) for k in ("ev_poscst", "ev_mp", "ev_cpos", "ev_asq")]).sort("src_epoch")

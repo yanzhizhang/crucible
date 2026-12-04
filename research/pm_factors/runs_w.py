@@ -38,7 +38,7 @@ def main() -> None:
     ap.add_argument("--date", required=True)
     ap.add_argument("--sts", type=Path, default=Path("/work/crucible_data/sts_224"))
     a = ap.parse_args()
-    from ic_score import pm_daily
+    from dcp_build import pm_daily
     c = pl.col
     d = pl.read_parquet(a.orders / f"date={a.date}" / "decisions.parquet").with_columns(c("sid").cast(pl.Int64), c("src_epoch").cast(pl.Int64)).drop_nulls(["src_epoch", "lthr", "ev_vpen"])
     d = d.with_columns(((c("src_epoch") / 1e9 + 28800) % 86400).alias("sod"), c("lthr").cast(pl.Float64), c("ev_vpen").cast(pl.Float64))

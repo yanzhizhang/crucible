@@ -13,7 +13,7 @@ Examples::
         --ours /work/crucible_data/store/bars/1min/date=20260430/part.parquet \\
         --keys symbol,ts --out data/reports/stage2/1min_src_root.parquet
 
-    # dump a PM file to long parquet (samplerS -> pm_factors/rank_candidates.py)
+    # dump a PM file to long parquet
     python research/compare_pm.py --pm /work/prod/hstats/sod/HS300/ZZUG/20260430/samplerS.nc \\
         --export data/pm_export/ZZUG_sod_20260430.parquet
 
@@ -106,7 +106,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--pm", type=Path, required=True)
     ap.add_argument("--export", type=Path,
-                    help="only write the PM file as a long parquet (for pm_factors/rank_candidates.py)")
+                    help="only write the PM file as a long parquet")
     ap.add_argument("--ours", type=Path)
     ap.add_argument("--keys", help="comma-separated key columns (PM names)")
     ap.add_argument("--map", default="", help="ours=pm renames, comma-separated")

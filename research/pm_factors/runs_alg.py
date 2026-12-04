@@ -83,7 +83,7 @@ def main() -> None:
     print(f"   after 13:00: -lthr / w - cr (the implied msr) q1/10/50/90/99 {q(implied[aft])}; distinct values per stock (median) "
           f"{pl.DataFrame({'sid': d['sid'].to_numpy()[aft], 'v': np.round(implied[aft], 12)}).group_by('sid').agg(pl.col('v').n_unique())['v'].median():.0f}")
     try:
-        from ic_score import pm_daily
+        from dcp_build import pm_daily
         pdv = pm_daily(a.sts, a.date, sorted(set(d["sid"].to_list())), "on")
         msr = d.select("sid").join(pdv.select("sid", "pm.msr", "pm.mb", "pm.vr"), on="sid", how="left")
         for k in ("pm.msr", "pm.mb", "pm.vr"):

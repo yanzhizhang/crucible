@@ -4,19 +4,17 @@
 #  dec    HEAVY, alone (96 workers): 224's own feed 20261120 (tdf_224) -> s224_raw + catalog_s224; the DataYesSharesL2
 #         packages of 20261117 / 20261119 / 20261120 that are on 97 and not decoded yet -> dysl2_raw + catalog_dysl2
 #         (1117 is the missing day behind the zzeg channel on 1118).
-#  score  ~15-30 min per day, moderate: r177.sh on the s224 feed for 20261119 and 20261120 (builds pm_signals from the
-#         pulled chrono logs first), then r99.sh on dysl2 for the same days where dysl2 has them.
 #  state  ~3 min: the engine's day-end state against PM's .jz for 20261118 / 19 / 20, on each feed (s224, dysl2): every
 #         key below 0.99 at 1e-4, and the zzvx / zzeg / zzxu rows. PM's own feed is neither, so this shows which of our
 #         two feeds reproduces PM's state better, and whether zzvx stays at 1.0 on new days.
-#   bash research/r187.sh dec 2>&1 | tee data/reports/r187_dec.txt       (then score, state; state needs dec only)
+#   bash research/r187.sh dec 2>&1 | tee data/reports/r187_dec.txt       (then state)
 set -u
 cd /work/crucible
 DATA=/work/crucible_data
 SP=$DATA/seed_probe/HS300
 DY=${DY:-/mnt/TickDataRepo/DataYesSharesL2}
 say() { echo "[$(date +%T)] $*"; }
-case "${1:?dec|score|state}" in
+case "${1:?dec|state}" in
 dec)
   say "s224 20261120"
   if [ -d $DATA/s224_raw/kind=quotation/date=20261120 ]; then echo "  already decoded"; else
@@ -33,10 +31,6 @@ dec)
   for S in s224 dysl2; do
     CRUCIBLE_SOURCE=$S python -c "import sys; sys.path.insert(0,'research/pm_factors'); import duckdb, dcp_build as B; c=duckdb.connect(str(B.CATALOG), read_only=True); print('  $S quotes per day:', c.sql('SELECT date, count(*), count(DISTINCT symbol_id) FROM raw_quotation WHERE date >= 20261117 GROUP BY 1 ORDER BY 1').fetchall())" 2>&1 | tail -1 | cut -c1-260
   done ;;
-score)
-  DAYS="20261119 20261120" bash research/r177.sh 2>&1 | cut -c1-230
-  say "dysl2 for the same days"
-  DAYS="20261119 20261120" bash research/r99.sh 2>&1 | cut -c1-230 ;;
 state)
   O=data/reports/r187; mkdir -p $O
   for D in 20261118 20261119 20261120; do

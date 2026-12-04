@@ -66,7 +66,7 @@ def columns(con: duckdb.DuckDBPyConnection, view: str) -> set[str]:
 
 
 def _book_sql(have: set[str]) -> tuple[str, str, str]:
-    """Extra snapshot columns for ``lit_factors`` (inner select, outer select, excluded helpers), each only when the view has it:
+    """Extra snapshot columns (inner select, outer select, excluded helpers), each only when the view has it:
     5- and 10-level depth-weighted bid / ask price, level-5 / level-10 prices, 10-level depth, the up / down limit, and the level 2-5 and 6-10 order-flow events (Cont)."""
     inner, outer = [], []
     if {"bid_px", "bid_vol", "ask_px", "ask_vol"} <= have:
@@ -97,7 +97,7 @@ def _book_sql(have: set[str]) -> tuple[str, str, str]:
 
 def load(con: duckdb.DuckDBPyConnection, date: int, sids: list[int], stop: float, extra: bool = False) -> dict[str, pl.DataFrame]:
     """Snapshots and trades received by the stop, with both clocks and the fields the values need; ``extra`` adds the
-    deeper-book / limit / aggressor-order columns ``lit_factors`` reads (only those the catalog has)."""
+    deeper-book / limit / aggressor-order columns (only those the catalog has)."""
     S, L = B.SOD, B.LSOD
     con.register("want", pl.DataFrame({"sid": sids}))
     inner, outer, drop = _book_sql(columns(con, "raw_quotation")) if extra else ("", "", "")

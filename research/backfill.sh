@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Backfill tick history on 97: decode -> catalog -> basics, day by day. Serves both lines: samplerS windows longer than
-# 20 days (window_match) and a longer training history (strategy).
+# Backfill tick history on 97: decode -> catalog, day by day (a longer tick history for every later step).
 #
 # ARCH (default /data/feitu) may hold either layout, per day:
 #   <ARCH>/YYYYMMDD/v3_<kind>_YYYY_MM_DD_<SH|SZ>.zst        TickRepository archive (2.23), one file per stream / exchange
@@ -10,7 +9,7 @@
 #   CPUS=16 bash research/backfill.sh 20260901 20261009 2>&1 | tee data/reports/backfill.txt
 #
 # Every day is decoded again and overwritten (FORCE=0 skips days already on disk). KINDS (default order,transaction,quotation) picks the streams:
-#   KINDS=index CPUS=32 bash research/backfill.sh 20261020 20261027   # index snapshots only, no basics rebuild
+#   KINDS=index CPUS=32 bash research/backfill.sh 20261020 20261027   # index snapshots only
 set -u
 FROM=${1:?first day YYYYMMDD}; TO=${2:?last day YYYYMMDD}
 CPUS=${CPUS:-256}
@@ -60,10 +59,3 @@ fi
 
 echo "### catalog"
 run research/catalog.py > data/reports/backfill_catalog.txt 2>&1 || tail -3 data/reports/backfill_catalog.txt
-
-echo "### basics (universe = PM's ZZCR samplerR of the latest earlier PM day; days without one use the CED index members)"
-list=$(echo $done_days | tr ' ' '\n' | grep . | paste -sd,)
-[ "$KINDS" = order,transaction,quotation ] || { echo "KINDS=$KINDS: basics skipped"; list=""; }
-[ -z "$list" ] || run research/pm_factors/basics.py --dates $list --thr-dir /data/prod/hstats/HS300/ZZCR --workers $((CPUS / 4)) \
-  > data/reports/backfill_basics.txt 2>&1 || { grep FAILED data/reports/backfill_basics.txt || tail -3 data/reports/backfill_basics.txt; }
-ls -d /work/crucible_data/store/pm_factors/basics/date=* | wc -l | xargs echo "basics days now:"

@@ -13,7 +13,7 @@ The 15:00 bar reads the book at 14:57:00 (continuous session end), like the snap
 ``aamt_xp3`` ... = the exchange-clock read shifted by ``OFFSETS_S`` seconds (never past 14:57:00), ``*_xs`` = strictly
 before the bar end, ``*_q0`` / ``*_q1`` = at the exchange time of the stock's last snapshot at / strictly before it,
 ``*_q1s`` = strictly before that snapshot's time (q* also carry ``btot_`` / ``atot_`` volumes). Written as
-``<basics>/date=D/book.parquet`` (symbol_id, minute, ...); ``window_probe.py`` reads it as ``book.<col>``.
+``<basics>/date=D/book.parquet`` (symbol_id, minute, ...); ``book_check.py`` reads it.
 
     python research/pm_factors/book_totals.py --dates 20261020,20261021 --workers 8
 """

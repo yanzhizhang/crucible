@@ -71,7 +71,7 @@ def main() -> None:
               f" vr q10/50/90 {' / '.join(f'{v:.5g}' for v in np.percentile(per['vr'].drop_nulls().to_numpy(), [10, 50, 90]))};"
               f" poscst q10/50/90 {' / '.join(f'{v:.5g}' for v in np.percentile(per['poscst'].drop_nulls().to_numpy(), [10, 50, 90]))}")
         try:
-            from ic_score import pm_daily
+            from dcp_build import pm_daily
             for rule in ("before", "on"):
                 pd_ = pm_daily(a.sts, d, per["sid"].to_list(), rule)
                 if pd_ is None:

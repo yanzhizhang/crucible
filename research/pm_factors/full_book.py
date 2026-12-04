@@ -1,12 +1,11 @@
-r"""Whole-order-book factors at ``ic_score``'s marks, from our own replay of the order and trade streams.
+r"""Whole-order-book factors at the marks (``dcp_build.mark_grid``), from our own replay of the order and trade streams.
 
 PM rebuilds the full book inside its factor program, so its book factors can see what a ten-level snapshot cannot: the
 volume resting beyond level 10, the number of resting orders and their sizes, and how long the resting volume has been
 there. This replays every stock's day with ``bt.engine``'s book (``bt.events`` cache, in exchange sequence order) and
 reads the book after the last event that had ARRIVED by each mark (local arrival clock, as every ``gen.`` column).
 
-Names follow ``lit_factors`` (whole words, no letter codes); ``lit_factors.DESCRIBE`` holds one sentence each. Written as
-``<out>/date=D.parquet`` (sid, mark, one column per factor); ``ic_score --full-book <out>`` adds them as ``gen.<name>``.
+Names are whole words, no letter codes. Written as ``<out>/date=D.parquet`` (sid, mark, one column per factor).
 
     CRUCIBLE_SOURCE=dysl2 python research/pm_factors/full_book.py --dates 20261104,20261105,20261106 --workers 3
 """
@@ -226,7 +225,7 @@ def main() -> None:
     """CLI entry point."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dates", required=True)
-    ap.add_argument("--marks", default="five", help="the same grid as ic_score --marks: five | rand:N[:seed] | a comma list")
+    ap.add_argument("--marks", default="five", help="the mark grid (dcp_build.mark_grid): five | rand:N[:seed] | a comma list")
     ap.add_argument("--signals", type=Path, default=Path("/work/crucible_data/pm_signals"), help="pm_signals output: the day's stocks")
     ap.add_argument("--sids", default="", help="comma list of stock codes instead of --signals")
     ap.add_argument("--out", type=Path, default=OUT)
@@ -235,7 +234,7 @@ def main() -> None:
     a = ap.parse_args()
     if a.marks == "five":
         marks = np.arange(300.0, 13801.0, 300.0)
-    elif a.marks.startswith("rand:"):  # as ic_score.mark_grid
+    elif a.marks.startswith("rand:"):  # as dcp_build.mark_grid
         n, *seed = (int(x) for x in a.marks[5:].split(":"))
         marks = np.sort(np.random.default_rng(seed[0] if seed else 0).choice(np.arange(1, 13800), n, replace=False)).astype(float)
     else:

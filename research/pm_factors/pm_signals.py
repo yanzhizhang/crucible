@@ -22,8 +22,6 @@ fits ``emsMktVol`` as an exponential moving sum of the snapshot volume.
 * what it predicts: rank IC (per 1-minute bucket) of the prediction against the forward mid return over 1 / 5 / 15 / 30
   minutes, raw and minus CSI 300 -- the peak names the label (tk5m = 5 minutes?).
 
-``ic_score.py --target <out>`` then scores candidates against these predictions instead of the forward return.
-
     rsync -av zhangyanzhi@10.12.1.224:/tmp/zyq/sht-logs/ /work/crucible_data/chrono_logs/   # chrono + PM's program, tee'd
     python research/pm_factors/pm_signals.py --logs /work/crucible_data/chrono_logs --dates 20261105,20261106
 """
@@ -47,13 +45,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dcp_build as B  # catalog
 import dcp_ema as E  # tick loading
 import feature_intraday as FI  # at_marks
-import ic_score as IC  # index series
-from pm_style_model import ic_buckets, summarize
 
 TRK = re.compile(r"\btrk SIG (.*)$")
 KV = re.compile(r"(\w+)=('([^']*)'|(\S*))")
 INTS = ("md_ts", "md_recv_ts", "recv_ts", "send_ts", "handle_ts")
 SHIFTED = ("send_ts", "md_ts", "md_recv_ts", "symbol", "px", "vol", "prediction", "confidence", "listener", "uuid", "name")
+
+
+def ic_buckets(pred: np.ndarray, y: np.ndarray, date: np.ndarray, t: np.ndarray, min_n: int = 30) -> pl.DataFrame:
+    """Rank IC per (day, 1-minute bucket of the trading clock)."""
+    df = pl.DataFrame({"date": date, "b": (t // 60).astype(np.int64), "p": pred, "y": y}).filter(pl.col("p").is_finite() & pl.col("y").is_finite())
+    return (df.group_by("date", "b").agg(pl.len().alias("n"), pl.corr(pl.col("p").rank(), pl.col("y").rank()).alias("ic"))
+            .filter((pl.col("n") >= min_n) & pl.col("ic").is_finite()))
+
+
+def summarize(ic: pl.DataFrame) -> str:
+    """Mean IC, t over buckets, buckets, share of days with a positive mean."""
+    v = ic["ic"].to_numpy()
+    if v.size < 2:
+        return "-"
+    per_day = ic.group_by("date").agg(pl.col("ic").mean())["ic"].to_numpy()
+    return f"IC {v.mean():.4f} (t {v.mean() / v.std(ddof=1) * np.sqrt(v.size):.1f}, {v.size} buckets, days > 0 {np.mean(per_day > 0):.2f})"
 
 
 def repair(d: dict[str, str]) -> dict[str, str]:
@@ -231,7 +243,7 @@ def report(con: duckdb.DuckDBPyConnection, day: str, sig: pl.DataFrame) -> None:
     print(f"  signals per continuous-session snapshot p10/p50/p90 {np.percentile(ratio, 10):.2f}/{np.median(ratio):.2f}/{np.percentile(ratio, 90):.2f}; "
           f"md_ts = one of our snapshots {hit.mean():.3f}; PM receive - ours (ms) p10/p50/p90 "
           + ("/".join(f"{np.percentile(lag, x):.1f}" for x in (10, 50, 90)) if lag.size else "-"))
-    ix = IC.index_series(con, int(day), 54150.005)
+    ix = B.index_series(con, int(day), 54150.005)
     t_all = trading_clock(sig["md_ts"].to_numpy())  # the snapshot's exchange time
     sid_all = sig["sid"].to_numpy()
     fwd = {h: np.full(sig.height, np.nan) for h in (60, 300, 900, 1800)}

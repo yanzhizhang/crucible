@@ -55,7 +55,7 @@ if [ "$WHAT" = 23 ] || [ "$WHAT" = all ]; then
   P=$H23:/data/share/data/prod
   for D in $DAYS; do
     pull "2.23 $D hstats" "$S23" $P/hstats/HS300/ $DATA/hstats_extra/HS300/ -m --include='*/' --include="$D/***" --exclude='*'
-    for fam in $(ls $DATA/hstats_extra/HS300 2>/dev/null); do  # the view add_day / ic_score read: one link per family-day
+    for fam in $(ls $DATA/hstats_extra/HS300 2>/dev/null); do  # the hstats view add_day fills: one link per family-day
       [ -e $DATA/hstats_extra/HS300/$fam/$D ] || continue
       mkdir -p $DATA/hstats_view/HS300/$fam; [ -e $DATA/hstats_view/HS300/$fam/$D ] || ln -sfn $DATA/hstats_extra/HS300/$fam/$D $DATA/hstats_view/HS300/$fam/
     done

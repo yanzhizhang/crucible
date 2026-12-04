@@ -1,7 +1,7 @@
 r"""Which stsfile day 224's PM process loaded, per log and per trading day, from the ``/tmp/s/stsfile/...`` paths it logs.
 
-224 does not always load the trading day's own file (on 1111 every run loaded 20261109): ``ic_score --pm-sts-map`` takes
-the json written here so our PM-side inputs (stats/sod msr / mb / vr, index weights, exchange dummies) match what 224 used.
+224 does not always load the trading day's own file (on 1111 every run loaded 20261109): ``dcp_build.pm_daily``'s ``pick``
+takes the day from the json written here so our PM-side inputs (stats/sod msr / mb / vr, index weights, exchange dummies) match what 224 used.
 A day's entry comes from the log with the most ``trk SIG`` lines (the run that made most of the day's predictions).
 
     python research/pm_factors/sts_days.py --logs /work/crucible_data/chrono_logs --out data/reports/sts_map_224.json

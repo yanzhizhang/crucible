@@ -2,7 +2,7 @@ r"""The whole-book quantity (gen.best_level_order_count_imbalance) from the C++ 
 
 Loads a day's order / trade events exactly as ``full_book.py`` does (``bt.events`` cache, exchange sequence order, the
 tick band from the day's limits), packs them for ``bookgen`` and writes ``<out>/date=<D>.parquet`` (sid, mark,
-best_level_order_count_imbalance) -- the layout ``ic_score --full-book`` and ``vec_day.py --full-book`` read.
+best_level_order_count_imbalance) -- the same layout as ``full_book.py``'s output.
 
     CRUCIBLE_SOURCE=dysl2 python research/featgen/book_day.py --date 20261112 --state $SEED/20261112.jz --marks rand:240 \
         --check $DATA/store/pm_factors/full_book_dysl2/date=20261112.parquet
@@ -149,7 +149,7 @@ def main() -> None:
     ap.add_argument("--work", type=Path, default=Path("data/bookgen_work"))
     ap.add_argument("--date")
     ap.add_argument("--state", type=Path, help="PM's state file (.jz): the stocks (an earlier day's file when the day has none)")
-    ap.add_argument("--marks", help="ic_score's grid spec: five | rand:N[:seed] | a comma list")
+    ap.add_argument("--marks", help="the mark grid (dcp_build.mark_grid): five | rand:N[:seed] | a comma list")
     ap.add_argument("--grid", type=float, help="instead of --marks: every GRID seconds from GRID to 14220")
     ap.add_argument("--out", type=Path, default=Path("data/featgen_book"))
     ap.add_argument("--threads", type=int, default=32)
@@ -161,7 +161,7 @@ def main() -> None:
     import full_book as FB
     from bt import engine as E
     from bt import events as EV
-    from ic_score import mark_grid
+    from dcp_build import mark_grid
 
     t0 = time.perf_counter()
     T = np.arange(a.grid, 14220.0 + 1e-9, a.grid) if a.grid else mark_grid(a.marks or "five")

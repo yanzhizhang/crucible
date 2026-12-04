@@ -1,6 +1,6 @@
 r"""Our own T0 strategy, backtested with passive (maker) fills on the real trade-by-trade queue.
 
-The earlier result (own_model, 20 walk-forward days): the 5-minute model's top predictions earn ~1-7 bp at the mid and
+The earlier result (our 5-minute model, 20 walk-forward days): the 5-minute model's top predictions earn ~1-7 bp at the mid and
 lose after crossing the spread, so a taker T0 at 9 bp a round trip cannot pay. This backtest asks whether queuing for
 the fill instead of paying the spread does.
 
@@ -166,7 +166,7 @@ def simulate_day(con: duckdb.DuckDBPyConnection, d: int, sig: pl.DataFrame, col:
 def main() -> None:
     """CLI entry point."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--preds", type=Path, required=True, help="own_model --save-preds output (date, sid, t, pred_*)")
+    ap.add_argument("--preds", type=Path, required=True, help="saved predictions parquet (date, sid, t, pred_*)")
     ap.add_argument("--model", default="lgbm", help="which pred_<model> column")
     ap.add_argument("--targets", default="200,500,1000", help="entries proposed a day over the universe")
     ap.add_argument("--holds", default="300,900,1800", help="holding time after the entry fill, s")
