@@ -1,7 +1,7 @@
 r"""Stage 4: rebuild PM's day-end state fields from our ticks, and score them key by key against PM.
 
 Every rule here was confirmed on 9 trade days (0429, 0922-0930, 1008, 1009) by ``diag_dcp*`` /
-``dcp_multiday`` and earlier runs of this script (docs/PM_REPRO.md, "day-end state"). PM's live
+``dcp_multiday`` and earlier runs of this script (docs/PM_DATA.md, "day-end state"). PM's live
 process loses SSE trades (SZSE is complete), so keys are scored per exchange and SZSE is the
 reference.
 

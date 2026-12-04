@@ -11,14 +11,14 @@ hypothesis.
 | | evidence |
 |---|---|
 | chrono strategy plugin, type `runS`, class `cts::qlive::runS` | `chrono_plugin` data symbol + `describe<cts::qlive::runS>` (so_probe stage 1) |
-| hooks: initialize, on_lv2, on_signal, on_trade_event, on_order_changed, on_error_cancel, on_position | vtable, 12 words, same order as today's `strategy.hpp` (R134) |
+| hooks: initialize, on_lv2, on_signal, on_trade_event, on_order_changed, on_error_cancel, on_position | vtable, 12 words, same order as today's `strategy.hpp` |
 | built against chrono's own headers | its log overflow text is chrono's `log_sink` "plugin log line dropped: args exceed {} bytes" |
-| gcc 11.5 -O3, C++17, no DWARF for PM code | R135 |
-| pipeline: on_signal -> signal2alpha -> Engine (own thread, TimerLoop) -> qAlpEngine -> sol::Alg::onInnerMsg -> LiveEs::PlaceExOrd -> runS::place_order -> chrono | class map + call sites (stage 1, R134) |
+| gcc 11.5 -O3, C++17, no DWARF for PM code | binary |
+| pipeline: on_signal -> signal2alpha -> Engine (own thread, TimerLoop) -> qAlpEngine -> sol::Alg::onInnerMsg -> LiveEs::PlaceExOrd -> runS::place_order -> chrono | class map + call sites (stage 1) |
 
 ## 2. Configuration, filled in
 
-`config2_HS300.json` (read on 97, R133) plus the keys `AlgW::loadCfgs` reads (R137):
+`config2_HS300.json` (read on 97) plus the keys `AlgW::loadCfgs` reads:
 
 | key | value | meaning |
 |---|---|---|
@@ -26,7 +26,7 @@ hypothesis.
 | `univ` | HS300 | universe |
 | `NumLevels` / `depthLevel` | 10 | L2 depth used |
 | `prod` | true | live, not sim |
-| `dataPath` | /tmp/s/stsfile | daily static files: index / ex / sid2symbol / stats/sod (R33) |
+| `dataPath` | /tmp/s/stsfile | daily static files: index / ex / sid2symbol / stats/sod |
 | `sim_st` | 93000000 | start of trading, HHMMSSmmm = 09:30:00.000 |
 | `sim_et` | 145900000 | end, 14:59:00.000 (chrono's own risk window stops at 14:55). From the 97 config2 (/data/sht-stg-lib, 11-16); the newer 224 copy (11-17, different md5) is unread |
 | `cr` | 0.0004 | **cost rate per side, 4 bp**. Guess: commission 1.5 bp + transfer 0.64 bp + half of the 5 bp sell stamp = 4.6 bp per side, or about 9 bp round trip. |
@@ -36,27 +36,27 @@ hypothesis.
 | `fan` / `faw` | ["pqAlpha"] / [1.0] | one alpha, weight 1 |
 | `fac` | {alpha_name "alpha.1", alpha_dur 0.03} | the alpha's name in the signal, and its horizon. Guess: 0.03 of a 4 h trading day = about 7 minutes. |
 
-The sizing parameters, from the binary (R133 .rodata) and PM's decision logs on 224 (R33, R72):
+The sizing parameters, from the binary (.rodata) and PM's decision logs on 224:
 
 | PM name | value | source |
 |---|---|---|
-| participation cap | 0.15 | `0.15` and `/0.85` in `Alg::onInnerMsg`; winsdQty / emsMktVol = 3/17 exactly (R33) |
+| participation cap | 0.15 | `0.15` and `/0.85` in `Alg::onInnerMsg`; winsdQty / emsMktVol = 3/17 exactly |
 | `winsdQty` | emsMktVol x 0.15/0.85 | the most we may trade in the window and stay at 15 % of volume |
-| `asf` | 0.8 | constant on every decision (R33) |
-| `asq` | asf x winsdQty - emsOurVol, in lots | p50 100, p90 3900 shares (R33) |
-| `lthr` | -0.000182 - 0.2208 x hs | fit on 224 (R72); 0 in the first minute (09:30-09:31, R33). Also fits -614 x vpen^2 (R^2 0.93, stronger); vpen's ingredients are unknown, so run_s uses the hs form |
+| `asf` | 0.8 | constant on every decision |
+| `asq` | asf x winsdQty - emsOurVol, in lots | p50 100, p90 3900 shares |
+| `lthr` | -0.000182 - 0.2208 x hs | fit on 224; 0 in the first minute (09:30-09:31). Also fits -614 x vpen^2 (R^2 0.93, stronger); vpen's ingredients are unknown, so run_s uses the hs form |
 | size | 0.87 x (base - qty) + 0.07 x fa x winsdQty | fit on 224 after 09:31 (R^2 0.87): a continuous pull to base plus an alpha tilt, capped at asq |
 | price | ~64 % far touch, rest near touch / inside | 224 orders; the split rule is unknown |
-| `hs` | half spread / mid | "~half a tick over the price" (PM_REPRO) |
-| `pos`, `pp`, `cpos` | holding - base, pending, pos + pp | exact for 99.9 % / 100 % (R33) |
-| `vpen` | **1e-07 before 13:00, then 0.001 x sqrt((t-13:00)/(14:59-13:00))** | identity from the decision logs (R150 / R151): exactly the cfg value before rvts, same for every stock each second, sqrt ramp matches all 23 five-minute medians to 0.1 % |
-| EMS windows | 20 / 60 / 30 s | constants in `ct::EMA`, `Alg::onInnerMsg` (R133); which window is which is a guess |
+| `hs` | half spread / mid | "~half a tick over the price" |
+| `pos`, `pp`, `cpos` | holding - base, pending, pos + pp | exact for 99.9 % / 100 % |
+| `vpen` | **1e-07 before 13:00, then 0.001 x sqrt((t-13:00)/(14:59-13:00))** | identity from the decision logs: exactly the cfg value before rvts, same for every stock each second, sqrt ramp matches all 23 five-minute medians to 0.1 % |
+| EMS windows | 20 / 60 / 30 s | constants in `ct::EMA`, `Alg::onInnerMsg`; which window is which is a guess |
 | EMS layout | `ct::EMA {vector<int> hlfs_, dim_, sums_, sqrSums_, weights_, lastEpoch_}`, `EMS : EMA {ret_}` | pmref step 4 (debug info): one EMS keeps a vector of half-lives and squared sums, so winsdQty's emsMktVol may be one of several half-lives. run_s's single `ems_tau_s` is a SIMPLIFICATION. |
 | alpha combination | `qLive::qAlp {alphaName, alphaIdx, dur, weight, ...}`, `qAlpEngine {..., adur}` | pmref step 4: each named alpha has a duration and a weight. This matches `fac`'s alpha_dur 0.03. The reading to carry: fa = weighted sum over named alphas. sc.p3.json's `adur` is the alpha engine's field (lead). |
-| cancel | ~5.3 s median, retry on failure | 224 orders (6 s was one sample in R33); OnFCM retries |
+| cancel | ~5.3 s median, retry on failure | 224 orders (6 s was one early sample); OnFCM retries |
 | re-place | ~0.7 s after the cancel, 95 % same side, often before the ack | 224 orders |
 | send gate | only ~2.6 % of gated rows send (classifier AUC 0.65) | rule unknown. User, 2026-12-02: many of runS's orders are triggered by market data (its on_lv2 hook), not by a signal. So the 2.6 % was measured on the wrong denominator if those rows are signal rows only: next fit the send decision on lv2 events as well, and split PM's 224 place_order lines by whether a signal or an lv2 tick preceded them |
-| stale book | skip if book age > 10 s | "book->epoch {} - book->srcEpoch {} > 10" (R136) |
+| stale book | skip if book age > 10 s | "book->epoch {} - book->srcEpoch {} > 10" |
 | odd lots / rounding | 100 | `round100`, `roundBy` (stage 1) |
 
 ## 2b. PM's alg_cfg, sc.p3.json (read on 224)
@@ -70,13 +70,13 @@ The sizing parameters, from the binary (R133 .rodata) and PM's decision logs on 
 
 | key | value | evidence | meaning (status) | run_s |
 |---|---|---|---|---|
-| `asf` | 0.8 | = the logged asf (R33) | safety factor on the participation cap (**known**) | used |
-| `vpen` | 1e-07 | = the logged vpen before 13:00 (R150) | inventory-penalty base; from `rvts` it ramps to 0.001 by `sim_et` (**known**, R151) | used (bang mode) |
-| `tpub` | 0.09 | = the 0.09 stored by `Alg::Alg` (R133) | unknown; maybe a turnover / position upper bound | read, logged, unused |
+| `asf` | 0.8 | = the logged asf | safety factor on the participation cap (**known**) | used |
+| `vpen` | 1e-07 | = the logged vpen before 13:00 | inventory-penalty base; from `rvts` it ramps to 0.001 by `sim_et` (**known**) | used (bang mode) |
+| `tpub` | 0.09 | = the 0.09 stored by `Alg::Alg` | unknown; maybe a turnover / position upper bound | read, logged, unused |
 | `tqub` | 1e7 | -- | **guess**: total quantity upper bound (shares per day) | applied as a cap |
 | `nmvcst` | 1e7 | = the 10M capital | **guess**: cap on the net market value of the gap (CNY) | applied as a cap |
 | `neg_nmvcst` | false | -- | **guess**: whether a net negative value is allowed | read, logged, unused |
-| `rvts` | 130000000 | HHMMSSmmm = 13:00:00.000 | start of the vpen ramp (**known**, R150 / R151) | used |
+| `rvts` | 130000000 | HHMMSSmmm = 13:00:00.000 | start of the vpen ramp (**known**) | used |
 | `adur` | 12 | `Alg` logs "alpha adur: {}" | alpha duration; units unknown | read, logged, unused |
 
 Both caps only ever reduce trading, and at 1e7 they don't bind for a 10M book, so applying them is safe whatever they
@@ -127,17 +127,17 @@ The fitted size explains two things in PM's logs:
 - the EMS window (`ems_tau_s`): a single tau, while PM's EMS has a vector of half-lives (simplification)
 - the hs form of `lthr` instead of PM's vpen^2 form
 
-Not modelled: PM's `vr` (a volatility ratio, p50 0.18). IDENTITY (R151): `vr` = the same day's stsfile stats/sod `vr`.
+Not modelled: PM's `vr` (a volatility ratio, p50 0.18). IDENTITY: `vr` = the same day's stsfile stats/sod `vr`.
 
-`poscst` (PM `Alg::poscst`, per stock). IDENTITY (R152 / R154, 1113, 300 of 300 stocks):
+`poscst` (PM `Alg::poscst`, per stock). IDENTITY (1113, 300 of 300 stocks):
 `poscst = min(floor(5 x mb / 100) x 100, cap)`. Here `mb` comes from the SAME day's stats/sod and `cap = 1e7` (tqub or nmvcst: both are 1e7 and cannot be told apart).
-The 5 is a constant that is not in sc.p3.json. R152's apparent ~5 % low tail was the 1e7 clip itself: poscst/mb in 0.2-0.8 for the 5.3 % of stocks with 5 x mb > 1e7.
+The 5 is a constant that is not in sc.p3.json. The apparent ~5 % low tail was the 1e7 clip itself: poscst/mb in 0.2-0.8 for the 5.3 % of stocks with 5 x mb > 1e7.
 In run_s: `params.mb` (symbol -> sod mb), `poscst_k` 5, `poscst_cap` 1e7, used as the per-stock |gap| cap (sht-demo feat/run-s 881fbea, local).
 Dependency: both `vr` and `poscst` need the day's stats/sod file at start-up. 97 had no 20261112.xr; what 224 does when the day's file is missing is a question for the user.
 
 ## 4. The finance: why this algorithm exists
 
-**It is T+0 trading around a base position (底仓做T).**
+**It is T+0 trading around a base position.**
 - The fund holds a CSI 300 base: 9M of 10M CNY, at index weights, rolled daily by `base_position.py`.
 - A-shares settle T+1, so shares bought today cannot be sold today. A pure intraday long-short book is impossible in cash equity.
 - The workaround: own the shares already, and treat the base as an inventory.

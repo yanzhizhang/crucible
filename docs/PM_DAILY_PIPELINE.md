@@ -2,7 +2,7 @@
 
 One trading day D of PM's HF alpha on 224, end to end: which file enters where, which day's data it holds, what comes out,
 and the evidence to keep per day. Then the static-data and market-data errors found so far, with owner and status.
-Sources are cited per line (docs/PM_RUNTIME_RUN.md, docs/RUN_S.md, docs/specs/INPUTS.md, docs/reports_97/*). Paths are
+Sources are cited per line (docs/PM_RUNTIME_RUN.md, docs/RUN_S.md, docs/specs/INPUTS.md). Paths are
 224's; the 97 mirror is /work/pmrun/<D>/prodfiles. No values, no credentials.
 
 ## 1. The chain

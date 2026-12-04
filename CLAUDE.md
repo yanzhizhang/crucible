@@ -136,7 +136,7 @@ the durable pieces here:
   http://localhost:4213. `marimo run` does not hot-reload: `crucible_ui.sh restart` after
   editing the notebook, `crucible_ui.sh refresh` after new data (it must stop the services:
   they hold catalog.duckdb open). DuckDB reserves `check` -- quote it as `"check"` in SQL.
-- **Stage findings and the intranet runbook** live in `docs/PM_REPRO.md`.
+- **PM data and model formats** live in `docs/PM_DATA.md`; how a PM day runs and the data-error table in `docs/PM_DAILY_PIPELINE.md`.
 - **WSL has 11 GB + 8 GB swap** (was 7 GB; two heavy jobs at once crashed the WSL service). Run one heavy job at
   a time; prefer streaming / per-file partial aggregation over whole-day collects.
 

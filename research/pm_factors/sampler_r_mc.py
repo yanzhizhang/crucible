@@ -1,6 +1,6 @@
 r"""Stage 3: is PM's samplerR a random sample of orders (reservoir sampling, "Algorithm R")? Estimate K and the memory.
 
-Evidence so far (docs/PM_REPRO.md, stage 3): per-order filled totals are the right quantity, but
+Evidence so far (docs/PM_DATA.md, samplerR): per-order filled totals are the right quantity, but
 PM's values are never exactly equal to any deterministic window / quantile method, and ZZAC's
 five-minute path jumps at random -- sometimes against the new slot's own orders. A random sample
 of size K from a pool of past orders explains all of it. If so, PM's value is one draw from the

@@ -1,14 +1,16 @@
-# ZZEG (cte::TermZZEG): output
+# ZZEG (cte::TermZZEG)
 
-Sources: relay 2026-11-30 (slot 7 0xdc150, 40 rows). State (slots 3 / 5) already in the engine (STATUS.md: high / low /
-span exact, rEma wrong). Status: **spec** for the output.
-Slot 7: zero before the open (trading clock <= 0). E = [0x160] / [0x158] (Ema mean; the rEma), and
+Status: spec for the output. State (slots 3 / 5) in the engine: high / low / span exact. Latest grade 1203: zzeg.c .585
+with --lake (.366 without); zzeg2 exact 0 / pearson NaN on every day.
+Engine: every run must pass --lake (or --chan-hist): zzeg.c needs chan.bin (prior days' high / low). carry_time default
+= hl (1202: hl .658 vs raw .158).
+Source: slot 7 0xdc150.
+
+## Slot 7 (one output)
+Zero before the open (trading clock <= 0). E = [0x160] / [0x158] (Ema mean; the rEma).
 out = [0x138] / E, falling back to [0x138] unchanged when the Ema weight [0x158] is 0 or E is 0 / NaN.
-Engine note: the mismatch is in the rEma (its push clock / input); the output is just value / EMA.
 
-## Update 2026-12-04
-- Input: zzeg.c needs chan.bin (prior days' high / low) -- every engine run must pass --lake (or --chan-hist). The 1203
-  runs without it logged "0 channel rows exported" and graded .366; with it .585 (PM_DAILY_PIPELINE S5).
-- carry_time: hl is the right global default (1202 hl .658 vs raw .158); grade M's .701 on 1202 came from another change
-  between M and ffed1b9 (bisect eng5 running).
-- zzeg2: exact 0 / pearson NaN on every day: separate open problem.
+## Open
+1. The rEma (its push clock / input) is where the engine differs; the output itself is just value / EMA.
+2. Grade M's .701 on 1202 came from another change between M and ffed1b9 (bisect eng5).
+3. zzeg2: exact 0 / pearson NaN on every day.

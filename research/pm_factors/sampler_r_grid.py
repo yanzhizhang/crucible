@@ -1,6 +1,6 @@
 r"""Stage 3 search: which (window, quantile method, rounding, session) reproduces PM's ZZCR samplerR.
 
-What is settled (docs/PM_REPRO.md, stage 3): the quantity is per-order filled totals (median
+What is settled (docs/PM_DATA.md, samplerR): the quantity is per-order filled totals (median
 ratio ~1, rank correlation ~0.95), not per-trade volume. What is not: the values. PM's are
 continuous and half are half-integers, ours sit on round lots, and ZZAC's five-minute series
 does not depend on the time of day, so the window is longer than one day. This grid scores every

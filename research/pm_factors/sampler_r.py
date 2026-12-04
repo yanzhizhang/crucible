@@ -4,7 +4,7 @@ PM layout (``hstats/<sod|.>/HS300/<ZZAC|ZZCR>/<date>/samplerR.parquet``): one ro
 constituent, ``sid`` = the 6-digit code as a number (``000001`` -> 1.0), and 16 columns
 ``{as, ps, ab, pb} x {q50, q90, q95, q98}``. The ``sod/<D>`` copy is built from day ``D-1``.
 
-Working hypothesis (the evidence is in docs/PM_REPRO.md, stage 3):
+Working hypothesis (the evidence is in docs/PM_DATA.md, samplerR):
 
 * ``as`` / ``ab`` -- **active** sell / buy: the aggressor order of each trade (trade ``dir`` =
   SELL / BUY), with its fills **summed per order** (an aggressive order sweeps several resting

@@ -30,7 +30,7 @@ Reading: transport only (a TCP emitter of the alpha). The model is sampler.regre
 - signal_cfg (type / address / port / with_crc / need_connect / lgbm_config) is NOT read by the factor library: none of its
   strings are there. It belongs to the host (policyserver_bin), so the alpha's transport -- and any downstream logic -- sits
   outside PM's factor code.
-Open: how the 4 eHms strings are used (0x1550d0), the blend Σ w_i lgb_i and what alpha.1 is.
+Open: how the 4 eHms strings are used (0x1550d0), the blend sum(w_i * lgb_i) and what alpha.1 is.
 
 ## Where the trading logic sits (part 3)
 - policyserver_bin (vendor host, strings only): generic order-field names, none of the signal_cfg keys, no PM logic keys.

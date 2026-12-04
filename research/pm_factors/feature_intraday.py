@@ -37,7 +37,7 @@ import dcp_ema as E  # tick loading and per-update arrays
 import feature_match as FM  # candidate expressions and fingerprint scoring
 
 SZSE = 3554
-# prefix -> (updates, half-life s, value); fitted on 3 days by dcp_ema / diag_iema (docs/PM_REPRO.md)
+# prefix -> (updates, half-life s, value); fitted on 3 days by dcp_ema / diag_iema (docs/PM_DATA.md, day-end state)
 RULES = {
     "zzpk.p": ("fast", 300, "price"), "zzab2.r": ("fast", 300, "price"), "zzup.pf": ("fast", 300, "price"),
     "zzxu.p": ("fast", 300, "price"), "zzup.ps": ("fast", 600, "price"), "zzxu.a": ("fast", 300, "hl"),

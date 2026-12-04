@@ -4,7 +4,7 @@ PM's runtime config cfg.json holds `term: list[124] of {name, type, <per-term ke
 stay on 97 (cfg.json and the private `runtime_consts.tsv` the engine reads through `rc("<term>.<key>")`); this file
 gives key NAMES and MEANINGS only. Numbers below are either code constants read from the binary or values already
 written in the repo docs (cited). Everything here is traceable to docs/specs/ZZ*.md, LOGIC_CONFIG.md, TABLES.md,
-LEVELS.md, STATUS.md, docs/PM_REPRO.md (stages 4b / 4c) or research/engine/cpp/families/*.hpp.
+LEVELS.md, STATUS.md, docs/PM_DATA.md (day-end state, samplerS) or research/engine/cpp/families/*.hpp.
 
 Conventions used throughout:
 - **trading clock** = PM's lunch-free clock 0..14400 s (09:30 = 0, 11:30-13:00 removed; 0x132aa0, ZZXU.md / ZZSO.md).
@@ -12,7 +12,7 @@ Conventions used throughout:
 - **shared Ema** = PM's one EMA object (0x1329d0): per push `w = w d + 1`, `s = s d + x`, `d = 2^(-dt / hl)`, cut to 0 past
   20 half-lives; the mean is `s / w` (ZZBT.md, decoded.hpp `pm_ema`).
 - **ptdata tables** = hstats samplerS cubes (one per class name, e.g. ZZUG, ZZQI) built after the previous session; each
-  cell is the median over the last 22 trading days, day D included, of a per-(stock, bar) daily value (PM_REPRO 4c). A
+  cell is the median over the last 22 trading days, day D included, of a per-(stock, bar) daily value (PM_DATA.md, samplerS). A
   term reads the row with the last label <= now (TABLES.md). samplerR parquets (ZZAC, ZZCR) hold per-stock order-size
   quantiles (ZZSO.md, ZZWF.md).
 - "role (interpretation)" marks a reason that is ours, not read from code. "unread" = the specs say open / unread / guessed.
@@ -23,7 +23,7 @@ Conventions used throughout:
 | --- | --- | --- | --- | --- |
 | `name` | the term's name; model columns are `<name>.<output>` (STATUS.md) | all | string | each variant of a class is a separate term with its own name |
 | `type` | the class (cte::TermZZxx) that implements the term | all | string | -- |
-| `hl` | half-life of the class's shared Ema(s) | AL, AV, BO, BT (total-volume Ema), DW, EF, FQ (per price-bucket Emas), HK, HO, HX (U / D Emas), KO, KP, MH, OE, OP, OW, RB, RG, RO, SA, SF, SO, UC, VM, WF, XT, XU, YJ, ZS; read but unused by ZZJX | trading-clock s | several time scales of the same signal: short hl = fast reaction / short memory, long hl = slow, smoothed level; LightGBM can mix them. PM_REPRO 4b measured state EMAs from 10 s to 600 s |
+| `hl` | half-life of the class's shared Ema(s) | AL, AV, BO, BT (total-volume Ema), DW, EF, FQ (per price-bucket Emas), HK, HO, HX (U / D Emas), KO, KP, MH, OE, OP, OW, RB, RG, RO, SA, SF, SO, UC, VM, WF, XT, XU, YJ, ZS; read but unused by ZZJX | trading-clock s | several time scales of the same signal: short hl = fast reaction / short memory, long hl = slow, smoothed level; LightGBM can mix them. PM_DATA.md (day-end state) lists state EMAs from 10 s to 600 s |
 | `hlf`, `hlr` | ZZHX: `hlf` = half-life of the EMA of RSI (zzhx.d), `hlr` = half-life of the |RSI - EMA(RSI)| Emas | HX | trading-clock s | separate smoothing of the oscillator and of its deviation |
 | `hls` (list) | ZZYG: one bank entry per element; element i = half-life of bank1[i] / bank2[i] (binding by name read, per-element loop not traced) | YG | trading-clock s | one output per time scale inside one term |
 | `blen` | bin width of the time-binned sampler (0x133d50: last value per bin, gaps forward-filled) | BO, BS, DW, FQ, GH, HX, JB, JX, UC, XO, ZL, SA | trading-clock s | coarser / finer time resolution of the same series; in GH / JB also the slot grid of the carried profile; in BS / JX the window holds the bins seen so far |
@@ -96,9 +96,9 @@ Keys: hl, ptdata (ZZAL), ptdata2 (ZZDS, field mb), dump. Terms: zzal. Model: not
 [-3, 3], decayed to now. Keys: fxs, hl. Terms: zzav, zzav2. Model: both.
 
 **ZZBA** -- ratio of two Ema means of the same quantity (state: price and the trades' day range, zzba.hpp). Keys: none
-named. Terms: zzba. Model: zzba. Open: PM_REPRO 4b "zzba.p/r ... ~3 h ... no weight fits".
+named. Terms: zzba. Model: zzba. Open: zzba.p / r (no weight fits).
 
-**ZZBD** (engine only, no spec) -- log-price / log-return averages on snapshot and trade clocks (PM_REPRO 4b). Keys:
+**ZZBD** (engine only, no spec) -- log-price / log-return averages on snapshot and trade clocks (PM_DATA.md, day-end state). Keys:
 none named. Open: drSumS / drSumT not produced (STATUS.md).
 
 **ZZBO** -- EMA of cbrt(net added qty per side in the bin / visible depth of the first nlvl levels); c = a - b. Keys:
@@ -222,7 +222,7 @@ hl lists). Terms: zzpz. Model: zzpz.a..d.
 differences. Keys: sthspan, sOrder, jumpval, ptdata (unused), forOut (zzqf2 only). Terms: zzqf.q, zzqf2.q .. zzqf8.q,
 zzqf9, zzqf10. Model: a, b, c1..c4.
 
-**ZZQJ** (engine only, no spec) -- trade-clock EMA of the running VWAP (PM_REPRO 4b).
+**ZZQJ** (engine only, no spec) -- trade-clock EMA of the running VWAP (PM_DATA.md, day-end state).
 
 **ZZQO** -- per-interval book-list sums by side: counts, qty, notional; d over a ZZQO field. Keys: ptdata (ZZQO),
 dump flag (key unread). Terms: zzqo. Model: zzqo.e. Open: which event pushes the lists.
@@ -236,10 +236,10 @@ Model: zzrb.
 best, and their imbalance. Keys: dir. Terms: zzri ("s"), zzri2 ("ns"). Model: zzri.f, zzri2.a, zzri2.f.
 
 **ZZRO** -- micro-price D over the first lvlId levels vs mid and their EMAs (log ratios), EMA and sd of log changes
-of D. Keys: hl, lvlId. Terms: zzro, zzro2. Model: not listed (zzro2.a named in PM_REPRO).
+of D. Keys: hl, lvlId. Terms: zzro, zzro2. Model: not listed (zzro2.a is a model column).
 
 **ZZSA** -- binned price and day low relative to a reference carried from a day-info store. Keys: hl, blen, loadCp,
-dumpCp. Terms: zzsa, zzsa2 (spec says three terms). Model: 4 columns (PM_REPRO). Open: parked (reference values).
+dumpCp. Terms: zzsa, zzsa2 (spec says three terms). Model: 4 columns. Open: parked (reference values).
 
 **ZZSF** -- EMA of the relative distance of cancelled orders from the opposite best (sell above ask: c, buy below bid:
 d). Keys: hl. Terms: zzsf. Model: zzsf.c, zzsf.d.
@@ -295,19 +295,19 @@ prevDays, blen, forH, hl / lvlIdxList (defaults, unset). Terms: zzzl, zzzl2. Mod
 **ZZZS** -- R = EMA(p - open) / EMA(day range) and R minus its EMA. Keys: hl, loadCp (nothing carried in practice).
 Terms: zzzs. Model: zzzs.a (graded), zzzs.b.
 
-Term count: the specs and engine name 122 terms across these classes; PM_REPRO 4b also lists CDB / CDC families in
+Term count: the specs and engine name 122 terms across these classes; PM_DATA.md (day-end state) also lists CDB / CDC families in
 the .jz (engine: `cdc.lp` = last trade price) -- whether they are the remaining 2 of the 124 cfg terms is unread.
 
 ## 3. Why these are trained
 
 - The model is `sampler.regressors`: one regressor whose output is the w-weighted blend of 3 LightGBM boosters over the
   featFile's 209 columns (LOGIC_CONFIG.md). Each column is `<cfg term>.<output>` (STATUS.md), so the 209 inputs are the
-  outputs of the term variants above; LightGBM v3 regression, 2000 trees per file (PM_REPRO stage 5).
+  outputs of the term variants above; LightGBM v3 regression, 2000 trees per file (PM_DATA.md, models).
 - Four session sub-models (cfg `eHms`, 4 strings): s1 to 09:40, s2 to 10:00, s3 to 14:30, s4 to 15:00; each is the mean
-  of 3 fits (livev1_fit1..3, w 1/3) (STATUS.md; files `lgb/livev1_fit{1,2,3}/model_s{1..4}.txt`, PM_REPRO). How eHms is
+  of 3 fits (livev1_fit1..3, w 1/3) (STATUS.md; files `lgb/livev1_fit{1,2,3}/model_s{1..4}.txt`, PM_DATA.md). How eHms is
   used in the sampler code is open (LOGIC_CONFIG.md).
 - Several terms of one class run the same code and differ only by their keys (time scale `hl` / `blen` / `sthspan`,
-  depth `lvlId` / `lvlIdxList`, threshold `lsq` / `jumpval` / `cutoff`, weighting `dir`). PM_REPRO notes that sibling
+  depth `lvlId` / `lvlIdxList`, threshold `lsq` / `jumpval` / `cutoff`, weighting `dir`). PM_DATA.md notes that sibling
   stems share formulas, "so a stem looks like one template with parameter variants". Role (interpretation): LightGBM
   picks among these variants per split, so the configured parameter grid is how PM exposes several horizons / depths /
   thresholds of one signal to the model, and only some variants' outputs are model columns (e.g. zzag2 but not zzag).
