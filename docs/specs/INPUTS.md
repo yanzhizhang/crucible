@@ -42,8 +42,8 @@ Evidence, 1203 (PM replay dc/20261203 on lake rings, seed = 224's end-of-1202, d
   zzmh.hm (.43 / .61), zzpk.open (.03 / .997), zzfb.c5 bins (0 / 1.000: the replay never writes them), zzeg.c.high (.76 / .85).
 - not yet explained, large gaps on every stock: zzbd.drSumS / drSumT (med rel .41 / .34), zzvx.trDEmaO / trEmaO.sum (.27),
   zzxu.a.sum (.27), zzmh.r.sum (.37); their wgt keys agree to 1e-5.
-A live morning run loads that .jz with this binary, so live starts each day from cleared day keys; a replay seeded with the
-same .jz starts the same way. The engine default is the binary's carry; CRUCIBLE_DAY_RESET=1 clears. Engine-vs-replay state
+A live morning run loads that .jz with this binary and does not clear: live day D carries D-1's day totals (D-1 only, as the job
+wrote them), exactly as a replay seeded with the same .jz does. The clearing happens only inside the upstream job. The engine default is the binary's carry; CRUCIBLE_DAY_RESET=1 clears. Engine-vs-replay state
 compares exclude these keys.
 
 ## Start-of-day tables / constants
