@@ -52,4 +52,6 @@ Not saved: [0x128] (the 60 s gate restarts each day). With loadCp, H / L carry a
 previous days' extremes until exceeded.
 
 ## Open
-None.
+1. Day-end state scale (engine state vs PM's end-of-1130 .jz, b3f0045): zzxu.a.sum PM / engine median .486 (q10 .34, q90 .75),
+   zzxu.lower PM / engine 1.054, zzxu.upper .977; zzxu.dir exact on .797 of stocks. The Ema times and weights agree to 1e-6
+   on .993 / .143, so the gap is in the pushed range values and the band levels, not the clock.

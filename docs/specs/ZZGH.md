@@ -19,7 +19,10 @@ Fills the two binned series B1@0x100 and B2@0x140 from trades.
    T = double vector [0x1a8] (yesterday's per-bin table).
 
 ## Carry (loadCp / dumpCp)
-- Saved keys: <name>.c.0 .. <name>.c.<nb> and <name>.nb (DWORD [0x184]).
+- Saved keys: <name>.c.<i> (one per bin i of the trading clock at width blen) and <name>.nb. Every non-zero c.<i> in PM's
+  day-end .jz is a band code 1 / 2 / 3 / 4 (1130..1203 .jz), so T[i] holds slot 12's banded CODE, not the raw imbalance.
+  <name>.nb holds a float (e.g. -0.0459, 0.0337), not the DWORD count [0x184]: it fits the offset [0xf8], the whole-day
+  (A - B) / (A + B) (the engine's day-end nb is within .01 of PM's on the stocks checked).
 - Load (0xe7e12..): for i < nb: T[i] = c.<i>; then [0xf8] = c.<nb> (the offset is the extra last entry).
   ctor default [0xf8] = 0 (0xe75bb) when nothing is loaded.
 - Slot 12 (end of day, once per argument != [0x1c8]): n = max(last bin of B1, B2); for each bin i: per-bin imbalance
@@ -27,5 +30,7 @@ Fills the two binned series B1@0x100 and B2@0x140 from trades.
   table at [0x198] is updated from consecutive bins; finally [0xf8] = the whole-day (A - B) / (A + B).
 
 ## Open (multi-day runs only)
-1. Slot 12's exact per-bin value written into T[i] (code vs raw imbalance; blendvpd at 0xe5690) and the [0x198]
-   transition update. Not needed when seeding each day from PM's .jz (T and the offset are loaded from c.<i>).
+1. Slot 12's per-bin rewrite of T[i] (the code is settled, see Carry; blendvpd at 0xe5690) and the [0x198] transition
+   update. Not needed for the outputs when each day is seeded from PM's .jz; needed for the day-end state. The engine's
+   day-end T vs PM's (1203, two stocks per term): 100-200 bins where PM has a code and ours is 0, 93-270 where both have one
+   but differ (mostly ours 4 where PM has 1-3, i.e. one side of the bin empty in ours), 7-72 where only ours has one.
