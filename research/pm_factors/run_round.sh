@@ -104,7 +104,6 @@ for d in $WANT; do
   run research/pm_factors/sampler_pm.py --date $d --hstats $H --exports $X --out $R4 > $R4/sampler_pm_$d.txt 2>&1 || tail -2 $R4/sampler_pm_$d.txt
 done
 
-# A4 (profile_fit half-life scan / one-step fit) retired: implied_match fits the memory coefficient a directly
 
 if [ "${DCP:-0}" = 1 ]; then
 echo "### B open state keys"
