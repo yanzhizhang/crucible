@@ -1,4 +1,27 @@
-# PM alpha reproduction: status per term (as of 2026-11-28)
+# PM alpha reproduction: status per term (sections are dated; latest update 2026-12-04)
+
+## 2026-12-04 update -- current state, read this first
+Sections below are dated logs; where they disagree with this block, this block and docs/specs/SCOREBOARD.md win.
+- Graded days: 1202, 1203, 1204. Truth = PM's LightGBM-input capture (research/pm_capture), graded per column against
+  the engine on the same rings, mirror and seed. `engine --grade` writes grade_<D>.tsv itself (7545c0e); since 4e0c19a it
+  has exact, close, pearson and spearman per column (rows where both are finite).
+- 1203 vs 1202: >= .999 exact 25 -> 25, >= .9 46 -> 49; fixes hold on a second day. 1204 (third day, day-chain rings):
+  exact >= .999 29 / 209, >= .9 55, mean exact .4422; pearson >= .999 81. PM's replay of 1204 is deterministic.
+- Category 1 (output-exact) is no longer empty: see SCOREBOARD.md for the per-column list.
+- Built since the 12-03 "not built" list: zzfb (index amount input, 399300 only by default), zzpk (slots 5 / 7, loadCp
+  seed from the .jz), zzab / zzab2 (px = last price), zzhj (v[k] from yesterday's .jz), zzop a..g, zzja (H solved), zzsa,
+  zzeg (PM slots 5 / 7). Still without output on 1204: 16 columns (nan); per the 12-03 list this includes zzqo.a..d / f,
+  zzmo, zzlf, zzvx.a (not rechecked one by one).
+- 12-04 fixes: zzeu sides swapped (V1 = ask qty) -> .9995; zzbo.c = b - a (pearson +.98); zzsa .957-.976 (misses =
+  1 float32 ulp); zzqf window drop rule; zzop order lookup after the fill; carried Ema restart at the term's half-life
+  (carry_time hl, empirical best fit, PM's restore code still unread).
+- Open: zzfb.b (second index unproven, registry 1b7e10 to read); zzbo.a (morning-only scale gap, a double-clock call in
+  ZZBO slot 5, fix under test); zzeg (needs chan.bin: always run with --lake; one more drop to bisect); the "shape right,
+  numbers off" set (zzko, zzal, zzwa.a, zzpk, zzab, zzdw, zzav, zzrb, zzgh.b) is stable across the three days, so it is
+  formula detail, possibly a shared helper; the ~28.5k extra in-session rows (M4).
+- Daily inputs, the seed / answer identity (sod/<D>.jz = end of D-1) and the data-error table: docs/PM_DAILY_PIPELINE.md.
+  PM's end-of-day .jz is written by an upstream evening job (S9) and a replay's dumpCpFile writes the state as loaded
+  (S8), so a replay cannot yet produce PM's end of D.
 
 Ground truth: 97 /work/pmrun/20261127/out_r1/alpha.parquet. This is PM's own runtime replaying 1127 from the DataYes shm rings. It matches PM's live alpha at corr 0.9856, 98.4% of rows within 1e-4; the residual comes from the stand-in barra files (1126 used for 1127).
 Model: 4 sub-models by session (s1 to 09:40, s2 to 10:00, s3 to 14:30, s4 to 15:00), each the mean of 3 fits (livev1_fit1-3, w 1/3); 209 input columns named `<cfg term>.<output>`.
@@ -17,12 +40,14 @@ feature columns and PM's .jz holds internal state, not outputs, so today NO colu
 
 | category | meaning | classes |
 | --- | --- | --- |
-| 1. bit-exact (output) | our 209-column values == PM's, graded per row | none yet -- needs PM's per-column values (LightGBM-input capture on 97) |
+| 1. bit-exact (output) | our 209-column values == PM's, graded per row | none on 12-02; since 12-03 graded per column from the capture (1202 / 1203 / 1204), list in SCOREBOARD.md |
 | 2. state-exact (end of day) | our end-of-day state == PM's .jz state | zzxo, zzjb / zzjb2 (lake), zzfb (PM feed); zzhj .998 |
 | 3. decoded + in engine, ungraded (group C, and group B / A as crucible adds them) | spec complete, coded, checked only against our own Python ports / hand-worked cases | per crucible: ZZXU, ZZJX, ZZSF, ZZGH, ZZDW, ZZXO, ZZIE, ZZXC, ZZPP, ZZHI, ZZAG, ZZAA, ZZBA, ZZEG, ZZCB, ZZUP, ZZRO, ZZQF, ZZPE / ZZEL / ZZOP (start-of-day), zzjb / zzhj / zzmh / zzab2 / zzeb / zzvm |
 | 4. decoded, not in engine yet (group B remainder) | spec complete, not coded | see crucible's group-B list (ZZZL, ZZWA, ZZAL, ZZFB, ZZSA, ...) |
 | 5. group A still open | spec has open items | ZZBT, ZZPZ, ZZRI (a, dir), ZZJA (H), ZZKO (bin reset), ZZFQ, ZZBO, ZZRG, ZZWJ, ZZHO, ZZOW, ZZYG, ZZHK, ZZTS, ZZOR, ZZEF, ZZBS, ZZHX, ZZWF, ZZSO, ZZRB, ZZOE, ZZZS |
 Group A closed 2026-12-02 (specs complete, now category 3 or 4): ZZXU, ZZJX, ZZSF, ZZDW, ZZXO, ZZUC, ZZGH (seeded runs).
+2026-12-04 update: categories 3-5 are superseded by the per-column grade (SCOREBOARD.md). Of category 4, ZZZL, ZZWA, ZZAL,
+ZZFB and ZZSA are now in the engine and graded; ZZJA's H is solved (629dd1d) and ZZBO's c = b - a (1b621b7).
 Moving anything into category 1 requires the per-column truth: a replay of PM's runtime on 97 that records its LightGBM input
 rows, then research/pm_capture/grade.py against our matrix for the same day and inputs.
 
@@ -182,19 +207,20 @@ WSL on a hand-worked book: exact. Relay cfg facts (2026-12-02): zzri / zzow dir 
 zzpz and zzwj have no cfg keys (hard-coded windows); ZZSO [0x198] = ZZDS 'vr'.
 Decision logic: LOGIC_CONFIG.md (the order logic is PM's runS plugin, decode under way).
 
+Notes column updated 2026-12-04 with exact shares from the capture grades.
 Legend: **exact** = matches PM to feed precision; **spec** = decoded from the asm, spec in this folder; **partial** = state or skeleton decoded, members open; **open** = not decoded yet.
 
 | term / type | state | output (model columns) | notes |
 |---|---|---|---|
-| ZZJB / zzjb, zzjb2 | exact (948 / 1422 slots) | exact: zzjb.b / zzjb2.b = price / pre_close - 1 | |
-| ZZHJ / zzhj | exact (zzhj.c, zzhj.p) | partial: [+0x100] accumulates amount x log(mid / yesterday's same-slot mid), output = [+0x100] / mean(p) | multiplier / decay to confirm |
-| ZZGH / zzgh, zzgh2 | ~97% / 93% slot codes (trade set) | partial: zzgh.b = 25k + 5b + code, x = imbalance - [+0xf8] | members +0x100 / 0x140 / 0xf8 / 0x180 open |
-| ZZMH / zzmh | exact (hm, zzmh.r hl 10) | coded: sqrt(mean((s dd)^2) / m), m = private const zzmh.m (3), s = 2 | ZZMH.md; key binding inferred |
-| ZZOP / zzop | not built | spec: 10 outputs; i / j = ZZSQ priors a / b (h unused by the model) | ZZOP.md; prior file day / I open |
-| ZZEL / zzel | constants | spec: zzel.a = ZZDS msr, zzel.b = barra SRisk (T-1) | helps s2 / s3 in rB |
-| ZZZL / zzzl, zzzl2 | not built | spec: 9 outputs; model uses zzzl2.c, zzzl2.g, zzzl.f | ZZZL.md complete |
+| ZZJB / zzjb, zzjb2 | exact (948 / 1422 slots) | coded: zzjb.b / zzjb2.b = out[1] = last / pre_close - 1 (6855f3a) | 12-04: exact .898 (1202) / .914 (1203), not yet bit-exact |
+| ZZHJ / zzhj | exact (zzhj.c, zzhj.p) | coded from slot 7; v[k] = yesterday's .jz zzhj.c.* (d9dce11) | 12-04: exact .454 (1202), shape right / numbers off |
+| ZZGH / zzgh, zzgh2 | ~97% / 93% slot codes (trade set) | partial: zzgh.b = 25k + 5b + code, x = imbalance - [+0xf8] | 12-04: slot 7 out order read, no swap; zzgh.b exact ~.10 on all three days; miss in m / c / the T index |
+| ZZMH / zzmh | exact (hm, zzmh.r hl 10) | coded: sqrt(mean((s dd)^2) / m), m = private const zzmh.m (3), s = 2 | ZZMH.md; 12-04: exact .334 (1202) / .366 (1203) |
+| ZZOP / zzop | built a..g (75aca68) + i / j constants | spec: 10 outputs; i / j = ZZSQ priors a / b (h unused by the model) | 12-04: zzop.i / j exact; zzop.a .235, zzop2.b .155 (lookup after the fill) |
+| ZZEL / zzel | constants | spec: zzel.a = ZZDS msr, zzel.b = barra SRisk (T-1) | 12-04: zzel.a / b exact on every matched row |
+| ZZZL / zzzl, zzzl2 | built (fe8802c) | spec: 9 outputs; model uses zzzl2.c, zzzl2.g, zzzl.f | 12-04: zzzl2.* .9994, zzzl.d / f .9999 (1202) |
 | ZZEG, ZZBA, ZZEB, ZZTX, ZZUI, ZZFB, ZZHJ.p | exact or 1e-6 (feed clock) | various; dz_eg / dz_ba from slot 7 | averages at 1e-6 = PM host clock stamp |
-| ZZXO, ZZVM | state in engine | open (next for the relay) | top s1 contributors |
-| ZZAG (zzag2.a/c/e/f), ZZBT, ZZAL, ZZSF, ZZWA, ZZSA, ZZPP, ZZUC, ZZJX, ... | | open | ranked by s1 contribution / gain |
+| ZZXO, ZZVM | state in engine | coded | 12-04: zzxo .9999, zzvm2 .9999, zzvm .0002 (1202) |
+| ZZAG (zzag2.a/c/e/f), ZZBT, ZZAL, ZZSF, ZZWA, ZZSA, ZZPP, ZZUC, ZZJX, ... | in engine | coded, graded | 12-04: per-column grades in SCOREBOARD.md |
 
 Shared start-up inputs (hub loader 146e10): ret_adj from CEDxr4d/daily/<D>_SOD.nc and p1..p3; PBeta from CEDxr4d/sod/barra/<D>_stats.nc; index 399300.SZ for HS300; samplerS (ZZSQ, ZZDS, ...) from hstats/sod; samplerR init_load (ZZAC os, ZZCR ts).

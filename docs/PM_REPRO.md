@@ -4,6 +4,12 @@ What is known about the PM's high-frequency pipeline, what we reproduced locally
 only be settled on the intranet box (10.11.1.97, PM results under `/work/prod`). Live status:
 the overview page (`tools/crucible_ui.sh`, http://localhost:2718).
 
+**2026-12-04 status.** The stages below are the history of the search (stand-in formulas, .jz state checks). They are
+superseded as the measure of progress by the per-column grade against PM's LightGBM-input capture: days 1202, 1203 and
+1204 are graded, with exact, close, pearson and spearman per column. Current state: docs/specs/SCOREBOARD.md (grades,
+fix log) and docs/specs/STATUS.md (summary). PM's daily inputs, the seed / answer identity (sod/<D>.jz = end of D-1)
+and the input-error table: docs/PM_DAILY_PIPELINE.md. Running PM's runtime: docs/PM_RUNTIME_RUN.md.
+
 ## Stage 3 -- samplerR (per-stock order-size thresholds)
 
 ### What PM's file looks like (from the 20260430 sample)
@@ -332,6 +338,9 @@ is that PM's book is likely 10 levels deep, while our book candidates (`lit_fact
 
 ## Stage 6 -- ic_score rounds (score candidates through PM's own models)
 
+2026-12-04 update: the ic_score assignments are no longer used. The engine now builds each family from its asm-decoded
+spec (docs/specs/ZZ*.md) and is graded column by column against PM's capture (SCOREBOARD.md).
+
 `research/pm_factors/ic_score.py` fills the 209 columns with candidate formulas and keeps whichever raise the
 per-mark Spearman between our model's prediction and PM's own prediction (`pm_signals`). Days 20261104-06,
 240 random marks. `name_map.py` prints the assignment as a family / stem / leaf tree.
@@ -399,6 +408,11 @@ Confirmed on 9 days (0429, 0922-0930, 1008, 1009; `research/pm_factors/dcp_multi
 | `zzgh.nb` | same-day only (fitting nb[D] = a imb[D] + (1-a) nb[D-1] gives a = 0.993-1.006); closest: continuous-session amount imbalance | median rel. error 0.67 % on SZSE -- not exact yet |
 
 The clocks are "last updated" stamps, not inputs. Histograms grow 0-46 counts per day.
+
+2026-12-04 update: sod/<D>.jz = p1_intrading_dcp/<D-1>.jz is md5-checked on 1202 / 1203, so (sod/<D>.jz,
+sod/<D+1>.jz) is the seed and answer of day D. The end-of-day .jz is written by an evening job on an upstream host, and
+a replay's dumpCpFile writes the state as loaded, not the end of D (PM_DAILY_PIPELINE.md, S8 / S9). Most families listed
+here now also have model columns in the engine, graded in SCOREBOARD.md.
 
 **The 26 weighted averages are intraday EMAs, not multi-day ones.** `research/pm_factors/diag_ema.py`
 fitted each day's `wgt` as `a wgt_{D-1} + c w_D` on 7 consecutive day pairs (SZSE only, trimmed):
@@ -509,3 +523,9 @@ corr 0.950, rank corr 0.954; median cross-sectional corr per src_epoch 0.982; by
 inputs differs on every row. The engine can be graded bit-exact only against ring_inputs (the shm capture); against
 the lake the ceiling is ~0.95 corr. Which input fields differ (receive times, pre-open rows, SZ cancels, snapshot
 fields) is not yet localized.
+
+2026-12-04 update: the lake is now used as a COMMON input, not a stand-in for the live feed. Grade 1203 ran PM and the
+engine on the same lake-built HS300 ring (plus the SZ indices), so the comparison is like for like; the fixes of 1202
+held on it. The lake first lacked 000300.SH; lake_rings --index now builds SH indices too (2f0f9ba, PM_DAILY_PIPELINE M1).
+1204 used the day's own rings, copied before the next pre-open (day-chain). Every engine run also needs --lake for the
+channel history (zzeg, S5).

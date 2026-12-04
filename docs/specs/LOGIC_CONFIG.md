@@ -3,6 +3,10 @@
 Sources: relay transcripts of 2026-11-29 (97 /work/pmrun/20261127/exec/cfg.json and the signal_cfg file). Values stay on 97.
 Status: part 1 (trees); open: the lgbm_config file, the reader classes and what they do (eHms schedule, blend, any threshold /
 top-N / position logic).
+2026-12-04 update: the runtime never opens cfg's `streams` (.mp); it reads the DataYes shm rings named in BTE_MD.xml, and
+cfg `date` must be a string (docs/PM_RUNTIME_RUN.md). The session split behind eHms is confirmed from PM's own rows: each
+row's alpha = the mean of its session's 3 fits (SCOREBOARD.md, Alpha check); the eHms parse itself is still unread.
+runS decoding is tracked in docs/RUN_S.md. Daily inputs: docs/PM_DAILY_PIPELINE.md.
 
 ## cfg.json, non-term keys
 prod_root, date, univ, stockid_path (.nc): str | signal_cfg: str (path to a .json) | useOb: bool | md: {} |

@@ -1,5 +1,7 @@
 # crucible loop 记录（Mac 会话 ↔ 公司 crucible 会话 ↔ VDI）
 
+> Stopped on 2026-11-18; entries below are history. Current status: docs/specs/SCOREBOARD.md, docs/specs/STATUS.md, docs/PM_DAILY_PIPELINE.md.
+
 每轮一节：时间 / 动作 / 在 VDI 里执行了什么 / 结果摘要 / 转给 crucible 的内容 / 风险与待确认。
 
 ## 第 0 轮 — 2026-11-08 09:31–09:34

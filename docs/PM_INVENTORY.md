@@ -1,10 +1,17 @@
 # PM 全量清单：.jz 状态 + 209 个模型特征（目标：逐位一致复刻）
 
+**2026-12-04 update (English).** This inventory (R109, 2026-11-15) is historical. The "144 determined / 65 open"
+split rests on the baseline_r41c stand-in formulas (still read by the older featgen tools, not by the C++ engine
+under research/engine/cpp). The engine now builds the families from
+the asm-decoded specs (docs/specs/ZZ*.md), including the .jz states section 1 lists as not built (zzeg.c, zzhj, zzxo.r,
+zzgh.c, zzjb.c, zzfb.c, ...). Progress is measured per column against PM's LightGBM-input capture on 1202 / 1203 / 1204:
+docs/specs/SCOREBOARD.md and docs/specs/STATUS.md. Daily inputs: docs/PM_DAILY_PIPELINE.md.
+
 来源：R109 `research/inventory.py`，数据取自：
 - PM 状态：1113 的 `.jz`（`seed_probe/HS300/20261113.jz`），1106 的 `.jz` 结果相同；
 - 模型：B 代 `models_gen/B/202501/lgb/livev1_fit1/model_s1.txt`；
 - 已定公式：`research/engine/baseline_r41c.txt`；
-- 引擎对照：`engine/verify.py`。数据是 1113 的 DataYes 行情，判定一致的门槛是相对误差 1e-6。
+- 引擎对照：`research/engine/verify.py`。数据是 1113 的 DataYes 行情，判定一致的门槛是相对误差 1e-6。
 
 更新：2026-11-15。原始表格在 97 的 `data/reports/r109/<D>/inventory.md`。重跑方法见本文末尾。
 
