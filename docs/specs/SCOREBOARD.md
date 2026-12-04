@@ -27,17 +27,21 @@ zzpe.d zzpe.e zzpp.a zzpp.b zzpp.e zzvm2 zzxo zzzl.d zzzl.f zzzl2.b zzzl2.c zzzl
 ## Open causes (current)
 - zzal / zzdw: misses are on SH stocks (SZ .82-.88 exact, SH .48-.62); both read the engine's reconstructed L3 book (hob).
   Each SH snapshot is independently right or wrong (flips every 3 s), so the SH input path (snapshot vs same-timestamp L3
-  order, SH deletes in the order stream) is the suspect. Probe CRUCIBLE_SNAP_TIE=after.
-- zzav / zzav2: misses are on SZ stocks (SZ .15, SH .56). SZ market / best-own orders carry price 0 and were dropped by
-  on_order. Probe CRUCIBLE_ZZAV_PX0=1.
+  order, SH deletes in the order stream) is the suspect. Same-timestamp tie order is ruled out (61 of 973,853 SH snapshots tie).
+- zzav / zzav2: SZ market / best-own orders (price 0) now pass on_order (0aecd84): 1204 zzav .410 -> .564, zzav2
+  .386 -> .585. The rest of the gap is still SZ-side.
 - zzko, zzrb, zzab, zzgh.b: same exact share on both exchanges and on all three days: formula detail, not data.
-- zzpk (and zzxu): exact 100 % from 11:20 on; before that a seed mismatch decaying with the half-life (carry restart time).
-- zzbo.a / zzbo.c: PM converts the time to the trading clock twice in slot 5 (ZZBO.md); fix under test.
+- zzpk (and zzxu): exact 100 % from 11:20 on. The carried restart time is not the cause (1204: zero / first / raw all
+  worse than hl); next suspect: the carried sum / weight (the seed holds one zzpk key).
+- zzbo.a / zzbo.c: the double trading clock of slot 5 is the default now (0aecd84): 1203 zzbo.a pearson .981 -> .9999,
+  exact .002 -> .255; zzbo.c pearson 1.0000, exact .201. The remaining gap is numeric (table rows are 1204, pre-fix).
 - zzfb.b: PM holds one value per 20 s bin; formula not found. Next: sampler widths in the ctor and the 1b7e10 registry.
 - zzeg: needs chan.bin (--lake); remaining gap open. zzeg2: no output.
 - zzfe / zzfe2: .99 exact; ~10 rows at 09:30:06-09:30:08 where PM's window holds a zero return the engine lacks.
 - Columns with no output (group N) and inverted ones (group I): not yet decoded or wired.
-- Priority by lost model gain (gain share x (1 - exact)): zzqf, zzgh, zzfb, zzwa, zzro, zzxu, zzsf, zzjx, zzsa, zzeg first.
+- Alpha (1204, alpha_cmp): engine vs PM pearson .825 (s1 .521, s2 .583, s3 .877, s4 .903), exact 0; gain share already in
+  columns >= .999: .290. Priority by lost gain (gain share x (1 - exact)): zzqf .036, zzgh .032, zzwa .028, zzro .027,
+  zzsf .022, zzjx .021, zzxu .020, zzeg .017, zzal .012, zzuc .012, zzfb .012.
 
 
 ## Shape right, numbers off (pearson >= .9995): a formula / state detail -- 50 columns (1204)
@@ -50,8 +54,8 @@ zzpe.d zzpe.e zzpp.a zzpp.b zzpp.e zzvm2 zzxo zzzl.d zzzl.f zzzl2.b zzzl2.c zzzl
 | zzaa.b | zzaa | 0.257 | 0.257 | 1.000 | 1.000 |
 | zzxu.a | zzxu | 0.271 | 0.271 | 1.000 | 1.000 |
 | zzab2 | zzab | 0.375 | 0.619 | 1.000 | 1.000 |
-| zzav2 | zzav | 0.386 | 0.386 | 1.000 | 1.000 |
-| zzav | zzav | 0.410 | 0.410 | 1.000 | 1.000 |
+| zzav2 | zzav | 0.585 | -- | -- | -- |
+| zzav | zzav | 0.564 | -- | -- | -- |
 | zzhj | zzhj | 0.491 | 0.497 | 1.000 | 0.999 |
 | zzrb | zzrb | 0.505 | 0.583 | 1.000 | 1.000 |
 | zzko | zzko | 0.537 | 0.540 | 1.000 | 1.000 |
