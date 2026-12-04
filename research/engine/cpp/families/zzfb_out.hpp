@@ -24,10 +24,16 @@ struct zzfb_pm : family {
     std::vector<term> terms;
     double F = 0, A = 0, B = 0;
     static constexpr double code_a = 399300, code_b = 399905;
-    // slot 6 reads index rec+0x30 = the LEVEL (QTAPI_LAYOUT.md: index pc 0x28 / last 0x30 / vol 0x38 / amt 0x40); probe CRUCIBLE_ZZFB_V=amount
+    // slot 6 v = the index's cumulative AMOUNT (1203: PM / engine ~1 with amounts, so the SZ index copies arrive as snapshot records,
+    // rec+0x30 = amount); probe CRUCIBLE_ZZFB_V=level (index-record layout, QTAPI_LAYOUT.md)
     static double index_v(double amount, double level) {
-        static const bool amt = [] { const char* e = std::getenv("CRUCIBLE_ZZFB_V"); return e && std::string(e) == "amount"; }();
-        return amt ? amount : level;
+        static const bool lvl = [] { const char* e = std::getenv("CRUCIBLE_ZZFB_V"); return e && std::string(e) == "level"; }();
+        return lvl ? level : amount;
+    }
+    // probe CRUCIBLE_ZZFB_SUM = a | b: denominator from 399300 only / 399905 only (default both)
+    static int sum_mode() {
+        static const int m = [] { const char* e = std::getenv("CRUCIBLE_ZZFB_SUM"); return !e ? 0 : std::string(e) == "a" ? 1 : std::string(e) == "b" ? 2 : 0; }();
+        return m;
     }
     static std::vector<std::string> names() {
         std::vector<std::string> o;
@@ -61,7 +67,9 @@ struct zzfb_pm : family {
     }
     void on_index_amount(double lsod, double code, double v) {  // slot 6, every kind-4 record (main.cpp)
         if (terms.empty() || !(v > 0)) return;
-        const bool a = code == code_a, b = code == code_b;
+        bool a = code == code_a, b = code == code_b;
+        if (sum_mode() == 1) b = false;
+        if (sum_mode() == 2) a = false;
         if (!a && !b) return;
         const double e = elapsed(lsod);
         if (!(e > 0)) return;
