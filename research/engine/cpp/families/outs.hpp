@@ -56,7 +56,8 @@ struct zzht_term {
 };
 
 // ZZEU (docs/specs/ZZEU.md): depth over the cfg level list, summed over the last N snapshots and scaled by the current
-// best-level size, as a side imbalance. Arrays read as V1 = bid qty (rec+0x50), V2 = ask qty (rec+0x38), assuming +0x08 = ask.
+// best-level size, as a side imbalance. V1 = ASK qty, V2 = BID qty: the 1202 / 1203 grades of the earlier bid-first reading had
+// pearson -1.0000 exactly on zzeu and zzeu2 (engine = -PM), so the sides were swapped. Probe CRUCIBLE_ZZEU_SIDE=old keeps bid first.
 struct zzeu_term {
     std::string name;
     std::vector<int> lvl;
@@ -66,8 +67,9 @@ struct zzeu_term {
     void snap(const tape& tp) {
         if (n == 0) return;
         double a = 0, b = 0;
+        static const bool bid_first = [] { const char* e = std::getenv("CRUCIBLE_ZZEU_SIDE"); return e && std::string(e) == "old"; }();
         for (int i : lvl) {
-            double x = tp.lv_bid_q(i), y = tp.lv_ask_q(i);
+            double x = bid_first ? tp.lv_bid_q(i) : tp.lv_ask_q(i), y = bid_first ? tp.lv_ask_q(i) : tp.lv_bid_q(i);
             if (!std::isnan(x)) a += x;  // a missing level counts as absent (PM skips indices past the level count)
             if (!std::isnan(y)) b += y;
         }
@@ -77,7 +79,7 @@ struct zzeu_term {
         rb[cur] = b;
         cur = (cur + 1) % n;
         if (fill < n) ++fill;
-        double x1 = tp.lv_bid_q(0), y1 = tp.lv_ask_q(0);
+        double x1 = bid_first ? tp.lv_bid_q(0) : tp.lv_ask_q(0), y1 = bid_first ? tp.lv_ask_q(0) : tp.lv_bid_q(0);
         top1 = std::isnan(x1) ? 0.0 : x1;
         top2 = std::isnan(y1) ? 0.0 : y1;
     }
