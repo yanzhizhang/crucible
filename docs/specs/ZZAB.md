@@ -13,3 +13,8 @@ anchor, e.g. the open / first valid price; R2 a fallback such as the previous cl
 
 ## Open
 1. Which reference [0x108] / [0x110] holds (check slot 5 / ctor; the engine's existing zzab state should already name it).
+
+## Update 2026-12-04
+The binned price is the snapshot LAST price, not the mid (1203 back-solve: PM's implied Ema is smooth with last; commit
+5e4716b, probe CRUCIBLE_ZZAB_PX=mid). 1203: zzab exact .00024 -> .720 (close .99995), zzab2 .00001 -> .375; stable over
+1202-1204 (~.71 / ~.37) with pearson >= .9999: a formula detail remains (see SCOREBOARD three-day stability).

@@ -17,3 +17,8 @@ Reading: negative t-statistic (Sharpe) of the last N snapshot mid returns — a 
 
 ## Open
 1. cfg key behind N for zzfe / zzfe2.
+
+## Update 2026-12-04
+Exact .99 on 1202-1204 but pearson ~.02: ~10 rows at 09:30:06-09:30:08 where PM gives +-2/sqrt(3) (its window holds
+(x, x, 0): a ZERO return from a repeated snapshot) while the engine's three near-equal returns give |out| in the thousands.
+Likely the engine skips the repeated first snapshot that PM pushes as r = 0. Open: verify and push the zero return.

@@ -53,3 +53,14 @@ Cancel (side BYTE rec+0x50): side 1 AND side 0xff both jump to the same store: [
 therefore reduce the BUY-side sum, and [0x1d0] is never reduced by cancels (a PM quirk; reproduce it). Other side codes:
 return. Session tod windows as in slot 5.
 cfg keys (runtime_consts.tsv names): zzbo.hl (both Emas), zzbo.lvlId (nlvl = DWORD [0x1c8]), zzbo.blen (bin width).
+
+## Update 2026-12-04: c = b - a, and the DOUBLE trading clock (slot 5)
+- c = b - a, not a - b (a - b graded pearson -.983; commit 1b621b7, probe CRUCIBLE_ZZBO_C=ab).
+- Slot 5 converts the time to the trading clock TWICE: cc204 call 0x132aa0(ts) -> clk (saved at [rsp]); after the sampler
+  push, cc28b call 0x132aa0([rsp]) again; that result (r15) is the push time of BOTH Emas. So t' = clock(clk) = clk - 5400
+  while clk < 12600, then frozen at 7200. The Ema push (0x1329d0) keeps t = max(t, stored t), so before 11:00 local every
+  push lands at the stored start time with no decay (a running mean since the open); normal decay from 11:00; frozen
+  time from 14:30. This is the morning hump (pm/eng 1.0 at 09:30, 1.42 at 10:50, 1.0000 from 13:00, .92-.96 after 14:30).
+  Engine fix: push at clock(clk) with the Ema start time 0 (ctor value assumed; probe CRUCIBLE_ZZBO_CLK=raw), graded in
+  eng6 on 1203. A scan of every slot listing found no other family feeding a clock result back into 0x132aa0.
+- No zzbo keys in the seed .jz: the Emas start empty each day.

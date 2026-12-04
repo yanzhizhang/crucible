@@ -39,3 +39,9 @@ sampler's size fields ([rbp+0x28..0x30]); [0x148] = a process-wide double (0xc73
 registered under the term name "zzja" (same mechanism as the hstats sampler outputs), filled outside this library's term code --
 its data source (which hstats / prevDays aggregation) is NOT in libCtePolicyBTE's ZZJA code. Back-solve against ZZMS failed (above);
 next candidates for the data: an hstats/<name> folder written by PM's own sampler dump (check the prod mirror for a ZZJA folder).
+
+## Update 2026-12-04: SOLVED (1203 exact .99995)
+zzja = ssqrt(C / H[k] * S): C = the snapshot cum AMOUNT (rec+0x30), k = floor(clk / 60) + 15, H[k] = mean over p1..p{prevDays}
+of 1min_src dollarVolumeTotal[k], S = mean of CEDxr4d daily EOD 'tot' over the same days (commit 629dd1d; solvers
+research/engine/zzja_solve.py, zzja_match.py). The registry / sampler binding above is how PM fills H; the data is the CED
+minute and daily files.

@@ -10,10 +10,10 @@ Any NEW copy from 224 or 2.23 needs the user's own yes in the relay session.
 |---|---|---|---|---|
 | L2 snapshots (price, best levels, 10-level depth, cumulative volume / amount, high / low / open / pre-close) | DataYes shm ring `datayes_shares_buffer` (MarketData 568 B), ring_export -> events.bin + levels.bin (CRULV002) | all snapshot families | yes || yes (/mnt/huge, 19 GB; holds the latest day only -- rolls) |
 | L3 orders / trades / SZ cancels (order numbers, side, qty, price) | DataYes ring `datayes_shares_order_transaction_buffer` (120 B) | book (hob), all order / trade families | yes || yes (/mnt/huge, 129 GB; rolls daily) |
-| index snapshots 399300.SZ | same ring, event kind 4 | ZZZL, ZZFB | yes || yes (same ring) |
+| index snapshots 399300.SZ (level), index amounts 399300.SZ / 399905.SZ / 000300.SH | same ring, event kind 4; keyed by Wind code (code + market, bea2f8d); lake rebuilds take --index with Wind codes, SH from tick/XSHG/sse_ua3113 (2f0f9ba, units verified on 1203) | ZZZL, ZZFB | yes || yes (raw ring; lake rings since 2f0f9ba) |
 | runtime constants (half-lives, windows, lists flattened `<term>.<key>.<i>`) | private `runtime_consts.tsv` + `flatten_lists.py` from `/work/exec/cfg.json` | all | yes | yes |
-| yesterday's carried state | PM `.jz` (224 `p1_intrading_dcp/<D-1>.jz`) via `--prev` | ZZXU (seeded), ZZGH, ZZXO (seeded); ZZMH (NOT seeded: .t rebase rule open) | partial || yes: prodfiles 20261130.jz, prodfiles_shift 20261201.jz |
-| prior days' snapshot high / low (zzeg.c) | lake `prev_channel` -> chan.bin | ZZEG | yes (lake path) || not found under /work/tickaudit_lake/*prev_channel* or crucible_data/*chan* -- path differs? |
+| yesterday's carried state | PM `.jz`: sod/p1_intrading_dcp/<D>.jz = end of D-1 (PM_DAILY_PIPELINE.md); via `--prev` | ZZXU (seeded), ZZGH, ZZXO (seeded); ZZMH (NOT seeded: .t rebase rule open) | partial || yes: prodfiles 20261130.jz, prodfiles_shift 20261201.jz |
+| prior days' snapshot high / low (zzeg.c) | lake merged sse_tick / XSHE partitions -> chan.bin, only when run_cpp gets `--lake` (or `--chan-hist`) | ZZEG | yes || yes: /work/tickaudit_lake (63 days from 20260901); every run must pass --lake (1203 without it: 0 channel rows) |
 
 ## Start-of-day tables / constants
 | class | input | source path | engine | on 97 |
@@ -44,10 +44,10 @@ Any NEW copy from 224 or 2.23 needs the user's own yes in the relay session.
 ## Inputs still unidentified (block or guess)
 | class | what | status |
 |---|---|---|
-| ZZJA | H (multi-day cumulative profile, prevDays) | back-solve on 97 vs ZZMS q pending |
+| ZZJA | H (multi-day cumulative profile, prevDays) | SOLVED 12-04: mean over p1..p{prevDays} of 1min_src dollarVolumeTotal; S = mean CEDxr4d daily EOD tot (629dd1d) |
 | ZZWJ | lookback list (universe-keyed default) | k-scan on 97 after the slot 7 formula |
 | ZZHO | band [0x158] / [0x160] (universe-keyed default) | open |
-| ZZSA | day-info store values ("{}.{}.{}" checkpoint keys, adj) | parked: empirical match |
+| ZZSA | day-info store values ("{}.{}.{}" checkpoint keys, adj) | shape SOLVED 12-04: a = (H[k] - r) / r, b = (L[k] - r) / r, r = Ema of last (6659261); 1203 .96-.98, misses 1 float32 ulp |
 | ZZQF2 | q.forOut (string list) | engine reads no strings yet |
 | ZZMH | rebase of the carried .t | open (open-clock bucket) |
 | ZZYG / ZZPZ, ZZHK, ZZQO, ZZRB, ZZXT | per decode | pending decode |
@@ -62,7 +62,8 @@ Any NEW copy from 224 or 2.23 needs the user's own yes in the relay session.
   ZZAC / ZZCR / ZZQO carry a dated folder in the listing above; the rest as .nc per day).
 - 1202 snapshots also in the tickaudit lake (XSHG sse_ua3202_stock source=datayes, cum totalVolume; no SZSE stock snapshot
   partition for 1202).
+Sources of statics: 224 prodfiles and, read-only, 2.23's prod tree (PM's working host). CED inputs may have been converted by
+PM: use PM's copies as opened (PM_DAILY_PIPELINE.md).
+
 ## Missing on 97 (would need a copy -- the user decides each one in the relay session)
-- prev_channel (prior days' high / low) for ZZEG if the engine's lake path is not on 97 -- verify path first.
-- ZZJA's H source: unknown (not ZZMS per the back-solve) -- nothing to copy until identified.
 - More than one prior day of intraday hstats (ZZAC / ZZCR / ZZQO): only one dated folder per mirror; fine for D-1 lookups.

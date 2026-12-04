@@ -34,3 +34,15 @@ Slot 6 (index records, rec):
 So out[0] = 800 * stock amount / (amount A + amount B); out[1] the same per bin k: the stock's share of the two index
 instruments' turnover (A / B are most likely the two exchanges' composite indices; unconfirmed).
 Open: the names behind [0x1d0] / [0x1d8]; an index event carrying rec+0x30 (the engine's kind-4 event has only the level).
+
+## Update 2026-12-04 (1203 / 1204 diagnostics)
+- Index inputs: the SZ copies 399300.SZ / 399905.SZ and the SH 000300.SH are all in the real ring (1204: 000300.SH 8004,
+  399300.SZ 4500, 399905.SZ 4499 amount records). ring_export and lake_rings key them by code AND market (bea2f8d, 2f0f9ba).
+- out[0] (zzfb2.a) is exact .99934 with A = 399300.SZ ONLY (engine default CRUCIBLE_ZZFB_SUM=a); summing a second index of the
+  same size would break it, so B is either not 000300.SH or never fires. The registry names (1b7e10) decide.
+- out[1] (zzfb.b): PM holds one value per 20 s bin (changes at the first row at or after each 20 s edge), above zzfb2.a and
+  smoother; the engine's zzfb.b equals zzfb2.a. Ruled out on 1203 (600519 / 601318 / 300750, best median error .13): a
+  narrower index-sampler width, an auction-excluded ratio, a running mean of the per-bin ratio, per-bin increments.
+  Next: the ctor stores of the sampler widths / counts [0x140] / [0x144] / [0x180] / [0x184] and the 1b7e10 names.
+- zzfb2.a is 0 for the first rows at 09:30:00-09:30:06 where PM has a value: the engine drops records with e <= 0 before
+  setting F / A (PM keeps A from the open-auction record). Open.

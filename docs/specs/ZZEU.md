@@ -20,3 +20,8 @@ as a side imbalance.
 ## Open
 1. Which snapshot arrays rec+0x50 / rec+0x38 are (bid / ask volumes vs prices; expected volumes) and the cfg level list per
    term.
+
+## Update 2026-12-04 (closes open item 1)
+Sides were swapped in the first engine reading: V1 = rec+0x50 = ASK qty, V2 = rec+0x38 = BID qty (tops likewise). The
+bid-first reading graded pearson -1.0000; after the swap 1203 exact .0003 -> .99949 (zzeu) / .99948 (zzeu2), close .9995,
+pearson 1.0 (commit 3890a7a; probe CRUCIBLE_ZZEU_SIDE=old). Status: **solved**.
