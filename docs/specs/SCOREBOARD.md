@@ -63,9 +63,9 @@ zzgh / zzgh2: c.<i> is a sparse table; the engine has 0-8 fewer non-zero entries
   worse than hl); next suspect: the carried sum / weight (the seed holds one zzpk key).
 - zzbo.a / zzbo.c: the double trading clock of slot 5 is the default now (0aecd84): 1203 zzbo.a pearson .981 -> .9999,
   exact .002 -> .255; zzbo.c pearson 1.0000, exact .201. The remaining gap is numeric (table rows are 1204, pre-fix).
-- zzfb.b: SOLVED in form (cb342d3): out[1] = 800 * c[k] / (c3[k] + c5[k]) from YESTERDAY's bins in the seed .jz (stock, 399300.SZ, 399905.SZ cumulative amounts per 20 s bin); six bins of 600000 on 1204 equal PM to 6 decimals. Grade pending.
+- zzfb: solved (cb342d3). zzfb.b = 800 * c[k] / (c3[k] + c5[k]) from YESTERDAY's bins in the seed .jz: exact .99995 / 1.0000 / .99993 on 1202 / 1203 / 1204; zzfb2.a .99995 after the first-tick fix. Totals after it: exact >= .999 29 / 30 / 30, pearson >= .999 82 / 87 / 84.
 - zzeg: needs chan.bin (--lake); remaining gap open. zzeg2: no output.
-- zzfe / zzfe2: .99 exact; ~10 rows at 09:30:06-09:30:08 where PM's window holds a zero return the engine lacks.
+- zzfe / zzfe2: PM's first in-window snapshot pushes a return of 0 (ring {0, x}: 1/sqrt2 then 2/sqrt3 on stock 333); the engine pushed nothing. Fix under grade.
 - Columns with no output (group N) and inverted ones (group I): not yet decoded or wired.
 - Alpha (1204, alpha_cmp): engine vs PM pearson .825 (s1 .521, s2 .583, s3 .877, s4 .903), exact 0; gain share already in
   columns >= .999: .290. Priority by lost gain (gain share x (1 - exact)): zzqf .036, zzgh .032, zzwa .028, zzro .027,
