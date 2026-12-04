@@ -33,7 +33,17 @@ Nothing in PM's code resets them at a day change:
   writes strftime(localtime(time()))). policyserver.xml has no account, hence "[ERR] Failed to initialize trading day! []";
   libCtePolicyBTE never reads g_TradingDay (it fills YYYYMMDD in paths from cfg "date").
 - The policy's time / localtime / strftime / clock_gettime calls are quill logging (file names, timestamps, rdtsc calibration).
-So the reset in 224's .jz comes from how the upstream job runs (seed or cfg), which is not visible. Engine-vs-replay state
+So the reset in 224's .jz comes from how the upstream job runs: seeded, with day-level keys cleared at its start (not unseeded).
+Evidence, 1203 (PM replay dc/20261203 on lake rings, seed = 224's end-of-1202, dumpCp on; vs 224's end-of-1203; /tmp/dc/q30 on 97):
+- seeded state agrees: Ema .t keys .9733 exact, Ema sum / wgt of zzab2 / zzba / zzeb / zzcb / zzbd.p,rEmaS / zztx / zzui med rel
+  1e-7 .. 3e-5; zzfb.c3, zzhj.c, zzjb.c, zzui.k / er exact 1.0000.
+- additive day keys are exactly today-only: 224's zzqj.v / tpv and zzvm.c.v / tpv == replay - seed on 300 / 300 stocks (1e-6).
+- extremes / opens are today's: zzpk / zzvx / zzxu high (replay == 224 .42, replay == seed .62) and low (.57 / .48),
+  zzmh.hm (.43 / .61), zzpk.open (.03 / .997), zzfb.c5 bins (0 / 1.000: the replay never writes them), zzeg.c.high (.76 / .85).
+- not yet explained, large gaps on every stock: zzbd.drSumS / drSumT (med rel .41 / .34), zzvx.trDEmaO / trEmaO.sum (.27),
+  zzxu.a.sum (.27), zzmh.r.sum (.37); their wgt keys agree to 1e-5.
+A live morning run loads that .jz with this binary, so live starts each day from cleared day keys; a replay seeded with the
+same .jz starts the same way. The engine default is the binary's carry; CRUCIBLE_DAY_RESET=1 clears. Engine-vs-replay state
 compares exclude these keys.
 
 ## Start-of-day tables / constants
