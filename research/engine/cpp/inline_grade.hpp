@@ -2,7 +2,8 @@
 // PM's own input row as it is built, so no rows.bin / matrix parquet / Python pass is needed per round. The result is the
 // same grade_<D>.tsv grade.py writes: PM rows LEFT JOIN engine rows on (sid, rint(src_epoch * 1e5)), many-to-many like the
 // polars join; exact = bit-identical (float32(engine) when PM fed LightGBM float32), close within --grade-close of
-// max(1, |PM|), max / median |diff| over finite pairs.
+// max(1, |PM|), max / median |diff| over finite pairs, Pearson / Spearman (average-rank ties) over the pairs where both are
+// finite (engine value as graded: float32(engine) on a float32 capture).
 // pm.bin (grade.py writes it next to its PM-side cache): "CRUPM001", n rows (u64), n cols (u32), float32 flag (u32), names
 // length (u64), names (newline-joined), then per row: sid (i64), key (i64) = rint(src_epoch * 1e5), src_epoch (f64), values.
 #pragma once
@@ -35,14 +36,14 @@ struct inline_grader {
     std::unordered_map<std::int64_t, std::vector<std::uint32_t>> at;  // (sid, key) hash -> PM rows
 
     struct col_acc {
-        std::uint64_t exact = 0, close = 0, pm_nan_eng_fin = 0, pm_fin_eng_nan = 0, exact64 = 0, nfin = 0, zero = 0;
-        double mx = -INFINITY;
-        std::vector<double> nz;  // nonzero finite |diff| (the median needs them; zeros are only counted)
+        std::uint64_t exact = 0, close = 0, pm_nan_eng_fin = 0, pm_fin_eng_nan = 0, exact64 = 0;
     };
     struct acc {
         std::vector<col_acc> c;
         std::vector<std::uint8_t> hit;  // PM row matched by some engine row
         std::uint64_t pairs = 0;
+        std::vector<std::uint32_t> pr;  // per matched pair: the PM row
+        std::vector<double> pe;         // per matched pair: the nc engine values as graded (median / correlations at finish)
     };
     std::mutex mu;
     std::vector<std::unique_ptr<acc>> accs;
@@ -112,8 +113,10 @@ struct inline_grader {
         return *mine;
     }
 
+    double graded(double e_dbl) const { return f32 ? static_cast<double>(static_cast<float>(e_dbl)) : e_dbl; }
+
     void one(col_acc& c, double p, double e_dbl) const {
-        const double e = f32 ? static_cast<double>(static_cast<float>(e_dbl)) : e_dbl;
+        const double e = graded(e_dbl);
         const bool pn = std::isnan(p), en = std::isnan(e);
         const bool exact = p == e || (pn && en);
         const bool fin = std::isfinite(p) && std::isfinite(e);
@@ -123,12 +126,6 @@ struct inline_grader {
         c.pm_nan_eng_fin += pn && std::isfinite(e);
         c.pm_fin_eng_nan += std::isfinite(p) && en;
         c.exact64 += p == e_dbl || (pn && std::isnan(e_dbl));
-        if (fin) {
-            ++c.nfin;
-            if (d > c.mx) c.mx = d;
-            if (d == 0) ++c.zero;
-            else c.nz.push_back(d);
-        }
     }
 
     // One engine row (values in --cols order, NaN where the engine has no key); built[i] = the engine knows column i.
@@ -144,7 +141,46 @@ struct inline_grader {
             ++a.pairs;
             const double* p = &val[static_cast<std::size_t>(r) * nc];
             for (std::uint32_t c = 0; c < nc; ++c) one(a.c[c], p[c], v[c]);  // an unbuilt column is NaN: graded as grade.py does
+            a.pr.push_back(r);
+            for (std::uint32_t c = 0; c < nc; ++c) a.pe.push_back(graded(v[c]));
         }
+    }
+
+    static std::string f6(double x) {  // Python's f"{x:.6f}" (glibc would print a negative NaN as -nan)
+        if (std::isnan(x)) return "nan";
+        char b[64];
+        std::snprintf(b, sizeof b, "%.6f", x);
+        return b;
+    }
+
+    static double pearson(const std::vector<double>& x, const std::vector<double>& y) {  // two-pass; NaN below 2 pairs or on zero variance
+        const std::size_t n = x.size();
+        if (n < 2) return std::nan("");
+        double mx = 0, my = 0;
+        for (std::size_t i = 0; i < n; ++i) mx += x[i], my += y[i];
+        mx /= static_cast<double>(n), my /= static_cast<double>(n);
+        double sxy = 0, sxx = 0, syy = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            const double dx = x[i] - mx, dy = y[i] - my;
+            sxy += dx * dy, sxx += dx * dx, syy += dy * dy;
+        }
+        return sxx > 0 && syy > 0 ? sxy / std::sqrt(sxx * syy) : std::nan("");
+    }
+
+    static std::vector<double> ranks(const std::vector<double>& x) {  // 1-based, ties get their average rank
+        const std::size_t n = x.size();
+        std::vector<std::size_t> o(n);
+        for (std::size_t i = 0; i < n; ++i) o[i] = i;
+        std::stable_sort(o.begin(), o.end(), [&](std::size_t a, std::size_t b) { return x[a] < x[b]; });
+        std::vector<double> r(n);
+        for (std::size_t i = 0; i < n;) {
+            std::size_t j = i + 1;
+            while (j < n && x[o[j]] == x[o[i]]) ++j;
+            const double avg = (static_cast<double>(i) + static_cast<double>(j) + 1.0) / 2.0;
+            for (std::size_t k = i; k < j; ++k) r[o[k]] = avg;
+            i = j;
+        }
+        return r;
     }
 
     static std::string g3(double x) {  // Python's f"{x:.3g}" for the values that occur here
@@ -156,7 +192,6 @@ struct inline_grader {
     }
 
     void finish(const char* out_path, const std::vector<int>& col_at) {
-        std::vector<col_acc> tot(nc);
         std::vector<std::uint8_t> hit(n, 0);
         std::uint64_t pairs = 0;
         for (auto& a : accs) {
@@ -166,42 +201,53 @@ struct inline_grader {
         std::uint64_t unmatched = 0;
         for (std::uint64_t i = 0; i < n; ++i) unmatched += !hit[i];
         const std::uint64_t rows = pairs + unmatched;  // the left join's height
+        // every matched pair in PM row order (the left join's order; ties by thread, which only reorders float sums)
+        struct ref { std::uint32_t r, a; std::uint64_t k; };
+        std::vector<ref> ord;
+        ord.reserve(pairs);
+        for (std::uint32_t ai = 0; ai < accs.size(); ++ai)
+            for (std::uint64_t k = 0; k < accs[ai]->pr.size(); ++k) ord.push_back({accs[ai]->pr[k], ai, k});
+        std::stable_sort(ord.begin(), ord.end(), [](const ref& x, const ref& y) { return x.r < y.r; });
         std::FILE* f = std::fopen(out_path, "w");
         if (!f) throw std::runtime_error(std::string("cannot write ") + out_path);
-        std::fprintf(f, "col\tname\tgrade\tn\texact_share\tclose_share\tmax_abs\tmed_abs\tpm_nan_eng_finite\tpm_finite_eng_nan\texact_f64\n");
+        std::fprintf(f, "col\tname\tgrade\tn\texact_share\tclose_share\tmax_abs\tmed_abs\tpm_nan_eng_finite\tpm_finite_eng_nan\texact_f64"
+                        "\tpearson\tspearman\n");
         std::uint64_t n_exact = 0, n_close = 0, n_diff = 0, n_nb = 0;
+        std::vector<double> xp, xe, d;
         for (std::uint32_t c = 0; c < nc; ++c) {
             n_nb += col_at[c] < 0;  // the matrix always holds every column (NaN when unbuilt), so grade.py grades it too
             col_acc t;
-            std::vector<double> nz;
             for (auto& a : accs) {
                 const col_acc& x = a->c[c];
                 t.exact += x.exact, t.close += x.close, t.pm_nan_eng_fin += x.pm_nan_eng_fin, t.pm_fin_eng_nan += x.pm_fin_eng_nan;
-                t.exact64 += x.exact64, t.nfin += x.nfin, t.zero += x.zero;
-                t.mx = std::max(t.mx, x.mx);
-                nz.insert(nz.end(), x.nz.begin(), x.nz.end());
-                std::vector<double>().swap(a->c[c].nz);  // free as we go
+                t.exact64 += x.exact64;
             }
             for (std::uint64_t i = 0; i < n; ++i)  // PM rows no engine row matched: engine value null (NaN)
                 if (!hit[i]) one(t, val[i * nc + c], std::nan(""));
-            nz.insert(nz.end(), t.nz.begin(), t.nz.end());
-            auto kth = [&](std::uint64_t k) {  // k-th smallest finite |diff|: the zeros first, then the nonzero ones
-                if (k < t.zero) return 0.0;
-                auto m = nz.begin() + static_cast<std::ptrdiff_t>(k - t.zero);
-                std::nth_element(nz.begin(), m, nz.end());
-                return *m;
-            };
-            double med = std::nan("");
-            if (t.nfin) med = t.nfin % 2 ? kth(t.nfin / 2) : (kth(t.nfin / 2 - 1) + kth(t.nfin / 2)) / 2.0;
-            const double mx = t.nfin ? t.mx : std::nan("");
+            xp.clear(), xe.clear(), d.clear();  // the finite pairs (an unmatched row's engine side is NaN: never one)
+            for (const ref& q : ord) {
+                const double p = val[static_cast<std::size_t>(q.r) * nc + c], e = accs[q.a]->pe[q.k * nc + c];
+                if (std::isfinite(p) && std::isfinite(e)) xp.push_back(p), xe.push_back(e), d.push_back(std::fabs(p - e));
+            }
+            double mx = std::nan(""), med = std::nan("");
+            if (!d.empty()) {
+                mx = *std::max_element(d.begin(), d.end());
+                auto kth = [&](std::size_t k) {
+                    std::nth_element(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(k), d.end());
+                    return d[k];
+                };
+                const std::size_t m = d.size();
+                med = m % 2 ? kth(m / 2) : (kth(m / 2 - 1) + kth(m / 2)) / 2.0;
+            }
+            const double pr = pearson(xp, xe), sr = pearson(ranks(xp), ranks(xe));
             const double ex = rows ? static_cast<double>(t.exact) / static_cast<double>(rows) : std::nan("");
             const double cl = rows ? static_cast<double>(t.close) / static_cast<double>(rows) : std::nan("");
             const char* gr = ex == 1.0 ? "exact" : cl == 1.0 ? "close" : "differs";
             (ex == 1.0 ? n_exact : cl == 1.0 ? n_close : n_diff)++;
-            std::fprintf(f, "Column_%u\t%s\t%s\t%llu\t%.6f\t%.6f\t%s\t%s\t%llu\t%llu\t%.6f\n", c, names[c].c_str(), gr,
+            std::fprintf(f, "Column_%u\t%s\t%s\t%llu\t%.6f\t%.6f\t%s\t%s\t%llu\t%llu\t%.6f\t%s\t%s\n", c, names[c].c_str(), gr,
                          static_cast<unsigned long long>(rows), ex, cl, g3(mx).c_str(), g3(med).c_str(),
                          static_cast<unsigned long long>(t.pm_nan_eng_fin), static_cast<unsigned long long>(t.pm_fin_eng_nan),
-                         rows ? static_cast<double>(t.exact64) / static_cast<double>(rows) : std::nan(""));
+                         rows ? static_cast<double>(t.exact64) / static_cast<double>(rows) : std::nan(""), f6(pr).c_str(), f6(sr).c_str());
         }
         std::fclose(f);
         std::printf("grade: %llu PM rows, %llu matched by an engine row; joined %llu -> %s\n", static_cast<unsigned long long>(n),

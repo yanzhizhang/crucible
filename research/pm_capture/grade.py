@@ -9,7 +9,8 @@ r"""Grade every model column: PM's own input rows (lgbm_capture.so's capture.bin
    grouping for single-threaded captures.)
 3. Join the engine's matrix on (sid, src_epoch) and grade each featFile column (Column_i = featFile data row i):
    exact = bit-identical (NaN == NaN), close = |diff| <= --close (relative to max(1, |PM|)), then max / median |diff|,
-   PM-NaN vs engine-finite counts. Writes grade_<D>.tsv; a column the engine does not build is 'not built'.
+   PM-NaN vs engine-finite counts, Pearson / Spearman over the rows where both are finite. Writes grade_<D>.tsv; a column
+   the engine does not build is 'not built'.
 
     python research/pm_capture/grade.py --capture /work/pmrun/<D>/capture.bin --alpha /work/pmrun/<D>/out/alpha.parquet \
         --matrix /work/crucible_data/engine_<D>/matrix_<D>.parquet --feature-csv <featFile> --date <D> --out <dir>
@@ -326,6 +327,26 @@ def pm_side(a: argparse.Namespace, names: list[str]) -> pl.DataFrame:
     return key.with_columns([pl.Series(nm, X[:, i]) for i, nm in enumerate(names)])
 
 
+def pearson(x: np.ndarray, y: np.ndarray) -> float:
+    """Two-pass Pearson as inline_grade.hpp computes it; NaN below 2 pairs or on zero variance."""
+    if len(x) < 2:
+        return float("nan")
+    dx, dy = x - x.mean(), y - y.mean()
+    sxx, syy = float((dx * dx).sum()), float((dy * dy).sum())
+    return float((dx * dy).sum()) / float(np.sqrt(sxx * syy)) if sxx > 0 and syy > 0 else float("nan")
+
+
+def ranks(x: np.ndarray) -> np.ndarray:
+    """1-based ranks, ties get their average rank (inline_grade.hpp's ranks())."""
+    o = np.argsort(x, kind="stable")
+    xs = x[o]
+    start = np.flatnonzero(np.r_[True, xs[1:] != xs[:-1]])
+    end = np.r_[start[1:], len(xs)]
+    r = np.empty(len(x))
+    r[o] = np.repeat((start + end + 1) / 2.0, end - start)
+    return r
+
+
 def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.DataFrame) -> None:
     """Join the engine matrix to PM's rows and grade every column: the per-round part."""
     have = set(pl.read_parquet_schema(a.matrix))
@@ -341,12 +362,13 @@ def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.Dat
     print(f"joined {j.height} PM rows to the engine matrix ({en.height} rows)")
     pm_f32 = capture_dtype(a.capture) == 0
     print(f"capture data_type: {'float32 (exact = float32(engine) == PM)' if pm_f32 else 'float64 (exact = engine == PM)'}")
-    lines = ["col\tname\tgrade\tn\texact_share\tclose_share\tmax_abs\tmed_abs\tpm_nan_eng_finite\tpm_finite_eng_nan\texact_f64"]
+    lines = ["col\tname\tgrade\tn\texact_share\tclose_share\tmax_abs\tmed_abs\tpm_nan_eng_finite\tpm_finite_eng_nan\texact_f64"
+             "\tpearson\tspearman"]
     for i, nm in enumerate(names):
         p = j[nm].to_numpy()
         ec = nm + "_eng"
         if ec not in j.columns:
-            lines.append(f"Column_{i}\t{nm}\tnot built\t{len(p)}\t\t\t\t\t\t\t")
+            lines.append(f"Column_{i}\t{nm}\tnot built\t{len(p)}\t\t\t\t\t\t\t\t\t")
             continue
         e_dbl = j[ec].to_numpy()
         # PM feeds LightGBM a float32 matrix (capture data_type 0): what PM saw of our double is float32(ours)
@@ -362,8 +384,12 @@ def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.Dat
         md = float(np.median(d[fin])) if fin.any() else float("nan")
         # exact_f64: PM's (widened float32) value equals our raw double -- informational only when the capture is float32
         ex32 = float(((p == e_dbl) | (np.isnan(p) & np.isnan(e_dbl))).mean())
+        # correlations over the rows where both are finite, engine value as graded (float32 on a float32 capture)
+        pr = pearson(p[fin], e[fin])
+        sr = pearson(ranks(p[fin]), ranks(e[fin]))
         lines.append(f"Column_{i}\t{nm}\t{grade}\t{len(p)}\t{ex:.6f}\t{cl:.6f}\t{mx:.3g}\t{md:.3g}\t"
-                     f"{int((np.isnan(p) & np.isfinite(e)).sum())}\t{int((np.isfinite(p) & np.isnan(e)).sum())}\t{ex32:.6f}")
+                     f"{int((np.isnan(p) & np.isfinite(e)).sum())}\t{int((np.isfinite(p) & np.isnan(e)).sum())}\t{ex32:.6f}"
+                     f"\t{pr:.6f}\t{sr:.6f}")
         if nm in samples:  # a few (pm, engine) pairs: the first mismatches, then random rows
             bad_i = np.flatnonzero(~exact)
             pick = list(bad_i[: a.nsamp]) + list(np.random.default_rng(0).choice(len(p), min(a.nsamp, len(p)), replace=False))
