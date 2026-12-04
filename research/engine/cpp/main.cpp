@@ -858,7 +858,7 @@ int main(int argc, char** argv) {
                         st.idx_last = e.price;
                         st.idx_s = e.s;
                     }
-                    if (e.f[1] > 0) std::get<zzfb_pm>(st.fams).on_index_amount(e.lsod, e.f[1], e.f[0]);  // ZZFB slot 6: f[0] = amount (rec+0x30), f[1] = index code (ring_export --index-amt)
+                    if (e.f[1] > 0) std::get<zzfb_pm>(st.fams).on_index_amount(e.lsod, e.f[1], zzfb_pm::index_v(e.f[0], e.f[2]));  // ZZFB slot 6: f[0] amount, f[1] code, f[2] level
                     if (e.price > 0) st.fams_index(e.t, e.s, e.price);  // amount-only records (price 0) carry no level
                 } else on_order(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 // the row PM scores on this snapshot, after it is applied; none inside the lunch break -- PM DOES score the snapshot

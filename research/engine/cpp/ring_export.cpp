@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
     std::vector<std::pair<int64_t, std::pair<double, double>>> index_ticks;  // (local ns, (exchange s, level)) of the index
     struct amt_tick {
         int64_t ls;
-        double s, amount;
+        double s, amount, last;  // last: the index level (PM index record rec+0x30, QTAPI_LAYOUT.md)
         int code;
     };
     std::vector<amt_tick> amt_ticks;  // amt_codes records: cumulative amount (PM rec+0x30)
@@ -236,7 +236,8 @@ int main(int argc, char** argv) {
             const double lsod = sod(ls);
             if (!(lsod <= stop)) return;
             if (mkt == mkt_szse && (sid == index_code || amt_codes.count(sid))) {
-                if (amt_codes.count(sid) && m.amount > 0) amt_ticks.push_back({ls, hms(m.exchange_time), m.amount, sid});
+                if (amt_codes.count(sid) && (m.amount > 0 || m.last_price > 0))
+                    amt_ticks.push_back({ls, hms(m.exchange_time), m.amount, m.last_price, sid});
                 if (sid == index_code && m.last_price > 0) index_ticks.push_back({ls, {hms(m.exchange_time), m.last_price}});
                 return;
             }
@@ -391,6 +392,7 @@ int main(int argc, char** argv) {
             for (double& v : k.e.f) v = 0.0;
             k.e.f[0] = a.amount;
             k.e.f[1] = a.code;
+            k.e.f[2] = a.last;
             k.e.f[9] = std::nan("");
             k.ls = a.ls;
             evs.push_back(k);

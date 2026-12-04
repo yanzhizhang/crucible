@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,11 @@ struct zzfb_pm : family {
     std::vector<term> terms;
     double F = 0, A = 0, B = 0;
     static constexpr double code_a = 399300, code_b = 399905;
+    // slot 6 reads index rec+0x30 = the LEVEL (QTAPI_LAYOUT.md: index pc 0x28 / last 0x30 / vol 0x38 / amt 0x40); probe CRUCIBLE_ZZFB_V=amount
+    static double index_v(double amount, double level) {
+        static const bool amt = [] { const char* e = std::getenv("CRUCIBLE_ZZFB_V"); return e && std::string(e) == "amount"; }();
+        return amt ? amount : level;
+    }
     static std::vector<std::string> names() {
         std::vector<std::string> o;
         for (const char* nm : {"zzfb", "zzfb2"})
