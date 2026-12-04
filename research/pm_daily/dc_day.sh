@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# day-chained PM replay: dc_day.sh <D> <prev D> <ring source: live | lake> [seed .jz; default = 224's sod/<D>.jz]
+# static data = 224 prodfiles (read-only rsync, never *.json5); market data = the datayes rings only. PM dumps its end-of-day state.
+set -u
+D=$1; P1=$2; SRC=$3; SEED=${4:-}; R=/work/pmrun/dc/$D; P=$R/prodfiles; mkdir -p $P $R/rings; cd $R
+H=${H224:-zhangyanzhi@$(cat /work/pmrun/dc/h224.txt 2>/dev/null)}
+[ "${H#*@}" != "" ] || { echo 'no 224 host (/work/pmrun/dc/h224.txt)'; exit 1; }
+ssh -o BatchMode=yes -o ConnectTimeout=10 $H true && echo '224 ssh ok' || { echo '224 ssh FAILED'; exit 1; }
+echo "== stage $D (prev $P1, rings $SRC) $(date +%T)"
+[ -d $R/exec ] || command cp -a /work/exec $R/exec; chmod +x $R/exec/policyserver_bin
+C=$R/exec/cfg.json
+sed -i "s#/tmp/data/prodfiles#$P#g; s#\"date\" *: *\"\?[0-9]\{8\}\"\?#\"date\": \"$D\"#; s#\"dumpCpFile\" *: *\"[^\"]*\"#\"dumpCpFile\": \"$R/dump_end.jz\"#" $C
+echo "cfg: $(grep -o '"date"[^,]*' $C | head -1) | $(grep -o '"dumpCpFile"[^,]*' $C | head -1) | tmp/data left $(grep -c /tmp/data $C)"
+sed -i "s#/mnt/huge/#$R/rings/#g" $R/exec/config/BTE_MD.xml; echo "BTE rings: $(grep -o "$R/rings/[A-Za-z_]*" $R/exec/config/BTE_MD.xml | sort -u | tr '\n' ' ')"
+[ -e $P/.seeded ] || { command cp -as /work/crucible_data/prodfiles_224/. $P/ 2>/dev/null; touch $P/.seeded; }
+[ -e $P/models ] || command cp -a /work/pmrun/20261203/prodfiles/models $P/models
+ssh -o BatchMode=yes $H "cd /tmp/data/prodfiles && find -L . \( -path \"*$D*\" -o -path \"*$P1*\" \) -type f ! -name '*.json5' 2>/dev/null" | sed 's#^\./##' > $R/dated_list.txt
+echo "dated files: $(wc -l < $R/dated_list.txt)"
+flock /work/locks/heavy.lock rsync -aLR --timeout=900 --ignore-missing-args --exclude='*.json5' -e "ssh -o BatchMode=yes" --files-from=$R/dated_list.txt $H:/tmp/data/prodfiles/ $P/ > $R/dated_rsync.log 2>&1; echo "rsync rc=$?"
+J=$P/h/HS300/sod/p1_intrading_dcp/$D.jz
+if [ -n "$SEED" ]; then command rm -f $J; command cp $SEED $J; echo "seed = $SEED"; fi
+echo "seed md5 $(md5sum < $J | cut -c1-12)  224 end-of-$P1 md5 $(md5sum < $P/h/HS300/p1_intrading_dcp/$P1.jz 2>/dev/null | cut -c1-12)  224 end-of-$D exists: $(ls $P/h/HS300/p1_intrading_dcp/$D.jz 2>/dev/null | wc -l)"
+if [ $SRC = live ]; then
+  [ -s $R/rings/datayes_shares_buffer ] || flock /work/locks/heavy.lock sh -c "command cp /mnt/huge/datayes_shares /mnt/huge/datayes_shares_buffer /mnt/huge/datayes_shares_order_transaction /mnt/huge/datayes_shares_order_transaction_buffer $R/rings/"
+else
+  [ -s $R/rings/datayes_shares_buffer ] || flock /work/locks/heavy.lock /opt/anaconda3/envs/crucible/bin/python /work/crucible/research/engine/lake_rings.py --date $D --lake /work/tickaudit_lake --sids $R/sids.txt --out $R/rings > $R/lake_rings.log 2>&1
+fi
+ls -la $R/rings | tail -4
+echo "== run $(date +%T)"; cd $R/exec && command rm -f alpha.parquet $R/dump_end.jz $R/open.trace
+ST=""; command -v strace > /dev/null && ST="strace -f -qq -e trace=open,openat -o $R/open.trace"; strace --seccomp-bpf -f -e trace=openat true 2> /dev/null && [ -n "$ST" ] && ST="$ST --seccomp-bpf"
+echo "trace: ${ST:-none (no strace on 97)}"
+flock /work/locks/heavy.lock timeout 90m $ST unshare -n env TZ=Asia/Shanghai LD_LIBRARY_PATH=./lib ./policyserver_bin > $R/pm.log 2>&1; echo "pm rc=$? $(date +%T)"
+echo "fatal lines: $(grep -c -i fatal $R/pm.log)"; grep -E "finished|tickNum" $R/pm.log | tail -2 | cut -c1-150
+ls -la $R/exec/alpha.parquet $R/dump_end.jz 2>&1 | cut -c1-150
+[ -s $R/dump_end.jz ] && /opt/anaconda3/envs/crucible/bin/python /tmp/dc/cmp_jz.py $R/dump_end.jz $P/h/HS300/p1_intrading_dcp/$D.jz $J
+bash /tmp/dc/ev_day.sh $D $P1 > /dev/null 2>&1; cat $R/evidence.txt
+echo DC_DONE $D

@@ -21,6 +21,7 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lake_rings import MD_DTYPE  # noqa: E402
+from wind_ids import stock_sid  # noqa: E402
 
 
 def ring(path: Path) -> pd.DataFrame:
@@ -29,9 +30,10 @@ def ring(path: Path) -> pd.DataFrame:
     n = int(raw[64:72].view("<u8")[0])
     r = raw[128:128 + n * MD_DTYPE.itemsize].view(MD_DTYPE)
     iid = np.char.decode(r["instrument_id"]).astype(str)
-    stock = ~np.char.startswith(iid, "399")
+    sid = stock_sid(iid)  # code + market: 000300.SH / 000001.SH are indices, not sids 300 / 1
+    stock = sid >= 0
     t = r["timestamp_s"].astype(np.float64) + r["timestamp_ns"].astype(np.float64) * 1e-9
-    d = pd.DataFrame({"sid": pd.Series(iid).str[:6].astype(int).to_numpy(), "t": t,
+    d = pd.DataFrame({"sid": sid, "t": t,
                       "vol": r["volume"], "amt": r["amount"], "et": r["exchange_time"]})[stock]
     d = d.sort_values(["sid", "t"], kind="stable")
     g = d.groupby("sid", sort=False)

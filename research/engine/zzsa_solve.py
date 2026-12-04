@@ -23,6 +23,7 @@ import pyarrow.parquet as pq
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sod  # noqa: E402
 from lake_rings import MD_DTYPE  # noqa: E402
+from wind_ids import stock_sid  # noqa: E402
 
 
 def ring(path: Path) -> pd.DataFrame:
@@ -30,12 +31,13 @@ def ring(path: Path) -> pd.DataFrame:
     n = int(raw[64:72].view("<u8")[0])
     r = raw[128:128 + n * MD_DTYPE.itemsize].view(MD_DTYPE)
     iid = np.char.decode(r["instrument_id"]).astype(str)
-    stock = ~np.char.startswith(iid, "399")
+    sid = stock_sid(iid)  # code + market: 000300.SH / 000001.SH are indices, not sids 300 / 1
+    stock = sid >= 0
     ask, bid = r["ask_price"][:, 0], r["bid_price"][:, 0]
     a_ok, b_ok = ask >= 1e-10, bid > 0
     mid = np.where(a_ok & b_ok, (ask + bid) / 2, np.where(a_ok, ask, np.where(b_ok, bid, np.nan)))
     et = r["exchange_time"].astype(np.int64)
-    d = pd.DataFrame({"sid": pd.Series(iid).str[:6].astype(int).to_numpy(), "mid": mid, "low": r["lowest_price"],
+    d = pd.DataFrame({"sid": sid, "mid": mid, "low": r["lowest_price"],
                       "high": r["highest_price"], "pc": r["pre_close_price"], "open": r["open_price"], "last": r["last_price"],
                       "ets": (et // 10_000_000) * 3600 + (et // 100_000 % 100) * 60 + (et % 100_000) / 1000.0})[stock]
     return d.sort_values("ets", kind="stable").reset_index(drop=True)
