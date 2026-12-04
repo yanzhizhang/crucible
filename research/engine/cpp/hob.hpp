@@ -64,6 +64,10 @@ struct hob {
         const double x = static_cast<double>(static_cast<std::int32_t>(q));
         aos_s[k] += x; aos_n[k] += 1.0; aos_s[0] += x; aos_n[0] += 1.0;
     }
+    // CRUCIBLE_AOS=passive (probe): PM fills S+0x48 with orders inserted at their level after matching and S+0x90 with EXISTING orders
+    // found on the opposite levels; an arriving order that crosses the opposite best does not count as rested, and of a trade's two
+    // orders only the older number (the resting one) counts as matched.
+    static bool aos_passive() { static const bool v = [] { const char* e = std::getenv("CRUCIBLE_AOS"); return e && std::string(e) == "passive"; }(); return v; }
     static bool aos_b_cancel() { static const bool v = [] { const char* e = std::getenv("CRUCIBLE_AOS_B"); return e && std::string(e) == "cancel"; }(); return v; }
     struct cx_info {
         bool buy = false;
@@ -162,8 +166,9 @@ struct hob {
             (buy ? held_buy : held_sell).push_back(no);
             ++n_held;
         } else if (to_book) {
+            const bool crosses = buy ? (!asks.empty() && slot.px >= best(ask)) : (!bids.empty() && slot.px <= best(bid));
             enter(slot);
-            aos(1, slot.rem);
+            if (!(aos_passive() && crosses)) aos(1, slot.rem);
         }
     }
 
@@ -198,7 +203,7 @@ struct hob {
         orders.erase(it);
     }
 
-    void fill(std::int64_t no, std::int64_t px, double qty) {
+    void fill(std::int64_t no, std::int64_t px, double qty, bool resting = true) {
         if (no <= 0) return;
         auto it = orders.find(no);
         if (it == orders.end()) {
@@ -209,7 +214,7 @@ struct hob {
         order& o = it->second;
         if (o.held) enter(o);  // the exchange already booked it
         const double q = std::min(qty, o.rem);
-        if (o.in_book && !aos_b_cancel()) aos(2, o.rem);  // a resting order taken by a match: its qty before the fill
+        if (o.in_book && !aos_b_cancel() && resting) aos(2, o.rem);  // a resting order taken by a match: its qty before the fill
         if (o.in_book) {
             if (o.floating && o.px != px) {  // a market order's remainder follows the trade price
                 reduce(o, o.rem, true);
@@ -233,8 +238,9 @@ struct hob {
     void trade(std::int64_t buy_no, std::int64_t sell_no, double px_yuan, double qty) {
         ++n_fills;
         const std::int64_t px = ticks(px_yuan);
-        fill(buy_no, px, qty);
-        fill(sell_no, px, qty);
+        const bool p = aos_passive();
+        fill(buy_no, px, qty, !p || buy_no < sell_no);
+        fill(sell_no, px, qty, !p || sell_no < buy_no);
         last = px;
     }
 

@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,12 @@ struct zzie : family {
             f_q = txc->field("q");
             f_n = txc->field("n");
         }
+    }
+    // CRUCIBLE_ZZIE probe tokens: "swap" = side A is the bids (the loop below takes A = asks), "nogate" = no zeroing at t <= 0
+    // (slot 7 has no open gate in the spec; PM is nonzero on the 09:30:00 row)
+    static bool probe(const char* tok) {
+        static const std::string v = [] { const char* e = std::getenv("CRUCIBLE_ZZIE"); return std::string(e ? e : ""); }();
+        return v.find(tok) != std::string::npos;
     }
     static double imb(double a, double b) { return (a + b) == 0 ? 0.0 : (b - a) / (a + b); }
     void on_trade(const tape& tp, double, double, double amt, double side) {
@@ -91,13 +98,13 @@ struct zzie : family {
         if (!tp.flat.valid && !ts.empty()) own.build(tp.book);
         const book_flat& F = tp.flat.valid ? tp.flat : own;
         for (const auto& z : ts) {
-            if (!(t > 0) || std::isnan(lo) || std::isnan(hi)) {
+            if ((!(t > 0) && !probe("nogate")) || std::isnan(lo) || std::isnan(hi)) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;
                 continue;
             }
             double y[2] = {0, 0}, m[2] = {0, 0}, od[2] = {0, 0};  // [0] A = bids, [1] B = asks
             for (int sd = 0; sd < 2; ++sd) {
-                const hob::side_t side = sd == 0 ? hob::ask : hob::bid;
+                const hob::side_t side = (sd == 0) != probe("swap") ? hob::ask : hob::bid;
                 const auto& O = F.o[side];
                 for (std::uint32_t i = 0, e = F.end(side, z.nlvl); i < e; ++i) {
                     const auto& q = O[i];
