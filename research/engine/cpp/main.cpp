@@ -802,6 +802,7 @@ int main(int argc, char** argv) {
                 std::get<zzab_pm>(st.fams).seed(row);
                 std::get<zzsa_pm>(st.fams).seed(row);
                 std::get<zzeg_pm>(st.fams).seed(row);
+                std::get<zzfb_pm>(st.fams).seed(row);
             }
             if (auto c = chan.find(ev[ranges[r].first].sid); c != chan.end()) {
                 st.ch_h = c->second.high;
