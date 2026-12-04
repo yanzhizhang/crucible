@@ -3,10 +3,11 @@
 // cancel (SZ kind 3, SH delete) side +-1 -> S_b -= qty (both sides hit S_b: PM's quirk, reproduced).
 // Snapshot: binned sampler (blen); on a new bin D_ask / D_bid = qty of the first nlvl book levels, x1 = cbrt(S_s / D_ask),
 // x2 = cbrt(S_b / D_bid) (0 when D <= 0; nlvl == 0: raw sums), Ema1 / Ema2 push, S_s = S_b = 0.
-// Out: a = Ema1 mean, b = Ema2 mean, c = a - b; 0 before the open. cfg zzbo.hl / lvlId / blen.
+// Out: a = Ema1 mean, b = Ema2 mean, c = b - a (sign from the 1203 grade); 0 before the open. cfg zzbo.hl / lvlId / blen.
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -86,7 +87,10 @@ struct zzbo : family {
         const double a = (ok && e1.w != 0) ? e1.s / e1.w : 0.0, b = (ok && e2.w != 0) ? e2.s / e2.w : 0.0;
         *o++ = a;
         *o++ = b;
-        *o++ = ok ? a - b : 0.0;
+        // c = b - a: with a - b the 1202 / 1203 grades had zzbo.c pearson -.98 while a / b correlate +.98; b - a gives +.983 on
+        // 1203 (exact still .0025: a's own magnitude is off, exact .002). Probe CRUCIBLE_ZZBO_C=ab keeps a - b.
+        static const bool ab = [] { const char* e = std::getenv("CRUCIBLE_ZZBO_C"); return e && std::string(e) == "ab"; }();
+        *o++ = ok ? (ab ? a - b : b - a) : 0.0;
         return o;
     }
 };
