@@ -46,6 +46,11 @@ Engine seeded with sod/<D>.jz, same rings; its day-end state vs p1_intrading_dcp
 | zzfb | 2133 | 1422 | 0 | .06-.14 | 1.000 (last bits) |
 | zztx, zzab2, zzeb, zzup, zzba, zzcb, zzbd | 3-16 | 0 | 0-2 | 0 | .08-.50 |
 Not in PM's .jz (nothing to compare): zzav zzav2 zzeu zzeu2 zzfe zzfe2 zzht zzqf* zzvm2 cdc.
+Per key: every Ema .t is off (ours ~8.2 ms later on the S clock, 24-52 ms on the T clock; PM's t sits on a ms grid), so
+.sum / .wgt miss at ~1e-6; high / low / open / last / tpv / v keys are exact. These runs use LAKE rings; whether the offset is
+the rings' receive clock or a PM ms field is being settled by PM's own replay dump on the same rings. zzfb: F bins right to
+1e-6; PM also stores two more bin vectors (zzfb.c<i>.<j>, 2 x 711, the index sides). zzgh / zzgh2: misses on every stock,
+worst keys nb and the low c.<i>, growing per day. zzxu: the engine writes dir / lower / upper only under |c<i> names.
 
 ## Open causes (current)
 - zzal / zzdw: misses are on SH stocks (SZ .82-.88 exact, SH .48-.62); both read the engine's reconstructed L3 book (hob).
