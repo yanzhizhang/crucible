@@ -1,7 +1,7 @@
 # ZZFB (cte::TermZZFB)
 
 Status: spec (outputs). State exact on PM's feed (1.000). Latest grade: out[0] (zzfb2.a) exact .99934 with A = 399300.SZ only.
-Engine: denominator = A (399300.SZ) alone; ring_export and lake_rings key index records by code AND market
+Engine: A = 399300.SZ, B = 399905.SZ (receive clock); B enters term zzfb only, zzfb2 uses A alone; ring_export and lake_rings key index records by code AND market
 (bea2f8d, 2f0f9ba).
 Source: slot 5 0xddf40, slot 6 0xde0a0, slot 7 0xde280; vtable 0x1b1d70 (13 slots: 0 / 1 = 0x6b880 / 0x6b8b0, 2-4 =
 shared 0x8c440, own code 5-7).

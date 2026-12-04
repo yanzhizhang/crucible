@@ -1,9 +1,10 @@
 // ZZFB outputs (docs/specs/ZZFB.md, slots 5 / 6 / 7 read 2026-12-04): the stock's share of two index instruments' turnover.
 // Slot 5: tod windows 09:30-11:32:30 / 13:00-15:02:30, F = rec+0x30 (cumulative amount), binned (0x133d50, width <term>.blen).
-// Slot 6: index records A / B (r246: CSI 300 = 399300, CSI 500 = 399905, SZ copies; which is A is irrelevant to the sum),
-// v = rec+0x30 > 0, binned. Slot 7: e <= 0 -> 0; k = floor(e / w) out of range -> outputs kept; out[0] = 800 F / (A + B),
-// out[1] = 800 F[k] / (A[k] + B[k]), 0 on a zero sum. HELD: the A / B names (registry 1b7e10 unread), byte flags [0x1e0] (bins
-// on) / [0x1e1] (pre-open) taken as on / off, forH's session check on index records not applied.
+// Slot 6: index records A = 399300.SZ, B = 399905.SZ on the RECEIVE clock (PM's end-of-day bins zzfb.c3 / zzfb.c5 equal the two
+// indices' per-bin cumulative amounts to 1e-9 on 1130), v = rec+0x30 > 0, binned. Slot 7: e <= 0 -> 0; k = floor(e / w) out of
+// range -> outputs kept; out[0] = 800 F / (A + B), out[1] = 800 F[k] / (A[k] + B[k]), 0 on a zero sum. B enters term zzfb only:
+// zzfb2.a grades exact .99934 with A alone (with B its ratio to PM is 1.9), and PM's .jz carries bins for term zzfb only.
+// HELD: byte flags [0x1e0] (bins on) / [0x1e1] (pre-open) taken as on / off, forH's session check on index records not applied.
 #pragma once
 
 #include <cmath>
@@ -19,14 +20,15 @@ struct zzfb_pm : family {
     struct term {
         std::string name;
         zzzl_bins sf, sa, sb;
+        bool use_b = false;  // term zzfb sums both indices, zzfb2 only A
+        double B = 0;
         mutable double o0 = 0, o1 = 0;
     };
     std::vector<term> terms;
-    double F = 0, A = 0, B = 0;
+    double F = 0, A = 0;
     static constexpr double code_a = 399300, code_b = 399905;  // both SZ (market 2); 000300.SH arrives as code 300, market 1
-    // slot 6 v = the index's cumulative AMOUNT (1203: PM / engine ~1 with amounts; with the index level the ratio is 2.7e-8): the SZ
-    // index copies arrive as snapshot records, rec+0x30 = amount. Denominator = 399300 only (1203 FB3: zzfb2.a exact .99934; adding
-    // 399905 gives ratios 1.9 / .9: PM's B instrument never arrives on this feed).
+    // slot 6 v = the index's cumulative AMOUNT (with the index level the ratio to PM is 2.7e-8): the SZ index copies arrive as
+    // snapshot records, rec+0x30 = amount.
     static std::vector<std::string> names() {
         std::vector<std::string> o;
         for (const char* nm : {"zzfb", "zzfb2"})
@@ -37,6 +39,7 @@ struct zzfb_pm : family {
         for (const auto& n : names()) {
             term t;
             t.name = n;
+            t.use_b = n == "zzfb";
             const double w = rc((n + ".blen").c_str());
             t.sf.init(w);
             t.sa.init(w);
@@ -60,11 +63,15 @@ struct zzfb_pm : family {
     void on_index_amount(double lsod, double code, double mkt, double v) {  // slot 6, every kind-4 record (main.cpp); mkt 1 SH, 2 SZ
         if (terms.empty() || !(v > 0)) return;
         const bool sz = mkt == 2 || mkt == 0;  // 0 = an events.bin from before f[3] existed: that exporter wrote SZ codes only
-        if (!(sz && code == code_a)) return;
+        const bool a = sz && code == code_a, b = sz && code == code_b;
+        if (!a && !b) return;
         const double e = elapsed(lsod);
         if (!(e > 0)) return;
-        A = v;
-        for (auto& t : terms) t.sa.push(e, v);
+        if (a) A = v;
+        for (auto& t : terms) {
+            if (a) t.sa.push(e, v);
+            else if (t.use_b) t.B = v, t.sb.push(e, v);
+        }
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
@@ -81,7 +88,7 @@ struct zzfb_pm : family {
             } else {
                 const long k = static_cast<long>(std::floor(tm / t.sf.w));
                 if (k >= 0 && k < static_cast<long>(t.sf.v.size())) {  // out of range: outputs kept
-                    const double s0 = A + B;
+                    const double s0 = A + t.B;
                     t.o0 = s0 == 0 ? 0.0 : F * 800.0 / s0;
                     const std::size_t i = static_cast<std::size_t>(k);
                     // a bin vector that was never pushed reads 0, not NaN (PM's vectors are plain doubles)

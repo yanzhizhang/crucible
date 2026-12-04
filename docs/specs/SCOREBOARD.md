@@ -63,7 +63,7 @@ zzgh / zzgh2: c.<i> is a sparse table; the engine has 0-8 fewer non-zero entries
   worse than hl); next suspect: the carried sum / weight (the seed holds one zzpk key).
 - zzbo.a / zzbo.c: the double trading clock of slot 5 is the default now (0aecd84): 1203 zzbo.a pearson .981 -> .9999,
   exact .002 -> .255; zzbo.c pearson 1.0000, exact .201. The remaining gap is numeric (table rows are 1204, pre-fix).
-- zzfb.b: PM holds one value per 20 s bin; formula not found. Next: sampler widths in the ctor and the 1b7e10 registry.
+- zzfb.b: the index sides are A = 399300.SZ and B = 399905.SZ on the receive clock (PM's end-of-day bins zzfb.c3 / c5 match to 1e-9); the engine now sums both for term zzfb. To grade on rings built with --index (PM's replays without index records are invalid for zzfb).
 - zzeg: needs chan.bin (--lake); remaining gap open. zzeg2: no output.
 - zzfe / zzfe2: .99 exact; ~10 rows at 09:30:06-09:30:08 where PM's window holds a zero return the engine lacks.
 - Columns with no output (group N) and inverted ones (group I): not yet decoded or wired.
