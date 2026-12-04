@@ -3,7 +3,7 @@
 // m (1 -+ delta); grid cursor on the ZZAC samplerR bins (advance while clk > grid[cur + 1], never back); q = the side's
 // quantile at the cursor (lsq 50 / 90 / 95 / other -> q50 / q90 / q95 / q98; buy -> bs.*, sell -> as.*); require q > 0 and
 // qty > q; buy: N >= 0 -> price >= lo, push +1; sell: N >= 0 -> price <= up, push -1. Out = the Ema sum decayed to now.
-// cfg zzso.lsq / lvlId / hl. Table mapping read (0x7fbb0); mid read (0x1337e0). Open: rec+0x20's stamp (CRUCIBLE_REC20).
+// cfg zzso.lsq / lvlId / hl. Table mapping read (0x7fbb0); mid read (0x1337e0). rec+0x20 = the exchange stamp (outs::rec20_tod).
 #pragma once
 
 #include <cmath>

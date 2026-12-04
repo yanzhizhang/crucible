@@ -3,7 +3,7 @@
 // then c advances. Slot 7, per output k: now = (c + N - 1) % N, then = (now - L_k + N) % N; xA / xB = the ask / bid step
 // case splits summed over the L_k consecutive steps then -> now (levels 0..4); v = |xA| + |xB| pushed into the output's
 // ring (cap 60) BEFORE M = max(0, ring); out = (xB - xA) / M = (bid - ask) / M, NaN / DBL_MAX -> 0. Nothing unread left
-// except rec+0x20's stamp (CRUCIBLE_REC20).
+// rec+0x20 = the exchange stamp (outs::rec20_tod).
 #pragma once
 
 #include <algorithm>

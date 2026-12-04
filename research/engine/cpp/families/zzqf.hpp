@@ -43,7 +43,6 @@ struct denoi_sgraph {
     double pos = 0, yhat = qnan;
     long n_over = 0;
     int cap = 0;            // probe CRUCIBLE_ZZQF_CAP=N: keep only the newest N confirmed swings (0 = keep all, as decoded)
-    bool old_drop = false;  // probe CRUCIBLE_ZZQF_DROP=old: the pre-read rule (drop at t - x > h)
     bool node_win = false;  // probe CRUCIBLE_ZZQF_NODE_WINDOW=1: drop confirmed swings older than now - h  // output calls with more than 6 swing points (PM throws "invalid len")
 
     // Epanechnikov weight of distance u (the "m1" tricube kernel is never configured)
@@ -51,8 +50,8 @@ struct denoi_sgraph {
 
     void add(double t, double lv) {
         win.emplace_back(t, lv);
-        const double cut = t - h;  // 0x107184: t - h first, then the front goes while its time <= that (old_drop: t - x > h)
-        while (!win.empty() && (old_drop ? t - win.front().first > h : win.front().first <= cut)) win.pop_front();
+        const double cut = t - h;  // 0x107184: t - h first, then the front goes while its time <= that
+        while (!win.empty() && win.front().first <= cut) win.pop_front();
         double s0 = 0, s1 = 0, s2 = 0, t0 = 0, t1 = 0;
         for (const auto& [x, y] : win) {  // 0x1070e0: oldest first, raw x (not centred), w = (1 - u u) 0.75
             double w = kern(std::fabs(x - t) / h);
@@ -155,9 +154,6 @@ struct zzqf : family {
         const double tm = env_mult("CRUCIBLE_ZZQF_THR_MULT"), hm = env_mult("CRUCIBLE_ZZQF_H_MULT");
         const char* cs = std::getenv("CRUCIBLE_ZZQF_CAP");
         const char* nw = std::getenv("CRUCIBLE_ZZQF_NODE_WINDOW");
-        const char* dg = std::getenv("CRUCIBLE_ZZQF_DROP");
-        const char* f3 = std::getenv("CRUCIBLE_ZZQF_THR_F32");
-        const bool f32 = f3 && std::string(f3) == "1";
         for (const auto& nm : zzqf_terms()) {
             denoi_sgraph d;
             d.h = rc((nm + ".sthspan").c_str());
@@ -166,8 +162,6 @@ struct zzqf : family {
             bool is_int = rc((nm + ".jumpval_int").c_str()) == 1.0;
             d.thr = is_int ? (jv > 0 ? 0.01 / jv : 0.005) : jv;  // cfg int jumpval N -> 0.01 / N (0.005 when N <= 0)
             d.thr *= tm;
-            if (f32) d.thr = static_cast<double>(static_cast<float>(d.thr));  // probe CRUCIBLE_ZZQF_THR_F32=1: threshold held as a float
-            d.old_drop = dg && std::string(dg) == "old";
             d.cap = cs ? std::atoi(cs) : 0;
             d.node_win = nw && std::string(nw) == "1";
             d.h *= hm;

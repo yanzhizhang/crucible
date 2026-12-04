@@ -418,39 +418,18 @@ int main(int argc, char** argv) {
             k.ls = a.ls;
             evs.push_back(k);
         }
-    // Probe CRUCIBLE_SNAP_TIE=after: a snapshot (kind 0) sorts AFTER the L3 records with the same local receive ns (default:
-    // kind order puts it first). Which L3 lands before a snapshot is scored is the open SH question (SH snapshots share ls
-    // with L3 far more than SZ: 73% of SH rows sit off the 3 s grid, 1204 grade).
-    static const bool snap_after = [] { const char* e = std::getenv("CRUCIBLE_SNAP_TIE"); return e && std::string(e) == "after"; }();
-    auto kord = [](int k) { return snap_after && k == 0 ? 99 : k; };
-    std::stable_sort(evs.begin(), evs.end(), [&](const ev_key& a, const ev_key& b) {
+    // Ties on local ns between a snapshot and L3 records are rare (1204: SH 61 of 973,853 snapshots, SZ 73 of 549,023), so
+    // their order is immaterial: kind order puts the snapshot first.
+    std::stable_sort(evs.begin(), evs.end(), [](const ev_key& a, const ev_key& b) {
         if (a.e.sid != b.e.sid) return a.e.sid < b.e.sid;
         if (a.ls != b.ls) return a.ls < b.ls;
-        if (a.e.kind != b.e.kind) return kord(a.e.kind) < kord(b.e.kind);
+        if (a.e.kind != b.e.kind) return a.e.kind < b.e.kind;
         if (a.sq != b.sq) return a.sq < b.sq;
         return a.e.s < b.e.s;
     });
     // levels rows in event order (f[9] = row), as lake.py writes them
     std::vector<std::array<double, 42>> lv_out_rows;
     lv_out_rows.reserve(levels.size());
-    {  // snapshots sharing (sid, local ns) with an L3 record (kinds 1..3), per market: how much the tie order can matter
-        size_t tie[2] = {0, 0}, snaps[2] = {0, 0};
-        for (size_t i = 0; i < evs.size();) {
-            size_t j = i;
-            bool l3 = false;
-            size_t ns = 0;
-            for (; j < evs.size() && evs[j].e.sid == evs[i].e.sid && evs[j].ls == evs[i].ls; ++j) {
-                l3 |= evs[j].e.kind >= 1 && evs[j].e.kind <= 3;
-                ns += evs[j].e.kind == 0;
-            }
-            const int m = evs[i].e.mkt == mkt_sse ? 0 : 1;
-            snaps[m] += ns;
-            if (l3) tie[m] += ns;
-            i = j;
-        }
-        std::printf("ring_export: snapshots tied with L3 at the same local ns: SH %zu of %zu, SZ %zu of %zu (snapshot %s)\n", tie[0],
-                    snaps[0], tie[1], snaps[1], snap_after ? "after" : "first");
-    }
     for (auto& k : evs)
         if (k.e.kind == 0) {
             k.e.f[9] = static_cast<double>(lv_out_rows.size());

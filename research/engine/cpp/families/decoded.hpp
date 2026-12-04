@@ -48,7 +48,7 @@ struct pm_ema {
     void update(double now, double x) {
         if (std::isnan(x) || std::isnan(now)) return;
         double nl = has_t && t > now ? t : now;
-        // t == NaN with has_t: a carried state whose time restarts at its first update (no decay then; carry_time "first")
+        // t == NaN with has_t: a state whose time restarts at its first update (no decay then)
         double g = has_t && !std::isnan(t) ? (nl - t) / half : 0.0;
         double d = has_t ? (g > 20.0 ? 0.0 : std::exp(-g * 0.6931471805599453)) : 0.0;
         w = w * d + 1.0;
@@ -65,19 +65,10 @@ struct pm_ema {
     }
 };
 
-// The carried (loadCp) Ema's time on reload, probe CRUCIBLE_CARRY_T: raw -> yesterday's t as saved (on today's trading clock
-// it never decays before ~14500); zero -> 0; first -> restarts at its first update (the rule path's |c0); <number> -> t - number.
-inline void carry_time(pm_ema& e, double saved) {
-    // default "hl": the best fit of grades ZR..YG (zzpk .022 -> .719, zzxu.a / b .022 -> .348 / .334, zzeg .158 -> .657); "raw"
-    // keeps the saved time. Empirical: PM's restore code is not read yet.
-    static const std::string m = [] { const char* x = std::getenv("CRUCIBLE_CARRY_T"); return x ? std::string(x) : std::string("hl"); }();
-    if (m == "raw") e.t = saved;
-    else if (m == "zero") e.t = 0.0;
-    else if (m == "first") e.t = std::nan("");
-    else if (m[0] == '=') e.t = std::atof(m.c_str() + 1);  // probe: one absolute restart time for every stock
-    else if (m == "hl") e.t = e.half;  // probe: restart at the term's own half-life
-    else e.t = saved - std::atof(m.c_str());
-}
+// The carried (loadCp) Ema's time on reload = the term's own half-life. Empirical (PM's restore code is not read): it beats the
+// saved time (1202: zzpk .022 -> .719, zzxu.a / b .022 -> .348 / .334, zzeg .158 -> .657) and 0 / restart-at-first-update
+// (1204: zzpk 09:30 bucket .51 -> 0) wherever graded.
+inline void carry_time(pm_ema& e, double /*saved*/) { e.t = e.half; }
 
 // First snapshot of each new slot of a fixed-count grid (the runtime's slot samplers: no update past the last slot).
 struct slot_first {

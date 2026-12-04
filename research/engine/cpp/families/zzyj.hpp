@@ -1,6 +1,6 @@
 // ZZYJ (docs/specs/ZZYJ.md) and ZZLK (docs/specs/ZZLK.md): resting orders of the first lvlId book levels bucketed by price
 // against yesterday's ZZUG band (ZZUG/<D>/samplerSS.nc, cube ZZUGSS: hi = m, lo = s). Computed at output time (slot 7).
-// ZZYJ: age sums per bucket (age = now - order record time, exchange seconds; spec open: the clock), imbalance ask - bid.
+// ZZYJ: age sums per bucket (age = now - order record time, both on the local wall clock), imbalance ask - bid.
 // ZZLK: order counts inside [lo, hi], bid - ask, with lo = [0x108] = yesterday's day mean of 'm' and hi = [0x110] = day mean
 // of 's' (asm-confirmed, the reverse of ZZYJ's orientation; samplerSS has one row, so the day mean is that row). Guessed:
 // side A = bids.
@@ -50,13 +50,10 @@ struct zzyj : family {
     double* outputs(double* o, const tape& tp, double t) const {
         const double hi = tug ? tug->at(tp.sid, f_m, 0) : qnan, lo = tug ? tug->at(tp.sid, f_s, 0) : qnan;
         const bool band = !std::isnan(hi) && !std::isnan(lo) && t > 0;
-        // probe CRUCIBLE_ZZYJ_AGE = <now><order>, each x (exchange) or l (local), all on the lunch-free trading clock;
-        // default ll: graded 2026-12-03 (ZZYJ.md)
-        static const std::string agek = [] { const char* e = std::getenv("CRUCIBLE_ZZYJ_AGE"); return std::string(e ? e : "ww"); }();
-        auto tcx = [](double s) { return s <= 41400 ? s - 34200 : (s < 46800 ? 7200.0 : s - 46800 + 7200); };
-        // 'w' = local wall clock (lunch included), back from the lunch-free clock: ZZAG grade J samples (same field o+0x10)
+        // order age = now - the order's time, both on the local wall clock (lunch included), back from the lunch-free trading
+        // clock: ZZAG grade J samples (same field o+0x10)
         auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
-        const double now = agek[0] == 'w' ? wall(t) : (agek[0] == 'l' ? t : tcx(tp.book.now_s));
+        const double now = wall(t);
         thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
         if (!tp.flat.valid && band && !yj.empty()) own.build(tp.book);
         const book_flat& F = tp.flat.valid ? tp.flat : own;
@@ -74,7 +71,7 @@ struct zzyj : family {
                     const double px = L[k].px;
                     for (std::uint32_t i = L[k].b; i < L[k].e; ++i) {
                         const auto& od = O[i];
-                        const double age = now - (agek[1] == 'w' ? wall(od.t) : (agek[1] == 'l' ? od.t : tcx(od.s)));
+                        const double age = now - wall(od.t);
                         all[sd] += age;
                         if (px > hi) above[sd] += age;
                         else if (px < lo) below[sd] += age;

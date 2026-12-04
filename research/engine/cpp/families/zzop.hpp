@@ -1,7 +1,7 @@
 // ZZOP intraday outputs a..g (docs/specs/ZZOP.md, complete): order age at the fill, Emas C (all) / A (buy) / B (sell), hl = cfg.
 // Priors (t = 0 update) = ZZSQ samplerS ab / a / b, the sod keys zzop.h / i / j (zzop.i / j exact on 1202); zzop2 uses the same
-// file (unread: its own ptdata). Order lookup AFTER the book applies the fill (grades W / Y; CRUCIBLE_ZZOP_LOOKUP=before probes
-// the other). Side 1 = rec+0x28 (SWAP=1 grades 0). HELD: the age unit (exchange second of the trade minus the order's).
+// file (unread: its own ptdata). Order lookup AFTER the book applies the fill (grade Y: zzop.a .037 -> .235, zzop2.b .008 ->
+// .155 vs before). Side 1 = rec+0x28 (rec+0x30 grades 0). HELD: the age unit (exchange second of the trade minus the order's).
 #pragma once
 
 #include <cmath>
@@ -26,20 +26,6 @@ struct zzop : family {
         for (const char* nm : {"zzop", "zzop2"})
             if (!std::isnan(rc((std::string(nm) + ".hl").c_str()))) o.emplace_back(nm);
         return o;
-    }
-    static bool swap() {  // probe CRUCIBLE_ZZOP_SWAP=1: side 1 -> rec+0x30 instead
-        static const bool v = [] {
-            const char* e = std::getenv("CRUCIBLE_ZZOP_SWAP");
-            return e && *e == '1';
-        }();
-        return v;
-    }
-    static bool lookup_after() {
-        static const bool v = [] {
-            const char* e = std::getenv("CRUCIBLE_ZZOP_LOOKUP");
-            return !(e && std::string(e) == "before");  // default after: grade Y (zzop.a .037 -> .235, zzop2.b .008 -> .155)
-        }();
-        return v;
     }
     zzop() {
         for (const auto& n : names()) {
@@ -68,14 +54,10 @@ struct zzop : family {
         double x = 0;
         const bool buy = side > 0, sell = side < 0;
         if (buy || sell) {
-            const bool r28 = buy != swap();  // side 1 -> the order at rec+0x28 (ZZOP.md), which the tape calls tr_ano
-            const double no = r28 ? tp.tr_ano : tp.tr_bno;
+            const double no = buy ? tp.tr_ano : tp.tr_bno;  // side 1 -> the order at rec+0x28 (ZZOP.md), which the tape calls tr_ano
             if (!(no > 0)) return;
-            double os = r28 ? tp.tr_a_os : tp.tr_b_os;  // order exchange second, looked up before the fill
-            if (lookup_after()) {
-                auto it = tp.book.orders.find(static_cast<std::int64_t>(no));
-                os = it == tp.book.orders.end() ? std::nan("") : it->second.s;
-            }
+            auto it = tp.book.orders.find(static_cast<std::int64_t>(no));  // looked up after the book applies the fill
+            const double os = it == tp.book.orders.end() ? std::nan("") : it->second.s;
             if (std::isnan(os)) return;  // not in the order table: no update at all
             x = s_ex - os;
         }

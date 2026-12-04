@@ -6,7 +6,7 @@
 //   (<1e-6), so r = Ema of the LAST price as in families/zzab_pm.hpp. This overrides the spec's "P = mid" and
 //   "q = [0x198] constant" readings, which the capture contradicts (mid: 0.02% of rows, a constant q: 1-2% drift).
 //   Unread: the exact bin rule (zzzl_bins as zzab), the r <= 0 / NaN branch (here 0, as zzab), loadCp seeding (the .jz has
-//   no zzsa key; probe CRUCIBLE_ZZSA_SEED=ab seeds <term> from zzab<suffix>.r.sum / wgt / t).
+//   no zzsa key; seeding from zzab<suffix>.r.* has no effect on the grade).
 #pragma once
 
 #include <cmath>
@@ -48,10 +48,9 @@ struct zzsa_pm : family {
         }
     }
     void seed(const std::vector<double>* row) {
-        static const bool ab = [] { const char* e = std::getenv("CRUCIBLE_ZZSA_SEED"); return e && std::string(e) == "ab"; }();
         for (auto& t : terms) {
             if (!t.load) continue;
-            const std::string k = ab ? "zzab" + t.name.substr(4) : t.name;
+            const std::string& k = t.name;
             const double s = seed_of(row, k + ".r.sum"), w = seed_of(row, k + ".r.wgt"), tt = seed_of(row, k + ".r.t");
             if (std::isnan(s) || std::isnan(w) || std::isnan(tt)) continue;
             t.e.s = s;

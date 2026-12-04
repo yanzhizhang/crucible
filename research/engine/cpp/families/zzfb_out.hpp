@@ -24,18 +24,9 @@ struct zzfb_pm : family {
     std::vector<term> terms;
     double F = 0, A = 0, B = 0;
     static constexpr double code_a = 399300, code_b = 399905;  // both SZ (market 2); 000300.SH arrives as code 300, market 1
-    // slot 6 v = the index's cumulative AMOUNT (1203: PM / engine ~1 with amounts, so the SZ index copies arrive as snapshot records,
-    // rec+0x30 = amount); probe CRUCIBLE_ZZFB_V=level (index-record layout, QTAPI_LAYOUT.md)
-    static double index_v(double amount, double level) {
-        static const bool lvl = [] { const char* e = std::getenv("CRUCIBLE_ZZFB_V"); return e && std::string(e) == "level"; }();
-        return lvl ? level : amount;
-    }
-    // denominator = 399300 only by default (FB3 on 1203: zzfb2.a exact .99934 -- PM's B instrument never arrives on this feed);
-    // probe CRUCIBLE_ZZFB_SUM = ab (both) / b (399905 only)
-    static int sum_mode() {
-        static const int m = [] { const char* e = std::getenv("CRUCIBLE_ZZFB_SUM"); return !e ? 1 : std::string(e) == "ab" ? 0 : std::string(e) == "b" ? 2 : 1; }();
-        return m;
-    }
+    // slot 6 v = the index's cumulative AMOUNT (1203: PM / engine ~1 with amounts; with the index level the ratio is 2.7e-8): the SZ
+    // index copies arrive as snapshot records, rec+0x30 = amount. Denominator = 399300 only (1203 FB3: zzfb2.a exact .99934; adding
+    // 399905 gives ratios 1.9 / .9: PM's B instrument never arrives on this feed).
     static std::vector<std::string> names() {
         std::vector<std::string> o;
         for (const char* nm : {"zzfb", "zzfb2"})
@@ -69,14 +60,11 @@ struct zzfb_pm : family {
     void on_index_amount(double lsod, double code, double mkt, double v) {  // slot 6, every kind-4 record (main.cpp); mkt 1 SH, 2 SZ
         if (terms.empty() || !(v > 0)) return;
         const bool sz = mkt == 2 || mkt == 0;  // 0 = an events.bin from before f[3] existed: that exporter wrote SZ codes only
-        bool a = sz && code == code_a, b = sz && code == code_b;
-        if (sum_mode() == 1) b = false;
-        if (sum_mode() == 2) a = false;
-        if (!a && !b) return;
+        if (!(sz && code == code_a)) return;
         const double e = elapsed(lsod);
         if (!(e > 0)) return;
-        (a ? A : B) = v;
-        for (auto& t : terms) (a ? t.sa : t.sb).push(e, v);
+        A = v;
+        for (auto& t : terms) t.sa.push(e, v);
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;

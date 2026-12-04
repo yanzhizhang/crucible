@@ -29,14 +29,10 @@ struct zzbo : family {
     // calls it AGAIN on clk (cc28b) and pushes both Emas at that time: t' = clk - 5400 while clk < 12600, then 7200.
     // The Ema push 0x1329d0 keeps t = max(t', last t), so with the stored t starting at 0 every bin before 11:00 (t' < 0)
     // is pushed at t = 0 without decay (a running mean), and from 14:30 the time is frozen at 7200.
-    // Probe CRUCIBLE_ZZBO_CLK=raw pushes at clk (the engine's old reading).
+    // Pushing at clk instead grades zzbo.a pearson .981 (vs .9999).
     static double clock2(double clk) {
         const double x = std::fmod(clk, 86400.0);
         return x < 12600.0 ? x - 5400.0 : (x > 18000.0 ? x - 10800.0 : 7200.0);
-    }
-    static bool raw_clk() {
-        static const bool r = [] { const char* e = std::getenv("CRUCIBLE_ZZBO_CLK"); return e && std::string(e) == "raw"; }();
-        return r;
     }
     zzbo() {
         const double h = rc("zzbo.hl"), l = rc("zzbo.lvlId"), b = rc("zzbo.blen");
@@ -45,10 +41,8 @@ struct zzbo : family {
             e1.half = e2.half = h;
             nlvl = static_cast<int>(l);
             bin.init(b);
-            if (!raw_clk()) {  // PM's Ema starts with a stored time of 0 (the morning pushes clamp to it)
-                e1.t = e2.t = 0.0;
-                e1.has_t = e2.has_t = true;
-            }
+            e1.t = e2.t = 0.0;  // PM's Ema starts with a stored time of 0 (the morning pushes clamp to it)
+            e1.has_t = e2.has_t = true;
         }
     }
     void cancel(double q, double side) {
@@ -90,7 +84,7 @@ struct zzbo : family {
             x1 = da <= 0 ? 0.0 : std::cbrt(ss / da);
             x2 = db <= 0 ? 0.0 : std::cbrt(sb / db);
         }
-        const double te = raw_clk() ? t : clock2(t);
+        const double te = clock2(t);
         e1.update(te, x1);
         e2.update(te, x2);
         ss = sb = 0;
@@ -108,10 +102,7 @@ struct zzbo : family {
         const double a = (ok && e1.w != 0) ? e1.s / e1.w : 0.0, b = (ok && e2.w != 0) ? e2.s / e2.w : 0.0;
         *o++ = a;
         *o++ = b;
-        // c = b - a: with a - b the 1202 / 1203 grades had zzbo.c pearson -.98 while a / b correlate +.98; b - a gives +.983 on
-        // 1203 (exact still .0025: a's own magnitude is off, exact .002). Probe CRUCIBLE_ZZBO_C=ab keeps a - b.
-        static const bool ab = [] { const char* e = std::getenv("CRUCIBLE_ZZBO_C"); return e && std::string(e) == "ab"; }();
-        *o++ = ok ? (ab ? a - b : b - a) : 0.0;
+        *o++ = ok ? b - a : 0.0;  // c = b - a (a - b grades pearson -.98)
         return o;
     }
 };

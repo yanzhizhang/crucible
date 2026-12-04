@@ -56,8 +56,7 @@ struct zzht_term {
 };
 
 // ZZEU (docs/specs/ZZEU.md): depth over the cfg level list, summed over the last N snapshots and scaled by the current
-// best-level size, as a side imbalance. V1 = ASK qty, V2 = BID qty: the 1202 / 1203 grades of the earlier bid-first reading had
-// pearson -1.0000 exactly on zzeu and zzeu2 (engine = -PM), so the sides were swapped. Probe CRUCIBLE_ZZEU_SIDE=old keeps bid first.
+// best-level size, as a side imbalance. V1 = ASK qty, V2 = BID qty (bid first grades pearson -1.0000 on zzeu / zzeu2).
 struct zzeu_term {
     std::string name;
     std::vector<int> lvl;
@@ -67,9 +66,8 @@ struct zzeu_term {
     void snap(const tape& tp) {
         if (n == 0) return;
         double a = 0, b = 0;
-        static const bool bid_first = [] { const char* e = std::getenv("CRUCIBLE_ZZEU_SIDE"); return e && std::string(e) == "old"; }();
         for (int i : lvl) {
-            double x = bid_first ? tp.lv_bid_q(i) : tp.lv_ask_q(i), y = bid_first ? tp.lv_ask_q(i) : tp.lv_bid_q(i);
+            double x = tp.lv_ask_q(i), y = tp.lv_bid_q(i);
             if (!std::isnan(x)) a += x;  // a missing level counts as absent (PM skips indices past the level count)
             if (!std::isnan(y)) b += y;
         }
@@ -79,7 +77,7 @@ struct zzeu_term {
         rb[cur] = b;
         cur = (cur + 1) % n;
         if (fill < n) ++fill;
-        double x1 = bid_first ? tp.lv_bid_q(0) : tp.lv_ask_q(0), y1 = bid_first ? tp.lv_ask_q(0) : tp.lv_bid_q(0);
+        double x1 = tp.lv_ask_q(0), y1 = tp.lv_bid_q(0);
         top1 = std::isnan(x1) ? 0.0 : x1;
         top2 = std::isnan(y1) ? 0.0 : y1;
     }
@@ -241,12 +239,8 @@ struct outs : family {
     }
     static bool in_window(double lsod) { return (34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150); }
     // PM's rec+0x20 (epoch s; the clock of ZZSO / ZZOE / ZZRB and the slot-5 gate of ZZPZ / ZZYG / ZZWJ) = the EXCHANGE
-    // stamp: settled by grade (1202, A vs B: zzrb .048 -> .498, zzwj up on all four). CRUCIBLE_REC20=local for the old variant.
-    static bool rec20_exchange() {
-        static const bool x = [] { const char* v = std::getenv("CRUCIBLE_REC20"); return !(v && std::string(v) == "local"); }();
-        return x;
-    }
-    static double rec20_tod(double lsod, double s) { return rec20_exchange() ? s : lsod; }
+    // stamp (1202 grade, exchange vs local: zzrb .048 -> .498, zzwj up on all four).
+    static double rec20_tod(double, double s) { return s; }
     // the slot-5 ring gate of ZZPZ / ZZYG / ZZWJ (0x1052a0..0x105564, read): tod = (int)rec+0x20 + 8 h mod 1 day (whole
     // seconds), 34199.99999 <= tod < 41550 or 46799.99999 <= tod <= 54150
     // CRUCIBLE_RINGGATE: unset = the read gate on rec+0x20 as the exchange second; "local" = on the local second (the
@@ -266,7 +260,7 @@ struct outs : family {
         const double tod = std::floor(ring_gate_mode() == 1 ? lsod : rec20_tod(lsod, s));
         return (34199.99999 <= tod && tod < 41550) || (46799.99999 <= tod && tod <= 54150);
     }
-    static double rec20_clk(double t, double s) { return rec20_exchange() ? (s < 46800.0 ? s - 34200.0 : s - 39600.0) : t; }
+    static double rec20_clk(double, double s) { return s < 46800.0 ? s - 34200.0 : s - 39600.0; }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!in_window(lsod) || !(t > 0)) return;
         for (auto& h : ht) h.snap();
@@ -283,16 +277,12 @@ struct outs : family {
         for (auto& h : ht) h.trade(tp.trade_px, qty, side);
     }
     void on_order(const tape& tp, double t, double, double price, double vol, double side) {
-        // Orders with price <= 0 (SZ market / best-own orders) reach ZZAV: px * qty = 0 adds no notional, but the Ema push and the
-        // minute-window clear happen. 1204 grade: zzav exact .410 -> .564, zzav2 .386 -> .585, no other column moved.
-        // Probe CRUCIBLE_ZZAV_PX0=0 drops them (the old price > 0 gate).
-        static const bool px0 = [] { const char* e = std::getenv("CRUCIBLE_ZZAV_PX0"); return !(e && std::string(e) == "0"); }();
+        // ZZAV takes orders with price <= 0 too (SZ market / best-own orders): px * qty = 0 adds no notional, but the Ema push and
+        // the minute-window clear happen (1204 grade: zzav exact .410 -> .564, zzav2 .386 -> .585 vs the price > 0 gate).
         if (!(t > 0) || !(t <= t_max)) return;
-        if (px0 && !(price > 0) && !tp.order_del)
-            for (auto& a : av) a.order(t, tp.ev_lsod, price, vol, side);
-        if (!(price > 0)) return;
         if (!tp.order_del)
             for (auto& a : av) a.order(t, tp.ev_lsod, price, vol, side);
+        if (!(price > 0)) return;
         for (auto& k : kp) k.order(t, price, vol, side);
     }
     // the model columns this family emits, in a fixed order (mark_keys / mark_values)
