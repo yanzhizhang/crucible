@@ -46,6 +46,9 @@ chained; a chain only checks that our own dumps feed forward.
 
 ## 3. Evidence to keep per day (one line per item in the day's run record)
 
+Scripts: research/pm_daily/{dc_day.sh, ev_day.sh, ev_ring.py, cmp_jz.py} -> /work/pmrun/dc/<D>/evidence.txt on 97 (b913883).
+Sources of statics / answers: 224 prodfiles and 2.23's prod tree (read-only; PM's working host, it also holds p1_intrading_dcp).
+
 1. cfg date (string) == ring day; mirror kind (plain / shifted) and why.
 2. realpath + md5 of every input in section 2 that PM opened (strace open + openat), and no <D>-named file with an mtime
    after D 09:15.
@@ -63,12 +66,13 @@ chained; a chain only checks that our own dumps feed forward.
 | S2 | static | 1127 replay ran with 1126 barra as a stand-in | corr .9856 vs ~.9999 | no stand-ins, or record them (relay) | rule in place |
 | S3 | static | live cfg date stale (1202 live ran as 1201: alpha under sig/20261201, 1201-named inputs) | live day not reproducible from the plain mirror | shifted mirror for such days (relay); tell PM's operator | known |
 | S4 | static | stsfile drop missed on 1112; runS loaded 1109 files (3 days stale) | runS vr / poscst stale | check the day's stsfile exists before start (user / ops) | open |
-| S5 | static | zzeg prev_channel (prior days' high / low) not found on 97 | zzeg input unverified | find the path or rebuild from CED EOD (main) | open |
+| S5 | static | zzeg prev_channel (prior days' high / low): the 1203 engine runs had no --lake and logged "0 channel rows exported", so zzeg.c ran WITHOUT chan.bin on 1203 (1202 runs passed --lake) | zzeg 1203 grade not comparable with 1202 | pass --lake /work/tickaudit_lake (or --chan-hist) in the 1203 template; CED daily p1..p3 EOD is a second source (relay) | cause found, rerun pending |
 | S6 | static | ZZJA H, ZZWJ list, ZZHO band, ZZQF2 forOut unread | those columns guessed | decode (relay) | ZZJA solved, rest open |
 | S7 | static | 1203 staging traps: integer date idles, missing models / featFile abort | silent 0-row runs | staging checklist (PM_RUNTIME_RUN) | rule in place |
-| S8 | static | dumpCpFile "" in PM's cfg: replays wrote no end state | no answer compare from replays | day-chain copies set dumpCpFile (relay) | in progress (1204) |
-| M1 | market | lake rebuild had SZ indices only: 000300.SH (8720 recs in the raw 1203 ring) missing | exec on a lake ring gets no SH index; zzfb.b input absent | lake_rings --index takes Wind codes, SH from tick/XSHG/sse_ua3113 (main, this commit); SH units to verify on one raw day (relay) | fixed in code, units to verify |
-| M2 | market | scripts joined by bare 6-digit code: 000001 / 000002 / 000905 are both SZ stocks and SH indices | sid 1 / 2 results tonight void | key on code + market everywhere (relay scripts; ring_export bea2f8d) | engine fixed, relay scripts in progress |
+| S8 | static | replay dumpCpFile writes the state AS LOADED: 1204 dump_end.jz == sod/20261204.jz on all 300 sids x 7498 keys (written 1 s before alpha.parquet) | a replay cannot produce PM's end of D | find what writes p1_intrading_dcp (S9) and the dumper's semantics (relay: asm of the dumpCpFile writer path) | open |
+| S9 | static | PM's end-of-day .jz (p1_intrading_dcp/<D>.jz) is written in the EVENING on 2.23 (1203: 19:30; 1202: 19:34; 1201 rewritten 12-02 09:46), not by the live run at the close | the answer key comes from a separate job whose inputs / mode are unknown | identify that job read-only on 2.23 (crontab / process / its cfg, never json5) (relay) | open |
+| M1 | market | lake rebuild had SZ indices only: 000300.SH (8720 recs in the raw 1203 ring) missing | exec on a lake ring gets no SH index; zzfb.b input absent | lake_rings --index takes Wind codes, SH from tick/XSHG/sse_ua3113 (2f0f9ba) | fixed; units verified on 1203 (000300.SH 7997 matched times, 399300.SZ 4539: every ratio exactly 1). The lake carries more records than the raw ring (000300.SH 9420 vs 8720) at exchange times absent from the ring |
+| M2 | market | scripts joined by bare 6-digit code: 000001 / 000002 / 000905 are both SZ stocks and SH indices | sid 1 / 2 results of 12-04 void | ring_export bea2f8d; research/engine/wind_ids.py stock_sid (A-share range of the id's own market, indices / suffix-less -> -1) used by the solvers and vis_count (b913883) | fixed |
 | M3 | market | ring_export took index amounts by code only and SZ only | 000300.SH could never be fed | code + market keys, suffix-less records refused and counted (bea2f8d) | fixed |
 | M4 | market | engine scores ~28.5k more in-session snapshots than PM (1202) | grid families (ZZJX, ZZXC) | rule of which snapshot PM scores (main) | open |
 | M5 | market | 97 rings hold one day and restart at slot 0 | a day is replayable only before the next pre-open | copy the day's rings to /work/pmrun/dc/<D>/rings (relay) | in place for 1204 |
