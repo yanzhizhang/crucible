@@ -15,6 +15,11 @@ Any NEW copy from 224 or 2.23 needs the user's own yes in the relay session.
 | yesterday's carried state | PM `.jz`: sod/p1_intrading_dcp/<D>.jz = end of D-1 (PM_DAILY_PIPELINE.md); via `--prev` | ZZXU (seeded), ZZGH, ZZXO (seeded); ZZMH (NOT seeded: .t rebase rule open) | partial || yes: prodfiles 20261130.jz, prodfiles_shift 20261201.jz |
 | prior days' snapshot high / low (zzeg.c) | lake merged sse_tick / XSHE partitions -> chan.bin, only when run_cpp gets `--lake` (or `--chan-hist`) | ZZEG | yes || yes: /work/tickaudit_lake (63 days from 20260901); every run must pass --lake (1203 without it: 0 channel rows) |
 
+Clock: PM's record time is the LOCAL RECEIVE time, MD timestamp_s + timestamp_ns (rec+0x18) and the OT record's localtime, not
+exchange_time or update_time. Check: 1204 real rings, PM's dumped Ema .t (zzba.p.t, zzab2.r.t ... 28 keys; zzqj.r.t, zzbd.*EmaT.t)
+equals the last in-window MD record's timestamp_s + ns (trade keys: the last trade's localtime) to 1e-6 on 000001 / 000002 / 300750 /
+600000 / 600036; the exchange clocks are whole seconds and differ.
+
 ## Start-of-day tables / constants
 | class | input | source path | engine | on 97 |
 |---|---|---|---|---|
