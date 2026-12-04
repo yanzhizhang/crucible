@@ -36,8 +36,9 @@ ls -la $R/rings | tail -4
 echo "== run $(date +%T)"; cd $R/exec && command rm -f alpha.parquet $R/dump_end.jz $R/open.trace
 ST=""; command -v strace > /dev/null && ST="strace -f -qq -e trace=open,openat -o $R/open.trace"; strace --seccomp-bpf -f -e trace=openat true 2> /dev/null && [ -n "$ST" ] && ST="$ST --seccomp-bpf"
 echo "trace: ${ST:-none (no strace on 97)}"
-flock /work/locks/heavy.lock timeout 90m $ST unshare -n env TZ=Asia/Shanghai LD_LIBRARY_PATH=./lib ./policyserver_bin > $R/pm.log 2>&1; echo "pm rc=$? $(date +%T)"
-echo "fatal lines: $(grep -c -i fatal $R/pm.log)"; grep -E "finished|tickNum" $R/pm.log | tail -2 | cut -c1-150
+# chrono stand-in inside the netns (pm_sandbox.sh): PM's signal connection succeeds, its frames land in $R/chrono_sink.bin
+flock /work/locks/heavy.lock timeout 90m unshare -n /work/pmrun/dc/pm_sandbox.sh $R $ST env TZ=Asia/Shanghai LD_LIBRARY_PATH=./lib ./policyserver_bin > $R/pm.log 2>&1; echo "pm rc=$? $(date +%T)"
+echo "fatal lines: $(grep -c -i fatal $R/pm.log) | send-to-chrono failures: $(grep -c 'send to chrono failed' $R/pm.log) | sink: $(tail -1 $R/chrono_sink.log 2>/dev/null)"; grep -E "finished|tickNum" $R/pm.log | tail -2 | cut -c1-150
 ls -la $R/exec/alpha.parquet $R/dump_end.jz 2>&1 | cut -c1-150
 [ -s $R/dump_end.jz ] && /opt/anaconda3/envs/crucible/bin/python /tmp/dc/cmp_jz.py $R/dump_end.jz $P/h/HS300/p1_intrading_dcp/$D.jz $J
 bash /tmp/dc/ev_day.sh $D $P1 > /dev/null 2>&1; cat $R/evidence.txt
