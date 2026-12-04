@@ -292,3 +292,19 @@ Gain share in columns already >= .999 exact: 0.240. Families by lost = sum(gain 
 zzwa .028, zzro .026, zzxu .026, zzeu .023, zzsf .022, zzjx .021, zzsa .021, zzeg .013, zzab .012, zzuc .012, zzpk .012, zzqo .011,
 zzhj .011, zzal .011, zzup .011, zzop .010. Top columns: zzfb2.a .019, zzgh2.b .016, zzro2.c .016, zzgh.b .016, zzxu.a .013,
 zzxu.b .013, zzeu .012, zzpk .012, zzwa.j .012, zzfb.b .012, zzsf.c .011, zzeu2 .011, zzjx3.b .011, zzsf.d .011, zzhj .011.
+
+## Correlation grade (2026-12-04, 5e4716b, 4e0c19a columns; 209 cols per day, pearson / spearman over rows where both finite)
+| day | metric | >=.9999 | .999 | .99 | .9 | <.9 | nan |
+|---|---|---|---|---|---|---|---|
+| 1202 | pearson | 56 | 17 | 17 | 21 | 76 | 22 |
+| 1202 | spearman | 55 | 26 | 15 | 21 | 70 | 22 |
+| 1203 | pearson | 57 | 20 | 21 | 20 | 71 | 20 |
+| 1203 | spearman | 55 | 28 | 17 | 21 | 68 | 20 |
+(zzsa.* nan in both: zzsa_pm did not exist yet; it now gives 1203 zzsa.a .976 / zzsa.b .973 / zzsa2.a .964 / zzsa2.b .957, pearson 1, misses = 1 float32 ulp.)
+1202 vs grade M: mean exact .3382 -> .4135, >= .999 22 -> 26; drops: zzeg .701 -> .657 (1203 .585 -> .366, not env: bisecting), zzuc.c / .f .00059 -> .00049.
+Triage:
+- sign flips (side swap): zzeu / zzeu2 pearson -1.0000, zzbo.c -.98.
+- pearson ~0 but spearman ~1 (a few outliers): zzfe / zzfe2 (exact .99), zzro2.c, zzal.b, zzxc.d, zzro.e, zzrg.
+- shape right, numbers off (exact < .9, pearson >= .9999): 32 cols 1202 / 34 1203: zzwa.a-e, zzal.*, zzag2.*, zzpk, zzdw, zzab/2, zzaa.a/b, zzgh.b / zzgh2.b, zzow2, zzav/2, zzko, zzrb, zzbt.b, zzxu.a, zzhj, (1203) zzro.a/b, zzef/2.
+- zzfb.b: the lake rebuild drops 000300.SH (raw 1203 ring 8720 recs, lake ring 0), but zzfb2.a is exact with 399300 alone, so B = 000300.SH is unproven: registry 1b7e10 names first.
+- 1202 PROFILE: 1053 s cpu (scored rows 719 s, events 335 s); top blocks zzhi 137, zzag 57, zzbs 46, zzri 21, zzhk 14 s.
