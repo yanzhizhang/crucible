@@ -72,6 +72,12 @@ policyserver_bin, signal.json, tradinghour.xml.
   - runcap's CAP_DONE fires even when PM crashes: check cap_full.log for "Fatal" before trusting a grade.
 - dumpCpFile is "" in PM's cfg: a replay writes NO end-of-day state. A dump.jz found next to a replay equals the LOADED
   state (end of D-1), not end of D (md5-verified on 1127). Per-term loadCp / dumpCp flags pair with the .jz.
+  Confirmed 2026-12-04 with dumpCpFile SET (day-chain copy of 1204): dump_end.jz is written 1 s before alpha.parquet but
+  equals the seed on all 300 sids x 7498 keys. PM's real end-of-D .jz is made at ~19:30 on an upstream host (not 2.23, not
+  224) and copied to 2.23 (~22:00) and 224 (08:51 D+1). The answer key for day D is sod/p1_intrading_dcp/<D+1>.jz
+  (PM_DAILY_PIPELINE.md S8 / S9).
+- Every engine run needs --lake (chan.bin for zzeg); 97's research/engine tree must md5-match the claimed commit before
+  a run (12-04: three stale files). Market data is keyed by Wind id (code + market) end to end.
 
 ## Inputs to stage (from 224 prodfiles, read-only, each copy with the user's yes)
 Found originally by strace ENOENT loops on a dry run; rsync -L (224 uses symlinks).
