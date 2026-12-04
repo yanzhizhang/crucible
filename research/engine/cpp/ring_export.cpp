@@ -160,6 +160,7 @@ int16_t mkt_of(const char* inst) {
     if (dot[1] == 'S' && dot[2] == 'Z') return mkt_szse;
     return 0;
 }
+int amt_key(int sid, int16_t mkt) { return sid * 10 + (mkt == mkt_sse ? 1 : mkt == mkt_szse ? 2 : 0); }  // code + market: 000300.SH != 000300.SZ
 bool is_index(int sid, int16_t mkt) { return (mkt == mkt_sse && sid < 1000) || (mkt == mkt_szse && sid >= 399000 && sid < 400000); }
 
 struct ev_key {
@@ -175,7 +176,9 @@ int main(int argc, char** argv) {
     const char *md = nullptr, *ot = nullptr, *sids_path = nullptr, *ev_out = nullptr, *lv_out = nullptr;
     double stop = 54150.0;
     int index_code = 399300;
-    std::unordered_set<int> amt_codes = {399300, 399905};  // ZZFB slot 6: CSI 300 / CSI 500 SZ copies (r246); --index-amt "" disables
+    // ZZFB slot 6 index amounts, keyed by code AND market (amt_key): CSI 300 / CSI 500 SZ copies (r246) + the SH CSI 300;
+    // --index-amt takes Wind codes with their suffix ("399300.SZ,000300.SH"), "" disables
+    std::unordered_set<int> amt_codes = {amt_key(399300, mkt_szse), amt_key(399905, mkt_szse), amt_key(300, mkt_sse)};
     for (int i = 1; i + 1 < argc; i += 2) {
         const std::string k = argv[i];
         if (k == "--md") md = argv[i + 1];
@@ -191,13 +194,21 @@ int main(int argc, char** argv) {
             for (std::size_t p = 0; p < s.size();) {
                 std::size_t q = s.find(',', p);
                 if (q == std::string::npos) q = s.size();
-                if (q > p) amt_codes.insert(std::atoi(s.substr(p, q - p).c_str()));
+                if (q > p) {
+                    const std::string c = s.substr(p, q - p);
+                    const int16_t m = mkt_of(c.c_str());
+                    if (c.size() != 9 || sid_of(c.c_str()) < 0 || m == 0) {
+                        std::fprintf(stderr, "--index-amt %s: need a Wind code with its suffix, e.g. 399300.SZ / 000300.SH\n", c.c_str());
+                        return 2;
+                    }
+                    amt_codes.insert(amt_key(sid_of(c.c_str()), m));
+                }
                 p = q + 1;
             }
         }
     }
     if (!md || !ot || !sids_path || !ev_out || !lv_out) {
-        std::fprintf(stderr, "usage: ring_export --md F --ot F --sids F --stop S --events F --levels F [--index 399300] [--index-amt 399300,399905]\n");
+        std::fprintf(stderr, "usage: ring_export --md F --ot F --sids F --stop S --events F --levels F [--index 399300] [--index-amt 399300.SZ,399905.SZ,000300.SH]\n");
         return 2;
     }
     std::unordered_set<int> want;
@@ -212,9 +223,12 @@ int main(int argc, char** argv) {
         int64_t ls;
         double s, amount, last;  // last: the index level (PM index record rec+0x30, QTAPI_LAYOUT.md)
         int code;
+        int16_t mkt;
     };
     std::vector<amt_tick> amt_ticks;  // amt_codes records: cumulative amount (PM rec+0x30)
-    long n_md = 0, n_ot = 0, skipped_type = 0;
+    long n_md = 0, n_ot = 0, skipped_type = 0, no_mkt = 0;
+    std::unordered_set<int> amt_sids;  // the bare codes of amt_codes, for the cheap prefilter only
+    for (int k : amt_codes) amt_sids.insert(k / 10);
 
     {  // L2 snapshots (+ the index)
         mapped_ring r(md);
@@ -227,18 +241,23 @@ int main(int argc, char** argv) {
             ++n_md;
             const char* inst = p + offsetof(MarketData, instrument_id);  // filter on the code before copying the record
             const int sid0 = sid_of(inst);
-            if (sid0 != index_code && !amt_codes.count(sid0) && !want.count(sid0)) return;
+            if (sid0 != index_code && !amt_sids.count(sid0) && !want.count(sid0)) return;
             MarketData m;
             std::memcpy(&m, p, sizeof m);  // the base prefix of any MarketData variant
             const int sid = sid_of(m.instrument_id);
             const int16_t mkt = mkt_of(m.instrument_id);
+            if (mkt == 0) {  // no .SH / .SZ suffix: index or stock cannot be told apart (000001 is both), never guess
+                ++no_mkt;
+                return;
+            }
             const int64_t ls = static_cast<int64_t>(m.timestamp_s) * 1000000000LL + m.timestamp_ns;
             const double lsod = sod(ls);
             if (!(lsod <= stop)) return;
-            if (mkt == mkt_szse && (sid == index_code || amt_codes.count(sid))) {
-                if (amt_codes.count(sid) && (m.amount > 0 || m.last_price > 0))
-                    amt_ticks.push_back({ls, hms(m.exchange_time), m.amount, m.last_price, sid});
-                if (sid == index_code && m.last_price > 0) index_ticks.push_back({ls, {hms(m.exchange_time), m.last_price}});
+            const bool amt = amt_codes.count(amt_key(sid, mkt)) > 0, lvl = mkt == mkt_szse && sid == index_code;
+            if (amt || lvl) {
+                if (amt && (m.amount > 0 || m.last_price > 0))
+                    amt_ticks.push_back({ls, hms(m.exchange_time), m.amount, m.last_price, sid, mkt});
+                if (lvl && m.last_price > 0) index_ticks.push_back({ls, {hms(m.exchange_time), m.last_price}});
                 return;
             }
             if (sid < 0 || is_index(sid, mkt) || !want.count(sid)) return;
@@ -376,7 +395,8 @@ int main(int argc, char** argv) {
             k.ls = ls;
             evs.push_back(k);
         }
-    // index amounts (ZZFB slot 6): separate kind-4 records with price 0 (no level), f[0] = amount, f[1] = the index code
+    // index amounts (ZZFB slot 6): separate kind-4 records with price 0 (no level), f[0] = amount, f[1] = the index code,
+    // f[3] = its market (1 SH, 2 SZ: the code alone is ambiguous)
     for (int sid : want)
         for (const auto& a : amt_ticks) {
             ev_key k{};
@@ -393,6 +413,7 @@ int main(int argc, char** argv) {
             k.e.f[0] = a.amount;
             k.e.f[1] = a.code;
             k.e.f[2] = a.last;
+            k.e.f[3] = a.mkt == mkt_sse ? 1.0 : 2.0;
             k.e.f[9] = std::nan("");
             k.ls = a.ls;
             evs.push_back(k);
@@ -429,5 +450,13 @@ int main(int argc, char** argv) {
     }
     std::printf("ring_export: %ld L2 records, %ld L3 records (%ld of other types), %zu index snapshots; %zu events for %zu stocks, "
                 "%zu level rows\n", n_md, n_ot, skipped_type, index_ticks.size(), evs.size(), want.size(), lv_out_rows.size());
+    std::printf("ring_export: index amount records %zu", amt_ticks.size());
+    for (int k : amt_codes) {
+        std::size_t c = 0;
+        for (const auto& a : amt_ticks) c += amt_key(a.code, a.mkt) == k;
+        std::printf(" | %06d.%s %zu", k / 10, k % 10 == 1 ? "SH" : "SZ", c);
+    }
+    std::printf("\n");
+    if (no_mkt) std::printf("ring_export: WARNING %ld wanted-code L2 records without a .SH / .SZ suffix skipped\n", no_mkt);
     return 0;
 }

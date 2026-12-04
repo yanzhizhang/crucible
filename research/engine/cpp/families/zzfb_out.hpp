@@ -23,7 +23,7 @@ struct zzfb_pm : family {
     };
     std::vector<term> terms;
     double F = 0, A = 0, B = 0;
-    static constexpr double code_a = 399300, code_b = 399905;
+    static constexpr double code_a = 399300, code_b = 399905;  // both SZ (market 2); 000300.SH arrives as code 300, market 1
     // slot 6 v = the index's cumulative AMOUNT (1203: PM / engine ~1 with amounts, so the SZ index copies arrive as snapshot records,
     // rec+0x30 = amount); probe CRUCIBLE_ZZFB_V=level (index-record layout, QTAPI_LAYOUT.md)
     static double index_v(double amount, double level) {
@@ -66,9 +66,10 @@ struct zzfb_pm : family {
         F = amount;
         for (auto& t : terms) t.sf.push(e, amount);
     }
-    void on_index_amount(double lsod, double code, double v) {  // slot 6, every kind-4 record (main.cpp)
+    void on_index_amount(double lsod, double code, double mkt, double v) {  // slot 6, every kind-4 record (main.cpp); mkt 1 SH, 2 SZ
         if (terms.empty() || !(v > 0)) return;
-        bool a = code == code_a, b = code == code_b;
+        const bool sz = mkt == 2 || mkt == 0;  // 0 = an events.bin from before f[3] existed: that exporter wrote SZ codes only
+        bool a = sz && code == code_a, b = sz && code == code_b;
         if (sum_mode() == 1) b = false;
         if (sum_mode() == 2) a = false;
         if (!a && !b) return;
