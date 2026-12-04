@@ -1,8 +1,7 @@
 # ZZBO (cte::TermZZBO)
 
 Status: complete.
-Engine: c = b - a (commit 1b621b7, probe CRUCIBLE_ZZBO_C=ab for a - b); Emas pushed at clock(clk) with Ema start time 0
-(probe CRUCIBLE_ZZBO_CLK=raw).
+Engine: c = b - a (1b621b7); Emas pushed at clock(clk) with Ema start time 0 (the double clock of slot 5, 0aecd84).
 Source: slot 2, slot 3, slot 4 0xc9f50, slot 5 0xcc180, slot 7 0xcb0b0. One term; the model uses zzbo.a and zzbo.c.
 cfg keys: zzbo.hl (both Emas), zzbo.lvlId (nlvl = DWORD [0x1c8]), zzbo.blen (bin width). No zzbo keys in the seed .jz:
 the Emas start empty each day.

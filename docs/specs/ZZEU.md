@@ -1,7 +1,7 @@
 # ZZEU (cte::TermZZEU)
 
 Status: solved. Grade 1203 (commit 3890a7a): exact .99949 (zzeu) / .99948 (zzeu2), close .9995, pearson 1.0.
-Engine: probe CRUCIBLE_ZZEU_SIDE=old (old bid-first sides).
+Engine: families/outs.hpp zzeu_term; V1 = ask qty, V2 = bid qty.
 Source: slot 5 0xda980, slot 7 0xdac30. Terms zzeu, zzeu2 (one output each).
 
 ## Slot 5 (snapshot; session windows)

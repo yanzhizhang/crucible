@@ -2,7 +2,7 @@
 
 Status: spec for the output; state (slot 5) reproduced in the engine at feed level. Latest grade 1203 (commit 5e4716b):
 zzab exact .720 (close .99995), zzab2 .375; stable over 1202-1204 (~.71 / ~.37) with pearson >= .9999.
-Engine: probe CRUCIBLE_ZZAB_PX=mid (old mid price).
+Engine: families/zzab_pm.hpp; px = the snapshot last price.
 Source: slot 7 0xc3610. Terms zzab, zzab2 (one output each).
 
 ## Slot 5 (state)

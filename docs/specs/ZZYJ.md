@@ -2,7 +2,7 @@
 
 Status: decoded; band columns open. Graded age clocks (1202, exact share zzyj2.a / zzyj4.a / zzyj5.a): local / local
 .573 / .669 / .573 (median abs 0); exchange / exchange, local / exchange, exchange / local .003 each.
-Engine probe: CRUCIBLE_ZZYJ_AGE (default "ww"; "ll" available).
+Engine: age clock "ww" (now and the order time both on the local wall clock).
 
 Source: slot 2, slot 7, ctor 0x137740, running stats 0x135ec0, misc::hob 0x868c0.
 

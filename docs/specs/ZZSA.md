@@ -2,7 +2,6 @@
 
 Status: spec (back-solved from the 1203 capture; graded on 1203, see SCOREBOARD). Three terms; no ptdata.
 Engine: research/engine/cpp/families/zzsa_pm.hpp (Ema of last with zzsa.hl, zzzl_bins of high / low with zzsa.blen).
-Probe: CRUCIBLE_ZZSA_SEED=ab seeds from zzab<sfx>.r.*.
 
 Source: slot 5 0x111f50, sampler member 0x133d50, slot 7 0x111870, slot 12 0x1121c0, ctor near 0x115eed.
 cfg keys: zzsa.hl, zzsa.blen, zzsa.loadCp (and zzsa2.*). Ctor strings: hl (0x17a397), dumpCp (0x17a39e), loadCp
