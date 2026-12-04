@@ -13,6 +13,9 @@ H=${H224:-zhangyanzhi@$(cat /work/pmrun/dc/h224.txt 2>/dev/null)}
 ssh -o BatchMode=yes -o ConnectTimeout=10 $H true && echo '224 ssh ok' || { echo '224 ssh FAILED'; exit 1; }
 echo "== stage $D (prev $P1, rings $SRC) $(date +%T)"
 [ -d $R/exec ] || command cp -a /work/exec $R/exec; chmod +x $R/exec/policyserver_bin
+# cp -a keeps /work/exec's owner (not root); inside `unshare -r` only uid 0 is mapped, so PM could not write ./alpha.parquet
+# (errno 13 after "done sampling"). The run's exec dir belongs to the runner.
+chown $(id -u):$(id -g) $R/exec
 C=$R/exec/cfg.json
 sed -i "s#/tmp/data/prodfiles#$P#g; s#\"date\" *: *\"\?[0-9]\{8\}\"\?#\"date\": \"$D\"#; s#\"dumpCpFile\" *: *\"[^\"]*\"#\"dumpCpFile\": \"$R/dump_end.jz\"#" $C
 # dumpCp: true beside every loadCp (the getter reads a missing key as false): PM writes its end-of-day state to dumpCpFile

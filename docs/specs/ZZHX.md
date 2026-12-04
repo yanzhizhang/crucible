@@ -10,6 +10,10 @@ cfg keys: type, hl, hlf, hlr, factor, blen, loadCp. Ctor bindings (key -> member
 - factor -> [0x250] (scale of a); dumpCp / loadCp -> checkpoint flags.
 Slot 12 (end of day) is the checkpoint only; seed from PM's .jz.
 
+End of the window (observed, constant not read): in PM's 1204 replay dump the snapshot keys (zzhj.p.t, zzhx.dEma.t, zzhx.rEma.t) stop
+at 14:56:30.17 (000001) / 14:56:31.65 (300750) / 14:56:32.52 (600000) local, while other families run to 15:02:30; 000001's next
+snapshot (~14:56:33.17) is not taken. So the end bound lies in (14:56:32.52, 14:56:33.17].
+
 ## Slot 5 (snapshot; session windows; pre-open only if BYTE [0x264])
 1. Mid P from the best levels (as ZZSA); binned sampler B@0xf8.push(clk, P) (0x133d50), bin width DWORD [0xfc],
    count [0xf8].
