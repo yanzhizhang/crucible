@@ -326,3 +326,7 @@ Carry rule and zzbo (2026-12-04 night, relay eng3 / eng4, 97 engine synced to HE
 .4422; pearson >= .999 81, .99 19, .9 22, .5 36, < .5 35, nan 16. PM replay deterministic (alpha md5 equal in two runs).
 Double-clock scan of every slot listing: only ZZBO slot 5 feeds a clock result back into 132aa0 (zzbo fix in eng6);
 ZZHO / ZZQF / ZZUI call it twice on the same or a fresh input (not double).
+Three-day stability (1202 / 1203 / 1204 exact) of the "shape right, numbers off" set: zzko .533 / .533 / .537, zzal.c/e/f/g
+.64 / .63 / .61 (identical within a day), zzal.a = zzal.d = zzwa.a .76 / .77 / .70, zzpk .72 / .735 / .735, zzab .71 / .72 / .71,
+zzdw .73 / .70 / .71, zzav .44 / .47 / .41, zzrb .50 / .48 / .51, zzgh.b ~.10. Stable across days = formula detail, not data;
+equal shares across families (zzal.a / zzwa.a) suggest a shared helper. Next: exact share per 10-minute bucket for these.
