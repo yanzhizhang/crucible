@@ -7,7 +7,7 @@
 # (dumpCp on: $R/dump_end.jz).
 set -u
 LK=${LOCK:-/work/locks/heavy.lock}
-D=$1; P1=$2; SRC=$3; SEED=${4:-}; R=/work/pmrun/dc/$D; P=$R/prodfiles; mkdir -p $P $R/rings; cd $R
+D=$1; P1=$2; SRC=$3; SEED=${4:-}; R=${RDIR:-/work/pmrun/dc/$D}; P=$R/prodfiles; mkdir -p $P $R/rings; cd $R
 H=${H224:-zhangyanzhi@$(cat /work/pmrun/dc/h224.txt 2>/dev/null)}
 [ "${H#*@}" != "" ] || { echo 'no 224 host (/work/pmrun/dc/h224.txt)'; exit 1; }
 ssh -o BatchMode=yes -o ConnectTimeout=10 $H true && echo '224 ssh ok' || { echo '224 ssh FAILED'; exit 1; }
