@@ -20,6 +20,10 @@ flock /work/locks/heavy.lock rsync -aLR --timeout=900 --ignore-missing-args --ex
 J=$P/h/HS300/sod/p1_intrading_dcp/$D.jz
 if [ -n "$SEED" ]; then command rm -f $J; command cp $SEED $J; echo "seed = $SEED"; fi
 echo "seed md5 $(md5sum < $J | cut -c1-12)  224 end-of-$P1 md5 $(md5sum < $P/h/HS300/p1_intrading_dcp/$P1.jz 2>/dev/null | cut -c1-12)  224 end-of-$D exists: $(ls $P/h/HS300/p1_intrading_dcp/$D.jz 2>/dev/null | wc -l)"
+[ -s $R/sids.txt ] || /opt/anaconda3/envs/crucible/bin/python -c "import sys; sys.path.insert(0, '/work/crucible/research/engine')
+from pathlib import Path; from stream import universe_from_state
+print('\n'.join(map(str, universe_from_state(Path('$J'))[0])))" > $R/sids.txt  # the seed's stocks, as run_cpp --universe pm: reads them
+echo "sids: $(wc -l < $R/sids.txt)"
 if [ $SRC = live ]; then
   [ -s $R/rings/datayes_shares_buffer ] || flock /work/locks/heavy.lock sh -c "command cp /mnt/huge/datayes_shares /mnt/huge/datayes_shares_buffer /mnt/huge/datayes_shares_order_transaction /mnt/huge/datayes_shares_order_transaction_buffer $R/rings/"
 else
