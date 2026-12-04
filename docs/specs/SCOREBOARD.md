@@ -24,6 +24,29 @@ in git; this file holds the current state only.
 Exact >= .999 on 1204 (29): zzbt.a zzbt2.a zzel.a zzel.b zzeu zzeu2 zzfb2.a zzja zzop.i zzop.j zzpe.a zzpe.b zzpe.c
 zzpe.d zzpe.e zzpp.a zzpp.b zzpp.e zzvm2 zzxo zzzl.d zzzl.f zzzl2.b zzzl2.c zzzl2.d zzzl2.e zzzl2.f zzzl2.g zzzl2.i.
 
+## State grade (engine day-end state vs PM's end-of-D .jz)
+Engine seeded with sod/<D>.jz, same rings; its day-end state vs p1_intrading_dcp/<D>.jz (= sod/<D+1>.jz), research/engine/eng_vs_jz.py.
+300 stocks, 7778 keys (1426 PM only, 280 engine only). Share of keys x stocks bit-exact, 1130 / 1201 / 1202 / 1203:
+| term | keys | PM only | engine only | exact | within 1e-6 |
+|---|---|---|---|---|---|
+| zzjb | 948 | 0 | 0 | 1 1 1 1 | 1 |
+| zzjb2 | 1422 | 0 | 0 | 1 1 1 1 | 1 |
+| zzxo | 31 | 0 | 0 | 1 1 1 1 | 1 |
+| zzhj | 478 | 1 | 0 | .994 x4 | .996-.997 |
+| zzgh | 955 | 0 | 6 | .988 .980 .974 .965 | same |
+| zzgh2 | 1423 | 0 | 0 | .974 .959 .945 .929 | same |
+| zzui | 18 | 0 | 3 | .68 x4 | .74 |
+| zzpk | 6 | 0 | 0 | .500 x4 | .69-.75 |
+| zzeg | 9 | 0 | 3 | .49-.50 | .68-.75 |
+| zzvm | 6 | 0 | 1 | .400 x4 | .44-.49 |
+| zzqj | 11 | 0 | 6 | .400 x4 | .44-.48 |
+| zzxu | 168 | 3 | 156 | .333 x4 | .58-.67 |
+| zzmh | 4 | 0 | 0 | .250 x4 | .67-.73 |
+| zzvx | 20 | 0 | 0 | .100 x4 | .41-.44 |
+| zzfb | 2133 | 1422 | 0 | .06-.14 | 1.000 (last bits) |
+| zztx, zzab2, zzeb, zzup, zzba, zzcb, zzbd | 3-16 | 0 | 0-2 | 0 | .08-.50 |
+Not in PM's .jz (nothing to compare): zzav zzav2 zzeu zzeu2 zzfe zzfe2 zzht zzqf* zzvm2 cdc.
+
 ## Open causes (current)
 - zzal / zzdw: misses are on SH stocks (SZ .82-.88 exact, SH .48-.62); both read the engine's reconstructed L3 book (hob).
   Each SH snapshot is independently right or wrong (flips every 3 s), so the SH input path (snapshot vs same-timestamp L3
