@@ -283,9 +283,10 @@ struct outs : family {
         for (auto& h : ht) h.trade(tp.trade_px, qty, side);
     }
     void on_order(const tape& tp, double t, double, double price, double vol, double side) {
-        // Probe CRUCIBLE_ZZAV_PX0=1: orders with price <= 0 (SZ market / best-own orders) still reach ZZAV (px * qty = 0: no
-        // notional, but the Ema push and the minute-window clear happen). 1204: zzav exact SZ .15 vs SH .56.
-        static const bool px0 = [] { const char* e = std::getenv("CRUCIBLE_ZZAV_PX0"); return e && std::string(e) == "1"; }();
+        // Orders with price <= 0 (SZ market / best-own orders) reach ZZAV: px * qty = 0 adds no notional, but the Ema push and the
+        // minute-window clear happen. 1204 grade: zzav exact .410 -> .564, zzav2 .386 -> .585, no other column moved.
+        // Probe CRUCIBLE_ZZAV_PX0=0 drops them (the old price > 0 gate).
+        static const bool px0 = [] { const char* e = std::getenv("CRUCIBLE_ZZAV_PX0"); return !(e && std::string(e) == "0"); }();
         if (!(t > 0) || !(t <= t_max)) return;
         if (px0 && !(price > 0) && !tp.order_del)
             for (auto& a : av) a.order(t, tp.ev_lsod, price, vol, side);

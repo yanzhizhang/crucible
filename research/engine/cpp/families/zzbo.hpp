@@ -4,6 +4,8 @@
 // Snapshot: binned sampler (blen); on a new bin D_ask / D_bid = qty of the first nlvl book levels, x1 = cbrt(S_s / D_ask),
 // x2 = cbrt(S_b / D_bid) (0 when D <= 0; nlvl == 0: raw sums), Ema1 / Ema2 push, S_s = S_b = 0.
 // Out: a = Ema1 mean, b = Ema2 mean, c = b - a (sign from the 1203 grade); 0 before the open. cfg zzbo.hl / lvlId / blen.
+// Push time = PM's double clock (below). 1203 grade: zzbo.a pearson .9807 -> .9999, exact .002 -> .255; zzbo.c .9832 -> 1.0000,
+// exact .002 -> .201; no other column moved.
 #pragma once
 
 #include <cmath>
@@ -22,6 +24,20 @@ struct zzbo : family {
     long kl = -1;
     double sb = 0, ss = 0;
     pm_ema e1, e2;
+    // PM's tod -> trading clock 0x132aa0 (fmod 86400 on UTC seconds; < 12600 -> x - 5400, > 18000 -> x - 10800, else
+    // 7200). Slot 5 (0xcc180) calls it on the record's epoch time (clk, correct), saves clk at [rsp] and, on a new bin,
+    // calls it AGAIN on clk (cc28b) and pushes both Emas at that time: t' = clk - 5400 while clk < 12600, then 7200.
+    // The Ema push 0x1329d0 keeps t = max(t', last t), so with the stored t starting at 0 every bin before 11:00 (t' < 0)
+    // is pushed at t = 0 without decay (a running mean), and from 14:30 the time is frozen at 7200.
+    // Probe CRUCIBLE_ZZBO_CLK=raw pushes at clk (the engine's old reading).
+    static double clock2(double clk) {
+        const double x = std::fmod(clk, 86400.0);
+        return x < 12600.0 ? x - 5400.0 : (x > 18000.0 ? x - 10800.0 : 7200.0);
+    }
+    static bool raw_clk() {
+        static const bool r = [] { const char* e = std::getenv("CRUCIBLE_ZZBO_CLK"); return e && std::string(e) == "raw"; }();
+        return r;
+    }
     zzbo() {
         const double h = rc("zzbo.hl"), l = rc("zzbo.lvlId"), b = rc("zzbo.blen");
         on = !std::isnan(h) && !std::isnan(l) && !std::isnan(b) && b > 0;
@@ -29,6 +45,10 @@ struct zzbo : family {
             e1.half = e2.half = h;
             nlvl = static_cast<int>(l);
             bin.init(b);
+            if (!raw_clk()) {  // PM's Ema starts with a stored time of 0 (the morning pushes clamp to it)
+                e1.t = e2.t = 0.0;
+                e1.has_t = e2.has_t = true;
+            }
         }
     }
     void cancel(double q, double side) {
@@ -70,8 +90,9 @@ struct zzbo : family {
             x1 = da <= 0 ? 0.0 : std::cbrt(ss / da);
             x2 = db <= 0 ? 0.0 : std::cbrt(sb / db);
         }
-        e1.update(t, x1);
-        e2.update(t, x2);
+        const double te = raw_clk() ? t : clock2(t);
+        e1.update(te, x1);
+        e2.update(te, x2);
         ss = sb = 0;
     }
     static std::vector<std::string> out_names() {
