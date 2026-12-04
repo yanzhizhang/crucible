@@ -43,7 +43,7 @@ echo "trace: ${ST:-none (no strace on 97)}"
 CAP=""; if [ "${CAPTURE:-0}" = 1 ]; then command cp -f /work/pmrun/20261203/lgbm_capture.so $R/lgbm_capture.so; command rm -f $R/capture.bin
   CAP="LGBM_CAPTURE_OUT=$R/capture.bin LD_PRELOAD=$R/lgbm_capture.so"; echo "capture shim on"; fi
 # chrono stand-in inside the netns (pm_sandbox.sh): PM's signal connection succeeds, its frames land in $R/chrono_sink.bin
-flock $LK timeout 90m unshare -n /work/pmrun/dc/pm_sandbox.sh $R $ST env TZ=Asia/Shanghai LD_LIBRARY_PATH=./lib $CAP ./policyserver_bin > $R/pm.log 2>&1; echo "pm rc=$? $(date +%T)"
+flock $LK timeout 90m unshare -rn /work/pmrun/dc/pm_sandbox.sh $R $ST env TZ=Asia/Shanghai LD_LIBRARY_PATH=./lib $CAP ./policyserver_bin > $R/pm.log 2>&1; echo "pm rc=$? $(date +%T)"
 echo "fatal lines: $(grep -c -i fatal $R/pm.log) | send-to-chrono failures: $(grep -c 'send to chrono failed' $R/pm.log) | sink: $(tail -1 $R/chrono_sink.log 2>/dev/null)"; [ -n "$CAP" ] && echo "capture $(stat -c %s $R/capture.bin 2>/dev/null) B"; grep -E "finished|tickNum" $R/pm.log | tail -2 | cut -c1-150
 ls -la $R/exec/alpha.parquet $R/dump_end.jz 2>&1 | cut -c1-150
 [ -s $R/dump_end.jz ] && /opt/anaconda3/envs/crucible/bin/python /tmp/dc/cmp_jz.py $R/dump_end.jz $P/h/HS300/p1_intrading_dcp/$D.jz $J
