@@ -65,7 +65,9 @@ zzgh / zzgh2: c.<i> is a sparse table; the engine has 0-8 fewer non-zero entries
   exact .002 -> .255; zzbo.c pearson 1.0000, exact .201. The remaining gap is numeric (table rows are 1204, pre-fix).
 - zzfb: solved (cb342d3). zzfb.b = 800 * c[k] / (c3[k] + c5[k]) from YESTERDAY's bins in the seed .jz: exact .99995 / 1.0000 / .99993 on 1202 / 1203 / 1204; zzfb2.a .99995 after the first-tick fix. Totals after it: exact >= .999 29 / 30 / 30, pearson >= .999 82 / 87 / 84.
 - zzeg: needs chan.bin (--lake); remaining gap open. zzeg2: no output.
-- zzfe / zzfe2: PM's first in-window snapshot pushes a return of 0 (ring {0, x}: 1/sqrt2 then 2/sqrt3 on stock 333); the engine pushed nothing. Fix under grade.
+- zzfe / zzfe2: solved (7c81f3d): the first in-window snapshot pushes a return of 0. zzfe .99991 / .99988, zzfe2 .99983 / .99974 (1202 / 1203), pearson 1.
+- zzuc: the engine's order-size means are ~2x PM's: the book counts aggressors and both legs of a trade where PM counts orders that come to rest and the resting leg only. Probe under grade.
+- zzie*.c, zzht: wrong from the first scored row (PM already has values at 09:30:00; the engine 0 on SZ): pre-open input or side mapping, open.
 - Columns with no output (group N) and inverted ones (group I): not yet decoded or wired.
 - Alpha (1204, alpha_cmp): engine vs PM pearson .825 (s1 .521, s2 .583, s3 .877, s4 .903), exact 0; gain share already in
   columns >= .999: .290. Priority by lost gain (gain share x (1 - exact)): zzqf .036, zzgh .032, zzwa .028, zzro .027,
