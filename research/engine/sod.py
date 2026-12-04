@@ -93,6 +93,13 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
         for s in set(vals) | set(zv):
             vals[s] = vals.get(s, [float("nan")] * len(keys)) + zv.get(s, nan)
         keys = keys + zk
+    jk, jv, _, jn = zzja_refs(date, prod)
+    notes += jn
+    if jv:
+        nan = [float("nan")] * len(jk)
+        for s in set(vals) | set(jv):
+            vals[s] = vals.get(s, [float("nan")] * len(keys)) + jv.get(s, nan)
+        keys = keys + jk
     return keys, vals, notes
 
 
@@ -108,6 +115,48 @@ ZZZL_FILES = {
     "imin": "index/1min_src/p{k}/{D}.nc",           # index lastTradePrice (prod root)
 }
 ZZZL_INDEX = 399300  # HS300 -> 399300.SZ; index files code it 10000000 + code
+
+
+# ZZJA (docs/specs/ZZJA.md, solved 2026-12-04 on the 1203 capture): zzja = ssqrt(cum_amount / H[k] * S), H[k] = mean over
+# p1..pN of 1min_src dollarVolumeTotal[k] (I = 0 = 09:15), S = mean over p1..pN of CEDxr4d/daily/p{d}/{D}_EOD.nc 'tot';
+# N = the private cfg zzja.prevDays, so every N = 1..10 is written (table ZZJAH fields h1..h10, sod keys zzja.s1..s10) and
+# the C++ family picks its own. Days summed in order p1, p2, ... then divided by N (float64).
+ZZJA_DAYS = 10
+
+
+def zzja_refs(date: int, prod: Path):
+    """(sod keys, sid -> values, the ZZJAH table or None, notes)."""
+    notes, mins, eods = [], [], []
+    for d in range(1, ZZJA_DAYS + 1):
+        pm_, pe = prod / f"1min_src/p{d}/{date}.nc", prod / f"CEDxr4d/daily/p{d}/{date}_EOD.nc"
+        mins.append(_raw_cube(pm_) if pm_.exists() else None)
+        eods.append(_raw_cube(pe) if pe.exists() else None)
+        if mins[-1] is None or eods[-1] is None:
+            notes.append(f"zzja p{d}: MISSING {pm_ if mins[-1] is None else pe}")
+    keys = [f"zzja.s{n}" for n in range(1, ZZJA_DAYS + 1)]
+    if mins[0] is None or eods[0] is None:
+        return keys, {}, None, notes
+    sids = sorted(mins[0][1])
+    nI = mins[0][1][sids[0]].shape[0]
+    vals, tab = {}, {}
+    for sid in sids:
+        hs = np.full((nI, ZZJA_DAYS), np.nan)
+        ss = [float("nan")] * ZZJA_DAYS
+        acc_h, acc_s = np.zeros(nI), 0.0
+        for n in range(1, ZZJA_DAYS + 1):
+            m, e = mins[n - 1], eods[n - 1]
+            if m is None or e is None:
+                break
+            xm, xe = m[1].get(sid), e[1].get(sid)
+            col = xm[:, m[0].index("dollarVolumeTotal")] if xm is not None else np.full(nI, np.nan)
+            acc_h = acc_h + col
+            acc_s = acc_s + (float(xe[0, e[0].index("tot")]) if xe is not None else float("nan"))
+            hs[:, n - 1] = acc_h / n
+            ss[n - 1] = acc_s / n
+        tab[sid] = hs
+        vals[sid] = ss
+    notes.append(f"zzja: {len(sids)} stocks, {nI} minutes, N = 1..{ZZJA_DAYS}")
+    return keys, vals, ("ZZJAH", [float(i) for i in range(nI)], [f"h{n}" for n in range(1, ZZJA_DAYS + 1)], tab), notes
 
 
 def _raw_cube(path: Path) -> tuple[list[str], dict[int, np.ndarray]]:
@@ -226,6 +275,10 @@ def load_tables(date: int, prod: Path) -> tuple[list[tuple[str, list[float], lis
     if ztab is not None:
         tabs.append(ztab)
         notes.append(f"table ZZZLM: {len(ztab[3])} stocks, {len(ztab[1])} minutes")
+    _, _, jtab, _ = zzja_refs(date, prod)
+    if jtab is not None:
+        tabs.append(jtab)
+        notes.append(f"table ZZJAH: {len(jtab[3])} stocks, {len(jtab[1])} minutes")
     return tabs, notes
 
 
