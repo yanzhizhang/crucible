@@ -315,3 +315,10 @@ CRUCIBLE_ZZBO_C=ab), zzsa / zzsa2 .957-.976 (zzsa_pm, misses 1 float32 ulp). zze
 zzfb2.a; ruled out on 1203 (600519 / 601318 / 300750): narrower index bins, auction-excluded ratio, running mean of the per-bin
 ratio, per-bin increments; next = ctor widths [0x140]/[0x180] + registry 1b7e10. zzfe / zzfe2 outliers: 10 rows at 34206-34208
 where PM's window holds a zero return (repeated snapshot) the engine lacks.
+Carry rule and zzbo (2026-12-04 night, relay eng3 / eng4, 97 engine synced to HEAD; --lake on every run):
+- 1202 CRUCIBLE_CARRY_T hl vs raw (exact): zzxu.a .348 / .022, zzxu.b .334 / .022, zzpk .720 / .022, zzab2 .367 / .022,
+  zzeg .658 / .158 (M .701), zzbo.a .0022 both. hl stays the global default; zzeg's M value came from another change
+  between M and ffed1b9 (bisect pending).
+- 1203 zzeg with chan.bin (--lake): .366 -> .585; the earlier 1203 runs had no channel rows. zzbo.c b - a confirmed (.0024).
+- zzbo.a: no zzbo keys in the seed .jz (carry ruled out). pm/eng median by 10 min on 1203 rises 1.01 (09:30) -> 1.42
+  (10:50) -> 1.08 (11:30), then 1.0000 from 13:00: a morning-only difference cleared at the lunch boundary.
