@@ -58,6 +58,18 @@ policyserver_bin, signal.json, tradinghour.xml.
   day on every stock, first row per stock never identical -- the signature of a start-of-day input, not the feed).
 - The engine run that is graded against a replay must read the SAME mirror and seed (run_cpp --sod-prod <mirror>,
   --prev <the replay's seed .jz>); grade only engine vs PM on identical inputs.
+- Staging a new day (learned on 1203, 2026-12-04), each a silent or confusing failure:
+  - cfg.json "date" must stay a JSON **string** ("20261203"). As a bare integer PM idles forever after "reg term: ZZAA"
+    (no Subscribe line, 0 CPU, heartbeats only).
+  - models/tk5m/<YYYYMM>/lgb/livev1_fit{1,2,3}/model_s{1..4}.txt must exist (symlinks into
+    /work/crucible_data/prod_models are fine), else "[LightGBM] [Fatal] Could not open ...".
+  - The featFile models/lgb_fn_v1_209_cte.csv (210 lines = header + 209) must exist. Without it PM loads every model,
+    then aborts at the first predict: "number of features in data (0) is not the same as ... (209)". Not dated, so
+    the ENOENT-by-date staging misses it.
+  - A replay graded against our own engine (not live) uses the plain mirror (PM's naming, sod/<D> = D-1 data); the
+    shifted mirror is only for reproducing a live run with a stale cfg date. Check: sod/p1_intrading_dcp/<D>.jz md5 ==
+    p1_intrading_dcp/<D-1>.jz, and no <D>-named file has an mtime after D 09:15 (1203: 0 of 67).
+  - runcap's CAP_DONE fires even when PM crashes: check cap_full.log for "Fatal" before trusting a grade.
 - dumpCpFile is "" in PM's cfg: a replay writes NO end-of-day state. A dump.jz found next to a replay equals the LOADED
   state (end of D-1), not end of D (md5-verified on 1127). Per-term loadCp / dumpCp flags pair with the .jz.
 
