@@ -27,7 +27,7 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZCB | spec complete | zzcb.hpp | zzcb .999; pearson 1.000 |
 | ZZDW | solved | zzdw.hpp | exact |
 | ZZEF | solved | zzef.hpp | both columns exact |
-| ZZEG | partial | zzeg_pm.hpp | zzeg .966, zzeg2 .000; pearson .999 (some nan) |
+| ZZEG | partial | zzeg_pm.hpp | zzeg .966, zzeg2 .220; pearson .710-.999 |
 | ZZEL | solved | research/engine/sod.py | both columns exact |
 | ZZEU | solved | outs.hpp | both columns exact |
 | ZZFB | solved | zzfb_out.hpp | both columns exact |
@@ -40,7 +40,7 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZHO | partial | zzho.hpp | zzho .000, zzho2 .000; pearson .939-.949 |
 | ZZHT | solved | outs.hpp | exact |
 | ZZHX | solved | zzuc.hpp | exact |
-| ZZIE | spec complete | zzie.hpp | 5 columns: exact .000-.097 (median .000); pearson -0.212-.239 |
+| ZZIE | spec complete | zzie.hpp | 5 columns: exact .737-.979 (median .774); pearson .997-.999 |
 | ZZJA | solved | zzja.hpp | exact |
 | ZZJB | spec complete | zzjb.hpp | zzjb.b .887, zzjb2.b .887; pearson 1.000 |
 | ZZJX | spec complete | zzjx.hpp | zzjx.a .018, zzjx2.a .024, zzjx3.a .024, zzjx3.b .047; pearson nan |
@@ -57,9 +57,9 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZPE | solved | research/engine/sod.py | all 5 columns exact |
 | ZZPK | solved | zzpk_pm.hpp | exact |
 | ZZPP | solved | zzhi.hpp | all 5 columns exact |
-| ZZPZ | partial | zzpz.hpp | zzpz.a .033, zzpz.b .046, zzpz.c .016, zzpz.d .001; pearson -0.444-.046 |
-| ZZQF | partial | zzqf.hpp | 21 columns: exact .002-.660 (median .023); pearson .440-.997 |
-| ZZQO | partial | zzyg.hpp | 6 columns: exact .000-.638 (median .000); pearson .933 (some nan) |
+| ZZPZ | partial | zzpz.hpp | zzpz.a exact, zzpz.b .979, zzpz.c .075, zzpz.d .001; pearson .571-1.000 |
+| ZZQF | partial | zzqf.hpp | 21 columns: exact .002-.771 (median .023); pearson .440-.998 |
+| ZZQO | spec complete | zzyg.hpp | 6 columns: exact .988-.997 (median .989); pearson .996-1.000 |
 | ZZRB | partial | zzrb.hpp | zzrb .857; pearson 1.000 |
 | ZZRG | solved | zzrg.hpp | exact |
 | ZZRI | solved | zzri.hpp | all 3 columns exact |
@@ -67,19 +67,19 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZSA | solved | zzsa_pm.hpp | all 4 columns exact |
 | ZZSF | spec complete | zzjx.hpp | zzsf.c .000, zzsf.d .000; pearson .985-.986 |
 | ZZSO | partial | zzso.hpp | zzso .056; pearson .758 |
-| ZZTS | spec complete | zzts.hpp | zzts .000; pearson .406 |
-| ZZUC | spec complete | zzuc.hpp | zzuc.c .000, zzuc.d .002, zzuc.f .000; pearson .009-.106 |
+| ZZTS | solved | zzts.hpp | zzts .999 (unrounded .9994); pearson 1.000 |
+| ZZUC | spec complete | zzuc.hpp | zzuc.c .000, zzuc.d .003, zzuc.f .000; pearson .034-.199 |
 | ZZUP | solved | zzup.hpp | exact |
 | ZZVM | solved | zzvm.hpp | both columns exact |
 | ZZVX | spec complete | zzvx_pm.hpp | zzvx.a .658; pearson .099 |
-| ZZWA | spec complete | zzwa.hpp | 11 columns: exact .000-1.000 (median .001, 5 exact); pearson .540-1.000 |
+| ZZWA | spec complete | zzwa.hpp | 11 columns: exact .000-1.000 (median .059, 5 exact); pearson .684-1.000 |
 | ZZWF | partial | zzwf.hpp | zzwf .019; pearson .790 |
 | ZZWJ | partial | zzwj.hpp | zzwj.a .979, zzwj.b .976, zzwj.c .975, zzwj.d .969; pearson .998-.999 |
-| ZZXC | spec complete | zzie.hpp | zzxc.a .999, zzxc.b .089, zzxc.c .082, zzxc.d .082; pearson .196-1.000 |
+| ZZXC | spec complete | zzie.hpp | zzxc.a .999, zzxc.b .999, zzxc.c .399, zzxc.d .082; pearson .999-1.000 |
 | ZZXO | solved | zzxo.hpp | exact |
 | ZZXT | spec complete | zzxt.hpp | 5 columns: exact .000-.999 (median .998); pearson .979-1.000 |
 | ZZXU | solved | zzxu_pm.hpp | both columns exact |
-| ZZYG | partial | zzyg.hpp | zzyg.0.a .001, zzyg.1.a .001, zzyg2.0.b .001; pearson .201-.799 |
+| ZZYG | partial | zzyg.hpp | zzyg.0.a .001, zzyg.1.a .060, zzyg2.0.b exact; pearson .846-1.000 |
 | ZZYJ | spec complete | zzyj.hpp | 10 columns: exact .998-1.000 (median .999, 2 exact); pearson 1.000 |
 | ZZZL | solved | zzzl.hpp | all 9 columns exact |
 | ZZZS | solved | zzrg.hpp | exact |

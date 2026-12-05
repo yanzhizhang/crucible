@@ -21,19 +21,18 @@ in git; this file holds the current state only.
 Per day, count of the 209 model columns (PM capture vs engine, grade_loop):
 | day | pearson >= .999 | >= .99 | >= .9 | < .9 | negative | NaN | spearman >= .999 | exact >= .999 | exact >= .99 | exact >= .9 | mean exact |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1202 | 122 | 129 | 144 | 53 | - | 12 | - | 93 | 116 | 129 | .666 |
-| 1203 | 127 | 136 | 151 | 47 | - | 11 | - | 105 | 125 | 133 | .672 |
-| 1204 | 125 | 134 | 147 | 51 | 5 | 11 | 134 | 101 | 119 | 131 | .671 |
+| 1202 | 134 | 147 | 167 | 36 | - | 6 | - | 97 | 121 | 141 | .738 |
+| 1203 | 137 | 156 | 170 | 34 | - | 5 | - | 109 | 130 | 145 | .746 |
+| 1204 | 136 | 154 | 166 | 38 | 0 | 5 | 145 | 104 | 125 | 143 | .743 |
 Exact >= .999 counts the unrounded share (grade_loop); the per-column tables below print 3 decimals, so 1.000 there means
 >= .9995. Negative and spearman for 1202 / 1203 are not in the grade_loop summary.
-Alpha on 1204 (alpha_cmp, the engine's matrix through PM's tk5m 202612 models vs PM's captured alpha): pearson .8839;
-by session s1 .719, s2 .751, s3 .908, s4 .930. The book rule (BOOK.md) moved 46 columns to exact without moving the alpha:
-the book families never sat on a split that mattered (swap gain ~0 before and after).
-Swap gain (PM's columns for one family at a time, base .8839): zzts .020, zzpz .019, zzyg .013, zzeg .011, zzqf .010,
-zzie .010, zzwa .007, zzqo .006, zzho .005, zzxc .005, zzjx .003, zzbt .002, zzsf .002, zzuc .002, zzlf .001; the rest < .001.
-1204 is the reference day below (engine = feat/pm-repro 414821c on 97, grade_loop tag wkZ; rings = the day-chain copy, capture
-cap4). Per-column tables: research/pm_daily/scoreboard.py (dump on 97, md here).
-Exact >= .9995 on 1204 (96, printed 1.000): zzab zzab2 zzag2.a zzag2.c zzag2.f zzal.a zzal.b zzal.c zzal.d zzal.e zzal.f zzal.g zzal.h zzav zzav2 zzbt.a zzbt.b zzbt2.a zzdw zzef zzef2 zzel.a zzel.b zzeu zzeu2 zzfb.b zzfb2.a zzfe zzfe2 zzhi.b zzhi.h zzhi2.b zzhi2.c zzhi2.h zzhi2.i zzhj zzhk.d zzht zzhx.d zzja zzko zzlk zzlk2 zzlk3 zzmh zzmo zzop.i zzop.j zzor.a zzor2.a zzpe.a zzpe.b zzpe.c zzpe.d zzpe.e zzpk zzpp.a zzpp.b zzpp.e zzpp2.d zzpp2.e zzrg zzri.f zzri2.a zzri2.f zzro.a zzro.b zzro2.a zzro2.b zzsa.a zzsa.b zzsa2.a zzsa2.b zzup zzvm zzvm2 zzwa.a zzwa.b zzwa.c zzwa.d zzwa.e zzxo zzxu.a zzxu.b zzyj.d zzyj3.c zzzl.d zzzl.f zzzl2.b zzzl2.c zzzl2.d zzzl2.e zzzl2.f zzzl2.g zzzl2.i zzzs.a
+Alpha on 1204 (alpha_cmp, the engine's matrix through PM's tk5m 202612 models vs PM's captured alpha): pearson .9676,
+per-mark spearman .9633, |d| q50 / q90 / q99 3.4e-5 / 1.3e-4 / 4.0e-4; by session s1 .937, s2 .941, s3 .973, s4 .975; by
+half hour 09:30 .939, the rest .969-.980. Share of the models' gain in columns with exact >= .999: .636.
+Swap gain (PM's columns for one family at a time, base .9676): zzqf .0117, zzho .0043, zzjx .0037, zzeg .0021, zzbt .0019,
+zzuc .0017, zzkp .0015, zzyg .0015, zzwa .0013, zzsf .0006, zzro .0006, zzwf .0005; the rest <= .0005.
+1204 is the reference day below (engine = feat/pm-repro 2c70fde on 97 with every probe token off, grade_loop tag wkV). Per-column tables: research/pm_daily/scoreboard.py (dump on 97, md here).
+Exact >= .9995 on 1204 (98, printed 1.000): zzab zzab2 zzag2.a zzag2.c zzag2.f zzal.a zzal.b zzal.c zzal.d zzal.e zzal.f zzal.g zzal.h zzav zzav2 zzbt.a zzbt.b zzbt2.a zzdw zzef zzef2 zzel.a zzel.b zzeu zzeu2 zzfb.b zzfb2.a zzfe zzfe2 zzhi.b zzhi.h zzhi2.b zzhi2.c zzhi2.h zzhi2.i zzhj zzhk.d zzht zzhx.d zzja zzko zzlk zzlk2 zzlk3 zzmh zzmo zzop.i zzop.j zzor.a zzor2.a zzpe.a zzpe.b zzpe.c zzpe.d zzpe.e zzpk zzpp.a zzpp.b zzpp.e zzpp2.d zzpp2.e zzpz.a zzrg zzri.f zzri2.a zzri2.f zzro.a zzro.b zzro2.a zzro2.b zzsa.a zzsa.b zzsa2.a zzsa2.b zzup zzvm zzvm2 zzwa.a zzwa.b zzwa.c zzwa.d zzwa.e zzxo zzxu.a zzxu.b zzyg2.0.b zzyj.d zzyj3.c zzzl.d zzzl.f zzzl2.b zzzl2.c zzzl2.d zzzl2.e zzzl2.f zzzl2.g zzzl2.i zzzs.a
 
 ## State grade (engine day-end state vs PM's end-of-D .jz)
 Engine seeded with sod/<D>.jz, same rings; its day-end state vs p1_intrading_dcp/<D>.jz (= sod/<D+1>.jz), research/engine/eng_vs_jz.py.
@@ -74,26 +73,38 @@ zzgh / zzgh2: c.<i> is a sparse table; the engine has 0-8 fewer non-zero entries
 - zzeg .966 (pearson .999): the misses are float drift (relative 1e-7 to 1e-6) on 3-29 SZ stocks, mostly high-priced
   (300308, 300502, 300274, 002001, 300896, 300803, 300394, 300433, 002050); miss rate 2 % at 09:35 rising to 19 % at
   13:40. An accumulation-order question.
-- zzeg2: no output yet. Same class as zzeg (cfg: no hl, no loadCp, an extra blen); PM's zzeg2 / zzeg is a per-stock
-  constant (median within-day cv 2e-5). The hl default when the key is absent is the double at 0x17a9d0.
-- zzie*.c: wrong from the first scored row (PM already has values at 09:30:00; the engine 0 on SZ): pre-open input or side
-  mapping, open.
+- zzeg2 (exact .220, pearson .710): same class as zzeg (cfg: no hl, no loadCp, an extra blen); PM's zzeg2 / zzeg is a
+  per-stock constant (median within-day cv 2e-5). The hl default when the key is absent is the double at 0x17a9d0.
+- zzie*.c (exact .74-.98, pearson .997-.999): the young bucket is settled; the remaining misses are open.
 - zzhx: zzhx.d exact; the day-end state still differs: PM's last push lands in (14:56:32.52, 14:56:33.17] local, the
   engine's at 15:02:30 (end bound not read yet).
-- Largest alpha gaps (swap gain): zzts, zzpz, zzyg, zzeg (zzeg2), zzqf, zzie.
+- Largest alpha gaps (swap gain): zzqf, zzho, zzjx, zzeg (zzeg2), zzbt, zzuc.
 - Columns with no output (pearson NaN) and inverted ones (pearson < 0): not yet decoded or wired.
 
-## Shape right, numbers off (pearson >= .9995): a formula / state detail -- 31 columns (1204)
+## No direction yet (pearson < .9 or NaN) -- 43 columns (1204)
+NaN: zzjx3.b zzjx2.a zzjx.a zzjx3.a zzlf. Pearson < .9, ascending: zzuc.c .034, zzuc.f .047, zzro2.c .088, zzbt2.h .089,
+zzvx.a .099, zzuc.d .199, zzbs.b .299, zzqf9.c1 .440, zzkp .561, zzpz.d .571, zzqf5.q.c1 .677, zzwa.f .684, zzqf5.q.c2 .701,
+zzeg2 .710, zzwa.i .710, zzqf10.c3 .727, zzqf2.q.c1 .732, zzqf9.a .734, zzso .758, zzqf7.q.c2 .766, zzqf.q.c2 .771,
+zzqf8.q.c2 .778, zzwf .790, zzqf4.q.c2 .802, zzqf4.q.c1 .821, zzqf3.q.c1 .826, zzqf6.q.c1 .829, zzqf7.q.c1 .829,
+zzqf.q.c1 .832, zzal.b .841, zzqf8.q.c1 .842, zzyg.0.a .846, zzfq.b .847, zzfq.e .848, zzpz.c .856, zzwa.g .857,
+zzqf5.q.c4 .868, zzqf.q.c3 .889. (zzro2.c, exact .987, and zzal.b, exact 1.000, are a few huge outliers, not a wrong form.)
+
+## Shape right, numbers off (pearson >= .9995): a formula / state detail -- 39 columns (1204)
 | column | family | exact | close | pearson | spearman |
 |---|---|---|---|---|---|
+| zzxc.c | zzxc | 0.399 | 0.399 | 1.000 | 0.999 |
 | zzag.c | zzag | 0.792 | 0.792 | 1.000 | 1.000 |
 | zzrb | zzrb | 0.857 | 0.873 | 1.000 | 1.000 |
 | zzjb.b | zzjb | 0.887 | 0.887 | 1.000 | 1.000 |
 | zzjb2.b | zzjb | 0.887 | 0.887 | 1.000 | 1.000 |
 | zzow2 | zzow | 0.950 | 0.951 | 1.000 | 1.000 |
 | zzbs2.b | zzbs | 0.964 | 0.968 | 1.000 | 1.000 |
+| zzpz.b | zzpz | 0.979 | 0.979 | 1.000 | 1.000 |
 | zzbo.c | zzbo | 0.982 | 0.982 | 1.000 | 1.000 |
 | zzbo.a | zzbo | 0.988 | 0.988 | 1.000 | 1.000 |
+| zzqo.d | zzqo | 0.988 | 0.988 | 1.000 | 0.997 |
+| zzqo.e | zzqo | 0.988 | 0.988 | 1.000 | 0.998 |
+| zzqo.a | zzqo | 0.989 | 0.989 | 1.000 | 0.999 |
 | zzaa.a | zzaa | 0.994 | 0.994 | 1.000 | 1.000 |
 | zzba | zzba | 0.994 | 0.995 | 1.000 | 1.000 |
 | zzhi2.e | zzhi | 0.994 | 0.994 | 1.000 | 1.000 |
@@ -101,6 +112,7 @@ zzgh / zzgh2: c.<i> is a sparse table; the engine has 0-8 fewer non-zero entries
 | zzhi2.f | zzhi | 0.996 | 0.996 | 1.000 | 1.000 |
 | zzhi2.l | zzhi | 0.996 | 0.996 | 1.000 | 1.000 |
 | zzaa.b | zzaa | 0.997 | 0.997 | 1.000 | 1.000 |
+| zzqo.c | zzqo | 0.997 | 0.997 | 1.000 | 1.000 |
 | zzxt2 | zzxt | 0.997 | 0.997 | 1.000 | 1.000 |
 | zzgh.b | zzgh | 0.998 | 0.998 | 1.000 | 1.000 |
 | zzxt | zzxt | 0.998 | 0.998 | 1.000 | 1.000 |
@@ -109,7 +121,9 @@ zzgh / zzgh2: c.<i> is a sparse table; the engine has 0-8 fewer non-zero entries
 | zzyj5.a | zzyj | 0.998 | 0.998 | 1.000 | 1.000 |
 | zzag2.e | zzag | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzcb | zzcb | 0.999 | 0.999 | 1.000 | 1.000 |
+| zzts | zzts | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzxc.a | zzxc | 0.999 | 0.999 | 1.000 | 1.000 |
+| zzxc.b | zzxc | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzxt5 | zzxt | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzyj.c | zzyj | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzyj2.c | zzyj | 0.999 | 0.999 | 1.000 | 1.000 |
@@ -118,12 +132,13 @@ zzgh / zzgh2: c.<i> is a sparse table; the engine has 0-8 fewer non-zero entries
 | zzyj5.b | zzyj | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzyj5.c | zzyj | 0.999 | 0.999 | 1.000 | 1.000 |
 
-## A few huge outliers (pearson < .9, spearman >= .9) -- 4 columns (1204)
+## A few huge outliers (pearson < .9, spearman >= .9) -- 5 columns (1204)
 | column | family | exact | close | pearson | spearman |
 |---|---|---|---|---|---|
-| zzwa.i | zzwa | 0.000 | 0.000 | 0.730 | 0.923 |
+| zzwa.i | zzwa | 0.000 | 0.000 | 0.710 | 0.923 |
+| zzwa.g | zzwa | 0.055 | 0.068 | 0.857 | 0.928 |
 | zzso | zzso | 0.056 | 0.057 | 0.758 | 0.922 |
-| zzxc.d | zzxc | 0.082 | 0.097 | 0.561 | 0.968 |
+| zzwa.f | zzwa | 0.059 | 0.070 | 0.684 | 0.925 |
 | zzro2.c | zzro | 0.987 | 0.992 | 0.088 | 0.999 |
 
 ## Partly right (pearson 0-.9995) -- 62 columns (1204)
@@ -132,25 +147,18 @@ zzgh / zzgh2: c.<i> is a sparse table; the engine has 0-8 fewer non-zero entries
 | zzbt2.h | zzbt | 0.000 | 0.000 | 0.089 | 0.101 |
 | zzho | zzho | 0.000 | 0.000 | 0.949 | 0.943 |
 | zzho2 | zzho | 0.000 | 0.000 | 0.939 | 0.929 |
-| zzie4.c | zzie | 0.000 | 0.000 | 0.239 | 0.212 |
-| zzie5.c | zzie | 0.000 | 0.000 | 0.178 | 0.149 |
 | zzkp | zzkp | 0.000 | 0.000 | 0.561 | 0.544 |
 | zzsf.c | zzsf | 0.000 | 0.000 | 0.985 | 0.961 |
 | zzsf.d | zzsf | 0.000 | 0.000 | 0.986 | 0.961 |
-| zzts | zzts | 0.000 | 0.000 | 0.406 | 0.167 |
-| zzuc.c | zzuc | 0.000 | 0.000 | 0.009 | 0.017 |
-| zzuc.f | zzuc | 0.000 | 0.000 | 0.043 | 0.118 |
-| zzwa.f | zzwa | 0.000 | 0.000 | 0.540 | 0.558 |
-| zzwa.g | zzwa | 0.000 | 0.000 | 0.596 | 0.573 |
-| zzwa.h | zzwa | 0.000 | 0.000 | 0.630 | 0.561 |
-| zzwa.j | zzwa | 0.000 | 0.000 | 0.907 | 0.954 |
+| zzuc.c | zzuc | 0.000 | 0.000 | 0.034 | 0.043 |
+| zzuc.f | zzuc | 0.000 | 0.000 | 0.047 | 0.007 |
+| zzwa.j | zzwa | 0.000 | 0.000 | 0.915 | 0.955 |
 | zzxt3 | zzxt | 0.000 | 0.095 | 0.979 | 1.000 |
-| zzwa.k | zzwa | 0.001 | 0.001 | 0.912 | 0.801 |
-| zzyg.0.a | zzyg | 0.001 | 0.001 | 0.799 | 0.783 |
-| zzyg.1.a | zzyg | 0.001 | 0.001 | 0.765 | 0.719 |
-| zzyg2.0.b | zzyg | 0.001 | 0.001 | 0.201 | 0.220 |
+| zzpz.d | zzpz | 0.001 | 0.001 | 0.571 | 0.551 |
+| zzwa.k | zzwa | 0.001 | 0.001 | 0.912 | 0.802 |
+| zzyg.0.a | zzyg | 0.001 | 0.001 | 0.846 | 0.835 |
 | zzqf9.c1 | zzqf | 0.002 | 0.003 | 0.440 | 0.389 |
-| zzuc.d | zzuc | 0.002 | 0.002 | 0.106 | 0.216 |
+| zzuc.d | zzuc | 0.003 | 0.003 | 0.199 | 0.292 |
 | zzqf6.q.c1 | zzqf | 0.004 | 0.006 | 0.829 | 0.825 |
 | zzqf7.q.c1 | zzqf | 0.004 | 0.005 | 0.829 | 0.826 |
 | zzqf.q.c1 | zzqf | 0.005 | 0.006 | 0.832 | 0.827 |
@@ -164,53 +172,50 @@ zzgh / zzgh2: c.<i> is a sparse table; the engine has 0-8 fewer non-zero entries
 | zzfq.b | zzfq | 0.023 | 0.023 | 0.847 | 0.813 |
 | zzfq.e | zzfq | 0.023 | 0.023 | 0.848 | 0.810 |
 | zzqf8.q.c2 | zzqf | 0.023 | 0.023 | 0.778 | 0.790 |
-| zzpz.a | zzpz | 0.033 | 0.033 | 0.046 | -0.033 |
 | zzqf5.q.c2 | zzqf | 0.042 | 0.043 | 0.701 | 0.729 |
-| zzxc.c | zzxc | 0.082 | 0.082 | 0.222 | 0.846 |
-| zzxc.b | zzxc | 0.089 | 0.089 | 0.196 | 0.754 |
+| zzwa.h | zzwa | 0.059 | 0.059 | 0.923 | 0.925 |
+| zzyg.1.a | zzyg | 0.060 | 0.060 | 0.962 | 0.951 |
+| zzpz.c | zzpz | 0.075 | 0.075 | 0.856 | 0.806 |
+| zzxc.d | zzxc | 0.082 | 0.986 | 0.999 | 0.999 |
 | zzqf10.c3 | zzqf | 0.092 | 0.094 | 0.727 | 0.738 |
-| zzie3.c | zzie | 0.097 | 0.097 | 0.052 | 0.052 |
 | zzqf3.q.c1 | zzqf | 0.103 | 0.103 | 0.826 | 0.821 |
 | zzbs.b | zzbs | 0.111 | 0.144 | 0.299 | 0.264 |
 | zzqf4.q.c2 | zzqf | 0.139 | 0.155 | 0.802 | 0.801 |
 | zzqf4.q.c1 | zzqf | 0.144 | 0.145 | 0.821 | 0.811 |
 | zzqf5.q.c4 | zzqf | 0.169 | 0.170 | 0.868 | 0.883 |
+| zzeg2 | zzeg | 0.220 | 0.220 | 0.710 | 0.573 |
 | zzoe | zzoe | 0.256 | 0.258 | 0.957 | 0.947 |
 | zzop.a | zzop | 0.372 | 0.372 | 0.973 | 0.984 |
 | zzop2.b | zzop | 0.375 | 0.375 | 0.989 | 0.986 |
-| zzqf6.q.a | zzqf | 0.429 | 0.703 | 0.926 | 0.910 |
-| zzqf9.a | zzqf | 0.543 | 0.556 | 0.720 | 0.710 |
-| zzqo.e | zzqo | 0.638 | 0.638 | 0.933 | 0.927 |
+| zzqf6.q.a | zzqf | 0.496 | 0.836 | 0.998 | 1.000 |
+| zzqf9.a | zzqf | 0.580 | 0.595 | 0.734 | 0.728 |
 | zzqf7.q.b | zzqf | 0.655 | 0.656 | 0.997 | 0.997 |
 | zzvx.a | zzvx | 0.658 | 0.658 | 0.099 | 0.683 |
-| zzqf.q.a | zzqf | 0.660 | 0.804 | 0.915 | 0.898 |
+| zzie.c | zzie | 0.737 | 0.737 | 0.998 | 0.998 |
+| zzie2.c | zzie | 0.737 | 0.737 | 0.997 | 0.998 |
+| zzqf.q.a | zzqf | 0.771 | 0.958 | 0.996 | 0.998 |
+| zzie5.c | zzie | 0.774 | 0.774 | 0.997 | 0.998 |
+| zzie4.c | zzie | 0.809 | 0.809 | 0.997 | 0.998 |
 | zzag.a | zzag | 0.905 | 0.905 | 0.999 | 0.999 |
 | zzeg | zzeg | 0.966 | 0.966 | 0.999 | 0.998 |
 | zzwj.d | zzwj | 0.969 | 0.969 | 0.999 | 1.000 |
 | zzwj.c | zzwj | 0.975 | 0.975 | 0.999 | 1.000 |
 | zzwj.b | zzwj | 0.976 | 0.976 | 0.999 | 1.000 |
+| zzie3.c | zzie | 0.979 | 0.979 | 0.999 | 0.999 |
 | zzro.e | zzro | 0.979 | 0.994 | 0.992 | 0.998 |
 | zzwj.a | zzwj | 0.979 | 0.979 | 0.998 | 1.000 |
+| zzqo.f | zzqo | 0.989 | 0.989 | 0.996 | 0.995 |
+| zzqo.b | zzqo | 0.990 | 0.990 | 0.996 | 0.997 |
 
-## Inverted or unrelated (pearson < 0) -- 5 columns (1204)
+## Inverted or unrelated (pearson < 0) -- 0 columns (1204)
 | column | family | exact | close | pearson | spearman |
 |---|---|---|---|---|---|
-| zzie2.c | zzie | 0.000 | 0.000 | -0.153 | -0.165 |
-| zzie.c | zzie | 0.001 | 0.001 | -0.212 | -0.224 |
-| zzpz.d | zzpz | 0.001 | 0.001 | -0.444 | -0.436 |
-| zzpz.c | zzpz | 0.016 | 0.016 | -0.025 | -0.072 |
-| zzpz.b | zzpz | 0.046 | 0.050 | -0.076 | -0.004 |
 
-## No usable output (pearson NaN: the engine's column is constant / empty) -- 11 columns (1204)
+
+## No usable output (pearson NaN: the engine's column is constant / empty) -- 5 columns (1204)
 | column | family | exact | close | pearson | spearman |
 |---|---|---|---|---|---|
-| zzeg2 | zzeg | 0.000 | 0.000 | nan | nan |
 | zzlf | zzlf | 0.000 | 0.000 | nan | nan |
-| zzqo.a | zzqo | 0.000 | 0.000 | nan | nan |
-| zzqo.b | zzqo | 0.000 | 0.000 | nan | nan |
-| zzqo.c | zzqo | 0.000 | 0.000 | nan | nan |
-| zzqo.d | zzqo | 0.000 | 0.000 | nan | nan |
-| zzqo.f | zzqo | 0.000 | 0.000 | nan | nan |
 | zzjx.a | zzjx | 0.018 | 0.018 | nan | nan |
 | zzjx2.a | zzjx | 0.024 | 0.024 | nan | nan |
 | zzjx3.a | zzjx | 0.024 | 0.024 | nan | nan |
