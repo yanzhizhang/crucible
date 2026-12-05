@@ -40,7 +40,7 @@ struct denoi_sgraph {
     std::vector<std::pair<double, double>> nodes;  // confirmed swings, oldest first
     std::pair<double, double> pend{qnan, qnan};
     bool has_pend = false, up = false;
-    double pos = 0, yhat = qnan;
+    double pos = 0, yhat = qnan, tlast = qnan;
     long n_over = 0;
     int cap = 0;            // probe CRUCIBLE_ZZQF_CAP=N: keep only the newest N confirmed swings (0 = keep all, as decoded)
     bool node_win = false;  // probe CRUCIBLE_ZZQF_NODE_WINDOW=1: drop confirmed swings older than now - h  // output calls with more than 6 swing points (PM throws "invalid len")
@@ -49,6 +49,7 @@ struct denoi_sgraph {
     static double kern(double u) { return u <= 1.0 ? 0.75 * (1.0 - u * u) : 0.0; }
 
     void add(double t, double lv) {
+        tlast = t;
         win.emplace_back(t, lv);
         const double cut = t - h;  // 0x107184: t - h first, then the front goes while its time <= that
         while (!win.empty() && win.front().first <= cut) win.pop_front();
@@ -119,6 +120,10 @@ struct denoi_sgraph {
         for (int i = 0; i < n_out; ++i) o[i] = 0.0;
         std::vector<std::pair<double, double>> l(nodes);
         if (has_pend) l.push_back(pend);
+        // probe CRUCIBLE_ZZQF_ANCHOR=cur: the newest point of the list is the CURRENT smoothed value (PM's c columns change on
+        // ~.98 of rows, also with no event, and forget 2-4x faster than the pending-extreme anchor allows)
+        static const bool cur = [] { const char* e = std::getenv("CRUCIBLE_ZZQF_ANCHOR"); return e && std::string(e) == "cur"; }();
+        if (cur && !std::isnan(yhat) && !l.empty() && !(l.back().first == tlast && l.back().second == yhat)) l.emplace_back(tlast, yhat);
         std::reverse(l.begin(), l.end());  // slot 7: newest first (pending extreme, then the newest swings) ...
         if (static_cast<int>(l.size()) > zzqf_nc + 1) l.resize(zzqf_nc + 1);  // ... kept to DG+0x8 + 1 = 6
         const int n = static_cast<int>(l.size());
