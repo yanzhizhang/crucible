@@ -1,6 +1,7 @@
 # ZZQO (cte::TermZZQO)
 
-Status: spec for the update and outputs. Model column: zzqo.e only.
+Status: solved to .996-1.000 pearson (1204: a / c / d 1.0000, e .9999, b / f .996; exact .988-.997). Model columns:
+zzqo.a..f. Engine: families/zzyg.hpp (struct zzqo), list feed hob::aff.
 
 Source: slot 2 0x108ef0 (lambda invoker 0x10f2b0), slot 7 0x109170..0x1092fe, slot 8 0x109320; book code
 0x890a0..0x89170 / 0x89430..0x894b5.
@@ -12,10 +13,14 @@ V = 'q', 48 bins). zzqo.e is runtime-only (order book).
 ## Book lists
 obj = [impl+0xf0]. Per affected order the book appends the order object pointer (from 0x84a50) to obj+0x48 when
 BYTE [obj+0x28] == 0, else to obj+0x90 (push_back: end +0x50 / +0x98, cap +0x58 / +0xa0).
+The lists are fed by the rest path only: an order record contributes its remainder that comes to rest after the cross
+(qty after matching, its own price, its own side); a fully matched order contributes nothing, and the resting orders its
+cross consumes are not listed. Graded alternatives, all at or below this: the full order size (.91-.97), also listing
+the consumed resting orders (.81-.94).
 
 ## Slot 2 (per record, inside the session windows; trading clock 0x132aa0)
-Gate: the book ([this+0xf8] -> +0x48 -> impl) must be two-sided (both maps of misc::ob non-empty, and best bid < best
-ask).
+No book-state gate: every order record inside the session windows is counted (a two-sided-uncrossed-book gate grades
+e .915).
 Side flag s = (BYTE rec+0x41 == 0xff). List L = obj+0x90 when s, obj+0x48 otherwise. For each entry e (qty q = e[+8],
 price p = e[+0x10]) the lambda 0x10f2b0 adds (and always returns true):
 - always: [0x148] += q
@@ -47,5 +52,5 @@ zzqo.e = sum q*p (non-0xff-side records) - sum q*p (0xff side) since the previou
 
 ## Open
 1. Which event drives slot 8.
-2. Which book event pushes the list entries (fills vs new orders): the callers of 0x890a0 / 0x89430 are not traced.
+2. The last ~1 % (exact .988-.997): parked.
 3. Ctor binding of DWORD [0x1a0] (only d uses it).
