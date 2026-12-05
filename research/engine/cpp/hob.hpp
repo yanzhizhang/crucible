@@ -244,15 +244,17 @@ struct hob {
         last = px;
     }
 
-    // ---- PM's own book rule (misc::ob, order entry 0x887a0 / trade entry 0x88020, first read): CRUCIBLE_BOOK=pm, under grade.
-    // No cage. An arriving order that crosses the opposite best is matched AT ORDER TIME against the opposite book (best level
-    // first, queue order); both numbers get h2[no] += matched ("pre-matched"), the remainder rests. A trade record first drains
-    // h2[no] and only what is left of it reduces the order. A trade for an unknown number with no h2 entry is dropped
-    // (CRUCIBLE_BOOK=pmdebt: remembered and netted when the order arrives, PM's out-of-order path).
+    // ---- PM's own book rule (misc::ob: order entry 0x887a0, trade entry 0x88020, cancel 0x15ab70, reduce 0x87310): the default.
+    // No cage. In continuous trading an arriving order that crosses the opposite best is matched AT ORDER TIME against the
+    // opposite book (best level first, queue order); both numbers get h2[no] += matched ("pre-matched"), the remainder rests.
+    // A trade or cancel record first drains h2[no] and only what is left of it reduces the order; a trade for an unknown
+    // number with no h2 entry is dropped. 1204 grade against the exchange-faithful book: exact >= .999 on 101 columns
+    // (was 55), zzal.a SH / SZ .595 / .872 -> 1.0000 / .9997. CRUCIBLE_BOOK=old | pmall keep the two losing variants until
+    // 1202 / 1203 confirm.
     static int pm_mode() {
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK");
-            return !e ? 0 : std::string(e) == "pm" ? 1 : std::string(e) == "pmdebt" ? 2 : std::string(e) == "pmall" ? 3 : 0;  // pmall: cross in every phase
+            return !e ? 1 : std::string(e) == "old" ? 0 : std::string(e) == "pmall" ? 3 : 1;  // default = PM's rule; old = the exchange-faithful book; pmall = cross in every phase
         }();
         return v;
     }
@@ -327,9 +329,6 @@ struct hob {
             if (h != h2.end()) {
                 h->second -= qty;
                 if (h->second <= 1e-9) h2.erase(h);
-            } else if (pm_mode() == 2) {
-                debt[no] += qty;
-                ++n_debt;
             }
             return;
         }
