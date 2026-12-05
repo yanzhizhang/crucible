@@ -252,12 +252,14 @@ struct hob {
     static int pm_mode() {
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK");
-            return !e ? 0 : std::string(e) == "pm" ? 1 : std::string(e) == "pmdebt" ? 2 : 0;
+            return !e ? 0 : std::string(e) == "pm" ? 1 : std::string(e) == "pmdebt" ? 2 : std::string(e) == "pmall" ? 3 : 0;  // pmall: cross in every phase
         }();
         return v;
     }
     std::unordered_map<std::int64_t, double> h2;  // order number -> qty matched at order time, not yet confirmed by trades
-    void pm_add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s) {
+    // cross_now = continuous trading: in the call auctions and the 09:25-09:30 pause an order only rests (the exchange pairs
+    // orders differently there, and its trades then reduce both orders with nothing pre-matched)
+    void pm_add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cross_now) {
         ++n_orders;
         if (no <= 0 || qty <= 0) return;
         if (orders.count(no)) return;
@@ -281,7 +283,7 @@ struct hob {
             debt.erase(d);
             if (o.rem <= 1e-9) return;
         }
-        if (o.px > 0) {  // the cross: opposite best level first, its orders in queue order
+        if (o.px > 0 && cross_now) {  // the cross: opposite best level first, its orders in queue order
             for (;;) {
                 if (o.rem <= 1e-9) break;
                 const std::int64_t ob = best(buy ? ask : bid);
