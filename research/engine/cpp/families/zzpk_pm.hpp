@@ -43,12 +43,6 @@ struct zzpk_pm : family {
             e.w = w;
             carry_time(e, t);
             e.has_t = true;
-            // probe CRUCIBLE_ZZPK_EMAT: zero -> the carried time restarts at 0 (decays over today's clock); <number> -> t -= number.
-            // Default keeps p.t (with max() time it never decays today, while p.wgt ~86 after a full day says PM's does).
-            if (const char* x = std::getenv("CRUCIBLE_ZZPK_EMAT")) {
-                if (std::string(x) == "zero") e.t = 0.0;
-                else e.t = t - std::atof(x);
-            }
         }
         if (m == "ema") return;
         H = z(seed_of(row, "zzpk.high"));

@@ -65,10 +65,11 @@ struct pm_ema {
     }
 };
 
-// The carried (loadCp) Ema's time on reload = the term's own half-life. Empirical (PM's restore code is not read): it beats the
-// saved time (1202: zzpk .022 -> .719, zzxu.a / b .022 -> .348 / .334, zzeg .158 -> .657) and 0 / restart-at-first-update
-// (1204: zzpk 09:30 bucket .51 -> 0) wherever graded.
-inline void carry_time(pm_ema& e, double /*saved*/) { e.t = e.half; }
+// The carried (loadCp) Ema: sum and wgt are loaded verbatim, the time as t_saved - 14220 (PM's dump of a 1204 replay cut at
+// 09:31, 300 stocks: seed.t - dump.t = 14220.0 exactly for every Ema not yet pushed past it). With t_new = max(t_last, clock)
+// the carried state takes no decay until today's session clock passes that value (~310 s for the snapshot Emas saved at
+// 15:02, ~184 s for the trade Emas saved at 15:00); pushes before it only add.
+inline void carry_time(pm_ema& e, double saved) { e.t = saved - 14220.0; }
 
 // A decoded family's carried Ema in the day-end state, under PM's dumpCp key names <prefix>.sum / .wgt / .t (the names it seeds
 // from). main.cpp's dump() lets these win over a rule Ema of the same name.
