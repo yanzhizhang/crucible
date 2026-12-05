@@ -165,7 +165,10 @@ inline void on_snap(stock& st, const compiled_rules& cr, double t, double s, dou
         if (!(st.sp_hi >= price)) st.sp_hi = price;
         if (!(st.sp_lo <= price)) st.sp_lo = price;
     }
-    for (std::size_t i = 0; i < st.emas.size(); ++i)
+    // snapshot pushes only inside the session windows (local time 09:30-11:32:30, 13:00-15:02:30): PM makes ~2 pushes after
+    // 11:29:57 and 1 by 13:00:03 on zzbd / zzeb / zzup / zzba, none over lunch (lunch cut dumps)
+    const bool in_sess = (34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150);
+    for (std::size_t i = 0; in_sess && i < st.emas.size(); ++i)
         if (cr.clock[i] != 1) {
             double tt = clock_time(cr.mod[i], t, s);
             if (!std::isnan(tt)) st.emas[i].update(tt, snap_value(st, cr.kind[i]));
