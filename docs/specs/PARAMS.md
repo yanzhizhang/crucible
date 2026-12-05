@@ -192,8 +192,8 @@ first lvlId levels. Keys: lvlId, ptdata (ZZUG samplerSS). Terms: three (zzlk ...
 **ZZMH** -- ssqrt(mean of (s x drawdown from the session high)^2 / m). Keys: hl, m, s, loadCp. Terms: zzmh. Model:
 zzmh. Open: rebase of the carried clock.
 
-**ZZMO** -- share of resting depth (first nlvl levels) that has rested >= A s. Keys: nlvl, A (names unread). Terms:
-zzmo. Open: numerator form.
+**ZZMO** -- (bid - ask) / (bid + ask) of the volume placed in the last lt seconds and still resting within the first lvlId
+levels. Keys: lvlId, lt, name. Terms: zzmo.
 
 **ZZOE** -- decayed EMA of +-1 per LARGE order (qty above the lsq quantile) whose price level index <= N or is new;
 clip [-5, 5]. Keys: lsq, lvlId, hl. Terms: zzoe. Model: zzoe.
