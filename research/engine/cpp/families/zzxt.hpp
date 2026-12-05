@@ -1,9 +1,9 @@
 // ZZXT (docs/specs/ZZXT.md + 723ec27: mode = lvlId): six terms zzxt, zzxt2..zzxt6, one output each.
-// Slot 2 (new orders, price > 0, local session windows, t > 0): running mean / var of today's order prices (n, sum, ssq;
+// Slot 2 (new orders, size > 0, local session windows, t > 0): running mean / var of today's order SIZES (n, sum, ssq;
 // var = ssq / n - mean^2, as ZZOR); Ema1.push(mean), Ema2.push(ssqrt(var)) (hl). m / s = the Ema means (raw stats when a
-// weight is 0). Slot 7 (t <= 0 -> 0): lvlId != 0 -> band [m - s, m + s], CA / CB = orders of the first |lvlId| bid / ask
-// levels (lvlId < 0 = all) priced inside, out = (CA - CB) / (CA + CB) (0 when both are 0); lvlId == 0 -> out =
-// ssqrt((m - mean) / cd) with cd = ZZUG samplerSS 'cd' (0 when cd <= 0 / NaN). GUESSED: side +0x10 = bids; cd's table.
+// weight is 0). Slot 7 (t <= 0 -> 0): lvlId != 0 -> CA / CB = resting orders of the first |lvlId| bid / ask levels
+// (lvlId < 0 = all) with remaining shares > m + s, out = (CA - CB) / (CA + CB) (0 when both are 0); lvlId == 0 -> out =
+// (mean - m) / cd with cd = ZZUG samplerSS 'cd' (0 when cd <= 0 / NaN): the best match so far, not exact (docs/specs/ZZXT.md).
 #pragma once
 
 #include <cmath>
@@ -43,11 +43,11 @@ struct zzxt : family {
         if ((tug = find_table("ZZUGSS"))) fcd = tug->field("cd");
     }
     static double ssqrt(double v) { return std::copysign(std::sqrt(std::fabs(v)), v); }
-    void on_order(const tape& tp, double t, double, double price, double, double) {
-        if (terms.empty() || tp.order_del || !(t > 0) || !(price > 0) || !outs::in_window(tp.ev_lsod)) return;
+    void on_order(const tape& tp, double t, double, double, double vol, double) {
+        if (terms.empty() || tp.order_del || !(t > 0) || !(vol > 0) || !outs::in_window(tp.ev_lsod)) return;
         n += 1;
-        sum += price;
-        ssq += price * price;
+        sum += vol;
+        ssq += vol * vol;
         mean = sum / n;
         const double var = ssq / n - mean * mean;
         sd = ssqrt(var);
@@ -66,17 +66,19 @@ struct zzxt : family {
             const double m = x.e1.w != 0 ? x.e1.s / x.e1.w : mean, s = x.e2.w != 0 ? x.e2.s / x.e2.w : sd;
             if (x.lvl != 0) {
                 const int nl = x.lvl < 0 ? -1 : x.lvl;
-                const double lo = m - s, hi = m + s;
+                const double hi = m + s;
                 double c[2] = {0, 0};
                 for (int sd2 = 0; sd2 < 2; ++sd2)
-                    tp.book.levels(sd2 == 0 ? hob::bid : hob::ask, nl, [&](double px, double, int cnt, const hob::level&) {
-                        if (lo <= px && px <= hi) c[sd2] += cnt;
+                    tp.book.levels(sd2 == 0 ? hob::bid : hob::ask, nl, [&](double, double, int, const hob::level& L) {
+                        tp.book.queue(L, [&](const hob::order& od) {
+                            if (od.rem > hi) c[sd2] += 1;
+                        });
                     });
                 *o++ = (c[0] + c[1]) == 0 ? 0.0 : (c[0] - c[1]) / (c[0] + c[1]);
             } else {
                 const double cd = tug ? tug->at(tp.sid, fcd, 0) : std::nan("");
-                const double v = (m - mean) / cd;
-                *o++ = (cd > 0 && std::isfinite(v)) ? ssqrt(v) : 0.0;
+                const double v = (mean - m) / cd;
+                *o++ = (cd > 0 && std::isfinite(v)) ? v : 0.0;
             }
         }
         return o;
