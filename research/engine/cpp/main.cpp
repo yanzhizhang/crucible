@@ -362,8 +362,8 @@ void book_event(hob& b, const event& e) {
     b.now_s = e.s;
     const bool pm = hob::pm_mode() != 0;  // probe: PM's own book rule (hob.hpp)
     if (e.kind == 1) pm ? b.pm_trade(no(e.f[2]), no(e.f[3]), e.price, e.f[0]) : b.trade(no(e.f[2]), no(e.f[3]), e.price, e.f[0]);
-    else if (e.kind == 3) b.cancel(no(e.f[2]), e.f[0], e.s);
-    else if (e.kind == 2 && e.f[3] == 2) b.cancel(no(e.f[2]), e.f[0], e.s);
+    else if (e.kind == 3) pm ? b.pm_cancel(no(e.f[2]), e.f[0], e.s) : b.cancel(no(e.f[2]), e.f[0], e.s);
+    else if (e.kind == 2 && e.f[3] == 2) pm ? b.pm_cancel(no(e.f[2]), e.f[0], e.s) : b.cancel(no(e.f[2]), e.f[0], e.s);
     else if (e.kind == 2 && e.f[3] == 1 && e.f[1] != 0) {
         const int type = e.f[4] == 1 ? hob::market : e.f[4] == 3 ? hob::best_own : hob::limit;
         if (pm) b.pm_add(no(e.f[2]), e.price, e.f[0], e.f[1] > 0, type, e.t, e.s);

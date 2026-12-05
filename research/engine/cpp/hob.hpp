@@ -267,15 +267,17 @@ struct hob {
         o.buy = buy;
         o.t = t;
         o.s = s;
-        o.floating = type == market;
-        o.px = type == best_own ? best(buy ? bid : ask) : (o.floating ? 0 : ticks(px_yuan));
+        // type 1 (market) rides the limit path at a fixed price: buy 1e6 (0x176488), sell 1e-6 (0x176490; kept here as one
+        // tick, the smallest price the tick grid holds); type 2 (best own) = the own side's best, or the market price when
+        // the own side is empty
+        const std::int64_t mkt = buy ? ticks(1e6) : 1;
+        o.px = type == market ? mkt : type == best_own ? (best(buy ? bid : ask) > 0 ? best(buy ? bid : ask) : mkt) : ticks(px_yuan);
         if (auto g = gone.find(no); g != gone.end()) {
             gone.erase(g);
             return;
         }
         if (auto d = debt.find(no); d != debt.end()) {
             o.rem -= d->second;
-            if (o.floating && o.rem > 0) o.px = last;
             debt.erase(d);
             if (o.rem <= 1e-9) return;
         }
@@ -329,10 +331,6 @@ struct hob {
             }
             return;
         }
-        if (it->second.floating) {  // market orders: the engine's rule until PM's type-1 path is read
-            fill(no, px, qty);
-            return;
-        }
         if (h != h2.end()) {
             if (qty < h->second) {
                 h->second -= qty;
@@ -344,6 +342,39 @@ struct hob {
         order& o = it->second;
         const double q = std::min(qty, o.rem);
         if (o.in_book && q > 0) aos(2, o.rem);
+        o.rem -= q;
+        if (o.in_book) reduce(o, q, o.rem <= 1e-9);
+        if (o.rem <= 1e-9) orders.erase(it);
+    }
+    // A cancel is a trade without a counterparty (slot 5 0x871d0 -> 0x15ab70): drain h2 first, then the same reduce.
+    void pm_cancel(std::int64_t no, double qty, double s) {
+        ++n_cancels;
+        if (no <= 0) return;
+        auto it = orders.find(no);
+        if (it != orders.end()) {  // ZZAA's cancel statistics, as cancel()
+            const order& o = it->second;
+            const double q = qty > 0 ? std::min(qty, o.rem) : o.rem;
+            const int sd = o.buy ? 0 : 1;
+            cx_qty[sd] += q;
+            cx_cnt[sd] += 1;
+            cx_age[sd] += s - o.s;
+            last_cx.buy = o.buy;
+            last_cx.px = yuan(o.px);
+            ++cx_hits;
+        }
+        double left = qty > 0 ? qty : (it != orders.end() ? it->second.rem : 0.0);
+        if (auto h = h2.find(no); h != h2.end()) {
+            if (h->second >= left) {
+                h->second -= left;
+                if (h->second <= 1e-9) h2.erase(h);
+                return;
+            }
+            left -= h->second;
+            h2.erase(h);
+        }
+        if (it == orders.end()) return;  // unknown number: dropped
+        order& o = it->second;
+        const double q = std::min(left, o.rem);
         o.rem -= q;
         if (o.in_book) reduce(o, q, o.rem <= 1e-9);
         if (o.rem <= 1e-9) orders.erase(it);
