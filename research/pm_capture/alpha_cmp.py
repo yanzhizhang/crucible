@@ -80,6 +80,8 @@ def main() -> None:
     ap.add_argument("--grade", type=Path, required=True)
     ap.add_argument("--feature-csv", type=Path, default=Path("/work/crucible_data/prod_models/lgb_fn_v1_209_cte.csv"))
     ap.add_argument("--every", type=int, default=10, help="keep every k-th 3 s bucket (whole cross-sections)")
+    ap.add_argument("--swap", action="store_true", help="per family not yet exact: replace the engine's columns of that family by "
+                    "PM's and rescore; the pearson gain is what fixing the family is worth to the alpha")
     a = ap.parse_args()
     names = feature_names(a.feature_csv)
     models = load_models(a.models)
@@ -132,6 +134,23 @@ def main() -> None:
         rho, _, _ = spearman_by_mark(t[mm], en_pred[mm], alpha[mm])
         print(f"  {h // 2:02d}:{30 * (h % 2):02d}  {ok.sum():>6} {np.mean(en_pred[mm][ok] == alpha[mm][ok]):.4f} "
               f"{np.corrcoef(en_pred[mm][ok], alpha[mm][ok])[0, 1]:.4f} {rho:.4f}")
+
+    if a.swap:
+        famof = [re.match(r"[a-z]+", n).group(0) for n in names]
+        ex = dict(pl.read_csv(a.grade, separator="\t").select("name", pl.col("exact_share").fill_null(0.0)).iter_rows())
+        base = np.corrcoef(en_pred[m], alpha[m])[0, 1]
+        res = []
+        for fm in sorted(set(famof)):
+            cols = [i for i, f in enumerate(famof) if f == fm]
+            if all(ex.get(names[i], 0) >= .999 for i in cols):
+                continue
+            X = Xe.copy()
+            X[:, cols] = Xp[:, cols]
+            pr = np.choose(np.where(m, which, 0), [ens(models[s], X) for s in sess])
+            res.append((np.corrcoef(pr[m], alpha[m])[0, 1] - base, fm, len(cols)))
+        print(f"swap: PM's columns for one family at a time (base pearson {base:.4f}); gain in pearson:")
+        for g, fm, n in sorted(res, reverse=True):
+            print(f"  {fm:<6} {n:>3} {g:+.4f}")
 
     # 3. gain per column x (1 - exact)
     gain = np.zeros(len(names))
