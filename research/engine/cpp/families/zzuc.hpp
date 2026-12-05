@@ -69,6 +69,27 @@ struct zzuc : family {
         if (which != 1) walk(hob::bid);
         return h.mean();
     }
+    // ZZHX loadCp: the up / down / RSI Emas come from yesterday's .jz (zzhx.uEma / dEma / rEma)
+    void seed(const std::vector<double>* row) {
+        if (!hx) return;
+        auto ld = [&](pm_ema& e, const std::string& k) {
+            const double s = seed_of(row, k + ".sum"), w = seed_of(row, k + ".wgt"), t = seed_of(row, k + ".t");
+            if (std::isnan(s) || std::isnan(w) || std::isnan(t)) return;
+            e.s = s;
+            e.w = w;
+            carry_time(e, t);
+            e.has_t = true;
+        };
+        ld(hu, "zzhx.uEma");
+        ld(hd, "zzhx.dEma");
+        ld(hr, "zzhx.rEma");
+    }
+    void dump(std::string& o, const tape&) const {
+        if (!hx) return;
+        put_ema(o, "zzhx.uEma", hu);
+        put_ema(o, "zzhx.dEma", hd);
+        put_ema(o, "zzhx.rEma", hr);
+    }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!outs::in_window(lsod) || !(t > 0)) return;
         if (uc) {

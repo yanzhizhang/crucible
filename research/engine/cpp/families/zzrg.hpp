@@ -5,7 +5,7 @@
 // ZZZS: H / L = running high / low of the raw snapshot fields (a stored 0 is replaced by the next value: no > 0 test),
 //       F0 = the first nonzero snapshot open; stop if F0 + H + p + L <= 0 or NaN; Ema1.push(p - F0), Ema2.push(H - L);
 //       stop if Ema2 has no weight or a zero mean; R = mean1 / mean2, Ema3.push(R). out a = R, b = R - Ema3 mean.
-//       cfg zzzs.hl for the three Emas. Open: zzzs has cfg loadCp -- yesterday's carried state is not seeded yet.
+//       cfg zzzs.hl for the three Emas. They are loaded from yesterday's .jz (zzzs.c / h / r).
 #pragma once
 
 #include <cmath>
@@ -27,6 +27,27 @@ struct zzrg : family {
         zs_on = !std::isnan(b);
         rg1.half = rg2.half = a;
         zs1.half = zs2.half = zs3.half = b;
+    }
+    // ZZZS loadCp: its three Emas come from yesterday's .jz, in slot 12's save order: zzzs.c (p - F0), zzzs.h (H - L), zzzs.r (R)
+    void seed(const std::vector<double>* row) {
+        if (!zs_on) return;
+        auto ld = [&](pm_ema& e, const std::string& k) {
+            const double s = seed_of(row, k + ".sum"), w = seed_of(row, k + ".wgt"), t = seed_of(row, k + ".t");
+            if (std::isnan(s) || std::isnan(w) || std::isnan(t)) return;
+            e.s = s;
+            e.w = w;
+            carry_time(e, t);
+            e.has_t = true;
+        };
+        ld(zs1, "zzzs.c");
+        ld(zs2, "zzzs.h");
+        ld(zs3, "zzzs.r");
+    }
+    void dump(std::string& o, const tape&) const {
+        if (!zs_on) return;
+        put_ema(o, "zzzs.c", zs1);
+        put_ema(o, "zzzs.h", zs2);
+        put_ema(o, "zzzs.r", zs3);
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!outs::in_window(lsod) || !(t > 0)) return;
