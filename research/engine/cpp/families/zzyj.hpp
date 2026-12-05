@@ -1,5 +1,6 @@
-// ZZYJ (docs/specs/ZZYJ.md) and ZZLK (docs/specs/ZZLK.md): resting orders of the first lvlId book levels bucketed by price
-// against yesterday's ZZUG band (ZZUG/<D>/samplerSS.nc, cube ZZUGSS: hi = m, lo = s). Computed at output time (slot 7).
+// ZZYJ (docs/specs/ZZYJ.md) and ZZLK (docs/specs/ZZLK.md): resting orders of the first lvlId book levels bucketed by ORDER SIZE
+// (remaining shares) against yesterday's ZZUG order-size table (ZZUG/<D>/samplerSS.nc, cube ZZUGSS: hi = m, lo = s).
+// Computed at output time (slot 7). ZZYJ buckets: below rem < s, inside s <= rem <= m, above rem > m.
 // ZZYJ: age sums per bucket (age = now - order record time, both on the local wall clock), imbalance ask - bid.
 // ZZLK: counts of resting orders with remaining shares > ZZUG 'm' (a size threshold), bid - ask (docs/specs/ZZLK.md).
 // A stock missing from the table keeps its outputs at 0 (PM: slot 7 returns without writing). Without the table: 0 (the
@@ -66,13 +67,12 @@ struct zzyj : family {
                 const auto& O = F.o[side];
                 const auto& L = F.l[side];
                 for (std::size_t k = 0, nk = F.nlev(side, z.nlvl); k < nk; ++k) {
-                    const double px = L[k].px;
                     for (std::uint32_t i = L[k].b; i < L[k].e; ++i) {
                         const auto& od = O[i];
                         const double age = now - wall(od.t);
                         all[sd] += age;
-                        if (px > hi) above[sd] += age;
-                        else if (px < lo) below[sd] += age;
+                        if (od.rem > hi) above[sd] += age;  // by remaining shares against ZZUG m / s, not by price
+                        else if (od.rem < lo) below[sd] += age;
                         else in[sd] += age;
                     }
                 }
