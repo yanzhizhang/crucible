@@ -15,74 +15,74 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 
 | family | status | engine file | latest grade (1204) |
 |---|---|---|---|
-| ZZAA | spec complete | zzag.hpp | a .206 / b .257; pearson 1.000 |
-| ZZAB | spec complete | zzab_pm.hpp | zzab .706 (close 1.000), zzab2 .375; pearson 1.000 |
-| ZZAG | spec complete | zzag.hpp | zzag.a .893, zzag.c .649, zzag2.a / c / e / f .74-.89; pearson ~1 |
-| ZZAL | spec complete | zzal.hpp | .61-.70; zzal.b .609; misses on SH stocks (SZ .82-.88) |
-| ZZAV | spec complete | outs.hpp | zzav .410, zzav2 .386; misses on SZ (price-0 orders dropped) |
-| ZZBA | partial | zzba.hpp | .141; pearson .997 |
-| ZZBO | partial | zzbo.hpp | a .002, c .003; pearson .986 (double trading-clock call in slot 5, fix under test) |
-| ZZBS | partial | zzbs.hpp | zzbs.b .111, zzbs2.b .964 |
-| ZZBT | partial | zzbt.hpp | zzbt.a / zzbt2.a exact; zzbt.b .735, zzbt2.h .000 |
-| ZZCB | spec complete | zzcb.hpp | .920; pearson .952 |
-| ZZDW | spec complete | zzdw.hpp | .708; misses on SH stocks |
-| ZZEF | spec complete | zzef.hpp | zzef .635, zzef2 .638; pearson 1.000 |
-| ZZEG | partial | zzeg_pm.hpp | zzeg .490 (needs --lake for chan.bin); zzeg2 no output |
-| ZZEL | solved | research/engine/sod.py | a / b exact |
-| ZZEU | solved | outs.hpp | zzeu / zzeu2 exact |
-| ZZFB | partial | zzfb_out.hpp | zzfb2.a exact; zzfb.b .000 (pearson .940, formula open) |
-| ZZFE | spec complete | outs.hpp | zzfe .997, zzfe2 .991 (a few rows at the open) |
-| ZZFQ | partial | zzfq.hpp | b / e .019 |
+| ZZAA | spec complete | zzag.hpp | zzaa.a .206, zzaa.b .257; pearson 1.000 |
+| ZZAB | solved | zzab_pm.hpp | both columns exact |
+| ZZAG | spec complete | zzag.hpp | 6 columns: exact .649-.893 (median .855); pearson .999-1.000 |
+| ZZAL | spec complete | zzal.hpp | 8 columns: exact .609-.699 (median .609); pearson .841-1.000 |
+| ZZAV | solved | outs.hpp | both columns exact |
+| ZZBA | partial | zzba.hpp | zzba .465; pearson 1.000 |
+| ZZBO | partial | zzbo.hpp | zzbo.a .216, zzbo.c .179; pearson 1.000 |
+| ZZBS | partial | zzbs.hpp | zzbs.b .111, zzbs2.b .964; pearson .299-1.000 |
+| ZZBT | partial | zzbt.hpp | zzbt.a exact, zzbt.b exact, zzbt2.a exact, zzbt2.h .000; pearson .089-1.000 |
+| ZZCB | spec complete | zzcb.hpp | zzcb .921; pearson .952 |
+| ZZDW | spec complete | zzdw.hpp | zzdw .721; pearson 1.000 |
+| ZZEF | solved | zzef.hpp | both columns exact |
+| ZZEG | partial | zzeg_pm.hpp | zzeg .966, zzeg2 .000; pearson .999 (some nan) |
+| ZZEL | solved | research/engine/sod.py | both columns exact |
+| ZZEU | solved | outs.hpp | both columns exact |
+| ZZFB | solved | zzfb_out.hpp | both columns exact |
+| ZZFE | solved | outs.hpp | both columns exact |
+| ZZFQ | partial | zzfq.hpp | zzfq.b .023, zzfq.e .023; pearson .847-.848 |
 | ZZGH | spec complete | zzgh.hpp | zzgh.b .099, zzgh2.b .113; pearson 1.000 |
-| ZZHI | spec complete | zzhi.hpp | zzhi.b / h .93, zzhi2.* .79-.99 |
-| ZZHJ | spec complete | zzhj.hpp | .491; pearson 1.000 |
-| ZZHK | partial | zzhk.hpp | zzhk.d .991 |
-| ZZHO | partial | zzho.hpp | zzho / zzho2 .000; pearson .94-.95 |
-| ZZHT | spec complete | outs.hpp | .000; pearson .104 |
-| ZZHX | spec complete | zzuc.hpp | zzhx.d .008; pearson .720 |
-| ZZIE | spec complete | zzie.hpp | zzie*.c .000-.097; zzie / zzie2 inverted |
+| ZZHI | spec complete | zzhi.hpp | 9 columns: exact .789-.988 (median .930); pearson .978-.998 |
+| ZZHJ | spec complete | zzhj.hpp | zzhj .513; pearson 1.000 |
+| ZZHK | partial | zzhk.hpp | zzhk.d .991; pearson .999 |
+| ZZHO | partial | zzho.hpp | zzho .000, zzho2 .000; pearson .939-.949 |
+| ZZHT | solved | outs.hpp | exact |
+| ZZHX | solved | zzuc.hpp | exact |
+| ZZIE | spec complete | zzie.hpp | 5 columns: exact .000-.097 (median .000); pearson -0.212-.240 |
 | ZZJA | solved | zzja.hpp | exact |
-| ZZJB | spec complete | zzjb.hpp | zzjb.b / zzjb2.b .887; pearson 1.000 |
-| ZZJX | spec complete | zzjx.hpp | .018-.047; engine column constant (pearson nan); depends on PM's scored-row grid |
-| ZZKO | spec complete | zzko.hpp | .537; pearson 1.000 |
-| ZZKP | spec complete | outs.hpp | .000; pearson .561 |
-| ZZLF | not built | -- | no output |
-| ZZLK | spec complete | zzyj.hpp | .001-.023; engine column constant (pearson nan) |
-| ZZMH | spec complete | zzmh.hpp | .405; pearson .946 |
-| ZZMO | spec complete | zzmo.hpp | built, not graded yet |
-| ZZOE | partial | zzoe.hpp | .194; pearson .957 |
-| ZZOP | spec complete | zzop.hpp (+ sod.py for i / j) | zzop.i / j exact; zzop.a .235, zzop2.b .149 |
-| ZZOR | spec complete | zzor.hpp | zzor.a .000, zzor2.a .052; inverted |
-| ZZOW | spec complete | zzko.hpp | zzow2 .111; pearson 1.000 |
-| ZZPE | solved | research/engine/sod.py | a..e exact |
-| ZZPK | spec complete | zzpk_pm.hpp | .735; exact from 11:20 on, seed decay before |
-| ZZPP | spec complete | zzhi.hpp | zzpp.a / b / e exact; zzpp2.d .952, zzpp2.e .973 |
-| ZZPZ | partial | zzpz.hpp | .001-.045; inverted |
-| ZZQF | partial | zzqf.hpp | .002-.66; pearson .44-.997 |
-| ZZQO | partial | zzyg.hpp | zzqo.e .638; zzqo.a..d / f no output |
-| ZZRB | partial | zzrb.hpp | .505; pearson 1.000 |
-| ZZRG | spec complete | zzrg.hpp | .013; pearson .895 |
-| ZZRI | spec complete | zzri.hpp | zzri.f .946, zzri2.f .931, zzri2.a .969 |
-| ZZRO | spec complete | zzro.hpp | zzro.a .609, zzro.b .568, zzro.e .166, zzro2.a .876, zzro2.b .579, zzro2.c .193 |
-| ZZSA | spec complete | zzsa_pm.hpp | .924-.979 (misses = 1 float32 ulp) |
-| ZZSF | spec complete | zzjx.hpp | c / d .000; pearson .98 |
-| ZZSO | partial | zzso.hpp | .030; pearson .744 |
-| ZZTS | spec complete | zzts.hpp | .000; pearson .406 |
-| ZZUC | spec complete | zzuc.hpp | c / d / f .000; pearson < .14 |
-| ZZUP | partial | zzup.hpp | .002; pearson .892 |
-| ZZVM | spec complete | zzvm.hpp | zzvm2 exact; zzvm .000 (pearson .132) |
-| ZZVX | spec complete | zzvx_pm.hpp | built, not graded yet |
-| ZZWA | spec complete | zzwa.hpp | a..e .70-.92; f..k .000-.001 |
-| ZZWF | partial | zzwf.hpp | .019; pearson .790 |
-| ZZWJ | partial | zzwj.hpp | a..d .969-.979 |
-| ZZXC | spec complete | zzie.hpp | zzxc.a .999; b / c / d .08-.09 |
+| ZZJB | spec complete | zzjb.hpp | zzjb.b .887, zzjb2.b .887; pearson 1.000 |
+| ZZJX | spec complete | zzjx.hpp | zzjx.a .018, zzjx2.a .024, zzjx3.a .024, zzjx3.b .047; pearson nan |
+| ZZKO | solved | zzko.hpp | exact |
+| ZZKP | spec complete | outs.hpp | zzkp .000; pearson .561 |
+| ZZLF | not built | -- | zzlf .000; pearson nan |
+| ZZLK | spec complete | zzyj.hpp | zzlk .001, zzlk2 .023, zzlk3 .006; pearson nan |
+| ZZMH | solved | zzmh.hpp | exact |
+| ZZMO | spec complete | zzmo.hpp | zzmo .845; pearson .999 |
+| ZZOE | partial | zzoe.hpp | zzoe .253; pearson .957 |
+| ZZOP | spec complete | zzop.hpp (+ sod.py for i / j) | zzop.a .276, zzop.i exact, zzop.j exact, zzop2.b .159; pearson .971-1.000 |
+| ZZOR | spec complete | zzor.hpp | zzor.a .000, zzor2.a .052; pearson -0.308--0.192 |
+| ZZOW | spec complete | zzko.hpp | zzow2 .126; pearson 1.000 |
+| ZZPE | solved | research/engine/sod.py | all 5 columns exact |
+| ZZPK | solved | zzpk_pm.hpp | exact |
+| ZZPP | spec complete | zzhi.hpp | 5 columns: exact .952-1.000 (median 1.000, 3 exact); pearson 1.000 |
+| ZZPZ | partial | zzpz.hpp | zzpz.a .033, zzpz.b .046, zzpz.c .016, zzpz.d .001; pearson -0.444-.046 |
+| ZZQF | partial | zzqf.hpp | 21 columns: exact .002-.660 (median .023); pearson .440-.997 |
+| ZZQO | partial | zzyg.hpp | 6 columns: exact .000-.638 (median .000); pearson .933 (some nan) |
+| ZZRB | partial | zzrb.hpp | zzrb .857; pearson 1.000 |
+| ZZRG | spec complete | zzrg.hpp | zzrg .013; pearson .895 |
+| ZZRI | spec complete | zzri.hpp | zzri.f .946, zzri2.a .969, zzri2.f .931; pearson .999-1.000 |
+| ZZRO | spec complete | zzro.hpp | 6 columns: exact .247-.876 (median .609); pearson .088-1.000 |
+| ZZSA | solved | zzsa_pm.hpp | all 4 columns exact |
+| ZZSF | spec complete | zzjx.hpp | zzsf.c .000, zzsf.d .000; pearson .984-.985 |
+| ZZSO | partial | zzso.hpp | zzso .047; pearson .744 |
+| ZZTS | spec complete | zzts.hpp | zzts .000; pearson .406 |
+| ZZUC | spec complete | zzuc.hpp | zzuc.c .000, zzuc.d .000, zzuc.f .000; pearson .038-.131 |
+| ZZUP | solved | zzup.hpp | exact |
+| ZZVM | solved | zzvm.hpp | both columns exact |
+| ZZVX | spec complete | zzvx_pm.hpp | zzvx.a .658; pearson .099 |
+| ZZWA | spec complete | zzwa.hpp | 11 columns: exact .000-.918 (median .001); pearson .541-1.000 |
+| ZZWF | partial | zzwf.hpp | zzwf .019; pearson .790 |
+| ZZWJ | partial | zzwj.hpp | zzwj.a .979, zzwj.b .976, zzwj.c .975, zzwj.d .969; pearson .998-.999 |
+| ZZXC | spec complete | zzie.hpp | zzxc.a .999, zzxc.b .089, zzxc.c .082, zzxc.d .082; pearson .196-1.000 |
 | ZZXO | solved | zzxo.hpp | exact |
-| ZZXT | spec complete | zzxt.hpp | .000-.011; zzxt3 inverted |
-| ZZXU | spec complete | zzxu_pm.hpp | a .271, b .257; exact from 11:20 on, seed decay before |
-| ZZYG | partial | zzyg.hpp | .001; pearson .20-.80 |
-| ZZYJ | spec complete | zzyj.hpp | zzyj2.a / zzyj5.a .864, zzyj4.a .894; .c / .d columns .00-.09 |
-| ZZZL | solved | zzzl.hpp | all model columns exact |
-| ZZZS | spec complete | zzrg.hpp | zzzs.a .964 |
+| ZZXT | spec complete | zzxt.hpp | 5 columns: exact .000-.011 (median .000); pearson -0.103-.710 |
+| ZZXU | solved | zzxu_pm.hpp | both columns exact |
+| ZZYG | partial | zzyg.hpp | zzyg.0.a .001, zzyg.1.a .001, zzyg2.0.b .001; pearson .201-.799 |
+| ZZYJ | spec complete | zzyj.hpp | 10 columns: exact .000-.894 (median .043); pearson .026-.999 |
+| ZZZL | solved | zzzl.hpp | all 9 columns exact |
+| ZZZS | solved | zzrg.hpp | exact |
 
 State-only families (no model column; checked against PM's day-end .jz, docs/PM_DATA.md section 6): ZZBD (zzbd.hpp),
 ZZEB (zzeb.hpp), ZZQJ (zzqj.hpp), ZZTX (zztx.hpp), ZZUI (zzui.hpp), CDC (cdc.hpp).

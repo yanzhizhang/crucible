@@ -121,6 +121,17 @@ def main() -> None:
         mm = which == i
         if mm.sum() > 1000:
             report(f"  engine, session {s}", t[mm], en_pred[mm], alpha[mm])
+    # half-hour profile (local time of day): where in the day the engine's alpha departs from PM's
+    hh = (tod // 1800).astype(int)
+    print("half-hour  rows  exact  pearson  per-mark spearman")
+    for h in np.unique(hh[m]):
+        mm = m & (hh == h)
+        ok = np.isfinite(en_pred[mm]) & np.isfinite(alpha[mm])
+        if ok.sum() < 100:
+            continue
+        rho, _, _ = spearman_by_mark(t[mm], en_pred[mm], alpha[mm])
+        print(f"  {h // 2:02d}:{30 * (h % 2):02d}  {ok.sum():>6} {np.mean(en_pred[mm][ok] == alpha[mm][ok]):.4f} "
+              f"{np.corrcoef(en_pred[mm][ok], alpha[mm][ok])[0, 1]:.4f} {rho:.4f}")
 
     # 3. gain per column x (1 - exact)
     gain = np.zeros(len(names))
@@ -130,7 +141,7 @@ def main() -> None:
             gi = b.feature_importance("gain")
             for f, g in zip(fn, gi):
                 gain[int(f.split("_")[1])] += g
-    gr = pl.read_csv(a.grade, separator="\t").select("name", pl.col("exact_share").fill_null(0.0))
+    gr = pl.read_csv(a.grade, separator="\t").select("name", pl.col("exact_share").fill_null(0.0), pl.col("pearson").cast(pl.Float64, strict=False))
     gt = pl.DataFrame({"name": names, "gain": gain}).join(gr, on="name", how="left").with_columns(
         (pl.col("gain") / pl.col("gain").sum()).alias("share"),
         pl.col("name").map_elements(lambda x: re.match(r"[a-z]+", x).group(0), return_dtype=pl.String).alias("fam"))
@@ -142,8 +153,9 @@ def main() -> None:
     for r in fam.head(30).iter_rows(named=True):
         print(f"{r['fam']:<6} {r['n']:>3} {r['share']:.4f} {r['lost']:.4f} {r['med']:.3f}")
     print("top columns by lost:")
-    for r in gt.sort("lost", descending=True).head(20).iter_rows(named=True):
-        print(f"  {r['name']:<10} share {r['share']:.4f} exact {r['exact_share']:.4f} lost {r['lost']:.4f}")
+    for r in gt.sort("lost", descending=True).head(25).iter_rows(named=True):
+        pr = r["pearson"] if r["pearson"] is not None else float("nan")
+        print(f"  {r['name']:<10} share {r['share']:.4f} exact {r['exact_share']:.4f} pearson {pr:.4f} lost {r['lost']:.4f}")
 
 
 if __name__ == "__main__":
