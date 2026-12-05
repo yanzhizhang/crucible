@@ -65,4 +65,38 @@ struct zzeg_pm : family {
     }
 };
 
+// Term zzeg2: the same class with no hl and no loadCp in its cfg, so nothing is restored from the .jz: H / L start unset (today's
+// snapshot high / low only), the Ema starts empty. Half-life = the ctor's default when hl is absent: NOT READ YET; the probe
+// CRUCIBLE_ZZEG2_HL sets it (default here: zzeg's hl), "inf" = no decay. Under grade against PM's zzeg2 column.
+struct zzeg2_pm : family {
+    pm_ema e;
+    double H = 0, L = 0, span = 0;
+    mutable double last = 0;
+    zzeg2_pm() {
+        e.half = rc("zzeg.hl");
+        if (const char* x = std::getenv("CRUCIBLE_ZZEG2_HL")) e.half = std::string(x) == "inf" ? 1e300 : std::atof(x);
+    }
+    void on_snap(const tape& tp, double t, double, double lsod, double) {
+        if (std::isnan(e.half) || !outs::in_window(lsod) || !(t > 0)) return;
+        const double h = tp.raw_hi, l = tp.raw_lo;
+        if (H == 0) H = h;
+        else if (h > 0 && h > H) H = h;
+        if (L == 0) L = l;
+        else if (l > 0 && L > l) L = l;
+        span = (H + L) * 0.5;
+        e.update(t, span);
+    }
+    static std::vector<std::string> out_names() { return {"zzeg2"}; }
+    double* outputs(double* o, double t) const {
+        if (!(t > 0)) {
+            *o++ = last = 0.0;
+            return o;
+        }
+        const double m = e.w == 0 ? 0.0 : e.s / e.w;
+        if (!(e.w == 0 || m == 0)) last = span / m;
+        *o++ = last;
+        return o;
+    }
+};
+
 }  // namespace eng
