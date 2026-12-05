@@ -1,7 +1,7 @@
-// ZZOR (docs/specs/ZZOR.md, complete): running mean / sd of today's order prices (slot 2, per order record in session, price
-// > 0; 0x135ec0: mean += (p - mean) / n, population var = sum p^2 / n - mean^2), then per book side the resting orders of the
-// first lvlId levels counted by zone (p < lo strict, lo <= p <= hi, p > hi; lo / hi = mean -+ sd); outputs (asks - bids) /
-// (asks + bids): a = above hi, b = inside, c = below. Zero before the open.
+// ZZOR (docs/specs/ZZOR.md): running mean / sd of today's order SIZES (slot 2, per order record in session, size > 0;
+// 0x135ec0: mean += (x - mean) / n, population var = sum x^2 / n - mean^2), then per book side the resting orders of the
+// first lvlId levels counted by remaining shares (x < lo strict, lo <= x <= hi, x > hi; lo / hi = mean -+ sd); outputs
+// (bids - asks) / (bids + asks): a = above hi, b = inside, c = below. Zero before the open.
 // sd = sign(var) sqrt|var| (relay asm 2026-12-02): var < 0 inverts the band; var NaN (no order yet: 0 / 0) makes every order
 // INSIDE, because x86's unordered compares make "p < lo" false and "p <= hi" true -- coded as !(p > hi).
 // SH deletes are kept out of slot 2 (the relay's reading of the dispatcher: deletes go to slot 4; to confirm by the capture).
@@ -28,12 +28,12 @@ struct zzor : family {
             ts.push_back({nm, std::isnan(l) || l < 0 ? -1 : static_cast<int>(l)});
         }
     }
-    void on_order(const tape& tp, double t, double, double price, double, double) {
+    void on_order(const tape& tp, double t, double, double, double vol, double) {
         static const double t_max = rc("window.t_max");
-        if (ts.empty() || tp.order_del || !(t > 0) || !(t <= t_max) || !(price > 0)) return;  // session gate, adds only
+        if (ts.empty() || tp.order_del || !(t > 0) || !(t <= t_max) || !(vol > 0)) return;  // session gate, adds only
         n += 1;
-        mean += (price - mean) / n;
-        ssq += price * price;
+        mean += (vol - mean) / n;
+        ssq += vol * vol;
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
@@ -53,14 +53,16 @@ struct zzor : family {
             }
             double above[2] = {0, 0}, in[2] = {0, 0}, below[2] = {0, 0};  // [0] A = bids, [1] B = asks
             for (int sd2 = 0; sd2 < 2; ++sd2)
-                tp.book.levels(sd2 == 0 ? hob::bid : hob::ask, z.nlvl, [&](double px, double, int cnt, const hob::level&) {
-                    if (px < lo) below[sd2] += cnt;           // false when unordered (NaN band)
-                    else if (!(px > hi)) in[sd2] += cnt;      // "p <= hi" with x86's unordered -> true
-                    else above[sd2] += cnt;
+                tp.book.levels(sd2 == 0 ? hob::bid : hob::ask, z.nlvl, [&](double, double, int, const hob::level& L) {
+                    tp.book.queue(L, [&](const hob::order& od) {
+                        if (od.rem < lo) below[sd2] += 1;           // false when unordered (NaN band)
+                        else if (!(od.rem > hi)) in[sd2] += 1;      // "x <= hi" with x86's unordered -> true
+                        else above[sd2] += 1;
+                    });
                 });
-            *o++ = imb(above[0], above[1]);
-            *o++ = imb(in[0], in[1]);
-            *o++ = imb(below[0], below[1]);
+            *o++ = imb(above[1], above[0]);  // (bids - asks) / (bids + asks)
+            *o++ = imb(in[1], in[0]);
+            *o++ = imb(below[1], below[0]);
         }
         return o;
     }
