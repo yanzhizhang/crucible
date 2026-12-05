@@ -57,7 +57,10 @@ struct zzpz : family {
             v.push_back(q[rb][0]);
             const double p = px[rb][0];
             for (int k = 1; k <= L; ++k) {
-                const int row = (rb + ring - k) % ring;
+                // toward the newest snapshot (rb + k): V runs from row_b (oldest) to the latest row, so r = newer half / older
+                // half is the queue's growth. PM's a loads +.52 on the change of the L1 imbalance since the previous row and
+                // +.18 on the 5 s return (1204 fingerprint); walking further back from row_b the engine had -.19 / +.08.
+                const int row = (rb + k) % ring;
                 int hit = -1;
                 for (int j = 0; j < 10; ++j)
                     if (std::fabs(p - px[row][j]) < 1e-5) {
