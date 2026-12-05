@@ -22,7 +22,10 @@ equals the last in-window MD record's timestamp_s + ns (trade keys: the last tra
 
 Day-level keys carry across days in every PM replay. In a replay (dc_day, cp1204: real 1204 rings) PM's dumped day-level keys keep
 yesterday's value: zzqj.v / tpv and zzvm.c.v / tpv = seed + today; zzpk / zzvx / zzxu high, zzmh.hm = max(seed, today); their lows =
-min(seed, today); zzpk.open = the seed's; zzfb.c5 = the seed's bins unchanged (1.000 of 300 stocks each; zzeg.c.high / low .997).
+min(seed, today); zzpk.open = the seed's; zzfb.c5 = the seed's bins unchanged (1.000 of 300 stocks each). zzeg.c.high = max(seed,
+today's traded high) on 1.000, zzeg.c.low = min(seed, today's traded low) on .997 (1203 replay, today = datayes tick-layer trades;
+/tmp/zz/eg.py on 97); 224's end-of-1203 zzeg.c is neither (high == max(seed, today) .763, == today .237; sid 1: seed 12.47, today
+12.20, 224 12.32): the upstream job rebuilds the channel.
 The end-of-day .jz on 224 (p1_intrading_dcp/<D>.jz, written ~19:30 by the upstream job, PM_DAILY_PIPELINE S9) shows day-level
 keys of D only (its end-of-1203 zzqj.v equals the engine's today-only 1203 volume).
 Nothing in PM's code resets them at a day change:
