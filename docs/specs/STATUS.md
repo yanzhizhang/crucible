@@ -71,7 +71,7 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZUC | spec complete | zzuc.hpp | c / d / f .000; pearson < .14 |
 | ZZUP | partial | zzup.hpp | .002; pearson .892 |
 | ZZVM | spec complete | zzvm.hpp | zzvm2 exact; zzvm .000 (pearson .132) |
-| ZZVX | not built | zzvx.hpp (state only) | zzvx.a no output |
+| ZZVX | spec complete | zzvx_pm.hpp | built, not graded yet |
 | ZZWA | spec complete | zzwa.hpp | a..e .70-.92; f..k .000-.001 |
 | ZZWF | partial | zzwf.hpp | .019; pearson .790 |
 | ZZWJ | partial | zzwj.hpp | a..d .969-.979 |

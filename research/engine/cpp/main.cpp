@@ -422,6 +422,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : zzho::out_names()) k.push_back(nm);  // ZZHO (families/zzho.hpp)
     for (const auto& nm : zzop::out_names()) k.push_back(nm);  // ZZOP intraday a..g (families/zzop.hpp)
     for (const auto& nm : zzfb_pm::out_names()) k.push_back(nm);  // ZZFB a / b (families/zzfb_out.hpp)
+    for (const auto& nm : zzvx_pm::out_names()) k.push_back(nm);  // ZZVX (families/zzvx_pm.hpp)
     for (const auto& nm : zzpk_pm::out_names()) k.push_back(nm);  // ZZPK intraday (families/zzpk_pm.hpp)
     for (const auto& nm : zzab_pm::out_names()) k.push_back(nm);  // ZZAB zzab / zzab2 (families/zzab_pm.hpp)
     for (const auto& nm : zzja::out_names()) k.push_back(nm);  // ZZJA (families/zzja.hpp)
@@ -596,6 +597,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     seg([&](double*& o) { o = std::get<zzho>(st.fams).outputs(o, st, tm); });
     seg([&](double*& o) { o = std::get<zzop>(st.fams).outputs(o, tm); });
     seg([&](double*& o) { o = std::get<zzfb_pm>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzvx_pm>(st.fams).outputs(o, tm); });
     seg([&](double*& o) { o = std::get<zzpk_pm>(st.fams).outputs(o, tm); });
     seg([&](double*& o) { o = std::get<zzab_pm>(st.fams).outputs(o, tm); });
     seg([&](double*& o) { o = std::get<zzja>(st.fams).outputs(o, st, tm); });
@@ -801,6 +803,7 @@ int main(int argc, char** argv) {
                 std::get<zzgh2>(st.fams).seed(row, "zzgh2");
                 std::get<zzxo>(st.fams).seed(row);
                 std::get<zzpk_pm>(st.fams).seed(row);
+                std::get<zzvx_pm>(st.fams).seed(row, !day_reset);
                 std::get<decoded>(st.fams).seed_hj(row);
                 std::get<zzab_pm>(st.fams).seed(row);
                 std::get<zzsa_pm>(st.fams).seed(row);

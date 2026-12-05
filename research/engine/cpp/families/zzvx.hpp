@@ -1,5 +1,5 @@
 // zzvx: the 30 s average of the day range (trEma*), its double average (trDEma* = the 30 s average of trEma's value) and the
-// average of their ratio (rEma* = average of trEma / trDEma); day high / low. All equal PM's day-end file (R162).
+// average of their ratio (rEma* = average of trEma / trDEma). Rule Emas only; the outputs and the dumped state are families/zzvx_pm.hpp.
 #pragma once
 
 #include "base.hpp"
@@ -16,10 +16,6 @@ struct zzvx : family {
         o.push_back(family_rule("zzvx.trDEmaO", "snap", 30, "ema_tr"));
         o.push_back(family_rule("zzvx.rEmaD", "snap", 30, "r_ema_dema"));
         o.push_back(family_rule("zzvx.rEmaO", "snap", 30, "r_ema_dema"));
-    }
-    void dump(std::string& o, const tape& t) {
-        put(o, "zzvx.high", t.high);
-        put(o, "zzvx.low", t.low);
     }
     static double col_a(double tr_d_ema_d, double px) { return tr_d_ema_d / px; }  // stand-in, wrong scale
 };
