@@ -1,7 +1,7 @@
 // ZZYG (docs/specs/ZZYG.md, instruction-level 44d0e42 + ec31608): per snapshot (session windows) the 10-level book goes into
 // row c of a 50-row ring; for entry i (lag L = btsList.i, hl = hls.i), V = the queue qty at the CURRENT touch price in rows
 // k = 0..L back (k = 0 = the current snapshot; first level within 1e-5; stops at no match), newest first; n > 2: m = n / 3, S1 /
-// S2 / S3 = sums of v[0..m) / [m..2m) / [2m..n); up = S2 > S1 && S2 < S3, down = !(S1 < S2) && !(S3 > S2); x1 = (askUp -
+// S2 / S3 = sums of v[0..m) / [m..2m) / [2m..n); up = S1 < S2, down = !(S1 < S2) && !(S3 > S2); x1 = (askUp -
 // bidUp) / (askUp + bidUp), x2 = (bidDown - askDown) / (bidDown + askDown) (sides by member offset, LEVELS.md), NaN -> 0
 // and still pushed; bank1 / bank2 push at
 // clk; c advances last. Out <term>.i.a / .b = the decayed sums.
@@ -86,7 +86,7 @@ struct zzyg : family {
         for (int i = 0; i < m; ++i) s1 += v[static_cast<std::size_t>(i)];
         for (int i = m; i < 2 * m; ++i) s2 += v[static_cast<std::size_t>(i)];
         for (int i = 2 * m; i < n; ++i) s3 += v[static_cast<std::size_t>(i)];
-        up = (s2 > s1 && s2 < s3) ? 1 : 0;
+        up = s1 < s2 ? 1 : 0;  // one comparison, the two newest thirds (1204: zzyg.0.a pearson .846 -> .989 against S1 < S2 < S3)
         dn = (!(s1 < s2) && !(s3 > s2)) ? 1 : 0;
     }
     static double fin(double x) { return (std::isnan(x) || std::fabs(x) > 1.7976931348623157e308) ? 0.0 : x; }
