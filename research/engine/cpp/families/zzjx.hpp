@@ -125,15 +125,16 @@ struct zzjx : family {
             if (s >= 34200 && s < 53820 && !(s > 41400 && s < 46800)) z.freeze();
         }
     }
-    // ZZSF slot 4: a cancel that hit a live order (hob::cancel), with the book already without it
+    // ZZSF slot 4: a cancel that hit a live order (hob::cancel). The distance is measured from the touch BEFORE the order leaves
+    // (PM's columns never go below 0, the engine's did when the cancelled order was the best one)
     void on_cancel_hit(const tape& tp, double t, double lsod) {
         if (!sf_on || !outs::in_window(lsod) || !(t > 0)) return;
         const auto& c = tp.book.last_cx;
         if (c.buy) {
-            const double best = hob::yuan(tp.book.best(hob::bid));
+            const double best = std::max(hob::yuan(tp.book.best(hob::bid)), c.px);  // the touch with the cancelled order still in
             if (best > 0) sf_d.update(t, (best - c.px) / best);
         } else {
-            const double best = hob::yuan(tp.book.best(hob::ask));
+            const double now = hob::yuan(tp.book.best(hob::ask)), best = now > 0 ? std::min(now, c.px) : c.px;
             if (best > 0) sf_c.update(t, (c.px - best) / best);
         }
     }
