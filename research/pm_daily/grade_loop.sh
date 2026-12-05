@@ -4,7 +4,7 @@
 # previous tag, state grade per term. days.tsv: D <tab> input (--rings a,b | --events-from dir) <tab> sod-prod dir <tab> seed .jz <tab>
 # capture.bin <tab> alpha.parquet <tab> answer .jz (or -)
 set -u; PY=/opt/anaconda3/envs/crucible/bin/python; W=/work/crucible_data; G=/work/gradeloop; T=$1; shift; mkdir -p $G/$T; cd /work/crucible
-want=" $* "; echo "== $T $(date +%T) | tree md5 $(find research/engine/cpp -name '*.?pp' -type f | sort | xargs cat | md5sum | cut -c1-12)"
+want=" $* "; echo "== $T $(date +%T) | src md5 $(cd research/engine && $PY -c 'import run_cpp as r; print(r.src_hash(r.engine_srcs())[:12])')"
 one() {
   local D=$1 IN=$2 SP=$3 U=$4 CAP=$5 AL=$6 ANS=$7 O=$G/$T/$1; rm -rf $O; mkdir -p $O
   env CRUCIBLE_UNHOLD=1 CRUCIBLE_RUNTIME_CONSTS=$W/private/runtime_consts.tsv $PY research/engine/run_cpp.py --date $D --universe pm:$U --prev $U \

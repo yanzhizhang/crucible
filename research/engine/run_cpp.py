@@ -113,30 +113,53 @@ def prev_channel(date: str, sids: list[int], hist: str, catalog: Path) -> dict[i
     return {int(r[0]): (float(r[1]), float(r[2])) for r in g.iter_rows() if r[1] is not None and r[2] is not None}
 
 
+def src_hash(srcs: list[Path], root: Path = CPP) -> str:
+    """md5 of the sorted 'md5 relpath' lines of the given sources: the build's identity, independent of file mtimes."""
+    import hashlib
+
+    lines = sorted(f"{hashlib.md5(s.read_bytes()).hexdigest()}  {s.relative_to(root)}" for s in srcs)
+    return hashlib.md5("\n".join(lines).encode()).hexdigest()
+
+
+def engine_srcs(cpp: Path = CPP) -> list[Path]:
+    """Every source of cpp/build/engine."""
+    return list(cpp.glob("*.hpp")) + list(cpp.glob("families/*.hpp")) + list(cpp.glob("*.cpp")) + [cpp / "CMakeLists.txt"]
+
+
+def _stale(exe: Path, h: str) -> bool:
+    """A binary is current only when its stamp (<exe>.srcmd5) holds the hash of the sources it was built from. mtimes are
+    not used: a tar / cp -p / rsync install keeps old mtimes and would leave a stale binary that grades plausibly."""
+    stamp = exe.with_name(exe.name + ".srcmd5")
+    return not exe.exists() or not stamp.exists() or stamp.read_text().strip() != h
+
+
 def ensure_binary(cpp: Path = CPP) -> Path:
-    """Build cpp/build/engine when it is missing or older than any source; return its path."""
+    """Build cpp/build/engine unless its stamp matches the source hash; return its path."""
     exe = cpp / "build" / "engine"
-    srcs = list(cpp.glob("*.hpp")) + list(cpp.glob("families/*.hpp")) + list(cpp.glob("*.cpp")) + [cpp / "CMakeLists.txt"]
-    if exe.exists() and exe.stat().st_mtime >= max(s.stat().st_mtime for s in srcs):
+    h = src_hash(engine_srcs(cpp), cpp)
+    if not _stale(exe, h):
         return exe
-    print(f"building {exe} ...", flush=True)
+    print(f"building {exe} (src md5 {h[:12]}) ...", flush=True)
     exe.parent.mkdir(exist_ok=True)
     if shutil.which("cmake"):
         subprocess.run(["cmake", "-S", str(cpp), "-B", str(cpp / "build"), "-DCMAKE_BUILD_TYPE=Release"], check=True, stdout=subprocess.DEVNULL)
-        subprocess.run(["cmake", "--build", str(cpp / "build"), "-j4"], check=True, stdout=subprocess.DEVNULL)
+        # --clean-first: cmake's own dependency check is mtime-based too
+        subprocess.run(["cmake", "--build", str(cpp / "build"), "--clean-first", "-j4"], check=True, stdout=subprocess.DEVNULL)
     else:  # no cmake on the box: the one-TU build with the same flags
         subprocess.run(["g++", "-std=c++20", "-O2", "-DNDEBUG", "-ffp-contract=off", "-pthread", str(cpp / "main.cpp"), "-o", str(exe)], check=True)
+    exe.with_name(exe.name + ".srcmd5").write_text(h + "\n")
     return exe
 
 
 def ensure_ring_export(cpp: Path = CPP) -> Path:
-    """Build cpp/build/ring_export when missing or older than its sources."""
+    """Build cpp/build/ring_export unless its stamp matches the hash of its sources."""
     exe = cpp / "build" / "ring_export"
-    srcs = [cpp / "ring_export.cpp", cpp / "event.hpp", cpp / "CMakeLists.txt"]
-    if exe.exists() and exe.stat().st_mtime >= max(s.stat().st_mtime for s in srcs):
+    h = src_hash([cpp / "ring_export.cpp", cpp / "event.hpp", cpp / "CMakeLists.txt"], cpp)
+    if not _stale(exe, h):
         return exe
     exe.parent.mkdir(exist_ok=True)
     subprocess.run(["g++", "-std=c++20", "-O2", "-DNDEBUG", str(cpp / "ring_export.cpp"), "-o", str(exe)], check=True)
+    exe.with_name(exe.name + ".srcmd5").write_text(h + "\n")
     return exe
 
 
