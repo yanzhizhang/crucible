@@ -143,8 +143,14 @@ struct denoi_sgraph {
             o[1] = pos;
             for (int k = 1; k <= zzqf_nc; ++k) {
                 int j = k < n ? k : n - 1;  // short lists repeat the last difference
-                o[1 + k] = l[0].second - l[j].second;
-                o[1 + zzqf_nc + k] = l[0].first - l[j].first;
+                // c_k / d_k are measured from the CURRENT smoothed value and time to the k-th older point of the list (the list
+                // itself unchanged: pending extreme, then the swings). PM's c moves on .80-.98 of rows while a value held
+                // between swing updates moves on .24-.46; the missed runs start where PM moves and the held value does not.
+                // Token pend of CRUCIBLE_ZZQF_C restores the pending extreme as the origin, for comparison.
+                static const bool pend_origin = [] { const char* e = std::getenv("CRUCIBLE_ZZQF_C"); return e && std::string(e) == "pend"; }();
+                const bool cur = has_cur && !pend_origin;
+                o[1 + k] = (cur ? yhat : l[0].second) - l[j].second;
+                o[1 + zzqf_nc + k] = (cur ? tlast : l[0].first) - l[j].first;
             }
         }
         o[n_out - 1] = std::isnan(yhat) ? 0.0 : std::exp(yhat);
