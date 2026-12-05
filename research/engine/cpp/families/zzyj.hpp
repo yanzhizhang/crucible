@@ -1,9 +1,7 @@
 // ZZYJ (docs/specs/ZZYJ.md) and ZZLK (docs/specs/ZZLK.md): resting orders of the first lvlId book levels bucketed by price
 // against yesterday's ZZUG band (ZZUG/<D>/samplerSS.nc, cube ZZUGSS: hi = m, lo = s). Computed at output time (slot 7).
 // ZZYJ: age sums per bucket (age = now - order record time, both on the local wall clock), imbalance ask - bid.
-// ZZLK: order counts inside [lo, hi], bid - ask, with lo = [0x108] = yesterday's day mean of 'm' and hi = [0x110] = day mean
-// of 's' (asm-confirmed, the reverse of ZZYJ's orientation; samplerSS has one row, so the day mean is that row). Guessed:
-// side A = bids.
+// ZZLK: counts of resting orders with remaining shares > ZZUG 'm' (a size threshold), bid - ask (docs/specs/ZZLK.md).
 // A stock missing from the table keeps its outputs at 0 (PM: slot 7 returns without writing). Without the table: 0 (the
 // EMA band of ZZYJ slot 2 is not built).
 #pragma once
@@ -90,11 +88,14 @@ struct zzyj : family {
                 *o++ = 0.0;
                 continue;
             }
+            // ZZLK: resting orders whose remaining shares exceed ZZUG's m (a size threshold, not a price bound), counted per
+            // side over the first lvlId levels; s takes no part
             double c[2] = {0, 0};  // [0] bids (side A), [1] asks
-            const double klo = hi, khi = lo;  // ZZLK: lo = m (ZZYJ's hi), hi = s (ZZYJ's lo)
             for (int sd = 0; sd < 2; ++sd)
-                tp.book.levels(sd == 0 ? hob::bid : hob::ask, z.nlvl, [&](double px, double, int cnt, const hob::level&) {
-                    if (klo <= px && px <= khi) c[sd] += cnt;
+                tp.book.levels(sd == 0 ? hob::bid : hob::ask, z.nlvl, [&](double, double, int, const hob::level& L) {
+                    tp.book.queue(L, [&](const hob::order& od) {
+                        if (od.rem > hi) c[sd] += 1;
+                    });
                 });
             *o++ = imb(c[0], c[1]);
         }
