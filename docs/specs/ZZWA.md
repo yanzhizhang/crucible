@@ -46,6 +46,14 @@ So R_W = the oldest pushed value with time > t - W (non-strict eviction at exact
 All seven 0x142780 calls are in slot 7 (0x1228a2 .. 0x122b40), unconditional, one push per output call; time =
 0x132aa0(slot 7's second argument) = the trading clock of the record time; value in xmm0.
 
+Engine form (research/engine/cpp/families/zzwa.hpp, 3eaf126), graded on 1204: every lag ring starts empty, nothing is
+pushed before the scored window, and a ring returns 0 until it is full.
+- f / g / h (W = 10) are slot rings: the value W - 1 pushes ago (0 for the first W - 1 pushes).
+- i / j / k (W = 300 / 60 / 60) are time windows: evict t_k + W <= t, push, return the oldest kept; 0 until the window
+  has spanned W seconds once (the first eviction).
+- 1204: first-row means equal PM's on all six to 3 digits; pearson f .9586, g .9628, h .9230, i .9477, j .9543,
+  k .9119.
+
 ## Outputs (useOb path), a..k = out[0..10]; every division by 0 gives 0
 A = [0x130] cum amount, Q = [0x138] cum qty (or [0x120] / [0x128] when the trade sums are larger), FS = [0x140] =
 freeshare (CEDxr4d daily SOD), P = [0x148]; aq / bq / bn / an = ZZWA samplerS columns at the current time (T1),
