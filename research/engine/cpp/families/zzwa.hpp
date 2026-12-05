@@ -16,47 +16,27 @@
 namespace eng {
 
 struct zzwa : family {
-    struct lag {  // 0x142780
+    // The lag rings of f..k start empty and return 0 until they are full; nothing is pushed before the scored window.
+    // f / g / h (W = 10): a ring of slots, the value W - 1 pushes ago. i / j / k (W = 300 / 60 / 60): a time window, the oldest
+    // value kept (evict t_k + W <= t), 0 until the window has spanned W seconds once. 1204: PM's first-row means match on
+    // all six to 3 digits; pearson f .68 -> .96, g .86 -> .96, i .71 -> .95, j .91 -> .95 (h .92, k .91 unchanged).
+    struct lag {
         double w;
-        std::deque<std::pair<double, double>> q;  // (t, x)
-        // by_count: W counts pushes, not seconds. On for the three W = 10 rings (f / g / h): PM's columns have the lag-1 memory of
-        // 10 snapshots (~30 s); 1204 pearson .54 / .60 / .63 -> .68 / .86 / .92. Off for i / j / k (300 / 60 / 60 s), which a
-        // count window made worse.
         bool by_count = false;
-        double n = 0;
+        std::deque<std::pair<double, double>> q;  // (t, x)
         bool spanned = false;
-        // probe CRUCIBLE_ZZWA_RING tokens (under grade): z = every ring is a zero-filled circular buffer of W slots (the value
-        // W pushes ago, 0 until W pushes were made); z3 = that for f / g / h only; nowarm = no step before the scored window.
-        // PM's first scored row of f / g / h is ~x itself (mean .0013 / .0006 / .27, the engine's ~0), which a zero-filled
-        // ring gives, and PM's i is 0 at the first row and lower in the first half hour (ratio against a 0 -> output 0).
-        static bool tok(const char* k) {
-            static const std::string v = [] { const char* e = std::getenv("CRUCIBLE_ZZWA_RING"); return std::string(e ? e : ""); }();
-            for (std::size_t i = 0; (i = v.find(k, i)) != std::string::npos; i += 1) {
-                const std::size_t j = i + std::string(k).size();
-                if ((i == 0 || v[i - 1] == ',') && (j == v.size() || v[j] == ',')) return true;
-            }
-            return false;
-        }
         double push(double t, double x) {
-            if (tok("z") || (by_count && tok("z3"))) {
-                const std::size_t cap = static_cast<std::size_t>(w) - (tok("c9") ? 1 : 0);  // c9: the value W - 1 pushes ago
+            if (by_count) {
+                const std::size_t cap = static_cast<std::size_t>(w) - 1;
                 q.emplace_back(0.0, x);
                 if (q.size() <= cap) return 0.0;
                 const double old = q.front().second;
                 q.pop_front();
                 return old;
             }
-            if (by_count) t = n++;
-            if (!by_count && tok("zt")) {  // zt: a time window that returns 0 until it has spanned W seconds once
-                bool ev = spanned;
-                while (!q.empty() && q.front().first + w <= t) q.pop_front(), ev = true;
-                spanned = ev;
-                q.emplace_back(t, x);
-                return spanned ? q.front().second : 0.0;
-            }
-            while (!q.empty() && q.front().first + w <= t) q.pop_front();  // 0x142780 (relay asm read): evict t_k + W <= t,
-            q.emplace_back(t, x);                                            // push, return the OLDEST kept value
-            return q.front().second;
+            while (!q.empty() && q.front().first + w <= t) q.pop_front(), spanned = true;
+            q.emplace_back(t, x);
+            return spanned ? q.front().second : 0.0;
         }
     };
     bool on = false;
@@ -64,7 +44,7 @@ struct zzwa : family {
     const day_table* t2 = nullptr;
     int f_aq = -1, f_bq = -1, f_bn = -1, f_an = -1, f_n = -1;
     double ta = 0, tq = 0, sa = 0, sq = 0, p = 0;  // [0x120] [0x128] [0x130] [0x138] [0x148]
-    mutable lag rf{10, {}, true}, rg{10, {}, true}, rh{10, {}, true}, ri{300, {}}, rj{60, {}}, rk{60, {}};
+    mutable lag rf{10, true}, rg{10, true}, rh{10, true}, ri{300}, rj{60}, rk{60};
     zzwa() {
         t1 = find_table("ZZWA");
         t2 = find_table("ZZMS");
@@ -86,7 +66,7 @@ struct zzwa : family {
         ta += a;
         tq += q;
     }
-    void on_snap(const tape& tp, double t, double, double, double) {
+    void on_snap(const tape& tp, double, double, double, double) {
         if (!on) return;
         const bool b = tp.bid >= 1e-10, a = tp.ask >= 1e-10;
         if (a && b && tp.ask >= tp.bid) p = (tp.ask + tp.bid) * 0.5;
@@ -96,12 +76,6 @@ struct zzwa : family {
         else p = tp.pc;
         sa = tp.lv_cum_a();
         sq = tp.lv_cum_q();
-        // PM's lag rings already hold values at the first scored row (its f..k are non-zero there on every stock; with an
-        // empty ring x - oldest = 0): the slot-7 step also runs on the snapshots before the scored window
-        if (!(t > 0) && !lag::tok("nowarm")) {
-            double tmp[11];
-            step(tmp, tp, t);
-        }
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
@@ -111,7 +85,7 @@ struct zzwa : family {
     }
     double* outputs(double* o, const tape& tp, double t) const {
         if (!on) return o;
-        if (!(t > 0)) {  // t <= 0: on_snap already ran the step for this snapshot
+        if (!(t > 0)) {
             for (int i = 0; i < 11; ++i) *o++ = 0.0;
             return o;
         }
