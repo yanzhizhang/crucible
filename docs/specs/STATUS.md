@@ -79,7 +79,7 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZXO | solved | zzxo.hpp | exact |
 | ZZXT | spec complete | zzxt.hpp | 5 columns: exact .000-.999 (median .998); pearson .979-1.000 |
 | ZZXU | solved | zzxu_pm.hpp | both columns exact |
-| ZZYG | partial | zzyg.hpp | zzyg.0.a .001, zzyg.1.a .060, zzyg2.0.b exact; pearson .846-1.000 |
+| ZZYG | solved | zzyg.hpp | zzyg.0.a / zzyg.1.a / zzyg2.0.b exact .9998 / .9996 / .9998, pearson 1.0000 (1204) |
 | ZZYJ | spec complete | zzyj.hpp | 10 columns: exact .998-1.000 (median .999, 2 exact); pearson 1.000 |
 | ZZZL | solved | zzzl.hpp | all 9 columns exact |
 | ZZZS | solved | zzrg.hpp | exact |

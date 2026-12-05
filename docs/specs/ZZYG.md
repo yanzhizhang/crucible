@@ -30,15 +30,16 @@ cfg lists: <term>.hls.<i> (half-lives) and <term>.btsList.<i> (zzyg 2 / 2, zzyg2
       V_bid.push_back(bidQty[row][j]) and continue while k <= L_i; if no level matches: stop. Ask walk (only if
       xmm5 > 0): the same with askPrice [0x110] / askQty [0x140] -> V_ask.
    c. Windows per side (V order = k = 1 first): n = len(V); m = n / 3 (signed int division, imul 0x55555556).
-      S1 = sum v[0 .. m), S2 = sum v[m .. 2m), S3 = sum v[2m .. n) (n % 3 leftovers go into S3). A second sum S3' over
-      v[2m .. n) is used by the "down" test. m == 1 takes a separate unrolled path (single-element sums, same tests).
-      n <= 2 -> all indicators 0.
-      - Ask: askUp = 1 iff S2 > S1 and S3 > S2 (strict, 0x131d9e / 0x131da9); askDown = 1 iff NOT(S1 < S2) and
-        NOT(S3' > S2) (0x131dc7 / 0x131de0 cmpnlesd + blendvpd).
-      - Bid (0x131df0..0x131fd5; S1 = xmm10, S2 = xmm1, S3 = xmm9, S3' = xmm3): bidUp (xmm9) = 1 iff S2 > S1
-        (0x131f8e) and S2 < S3 (cmpnltsd + blendvpd); bidDown (xmm10) = 1 iff NOT(S1 < S2) (0x131fb2) and
-        NOT(S3' > S2) (cmpnlesd + blendvpd).
-      "Up" (S1 < S2 < S3) means the queue qty at today's touch price was larger further back (shrinking toward now).
+      S1 = sum v[0 .. m), S2 = sum v[m .. 2m). The up test's third sum starts ONE ELEMENT EARLY: S3u = sum
+      v[2m-1 .. n) = v[2m-1] + S3 (ask 0x131ccf, bid 0x131ebf: start = begin + 2m - 1; n % 3 leftovers at the end). The
+      down test uses S3 = sum v[2m .. n) (ask xmm0 from 0x131d39, bid xmm3). n <= 2 -> all indicators 0.
+      - Ask: askUp = 1 iff S2 > S1 (0x131d9e) and S3u > S2 (0x131da9), both strict; either failing -> 0x1320e0
+        (askUp = 0). askDown = 1 iff NOT(S1 < S2) (0x131dc7) and NOT(S3 > S2) (0x131de0 cmpnlesd + blendvpd).
+      - Bid (0x131df0..0x131fd5; S1 = xmm10, S2 = xmm1, S3u = xmm9, S3 = xmm3): bidUp = 1 iff S2 > S1 (0x131f8e) and
+        S2 < S3u (cmpnltsd + blendvpd); bidDown = 1 iff NOT(S1 < S2) (0x131fb2) and NOT(S3 > S2) (cmpnlesd + blendvpd).
+      For m = 1 the second up test is v[1] + S3 > v[1], always true for positive queues: up = S1 < S2.
+      1204 grade of the up test (engine walk k = 0..L): S1 < S2 && S3u > S2 gives zzyg.0.a / zzyg.1.a / zzyg2.0.b
+      exact .9998 / .9996 / .9998, pearson 1.0000; S1 < S2 < S3 gave .846 / .962; S1 < S2 alone .989 / .966.
    d. x1 = (bidUp - askUp) / (bidUp + askUp) (0x131aca..0x131af9: xmm9, xmm13).
       x2 = (askDown - bidDown) / (askDown + bidDown) (0x131678..0x131694: xmm11, xmm10).
       NaN (0/0) or |x| > DBL_MAX -> x = 0 and still pushed (0x131b03 -> 0x131b27; 0x131699 -> 0x131ba0).
