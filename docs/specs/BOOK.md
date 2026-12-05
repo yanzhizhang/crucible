@@ -1,0 +1,87 @@
+# BOOK (misc::ob, PM's per-order order book)
+
+Status: matched. The engine's default book (research/engine/cpp/hob.hpp) is this rule. On 1202 / 1203 / 1204, exact
+>= .999 rises from 53 / 49 / 55 to 93 / 105 / 101 of the 209 model columns, compared with an exchange-faithful book. The
+book columns reach 1.0000 / .9997 exact SH / SZ (zzal.a, zzlk, zzor.a, zzhi.b, zzmo).
+Source: libCtePolicyBTE.so (stripped). Class N4misc2ob9OrderbookE, typeinfo 0x1b69a8, vtable 0x1b4e10 (15 slots).
+- slot 3 0x898e0: order entry
+- slot 4 0x88020: trade entry
+- slot 5 0x871d0: cancel entry
+- order handler 0x887a0
+- reduce 0x87310
+- cancel body 0x15ab70
+
+## Layout
+- book+0x10: sell order hash, order no -> node. book+0x48: buy order hash.
+- book+0x80: H3, debt (order no -> qty). Used only on the out-of-order path.
+- book+0xb8: H2, pre-matched qty (order no -> qty).
+- book+0xf0: event object (each level change emits an event, call 0x16e380).
+- book+0xf8: ask map. book+0x100: bid map. Both are rb-trees keyed by price (node+0x20), with the level at node+0x28.
+  - map+0x28: size. map+0x38 / +0x40: best-level cache.
+- Level object (0x38 bytes): +0 price, +0x08 qty, +0x10 / +0x18 queue head / tail, +0x20 DWORD order count,
+  +0x24 side byte, +0x28 tree link.
+- Order node:
+  - +0x00 order no
+  - +0x08 remaining
+  - +0x10 price
+  - +0x18 rec+0x20 (exchange stamp)
+  - +0x20 rec+0x18 (local receive time)
+  - +0x30 / +0x38 queue links
+
+## Records
+- Order: +0x18 local time, +0x20 exchange stamp (double epoch s), +0x28 order no, +0x30 price, +0x38 qty,
+  +0x40 type (1 market, 2 best own, other limit), +0x41 side (1 buy, 0xff sell), +0x50 seq.
+- Trade / cancel: +0x20 exchange stamp, +0x28 order no, +0x30 a second order no, +0x40 / +0x48 qty,
+  +0x50 side byte (0xff = sell -> sell hash), DWORD +0x60 seq.
+- A seq below the high-water mark sets the out-of-order flag (st+6) for that record only.
+
+## Order (slot 3 -> 0x887a0)
+1. Gate: flag = (int) rec+0x20 mod 86400 > 5399, i.e. the exchange time of day is >= 09:30:00. The flag is stored to
+   book+0x12 and st+0 per record. With the flag clear (call auction, 09:25-09:30), the order skips step 4 and rests.
+   No other phase test exists: lunch, 14:57 and the closing call are not gated.
+2. Out-of-order record: the qty is first netted against H3[no]. If fully netted, the order never enters the book.
+3. Price by type:
+   - limit: rec+0x30
+   - market (1): buy at the double at 0x176488 (bytes 00 00 00 00 80 84 2e 41), sell at the double at 0x176490
+     (bytes 8d ed b5 a0 f7 c6 b0 3e)
+   - best own (2): the own side's cached best-level price. An empty own side falls back to the market price.
+4. Cross: a buy crosses when price >= best ask; a sell crosses when price <= best bid. There is no cage. The order walks
+   the opposite best level in queue order, then the next level, while qty remains:
+   - full fill of a resting order: H2[resting] += rq, H2[incoming] += rq, level count -1, unlink, erase from its hash
+   - partial fill: both H2 += the incoming remainder, and the resting order and the level qty are reduced
+   - when a level's count reaches 0, the level is erased from the map
+5. Rest: the remainder goes into its own side's map. The level is found by lower_bound on price, or inserted. Then
+   count += 1, level qty += remaining, the node goes to the queue tail, and hash[no] = node.
+
+## Trade (slot 4 0x88020) and cancel (slot 5 -> 0x15ab70)
+- The side byte picks the hash. Order no <= 0 is ignored (cancel).
+- If H2[no] exists, it is drained first. If qty < H2, then H2 -= qty and the book is untouched. Otherwise H2 is erased
+  and the rest carries on.
+- Order not found:
+  - trade: if H2 exists, drain it; else with the out-of-order flag, H3[no] += qty; else the error counter
+    [[book+8]+4] += 1 and the record is dropped
+  - cancel: the same, through its own deferred path
+- Order found: call 0x87310 (book, is_buy, node, qty).
+  - The level is found by the node's price. With no level, nothing changes.
+  - r = min(node remaining, level qty, qty). Level qty -= r. Node remaining -= r.
+  - If the node remaining is <= 0, then count -= 1, the node is unlinked and erased from its hash, and the level is
+    erased when its count reaches 0.
+  - A level is removed by order count, never by qty. A level with qty 0 stays while it holds a node.
+- Cancel only: when 0 < rec+0x30 < order no and flag st+3 is set, the reduce is skipped.
+
+## Open
+1. Whether the stream decoder hands the book one trade record per exchange trade or one per order number. The engine
+   applies each trade to both numbers; the H2 drain makes both readings equal on the graded days.
+2. Not modelled in the engine:
+   - the cancel skip gate (rec+0x30, st+3)
+   - the min(.., level qty, ..) clamp
+   - the out-of-order H3 deferral
+   - the 1e-6 sell market price (stored as one 0.0001 tick)
+3. Leftovers in the book columns, 1204 exact SH / SZ:
+   - zzow2 .959 / .936, worst in 14:30-15:00 at .925 / .901
+   - zzbo.a .997 / .972
+   - zzaa.a .998 / .987, worst SZ bin at the open
+   - zzxt .998 / .999, worst at the open
+   The three gate forms (exchange tod >= 09:30, continuous trading only, local tod >= 09:30) give identical grades on
+   1204.
+4. The order of ZZAA's slot 4 relative to the book's cancel handling (does a cancel that empties the order still count?).

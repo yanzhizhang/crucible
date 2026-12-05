@@ -9,7 +9,7 @@ Any NEW copy from 224 or 2.23 needs the user's own yes in the relay session.
 | input | source | used by | engine | on 97 |
 |---|---|---|---|---|
 | L2 snapshots (price, best levels, 10-level depth, cumulative volume / amount, high / low / open / pre-close) | DataYes shm ring `datayes_shares_buffer` (MarketData 568 B), ring_export -> events.bin + levels.bin (CRULV002) | all snapshot families | yes || yes (/mnt/huge, 19 GB; holds the latest day only -- rolls) |
-| L3 orders / trades / SZ cancels (order numbers, side, qty, price) | DataYes ring `datayes_shares_order_transaction_buffer` (120 B) | book (hob), all order / trade families | yes || yes (/mnt/huge, 129 GB; rolls daily) |
+| L3 orders / trades / SZ cancels (order numbers, side, qty, price) | DataYes ring `datayes_shares_order_transaction_buffer` (120 B) | book (hob, rule in BOOK.md), all order / trade families | yes || yes (/mnt/huge, 129 GB; rolls daily) |
 | index snapshots 399300.SZ (level), index amounts 399300.SZ / 399905.SZ / 000300.SH | same ring, event kind 4; keyed by Wind code (code + market, bea2f8d); lake rebuilds take --index with Wind codes, SH from tick/XSHG/sse_ua3113 (2f0f9ba, units verified on 1203) | ZZZL, ZZFB | yes || yes (raw ring; lake rings since 2f0f9ba) |
 | runtime constants (half-lives, windows, lists flattened `<term>.<key>.<i>`) | private `runtime_consts.tsv` + `flatten_lists.py` from `/work/exec/cfg.json` | all | yes | yes |
 | yesterday's carried state | PM `.jz`: sod/p1_intrading_dcp/<D>.jz = end of D-1 (PM_DAILY_PIPELINE.md); via `--prev` | ZZXU (seeded), ZZGH, ZZXO (seeded); ZZMH (NOT seeded: .t rebase rule open) | partial || yes: prodfiles 20261130.jz, prodfiles_shift 20261201.jz |
