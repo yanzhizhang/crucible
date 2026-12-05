@@ -810,8 +810,6 @@ int main(int argc, char** argv) {
                     if (const double v = pos("zzvm.c.tpv"); v > 0) st.amt = v;
                     if (const double v = pos("zzqj.v"); v > 0) st.vol_all = st.vol_o = st.vol_loc = v;
                     if (const double v = pos("zzqj.tpv"); v > 0) st.amt_all = st.amt_o = st.amt_loc = v;
-                    st.high = pos("zzvx.high");
-                    st.low = pos("zzvx.low");
                     st.hm = pos("zzmh.hm");
                 }
             }

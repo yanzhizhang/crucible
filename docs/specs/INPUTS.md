@@ -62,8 +62,9 @@ dominates the gap. No 15:10 live day with a matching seed is left (224 sig/20261
 A live morning run loads that .jz with this binary, which has no start-of-day reset, so by the code live day D carries D-1's
 day totals as a replay seeded with the same .jz does; no live alpha on 97 confirms or refutes it. The clearing seen in 224's
 .jz happens inside the upstream job. The engine carries the same way (main.cpp, at seeding): volume / amount start from the
-seed's zzvm.c.v / tpv (zzqj.v / tpv for the zzqj variants), trade high / low from zzvx.high / low, the session high from
-zzmh.hm; zzpk and zzxu load their own high / low / open in their families. zzeg.c.high / low are not carried yet.
+seed's zzvm.c.v / tpv (zzqj.v / tpv for the zzqj variants), the session high from zzmh.hm; zzpk and zzxu load their own
+high / low / open in their families. The shared trade high / low stay today-only (zzba's range reads them and is today's
+in PM); zzvx's own carried high / low and zzeg.c.high / low are not carried yet.
 CRUCIBLE_DAY_RESET=1 skips the carry, for grading the engine's state against 224's .jz only.
 
 ## Start-of-day tables / constants
