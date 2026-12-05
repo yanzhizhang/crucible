@@ -16,7 +16,7 @@ struct zzgh_t : family {
     std::vector<double> buy = std::vector<double>(N, 0.0), sell = std::vector<double>(N, 0.0);
     long last_k = -1;          // the latest bin a trade went into
     std::vector<double> tab;   // T: yesterday's per-bin table (seed <name>.c.0 .. c.<nb-1>)
-    double off = 0.0;          // [0xf8]: the extra last entry c.<nb> (0 when nothing is loaded)
+    double off = 0.0;          // [0xf8]: the offset, seed <name>.nb (0 when nothing is loaded)
     static double imb(double b, double s) { return b + s ? (b - s) / (b + s) : qnan; }
     void on_trade(const tape&, double t, double s, double amt, double side) {
         if (34200 <= s && s < 53820 && 0 <= t && t < session) {
@@ -26,18 +26,16 @@ struct zzgh_t : family {
             if (static_cast<long>(k) > last_k) last_k = static_cast<long>(k);
         }
     }
-    // ZZGH slot-12 carry from yesterday's .jz: T[i] = c.i for i < nb, offset = c.nb
+    // ZZGH slot-12 carry from yesterday's .jz: T[i] = c.<i> for every bin i (the band codes, 0 = no entry); the offset [0xf8]
+    // = <name>.nb, which PM stores as a float (the whole-day imbalance), not a count
     void seed(const std::vector<double>* row, const std::string& name) {
-        const double nb = seed_of(row, name + ".nb");
-        if (std::isnan(nb) || nb < 0) return;
-        const auto n = static_cast<std::size_t>(nb);
-        tab.assign(n, 0.0);
-        for (std::size_t i = 0; i < n; ++i) {
+        tab.assign(N, 0.0);
+        for (std::size_t i = 0; i < N; ++i) {
             const double v = seed_of(row, name + ".c." + std::to_string(i));
             tab[i] = std::isnan(v) ? 0.0 : v;
         }
-        const double o = seed_of(row, name + ".c." + std::to_string(n));
-        if (!std::isnan(o)) off = o;
+        const double nb = seed_of(row, name + ".nb");
+        if (!std::isnan(nb)) off = nb;
     }
     // ZZGH slot 7 (docs/specs/ZZGH.md): a = imbalance of the mean buy / sell amount over the last m bins, b = 25m + 5c + T[m].
     // Window = bins 0 .. m-1 (0x133ca0(B, end = m, start = 0), relay 2026-12-02). Open: the sampler holds the last value

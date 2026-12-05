@@ -23,8 +23,13 @@ Fills the two binned series B1@0x100 and B2@0x140 from trades.
   day-end .jz is a band code 1 / 2 / 3 / 4 (1130..1203 .jz), so T[i] holds slot 12's banded CODE, not the raw imbalance.
   <name>.nb holds a float (e.g. -0.0459, 0.0337), not the DWORD count [0x184]: it fits the offset [0xf8], the whole-day
   (A - B) / (A + B) (the engine's day-end nb is within .01 of PM's on the stocks checked).
-- Load (0xe7e12..): for i < nb: T[i] = c.<i>; then [0xf8] = c.<nb> (the offset is the extra last entry).
-  ctor default [0xf8] = 0 (0xe75bb) when nothing is loaded.
+- Load: T[i] = c.<i> for every bin i of the width (948 / 1422; absent keys = 0), and [0xf8] = <name>.nb (the float).
+  Graded: reading nb as an entry count left T empty (T[m] = 0 on every row; zzgh.b .099, zzgh2.b .113 on 1204); this load
+  gives .998 / .996 on 1204 (.999 / .997 on 1202, .998 / .995 on 1203). ctor default [0xf8] = 0 (0xe75bb) when nothing is
+  loaded. The remainder: today's trade bins (slot 3) differ on 1-2 % (zzgh) / 2-4 % (zzgh2) of the completed bins at the
+  1204 cuts.
+- dumpCp at a cut (PM): bins not reached yet keep yesterday's T[i] (equal to the seed at every 1204 cut); the engine's
+  dump writes its own codes there (cut-dump comparisons of c.<i> must split at the current bin).
 - Slot 12 (end of day, once per argument != [0x1c8]): n = max(last bin of B1, B2); for each bin i: per-bin imbalance
   (B1[i] - B2[i]) / (B1[i] + B2[i]) banded with the same thresholds into T[i] (count DWORD [0x1a0]); a transition
   table at [0x198] is updated from consecutive bins; finally [0xf8] = the whole-day (A - B) / (A + B).
