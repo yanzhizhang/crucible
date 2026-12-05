@@ -30,8 +30,8 @@ struct zzyg : family {
     int c = 0;                                                        // DWORD [0x188]
     bool qo = false;
     // ZZQO (docs/specs/ZZQO.md slot 7): per-interval counts / qty / notional of buy (o) vs sell (f) orders, reset at every
-    // output; the day counts behind c are never reset. Fed here from every add order of the stream (the spec's book lists of
-    // affected orders are approximated by it, as for e).
+    // output; the day counts behind c are never reset. Fed from the book's lists of the orders an order record touched
+    // (hob::aff).
     mutable double qb = 0, qs = 0, cnb = 0, cns = 0, vb = 0, vs = 0;
     double dayb = 0, days = 0;
     const day_table* tqo = nullptr;
@@ -115,8 +115,16 @@ struct zzyg : family {
     }
     void on_order(const tape& tp, double t, double, double price, double vol, double side) {
         if (!qo || tp.order_del || !(t > 0)) return;
-        if (side < 0) qs += vol * price, cns += 1, vs += vol, days += 1;
-        else qb += vol * price, cnb += 1, vb += vol, dayb += 1;
+        (void)price, (void)vol, (void)side;
+        // slot 2: only with a two-sided, uncrossed book; every order this record touched counts on ITS OWN side with its own
+        // qty and price (1204 fingerprint: PM's e falls on buy-initiated trades and rises on sell-initiated ones -- the
+        // consumed resting orders -- and a fully filled marketable order adds nothing of its own)
+        const auto& bk = tp.book;
+        if (bk.bids.empty() || bk.asks.empty() || !(bk.best(hob::bid) < bk.best(hob::ask))) return;
+        for (const auto& e : bk.aff) {
+            if (e.buy) qb += e.q * e.px, cnb += 1, vb += e.q, dayb += 1;
+            else qs += e.q * e.px, cns += 1, vs += e.q, days += 1;
+        }
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;

@@ -112,11 +112,19 @@ struct hob {
         l.q.erase(std::remove_if(l.q.begin(), l.q.end(), [&](std::int64_t no) { return !alive(no); }), l.q.end());
     }
 
+    // The orders the latest order record touched (PM's book lists obj+0x48 / +0x90): the remainder that came to rest and each
+    // resting order its cross consumed (size before the match). Cleared by every book call; ZZQO reads it in its order hook.
+    struct touched {
+        bool buy;
+        double q, px;
+    };
+    std::vector<touched> aff;
     std::unordered_map<std::int64_t, double> h2;  // order number -> qty matched at order time, not yet confirmed by trades
     // An order arrives. cross_now = PM's one gate (slot 3 0x898e0 sets it per record, 0x887a0 tests it before the cross): time
     // of day of rec+0x20 (the exchange stamp) >= 09:30:00; before that an order only rests. No lunch / 14:57 gate.
     void add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cross_now) {
         ++n_orders;
+        aff.clear();
         if (no <= 0 || qty <= 0) return;
         if (orders.count(no)) return;
         order o;
@@ -152,6 +160,7 @@ struct hob {
                 order& r = rit->second;
                 const double m = std::min(o.rem, r.rem);
                 aos(2, r.rem);  // a resting order consumed by the cross: its size before the match
+                aff.push_back({r.buy, r.rem, yuan(r.px)});
                 h2[rno] += m;
                 h2[no] += m;
                 r.rem -= m;
@@ -165,6 +174,7 @@ struct hob {
         if (slot.px > 0) {
             enter(slot);
             aos(1, slot.rem);
+            aff.push_back({slot.buy, slot.rem, yuan(slot.px)});
         }
     }
     void fill(std::int64_t no, std::int64_t px, double qty) {
@@ -195,6 +205,7 @@ struct hob {
     // A cancel is a trade without a counterparty (slot 5 0x871d0 -> 0x15ab70): drain h2 first, then the same reduce.
     void cancel(std::int64_t no, double qty, double s) {
         ++n_cancels;
+        aff.clear();
         if (no <= 0) return;
         auto it = orders.find(no);
         if (it != orders.end()) {  // ZZAA's cancel statistics, as cancel()
@@ -227,6 +238,7 @@ struct hob {
     }
     void trade(std::int64_t buy_no, std::int64_t sell_no, double px_yuan, double qty) {
         ++n_fills;
+        aff.clear();
         const std::int64_t px = ticks(px_yuan);
         fill(buy_no, px, qty);
         fill(sell_no, px, qty);
