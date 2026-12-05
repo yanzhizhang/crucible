@@ -66,6 +66,8 @@ def snap_value(st: Stock, what: str) -> float:
         return 1.0
     if what == "hl_trade":
         return st.high - st.low
+    if what == "hl_mix":  # the snapshot's high / low widened by the trades (zzba.r)
+        return max(st.hi_f, st.high) - min(st.lo_f, st.low)
     if what == "tro":  # true range of the day's trades against the snapshot open
         return max(st.high, st.op) - min(st.low, st.op)
     if what == "snap_px":
@@ -110,6 +112,8 @@ def trade_value(st: Stock, what: str) -> float:
         return st.trade_px
     if what in ("hl", "hl_trade"):
         return st.high - st.low
+    if what == "hl_mix":
+        return max(st.hi_f, st.high) - min(st.lo_f, st.low)
     if what == "tro":
         return max(st.high, st.op) - min(st.low, st.op)
     if what == "mid":

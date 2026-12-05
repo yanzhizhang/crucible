@@ -17,7 +17,7 @@ inline double pymax(double a, double b) { return b > a ? b : a; }
 inline double pymin(double a, double b) { return b < a ? b : a; }
 
 enum class what : int { price, mid, logp, hl, hl0, hl_valid, tr_open, logret, one, snap_px, hl_snap, rvwap, hl_trade, tro, price0, price_pc,
-                        last_px, span, mh_dd2, tr_pc, tr_ratio, trade_ratio, hl_sp, hl_spall, hl_cont, r_sp, r_spall, r_cont, ema_tr, r_ema_dema };
+                        last_px, span, mh_dd2, tr_pc, tr_ratio, trade_ratio, hl_sp, hl_spall, hl_cont, r_sp, r_spall, r_cont, ema_tr, r_ema_dema, hl_mix };
 enum class clock_mod : int { none, wall, exch, o930 };
 
 inline double tc(double s) { return s <= 41400 ? s - 34200 : (s < 46800 ? 7200.0 : s - 46800 + 7200); }
@@ -44,6 +44,7 @@ inline what parse_what(const std::string& w) {
     if (w == "hl_snap") return what::hl_snap;
     if (w == "rvwap") return what::rvwap;
     if (w == "hl_trade") return what::hl_trade;
+    if (w == "hl_mix") return what::hl_mix;
     if (w == "tro") return what::tro;
     if (w == "price0") return what::price0;
     if (w == "price_pc") return what::price_pc;
@@ -84,6 +85,7 @@ inline double snap_value(const tape& st, what w) {
     case what::logret: return (!std::isnan(st.snap_prev) && st.snap_prev > 0) ? plog(st.snap_px / st.snap_prev) : qnan;
     case what::one: return 1.0;
     case what::hl_trade: return st.high - st.low;
+    case what::hl_mix: return pymax(st.hi_f, st.high) - pymin(st.lo_f, st.low);  // the snapshot's high / low widened by the trades (zzba.r)
     case what::tro: return pymax(st.high, st.op) - pymin(st.low, st.op);
     case what::snap_px: return st.snap_px;
     case what::price0: return std::isnan(st.snap_px) ? 0.0 : st.snap_px;
@@ -115,6 +117,7 @@ inline double trade_value(const tape& st, what w) {
     switch (w) {
     case what::price: return st.trade_px;
     case what::hl: case what::hl_trade: return st.high - st.low;
+    case what::hl_mix: return pymax(st.hi_f, st.high) - pymin(st.lo_f, st.low);
     case what::tro: return pymax(st.high, st.op) - pymin(st.low, st.op);
     case what::mid: return st.mid;
     case what::snap_px: return st.snap_px;
