@@ -187,6 +187,23 @@ struct outs : family {
                 out.push_back(k.substr(0, k.size() - suf.size()));
         return out;
     }
+    // PM's loadCp for a zzvm term (dumpCp keys <name>.c.v / .c.tpv / .c.re.*): the cumulative pair and the VWAP Ema carry into today.
+    // CRUCIBLE_ZZVM_SEED=aq carries the pair only (Ema fresh); under test against the 1204 capture.
+    void seed_vm(const std::vector<double>* row) {
+        const char* m = std::getenv("CRUCIBLE_ZZVM_SEED");
+        const bool pair_only = m && std::string(m) == "aq";
+        for (auto& v : vm) {
+            const double q = seed_of(row, v.name + ".c.v"), a = seed_of(row, v.name + ".c.tpv");
+            if (q > 0 && a > 0) v.q = q, v.a = a;
+            const double es = seed_of(row, v.name + ".c.re.sum"), ew = seed_of(row, v.name + ".c.re.wgt"), et = seed_of(row, v.name + ".c.re.t");
+            if (!pair_only && !std::isnan(es) && !std::isnan(ew) && !std::isnan(et)) {
+                v.e.s = es;
+                v.e.w = ew;
+                carry_time(v.e, et);
+                v.e.has_t = true;
+            }
+        }
+    }
     outs() {
         for (const auto& nm : terms("zzvm", "hl")) {
             zzvm_term v;
