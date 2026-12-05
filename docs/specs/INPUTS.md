@@ -71,6 +71,17 @@ in PM); zzeg's channel starts from the seed's zzeg.c.high / low (in place of cha
 loads its cumulative pair and VWAP Ema (outs.hpp). zzvx's own carried high / low are not carried yet.
 CRUCIBLE_DAY_RESET=1 skips the carry, for grading the engine's state against 224's .jz only.
 
+Ema carry (every <name>.sum / .wgt / .t of the seed; PM replays of 1204 on its rings cut at 09:15, 09:30:03, 09:30:30, 09:31,
+09:35, 09:45, 10:00, seed = 224's sod/20261204.jz, dumpCp; research/pm_daily/cut_day.sh + cut_ema.py, 300 stocks, all 28 Emas):
+- at load, before any push (09:15 cut): t = t_saved - 14220.0 exactly, sum and wgt verbatim, on 300 / 300 stocks per Ema.
+- the update keeps t = max(t_last, clock) (0x1329d0), so until the session clock passes the loaded t there is no decay: wgt grows
+  by whole pushes on 1.000 of stocks (snapshot Emas 1 / 10 / 20 pushes by 09:30:03 / 09:30:30 / 09:31, none before 09:30;
+  trade Emas zzba, zzbd.*T, zzqj, zztx, zzvm.c.re 8..24 by 09:30:03). Saved t is the clock of the last push (15:01:30..15:02:30
+  for snapshot Emas, ~14:56:40 for trade Emas), so decay starts near 09:35:10 / 09:33:04. zzui.r is not pushed before 09:31.
+- 14220 is PM's trading-day length, 7200 (09:30-11:30) + 7020 (13:00-14:57, before the closing call): .rodata 0x17bd98, read
+  at 0x133bd2 by a bin-grid init 0x133bc0(this, n) (bins = (int)(14220.0 / n)). The rebase maps yesterday's 14:57 onto
+  today's 09:30, so an Ema's clock runs on across days without an overnight gap. The loader's own subtraction site is not read.
+
 ## Start-of-day tables / constants
 | class | input | source path | engine | on 97 |
 |---|---|---|---|---|
