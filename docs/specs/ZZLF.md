@@ -12,10 +12,7 @@ Zeroes [0x110..0x1c0] (vectors 0x128 / 0x138 / 0x148 / 0x158 / 0x178 / 0x188 / 0
 then reads four cfg keys through the getter 0x161de0 (key = the bytes before the pointer it is passed):
 - [0x108] int `lvlId` (default 1); [0x110] double `lt`; [0x118] int `low`; [0x11c] int `high`.
 Then 0xc6eb0 / 0xc4a70 (ptdata load) and [0x100].
-0xf5c00 (called per ZZDS record) switches on [0x118] and on [0x11c] over the codes 5, 10, 20, 50, 95, 98 and loads a
-different double field of the record for each (+0x00, +0x10, +0x18, +0x30, ...): `low` / `high` select which quantile
-field of the ZZDS record is used (nearby key strings bs.q70 / bs.q80). It then reduces the session time with fmod(t, 86400)
-and the 17a980 / 17a988 / 17a990 clock constants and walks a linked list (next at +0x38) of records.
+0xf5c00(level = rsi, rec = rdx, t = xmm0) is the per-level sum of step 4 (below).
 
 ## Slot 7 (one output)
 1. Session gate 0x1336f0(t). Grid cursor DWORD [0x120] advanced along the time grid [0x128..0x130] to t (per-bin ZZDS
@@ -29,15 +26,21 @@ and the 17a980 / 17a988 / 17a990 clock constants and walks a linked list (next a
    Add f5c00(level, rec) to SA = [0x1a8] (f7f62 -> f7f7d), where rec = the 56-byte record (7 doubles) at the current
    time-bin index [0x120] of the ask table [0x140]. No rung weight: the rung only bounds the walk. Bid side the same from
    the best bid with table [0x158] into SB = [0x1b0] (f8058).
-   f5c00(level, rec) walks the level's resting-order list (node: size +0x08, time +0x20, next +0x38) and sums the sizes
-   of orders that pass the age test against `lt` ([0x110], seconds on the session clock) and lie between rec's `low`
-   and `high` quantile fields ([0x118] / [0x11c] pick the field by code 5 / 10 / 20 / 50 / 95 / 98).
+   f5c00(level, rec, t) (0xf5c00..0xf5dd6, field switch to 0xf5f8b):
+   - Bounds. `low` ([0x118]) and `high` ([0x11c]) pick a field of rec by code: 5 -> +0x00, 10 -> +0x08, 20 -> +0x10,
+     50 -> +0x18, 90 -> +0x20, 95 -> +0x28, 98 -> +0x30 (the 7 doubles = per-bin quantiles q5 q10 q20 q50 q90 q95 q98).
+     Any other code -> bound 0.
+   - Session clock: c(x) = fmod(x, 86400) on UTC seconds, then x - 5400 before 12600 (09:30 / 11:30 CST), 7200 from
+     12600 to 18000 (lunch), x - 10800 after 18000 (13:00). Applied to t and to each order's time.
+   - Walk the level's order list (first node [level+0x10], next +0x38; node size +0x08, time +0x20). An order counts when
+     c(time) >= c(t) - lt (placed within the last lt seconds, lt = [0x110]) and low <= size <= high (both inclusive);
+     a bound <= 0 is no bound (the compare is against a zero register).
+   - Return the sum of the counted sizes (0 when none).
 5. out = (SB - SA) / (SB + SA); 0 when non-finite or |x| > DBL_MAX; zeroed before the open.
 Reading: bid-minus-ask imbalance of recently placed, typically sized resting volume within lvlId rungs (rung = k / 10 of
 yesterday's ZZDS scale) of the mid; 'typical' = between two of the ZZDS per-bin order-size quantiles of that side.
 
 ## Open
-1. f5c00 details: the field offset per quantile code, and the direction of the age test (orders younger or older than lt).
-   The f8130 path for levels flagged +0x24.
+1. The f8130 path for levels flagged +0x24. Where slot 7 takes t (passed to f5c00 in xmm0).
 2. How the ctor fills [0x140] / [0x158] (0xc6eb0 / 0xc4a70) from ZZDS, and the grid [0x128..0x130] that moves [0x120].
 3. The ZZDS field behind [0x170].
