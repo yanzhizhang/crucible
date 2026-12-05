@@ -40,6 +40,11 @@ print('\n'.join(map(str, universe_from_state(Path('$J'))[0])))" > $R/sids.txt  #
 echo "sids: $(wc -l < $R/sids.txt)"
 if [ $SRC = live ]; then
   [ -s $R/rings/datayes_shares_buffer ] || flock $LK sh -c "command cp /mnt/huge/datayes_shares /mnt/huge/datayes_shares_buffer /mnt/huge/datayes_shares_order_transaction /mnt/huge/datayes_shares_order_transaction_buffer $R/rings/"
+  # The 2 MiB descriptor holds the ABSOLUTE path of its _buffer (NUL-terminated at 0x10). Copied verbatim it still names
+  # /mnt/huge/..._buffer, and PM maps 97's live ring instead of the copy. Point it at the copy.
+  for d in datayes_shares datayes_shares_order_transaction; do /opt/anaconda3/envs/crucible/bin/python -c "
+import sys; p, b = sys.argv[1], sys.argv[2].encode(); f = open(p, 'r+b'); f.seek(0x10); assert len(b) < 0x70; f.write(b + bytes(0x70 - len(b)))" $R/rings/$d $R/rings/${d}_buffer; done
+  echo "ring descriptors -> $(strings -a $R/rings/datayes_shares | grep -m1 /) | $(strings -a $R/rings/datayes_shares_order_transaction | grep -m1 /)"
 else
   [ -s $R/rings/datayes_shares_buffer ] || flock $LK /opt/anaconda3/envs/crucible/bin/python /work/crucible/research/engine/lake_rings.py --date $D --lake /work/tickaudit_lake --sids $R/sids.txt --index ${INDEX:-399300.SZ,399905.SZ,000300.SH} --out $R/rings > $R/lake_rings.log 2>&1
 fi

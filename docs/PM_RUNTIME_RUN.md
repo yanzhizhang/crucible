@@ -56,6 +56,13 @@ policyserver_bin, signal.json, tradinghour.xml.
   live on every row from the first one.
   - Check: md5(sod/p1_intrading_dcp/<D>.jz) == md5(p1_intrading_dcp/<D-1>.jz).
   - Check: no <D>-named file has an mtime after D 09:15.
+- Ring descriptors. BTE_MD.xml names the 2 MiB descriptor (datayes_shares, datayes_shares_order_transaction); PM opens it,
+  then opens the buffer whose ABSOLUTE path the descriptor holds (NUL-terminated at 0x10). A descriptor copied from
+  /mnt/huge still names /mnt/huge/..._buffer, so PM maps 97's live ring, not the copy (strace of the 1204 replay: the run's
+  descriptor, then /mnt/huge/datayes_shares_buffer and ..._order_transaction_buffer, O_RDONLY, main thread). lake_rings.py
+  writes its own path; dc_day.sh (live mode) rewrites the copied descriptors to the run's buffers. Runs made before that
+  fix with copied rings (1202 exec, 1204 / 1204cp / 1204strip) read /mnt/huge; all ran after that day's close and before
+  the next session, so /mnt/huge held the same day (two 1204 runs bit-identical). Lake-ring runs and captures are unaffected.
 - Inputs that must exist besides the dated ones, else a silent or confusing failure:
   - models/tk5m/<YYYYMM>/lgb/livev1_fit{1,2,3}/model_s{1..4}.txt, all 12 (symlinks are fine). A missing one is
     "[LightGBM] [Fatal] Could not open ...".
