@@ -59,6 +59,9 @@ struct zzsa_pm : family {
             t.e.has_t = true;
         }
     }
+    void dump(std::string& o, const tape&) const {  // PM's dumpCp keys <term>.r.sum / wgt / t
+        for (const auto& t : terms) put_ema(o, t.name + ".r", t.e);
+    }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (terms.empty() || !outs::in_window(lsod) || !(t > 0)) return;
         const double px = tp.snap_px;
