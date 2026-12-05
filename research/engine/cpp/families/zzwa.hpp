@@ -24,7 +24,27 @@ struct zzwa : family {
         // count window made worse.
         bool by_count = false;
         double n = 0;
+        // probe CRUCIBLE_ZZWA_RING tokens (under grade): z = every ring is a zero-filled circular buffer of W slots (the value
+        // W pushes ago, 0 until W pushes were made); z3 = that for f / g / h only; nowarm = no step before the scored window.
+        // PM's first scored row of f / g / h is ~x itself (mean .0013 / .0006 / .27, the engine's ~0), which a zero-filled
+        // ring gives, and PM's i is 0 at the first row and lower in the first half hour (ratio against a 0 -> output 0).
+        static bool tok(const char* k) {
+            static const std::string v = [] { const char* e = std::getenv("CRUCIBLE_ZZWA_RING"); return std::string(e ? e : ""); }();
+            for (std::size_t i = 0; (i = v.find(k, i)) != std::string::npos; i += 1) {
+                const std::size_t j = i + std::string(k).size();
+                if ((i == 0 || v[i - 1] == ',') && (j == v.size() || v[j] == ',')) return true;
+            }
+            return false;
+        }
         double push(double t, double x) {
+            if (tok("z") || (by_count && tok("z3"))) {
+                const std::size_t cap = static_cast<std::size_t>(w);
+                q.emplace_back(0.0, x);
+                if (q.size() <= cap) return 0.0;
+                const double old = q.front().second;
+                q.pop_front();
+                return old;
+            }
             if (by_count) t = n++;
             while (!q.empty() && q.front().first + w <= t) q.pop_front();  // 0x142780 (relay asm read): evict t_k + W <= t,
             q.emplace_back(t, x);                                            // push, return the OLDEST kept value
@@ -70,7 +90,7 @@ struct zzwa : family {
         sq = tp.lv_cum_q();
         // PM's lag rings already hold values at the first scored row (its f..k are non-zero there on every stock; with an
         // empty ring x - oldest = 0): the slot-7 step also runs on the snapshots before the scored window
-        if (!(t > 0)) {
+        if (!(t > 0) && !lag::tok("nowarm")) {
             double tmp[11];
             step(tmp, tp, t);
         }
