@@ -54,9 +54,14 @@ So the day-key list (the job's clearing rule) is: zzqj.v, zzqj.tpv, zzvm.c.v, zz
 zzvx.high, zzvx.low, zzxu.high, zzxu.low, zzmh.hm, zzeg.c.high, zzeg.c.low. drSum and c5 are open.
 1204 alpha vs 224's sig alpha (PIPELINE S10): zeroed-seed replay exact 0, corr .868 (09:30-10:00 .63); carry replay
 exact 0, corr .885 (.72). Clearing the day keys does not explain the sig alpha.
-A live morning run loads that .jz with this binary and does not clear: live day D carries D-1's day totals (D-1 only, as the job
-wrote them), exactly as a replay seeded with the same .jz does. The clearing happens only inside the upstream job. The engine default is the binary's carry; CRUCIBLE_DAY_RESET=1 clears. Engine-vs-replay state
-compares exclude these keys.
+1202 live (224 sig/20261201, stale cfg date, PIPELINE S3) vs the shifted-mirror lake replay seeded with 224's end-of-1130
+(/work/pmrun/20261202/exec_lake): carry exact 0, corr .683 (09:30-10:00 .31); the same run with the 14 day keys zeroed
+(dc/20261202zero) exact 0, corr .673 (.27), lower in every half hour; zeroed vs carry corr .981. On both live days 97 can
+replay (1202, 1204) the zeroed seed is further from live than the carry seed, and both are far off, so another input
+dominates the gap. No 15:10 live day with a matching seed is left (224 sig/20261130 is now 1175 B; seeds start at 1125).
+A live morning run loads that .jz with this binary, which has no start-of-day reset, so by the code live day D carries D-1's
+day totals as a replay seeded with the same .jz does; no live alpha on 97 confirms or refutes it. The clearing seen in 224's
+.jz happens inside the upstream job. Engine-vs-replay state compares exclude these keys.
 
 ## Start-of-day tables / constants
 | class | input | source path | engine | on 97 |
