@@ -24,6 +24,7 @@ struct zzwa : family {
         // count window made worse.
         bool by_count = false;
         double n = 0;
+        bool spanned = false;
         // probe CRUCIBLE_ZZWA_RING tokens (under grade): z = every ring is a zero-filled circular buffer of W slots (the value
         // W pushes ago, 0 until W pushes were made); z3 = that for f / g / h only; nowarm = no step before the scored window.
         // PM's first scored row of f / g / h is ~x itself (mean .0013 / .0006 / .27, the engine's ~0), which a zero-filled
@@ -38,7 +39,7 @@ struct zzwa : family {
         }
         double push(double t, double x) {
             if (tok("z") || (by_count && tok("z3"))) {
-                const std::size_t cap = static_cast<std::size_t>(w);
+                const std::size_t cap = static_cast<std::size_t>(w) - (tok("c9") ? 1 : 0);  // c9: the value W - 1 pushes ago
                 q.emplace_back(0.0, x);
                 if (q.size() <= cap) return 0.0;
                 const double old = q.front().second;
@@ -46,6 +47,13 @@ struct zzwa : family {
                 return old;
             }
             if (by_count) t = n++;
+            if (!by_count && tok("zt")) {  // zt: a time window that returns 0 until it has spanned W seconds once
+                bool ev = spanned;
+                while (!q.empty() && q.front().first + w <= t) q.pop_front(), ev = true;
+                spanned = ev;
+                q.emplace_back(t, x);
+                return spanned ? q.front().second : 0.0;
+            }
             while (!q.empty() && q.front().first + w <= t) q.pop_front();  // 0x142780 (relay asm read): evict t_k + W <= t,
             q.emplace_back(t, x);                                            // push, return the OLDEST kept value
             return q.front().second;
