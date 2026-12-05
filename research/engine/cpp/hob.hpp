@@ -244,6 +244,118 @@ struct hob {
         last = px;
     }
 
+    // ---- PM's own book rule (misc::ob, order entry 0x887a0 / trade entry 0x88020, first read): CRUCIBLE_BOOK=pm, under grade.
+    // No cage. An arriving order that crosses the opposite best is matched AT ORDER TIME against the opposite book (best level
+    // first, queue order); both numbers get h2[no] += matched ("pre-matched"), the remainder rests. A trade record first drains
+    // h2[no] and only what is left of it reduces the order. A trade for an unknown number with no h2 entry is dropped
+    // (CRUCIBLE_BOOK=pmdebt: remembered and netted when the order arrives, PM's out-of-order path).
+    static int pm_mode() {
+        static const int v = [] {
+            const char* e = std::getenv("CRUCIBLE_BOOK");
+            return !e ? 0 : std::string(e) == "pm" ? 1 : std::string(e) == "pmdebt" ? 2 : 0;
+        }();
+        return v;
+    }
+    std::unordered_map<std::int64_t, double> h2;  // order number -> qty matched at order time, not yet confirmed by trades
+    void pm_add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s) {
+        ++n_orders;
+        if (no <= 0 || qty <= 0) return;
+        if (orders.count(no)) return;
+        order o;
+        o.no = no;
+        o.qty = o.rem = qty;
+        o.buy = buy;
+        o.t = t;
+        o.s = s;
+        o.floating = type == market;
+        o.px = type == best_own ? best(buy ? bid : ask) : (o.floating ? 0 : ticks(px_yuan));
+        if (auto g = gone.find(no); g != gone.end()) {
+            gone.erase(g);
+            return;
+        }
+        if (auto d = debt.find(no); d != debt.end()) {
+            o.rem -= d->second;
+            if (o.floating && o.rem > 0) o.px = last;
+            debt.erase(d);
+            if (o.rem <= 1e-9) return;
+        }
+        if (o.px > 0) {  // the cross: opposite best level first, its orders in queue order
+            for (;;) {
+                if (o.rem <= 1e-9) break;
+                const std::int64_t ob = best(buy ? ask : bid);
+                if (ob <= 0 || (buy ? o.px < ob : o.px > ob)) break;
+                std::int64_t rno = 0;
+                if (buy) {
+                    for (std::int64_t x : asks.begin()->second.q)
+                        if (auto it = orders.find(x); it != orders.end() && it->second.in_book) { rno = x; break; }
+                } else {
+                    for (std::int64_t x : bids.begin()->second.q)
+                        if (auto it = orders.find(x); it != orders.end() && it->second.in_book) { rno = x; break; }
+                }
+                if (rno == 0) {  // a level with no live order: drop it and go on
+                    if (buy) asks.erase(asks.begin());
+                    else bids.erase(bids.begin());
+                    continue;
+                }
+                auto rit = orders.find(rno);
+                order& r = rit->second;
+                const double m = std::min(o.rem, r.rem);
+                h2[rno] += m;
+                h2[no] += m;
+                r.rem -= m;
+                o.rem -= m;
+                reduce(r, m, r.rem <= 1e-9);
+                if (r.rem <= 1e-9) orders.erase(rit);
+            }
+            if (o.rem <= 1e-9) return;
+        }
+        auto& slot = orders.emplace(no, o).first->second;
+        if (slot.px > 0) {
+            enter(slot);
+            aos(1, slot.rem);
+        }
+    }
+    void pm_fill(std::int64_t no, std::int64_t px, double qty) {
+        if (no <= 0) return;
+        auto it = orders.find(no);
+        auto h = h2.find(no);
+        if (it == orders.end()) {
+            if (h != h2.end()) {
+                h->second -= qty;
+                if (h->second <= 1e-9) h2.erase(h);
+            } else if (pm_mode() == 2) {
+                debt[no] += qty;
+                ++n_debt;
+            }
+            return;
+        }
+        if (it->second.floating) {  // market orders: the engine's rule until PM's type-1 path is read
+            fill(no, px, qty);
+            return;
+        }
+        if (h != h2.end()) {
+            if (qty < h->second) {
+                h->second -= qty;
+                return;
+            }
+            qty -= h->second;
+            h2.erase(h);
+        }
+        order& o = it->second;
+        const double q = std::min(qty, o.rem);
+        if (o.in_book && q > 0) aos(2, o.rem);
+        o.rem -= q;
+        if (o.in_book) reduce(o, q, o.rem <= 1e-9);
+        if (o.rem <= 1e-9) orders.erase(it);
+    }
+    void pm_trade(std::int64_t buy_no, std::int64_t sell_no, double px_yuan, double qty) {
+        ++n_fills;
+        const std::int64_t px = ticks(px_yuan);
+        pm_fill(buy_no, px, qty);
+        pm_fill(sell_no, px, qty);
+        last = px;
+    }
+
     // Held orders enter (in arrival order) once the cage reference has moved enough.
     void promote() {
         if (held_buy.empty() && held_sell.empty()) return;
