@@ -2,8 +2,8 @@
 
 Status: spec complete in the code read; the rest / match reading of the AOS lists is not proven (see Open). Last grade
 stated: M (139e0bc): zzuc.c / d / f exact share .0006 / .0005 / .0006, taken before the AOS rest / match model.
-Engine: hob::aos_s / aos_n fed from add (rest) and fill (resting side, qty before the fill), gated to the AOS window.
-Probe: CRUCIBLE_AOS_B=cancel feeds b from cancels instead.
+Engine: hob::aos_s / aos_n fed by the book's order-time cross (hob.hpp): [1] the remainder that comes to rest, [2] each resting
+order the cross consumes (its size before the match), gated to the AOS window.
 
 Source: slot 5 0x1185d0..0x1189a8, slot 7 0x1189b0, ctor 0x11eac9..0x11f2d0 (0x11eb32, 0x11f1c0..0x11f2d0);
 AOS vtable 0x1b1970, update 0x7e210; hob impl 0x88fe4..0x894ae.
