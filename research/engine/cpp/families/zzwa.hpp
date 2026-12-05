@@ -19,11 +19,12 @@ struct zzwa : family {
     struct lag {  // 0x142780
         double w;
         std::deque<std::pair<double, double>> q;  // (t, x)
-        // probe CRUCIBLE_ZZWA_RING=count: W counts pushes, not seconds (PM's f / g / h have the lag-1 memory of a ~30 s window,
-        // i.e. 10 snapshots, where a 10 s window gives the engine's)
+        // by_count: W counts pushes, not seconds. On for the three W = 10 rings (f / g / h): PM's columns have the lag-1 memory of
+        // 10 snapshots (~30 s); 1204 pearson .54 / .60 / .63 -> .68 / .86 / .92. Off for i / j / k (300 / 60 / 60 s), which a
+        // count window made worse.
+        bool by_count = false;
         double n = 0;
         double push(double t, double x) {
-            static const bool by_count = [] { const char* e = std::getenv("CRUCIBLE_ZZWA_RING"); return e && std::string(e) == "count"; }();
             if (by_count) t = n++;
             while (!q.empty() && q.front().first + w <= t) q.pop_front();  // 0x142780 (relay asm read): evict t_k + W <= t,
             q.emplace_back(t, x);                                            // push, return the OLDEST kept value
@@ -35,7 +36,7 @@ struct zzwa : family {
     const day_table* t2 = nullptr;
     int f_aq = -1, f_bq = -1, f_bn = -1, f_an = -1, f_n = -1;
     double ta = 0, tq = 0, sa = 0, sq = 0, p = 0;  // [0x120] [0x128] [0x130] [0x138] [0x148]
-    mutable lag rf{10, {}}, rg{10, {}}, rh{10, {}}, ri{300, {}}, rj{60, {}}, rk{60, {}};
+    mutable lag rf{10, {}, true}, rg{10, {}, true}, rh{10, {}, true}, ri{300, {}}, rj{60, {}}, rk{60, {}};
     zzwa() {
         t1 = find_table("ZZWA");
         t2 = find_table("ZZMS");
