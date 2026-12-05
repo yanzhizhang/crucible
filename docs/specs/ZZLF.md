@@ -10,8 +10,12 @@ Book = misc::ob full-depth price book ([this+0xf8] -> impl).
 ## Ctor (0xfbfcb..)
 Zeroes [0x110..0x1c0] (vectors 0x128 / 0x138 / 0x148 / 0x158 / 0x178 / 0x188 / 0x198 / 0x1a8, byte 0x1c0) and sets DWORD [0x108] = 1,
 then reads four cfg keys through the getter 0x161de0 (key = the bytes before the pointer it is passed):
-- [0x108] int `lvlId` (default 1); [0x110] double `lt`; [0x118] int `low`; [0x11c] int `high`.
-Then 0xc6eb0 / 0xc4a70 (ptdata load) and [0x100].
+- [0x108] int `lvlId` (default 1); [0x110] double `lt`; [0x118] int `low`; [0x11c] int `high` (key strings at 17c3f0 / 17b43b /
+  17b436, read by the getter in vtable slots +0x20 / +0x28 of the cfg object).
+- string `name` (default "", getter slot +0x18, key at 18008b): formatted with "{}" (179a8c) by 0xc6eb0 into the ptdata name,
+  loaded by 0x15b400(name, 1), and passed to 0xc4a70(this, ptdata). 0xc4a70 is the shared Term helper: it copies the
+  ptdata's field list (32-byte entries) into [this+0x28..0x30] and sizes the pointer vector [this+0x40..0x50] to it, zeroed.
+The ctor writes nothing else into [0x120..0x170] beyond the zeroing above.
 0xf5c00(level = rsi, rec = rdx, t = xmm0) is the per-level sum of step 4 (below).
 
 ## Slot 7 (one output)
@@ -42,5 +46,6 @@ yesterday's ZZDS scale) of the mid; 'typical' = between two of the ZZDS per-bin 
 
 ## Open
 1. The f8130 path for levels flagged +0x24. Where slot 7 takes t (passed to f5c00 in xmm0).
-2. How the ctor fills [0x140] / [0x158] (0xc6eb0 / 0xc4a70) from ZZDS, and the grid [0x128..0x130] that moves [0x120].
+2. Who fills the per-bin tables [0x140] / [0x158] and the grid [0x128..0x130]: not the ctor and not slot 7 (no stores to
+   them in either); the ptdata pointers in [this+0x40] (set by the shared loader) are the remaining candidate.
 3. The ZZDS field behind [0x170].
