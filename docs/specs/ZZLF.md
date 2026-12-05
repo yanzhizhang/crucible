@@ -18,22 +18,26 @@ field of the ZZDS record is used (nearby key strings bs.q70 / bs.q80). It then r
 and the 17a980 / 17a988 / 17a990 clock constants and walks a linked list (next at +0x38) of records.
 
 ## Slot 7 (one output)
-1. Session gate 0x1336f0(t). Grid cursor DWORD [0x120] advanced along the time grid [0x128..0x130] to t (per-bin weight
-   tables [0x140] / [0x158] at that index).
+1. Session gate 0x1336f0(t). Grid cursor DWORD [0x120] advanced along the time grid [0x128..0x130] to t (per-bin ZZDS
+   quantile tables [0x140] / [0x158], 56-byte records, at that index).
 2. s = [0x170] (ZZDS daily scale; must be > 0 and finite, else out = 0). m = mid from 0x1337e0(book).
-3. Price ladder around m (vectorised; constants 17ca00 = (10, 10), 17ca10, 17ca20 = (5, 6), 17ca30 = (7, 8),
-   17c9f0 = (1, 2)): rungs r_k = m +- k * s * c_k / 10 for k in 1..8, stored in two ascending vectors
+3. Price ladder around m (vectorised; constants 17c9f0..17ca30 = 1, 2, ..., 8 and 17ca00 = (10, 10)): rungs
+   r_k = m +- k * s / 10 for k in 1..8, stored in two ascending vectors
    [0x178..] (ask side, above m) and [0x190..] (bid side, below m).
-4. Walk the ask map from the best price. For each level, find its rung index j (first r_j > price, upper bound) and add
-   level qty * w[j] (weight table [0x140] at the current bin, via 0xf5c00) into SA = [0x1a8]. Same for the bid map into
-   SB = [0x1b0] with table [0x158].
+4. Walk the ask map from the best price (Rb-tree order; a level whose byte +0x24 == 1 takes the path at f8130). For each
+   level: j = first rung index with rung[j] > price + eps (176b00); stop when j >= lvlId ([0x108]) or the rungs end.
+   Add f5c00(level, rec) to SA = [0x1a8] (f7f62 -> f7f7d), where rec = the 56-byte record (7 doubles) at the current
+   time-bin index [0x120] of the ask table [0x140]. No rung weight: the rung only bounds the walk. Bid side the same from
+   the best bid with table [0x158] into SB = [0x1b0] (f8058).
+   f5c00(level, rec) walks the level's resting-order list (node: size +0x08, time +0x20, next +0x38) and sums the sizes
+   of orders that pass the age test against `lt` ([0x110], seconds on the session clock) and lie between rec's `low`
+   and `high` quantile fields ([0x118] / [0x11c] pick the field by code 5 / 10 / 20 / 50 / 95 / 98).
 5. out = (SB - SA) / (SB + SA); 0 when non-finite or |x| > DBL_MAX; zeroed before the open.
-Reading: distance-weighted depth imbalance. Weights are given per rung (price distance in units of yesterday's daily
-scale) and per intraday bin.
+Reading: bid-minus-ask imbalance of recently placed, typically sized resting volume within lvlId rungs (rung = k / 10 of
+yesterday's ZZDS scale) of the mid; 'typical' = between two of the ZZDS per-bin order-size quantiles of that side.
 
 ## Open
-1. Rung multipliers are read: 17c9f0..17ca30 hold 1, 2, ..., 8 and 17ca00 = (10, 10), so rung k sits k * s / 10 from the mid
-   (k = 1..8).
-2. 0xf5c00's full body (which field per code, the time test, what it returns into the tables [0x140] / [0x158]); the
-   roles of `lvlId` and `lt`.
+1. f5c00 details: the field offset per quantile code, and the direction of the age test (orders younger or older than lt).
+   The f8130 path for levels flagged +0x24.
+2. How the ctor fills [0x140] / [0x158] (0xc6eb0 / 0xc4a70) from ZZDS, and the grid [0x128..0x130] that moves [0x120].
 3. The ZZDS field behind [0x170].
