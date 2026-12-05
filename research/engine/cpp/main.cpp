@@ -789,6 +789,7 @@ int main(int argc, char** argv) {
     });
     std::atomic<std::size_t> next{0};
     const bool day_reset = std::getenv("CRUCIBLE_DAY_RESET") && *std::getenv("CRUCIBLE_DAY_RESET") == '1';  // only for grading against 224's .jz
+    std::atomic<std::size_t> n_rule_seeded{0}, n_rule_stocks{0};  // rule Emas loaded from seed.bin (logged once at the end)
     auto work = [&] {
         for (std::size_t q; (q = next.fetch_add(1)) < ranges.size();) {
             const std::size_t r = order[q];
@@ -848,7 +849,9 @@ int main(int argc, char** argv) {
                     st.emas[i].w = w;
                     st.emas[i].t = t - 14220.0;
                     st.emas[i].has_t = true;
+                    ++n_rule_seeded;
                 }
+            ++n_rule_stocks;
             double cnt[4] = {0, 0, 0, 0};
             const std::vector<double>* sodv = nullptr;
             if (auto s = sod.find(ev[ranges[r].first].sid); s != sod.end()) sodv = &s->second;
@@ -951,6 +954,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < threads; ++i) pool.emplace_back(work);
     work();
     for (auto& t : pool) t.join();
+    std::fprintf(stderr, "rule Emas seeded: %zu over %zu stocks (%zu rules, %zu seed keys)\n", n_rule_seeded.load(), n_rule_stocks.load(), rules.size(), seed_keys().size());
     if (g_prof) {  // summed over threads: CPU seconds, not wall
         std::printf("profile: stocks %.2fs cpu, of which scored rows %.2fs, events %.2fs\n", prof_tot.all_ns * 1e-9,
                     prof_tot.row_ns * 1e-9, (prof_tot.all_ns - prof_tot.row_ns) * 1e-9);
