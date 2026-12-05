@@ -784,6 +784,7 @@ int main(int argc, char** argv) {
         return ranges[x].second - ranges[x].first > ranges[y].second - ranges[y].first;
     });
     std::atomic<std::size_t> next{0};
+    const bool day_reset = std::getenv("CRUCIBLE_DAY_RESET") && *std::getenv("CRUCIBLE_DAY_RESET") == '1';  // only for grading against 224's .jz
     auto work = [&] {
         for (std::size_t q; (q = next.fetch_add(1)) < ranges.size();) {
             const std::size_t r = order[q];
@@ -803,6 +804,16 @@ int main(int argc, char** argv) {
                 std::get<zzsa_pm>(st.fams).seed(row);
                 std::get<zzeg_pm>(st.fams).seed(row);
                 std::get<zzfb_pm>(st.fams).seed(row);
+                if (!day_reset) {  // PM has no start-of-day reset: the seed's day totals carry into today (docs/specs/INPUTS.md)
+                    const auto pos = [&](const char* k) { const double x = seed_of(row, k); return x > 0 ? x : qnan; };
+                    if (const double v = pos("zzvm.c.v"); v > 0) st.vol = v;
+                    if (const double v = pos("zzvm.c.tpv"); v > 0) st.amt = v;
+                    if (const double v = pos("zzqj.v"); v > 0) st.vol_all = st.vol_o = st.vol_loc = v;
+                    if (const double v = pos("zzqj.tpv"); v > 0) st.amt_all = st.amt_o = st.amt_loc = v;
+                    st.high = pos("zzvx.high");
+                    st.low = pos("zzvx.low");
+                    st.hm = pos("zzmh.hm");
+                }
             }
             if (auto c = chan.find(ev[ranges[r].first].sid); c != chan.end()) {
                 st.ch_h = c->second.high;
