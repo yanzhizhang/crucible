@@ -37,8 +37,10 @@ def main() -> None:
     dumps = [("seed", seed)] + [(c, load(base / c / "dump_end.jz")) for c in cuts]
     s0 = next(iter(seed.values()))
     emas = sorted(k[:-2] for k in s0 if k.endswith(".t") and k[:-2] + ".wgt" in s0 and k[:-2] + ".sum" in s0)
-    sids = sorted(set.intersection(*(set(d) for _, d in dumps)))
-    print(f"cuts {cuts} | stocks in all dumps {len(sids)} | Emas {len(emas)}")
+    sf = [base / c / "rings" / "sentinel_sids.txt" for c in cuts]
+    drop = {int(x) for f in sf if f.exists() for x in f.read_text().split()}
+    sids = sorted(s for s in set.intersection(*(set(d) for _, d in dumps)) if int(s) not in drop)
+    print(f"cuts {cuts} | stocks in all dumps {len(sids)} (sentinel stocks dropped: {len(drop)}) | Emas {len(emas)}")
 
     def col(d: dict, k: str) -> np.ndarray:
         return np.array([d[s].get(k, np.nan) if isinstance(d[s].get(k), (int, float)) else np.nan for s in sids], float)

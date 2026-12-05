@@ -5,8 +5,9 @@ receive time is <= the cut, so PM's replay ends there and its dumpCp state is th
 
 PM's replay only ends (and only then writes its dumpCp state) when the data clock passes the session end: at the end of a
 bare prefix it spins on the ring, and a signal kills it without a dump. With a sids file (the run's universe) each ring
-gets one SENTINEL after the prefix: the day's last record of an instrument outside the universe, so PM's clock jumps to
-the close without pushing any universe stock. Time-driven work between the cut and the close still runs.
+gets one SENTINEL after the prefix: the day's last record of ONE universe stock (records of instruments outside the
+universe are filtered before PM's clock: a non-universe sentinel leaves the replay spinning). That stock's state is pushed
+once at the close: its sid goes to <out>/sentinel_sids.txt and readers drop it. Time-driven work up to the close still runs.
 
 Ring layout as research/engine/lake_rings.py writes it (the real rings share it): 128-byte header (total, mask, each,
 type @0..0x18, tail = record count @64) + 2^k slots; descriptor (2 MiB, no _buffer suffix) = u64 176, 1, the _buffer's
@@ -47,7 +48,7 @@ def rec_sid(slots: np.ndarray, md: bool) -> np.ndarray:
     return np.array([int(x) if x.isdigit() else -1 for x in iid], np.int64)
 
 
-def cut_one(src: Path, out: Path, name: str, t: int, univ: set[int] | None) -> tuple[int, int, str]:
+def cut_one(src: Path, out: Path, name: str, t: int, univ: set[int] | None, want: int = -1) -> tuple[int, int, str, int]:
     raw = np.memmap(src / f"{name}_buffer", dtype=np.uint8, mode="r")
     total, mask, each, type_id = struct.unpack("<4Q", bytes(raw[:32]))
     n = int(raw[64:72].view("<u8")[0])
@@ -56,14 +57,15 @@ def cut_one(src: Path, out: Path, name: str, t: int, univ: set[int] | None) -> t
     ts = recv_ns(slots, each == 568)
     past = np.flatnonzero(ts > t)
     k = int(past[0]) if len(past) else n
-    sent = ""
+    sent, ssid = "", -1
     if univ is not None and len(past):
         tail = slots[max(k, n - 200_000) :]
         sid = rec_sid(tail, each == 568)
-        ok = np.flatnonzero(~np.isin(sid, list(univ)) & (ts[max(k, n - 200_000) :] > t))
+        ok = np.flatnonzero((sid == want if want >= 0 else np.isin(sid, list(univ))) & (ts[max(k, n - 200_000) :] > t))
         assert len(ok), name
         j = max(k, n - 200_000) + int(ok[-1])
-        sent = f"sentinel = record {j} sid {int(rec_sid(slots[j : j + 1], each == 568)[0])}"
+        ssid = int(rec_sid(slots[j : j + 1], each == 568)[0])
+        sent = f"sentinel = record {j} sid {ssid}"
     m = k + (1 if sent else 0)
     cap = 1 << max(1, int(np.ceil(np.log2(max(m, 2)))))
     tot = 128 + cap * each
@@ -86,7 +88,7 @@ def cut_one(src: Path, out: Path, name: str, t: int, univ: set[int] | None) -> t
     last = int(ts[k - 1]) if k else 0
     if sent:
         sent += " at " + datetime.fromtimestamp(int(ts[j]) / 1e9, ZoneInfo("Asia/Shanghai")).strftime("%H:%M:%S")
-    return k, last, sent
+    return k, last, sent, ssid
 
 
 def main() -> None:
@@ -94,8 +96,11 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     t = cut_ns(day, hms)
     univ = {int(x) for x in Path(sys.argv[5]).read_text().split()} if len(sys.argv) > 5 else None
+    ssid = -1
     for name in ("datayes_shares", "datayes_shares_order_transaction"):
-        k, last, sent = cut_one(src, out, name, t, univ)
+        k, last, sent, ssid = cut_one(src, out, name, t, univ, ssid)
+        if univ is not None:
+            (out / "sentinel_sids.txt").write_text(f"{ssid}\n")
         lt = datetime.fromtimestamp(last / 1e9, ZoneInfo("Asia/Shanghai")).strftime("%H:%M:%S.%f") if k else "-"
         print(f"{name}: {k} records, last receive {lt} (cut {hms}) {sent}")
 
