@@ -86,7 +86,9 @@ struct zzgh_t : family {
                 code = 0;
                 for (double e : gh_edges) code += e <= x;  // searchsorted right: a value on an edge goes up
             }
-            put(o, std::string(name) + ".c." + std::to_string(k), static_cast<double>(code));
+            // a bin the day has not reached keeps yesterday's value in PM's dump (cut dumps: PM == seed there on every stock)
+            const double v = (k > last_k && static_cast<std::size_t>(k) < tab.size()) ? tab[static_cast<std::size_t>(k)] : static_cast<double>(code);
+            put(o, std::string(name) + ".c." + std::to_string(k), v);
         }
     }
 };
