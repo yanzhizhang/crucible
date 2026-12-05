@@ -18,6 +18,13 @@ When a fact changes, edit the sentence that states it; do not append a dated not
 | specs/LOGIC_CONFIG.md | PM's cfg structure |
 | RUN_S.md | PM's execution plugin runS, reconstructed (the production rewrite lives in sht-demo) |
 
+## Grading tools (97, research/pm_daily/)
+| tool | what it prints |
+|---|---|
+| grade_loop.sh | `grade_loop.sh <tag> [days]`: engine at the installed tree on each day, graded against PM's capture (exact / pearson / spearman per column, alpha, state per term) |
+| static_match.py | per column: share of stocks constant / stepped (60 / 300 / 900 / 1800 s) / varying, PM vs engine |
+| fingerprint.py | `--pm <capture>.pm.parquet --matrix <matrix> --date D --cols 'globs' [--family]`: one block per column, lines `pm` / `en` side by side, aggregates only: value shape (quantiles, zero / negative share, bounds, grid, small-rational test for count ratios), cadence (change share per row, given a trade / only orders or cancels / no event in the interval), memory (acf at 1 / 10 / 100 rows and the implied half-life), time of day (half-hour mean / sd, first row, jump at 13:00), scale (slopes of log median abs value on log price / spread / day volume / order size), event response (t-values of the row change on buy / sell trades, bid / ask adds and cancels, up / down ticks), family Spearman |
+
 ## Other crucible components
 | file | what it holds |
 |---|---|
