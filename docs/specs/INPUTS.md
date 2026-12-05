@@ -67,7 +67,8 @@ day totals as a replay seeded with the same .jz does; no live alpha on 97 confir
 .jz happens inside the upstream job. The engine carries the same way (main.cpp, at seeding): volume / amount start from the
 seed's zzvm.c.v / tpv (zzqj.v / tpv for the zzqj variants), the session high from zzmh.hm; zzpk and zzxu load their own
 high / low / open in their families. The shared trade high / low stay today-only (zzba's range reads them and is today's
-in PM); zzvx's own carried high / low and zzeg.c.high / low are not carried yet.
+in PM); zzeg's channel starts from the seed's zzeg.c.high / low (in place of chan.bin when the seed has them); zzvm's term
+loads its cumulative pair and VWAP Ema (outs.hpp). zzvx's own carried high / low are not carried yet.
 CRUCIBLE_DAY_RESET=1 skips the carry, for grading the engine's state against 224's .jz only.
 
 ## Start-of-day tables / constants

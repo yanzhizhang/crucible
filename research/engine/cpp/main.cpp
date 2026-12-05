@@ -818,6 +818,12 @@ int main(int argc, char** argv) {
                 st.ch_h = c->second.high;
                 st.ch_l = c->second.low;
             }
+            if (!day_reset) {  // PM's zzeg channel is a running max / min that starts from the seed (dump == max(seed, today) on 1.000 of stocks)
+                const auto sd = seeds.find(st.sid);
+                const std::vector<double>* row = sd == seeds.end() ? nullptr : &sd->second;
+                if (const double h = seed_of(row, "zzeg.c.high"); h > 0) st.ch_h = h;
+                if (const double l = seed_of(row, "zzeg.c.low"); l > 0) st.ch_l = l;
+            }
             if (auto b = bandseed.find(ev[ranges[r].first].sid); b != bandseed.end()) {
                 st.band_seed[0] = b->second.upper;
                 st.band_seed[1] = b->second.lower;
