@@ -254,13 +254,14 @@ struct hob {
     static int pm_mode() {
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK");
-            return !e ? 1 : std::string(e) == "old" ? 0 : std::string(e) == "pmall" ? 3 : 1;  // default = PM's rule; old = the exchange-faithful book; pmall = cross in every phase
+            return !e ? 1 : std::string(e) == "old" ? 0 : std::string(e) == "pmall" ? 3 : std::string(e) == "pmcont" ? 4 : std::string(e) == "pmloc" ? 5 : 1;  // default = PM's rule; old = the exchange-faithful book; pmall = cross in every phase
         }();
         return v;
     }
     std::unordered_map<std::int64_t, double> h2;  // order number -> qty matched at order time, not yet confirmed by trades
-    // cross_now = continuous trading: in the call auctions and the 09:25-09:30 pause an order only rests (the exchange pairs
-    // orders differently there, and its trades then reduce both orders with nothing pre-matched)
+    // cross_now = PM's one gate (slot 3 0x898e0 sets it per record, 0x887a0 tests it before the cross): time of day of rec+0x20
+    // (the exchange stamp) >= 09:30:00; before that an order only rests. No lunch / 14:57 gate. Probes: pmcont = continuous
+    // trading only (the first form graded), pmloc = the same test on the local receive time.
     void pm_add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cross_now) {
         ++n_orders;
         if (no <= 0 || qty <= 0) return;
