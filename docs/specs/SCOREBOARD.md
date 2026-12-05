@@ -18,14 +18,17 @@ in git; this file holds the current state only.
   of the session's model (research/pm_capture/alpha_cmp.py).
 
 ## Totals
-| day | exact >= .999 | mean exact | pearson >= .999 | pearson nan |
-|---|---|---|---|---|
-| 1202 | 50 | .511 | 92 | 15 |
-| 1203 | 47 | .518 | 95 | 14 |
-| 1204 | 53 | .513 | 93 | 14 |
-1204 is the reference day below (engine = feat/pm-repro 24710cf on 97, grade_loop tag wkN; rings = the day-chain copy, capture
+Per day, count of the 209 model columns (PM capture vs engine, grade_loop):
+| day | pearson >= .999 | >= .99 | >= .9 | < .9 | negative | NaN | spearman >= .999 | exact >= .999 | exact >= .99 | exact >= .9 | mean exact |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1202 | 100 | 126 | 145 | 52 | 7 | 12 | 106 | 53 | 59 | 88 | .599 |
+| 1203 | 104 | 134 | 151 | 47 | 6 | 11 | 107 | 49 | 62 | 94 | .606 |
+| 1204 | 102 | 131 | 147 | 51 | 5 | 11 | 110 | 55 | 61 | 89 | .600 |
+Alpha on 1204 (alpha_cmp, the engine's matrix through PM's tk5m 202612 models vs PM's captured alpha): pearson .8855;
+by session s1 .726, s2 .757, s3 .907, s4 .936.
+1204 is the reference day below (engine = feat/pm-repro afa1dc4 on 97, grade_loop tag wkU; rings = the day-chain copy, capture
 cap4). Per-column tables: research/pm_daily/scoreboard.py (dump on 97, md here).
-Exact >= .999 on 1204 (53): zzab zzab2 zzav zzav2 zzbt.a zzbt.b zzbt2.a zzef zzef2 zzel.a zzel.b zzeu zzeu2 zzfb.b zzfb2.a zzfe zzfe2 zzht zzhx.d zzja zzko zzmh zzop.i zzop.j zzpe.a zzpe.b zzpe.c zzpe.d zzpe.e zzpk zzpp.a zzpp.b zzpp.e zzsa.a zzsa.b zzsa2.a zzsa2.b zzup zzvm zzvm2 zzxo zzxu.a zzxu.b zzzl.d zzzl.f zzzl2.b zzzl2.c zzzl2.d zzzl2.e zzzl2.f zzzl2.g zzzl2.i zzzs.a
+Exact >= .999 on 1204 (55): zzab zzab2 zzav zzav2 zzbt.a zzbt.b zzbt2.a zzef zzef2 zzel.a zzel.b zzeu zzeu2 zzfb.b zzfb2.a zzfe zzfe2 zzhj zzht zzhx.d zzja zzko zzmh zzop.i zzop.j zzpe.a zzpe.b zzpe.c zzpe.d zzpe.e zzpk zzpp.a zzpp.b zzpp.e zzrg zzsa.a zzsa.b zzsa2.a zzsa2.b zzup zzvm zzvm2 zzxo zzxu.a zzxu.b zzzl.d zzzl.f zzzl2.b zzzl2.c zzzl2.d zzzl2.e zzzl2.f zzzl2.g zzzl2.i zzzs.a
 
 ## State grade (engine day-end state vs PM's end-of-D .jz)
 Engine seeded with sod/<D>.jz, same rings; its day-end state vs p1_intrading_dcp/<D>.jz (= sod/<D+1>.jz), research/engine/eng_vs_jz.py.
