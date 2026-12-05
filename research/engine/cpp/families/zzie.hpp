@@ -78,14 +78,13 @@ struct zzie : family {
         auto dv = [](double a, double b) { return b == 0 ? 0.0 : a / b; };
         xc_out[0] = cb - cs;
         // output order from the fingerprint of PM's columns (1204): PM's b has the quantiles, memory and event response of
-        // (qb - qs) / F1 to four digits; PM's c is a bounded qty ratio (not small counts); PM's d is the net qty over a
-        // day-size quantity (slope -.89 on log day volume): the free float here, a guess under grade
+        // (qb - qs) / F1 to four digits; PM's c is a bounded qty ratio (not small counts); PM's d = b / F2 up to one
+        // universal constant: (PM d / PM b) x F2 has a cross-stock sd of log of .05 and a within-day cv of .02
         xc_out[1] = dv(qb - qs, f1);
         xc_out[2] = dv(qb - qs, qb + qs);
-        xc_out[3] = dv(qb - qs, tp.wa_fs);
+        xc_out[3] = dv(dv(qb - qs, f1), f2);
         xc_out[4] = dv(ab - as, f1);
         xc_out[5] = dv(ab - as, ab + as);
-        (void)f2;
         cb = cs = qb = qs = ab = as = 0;
     }
     static std::vector<std::string> out_names() {
