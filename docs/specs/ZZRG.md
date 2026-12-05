@@ -17,15 +17,16 @@ BYTE [0x160]: pre-open flag.
    other is invalid (K 1790b8 = 1e-10, NaN checks); P NaN -> skip.
 4. Ema@0x100.push(clk, P).
 5. m = [0x118] / [0x110] (after the push, so it includes P); m = 0 when [0x110] == 0. d = P - m.
-6. Ema@0x130.push(clk, d * d) (tail call 0x1329d0).
-There is no 1 / m^2 scaling: the only divsd in slot 5 is the Ema mean s / w. The pushed quantity is the plain squared
-deviation in price units.
+6. Ema@0x130.push(clk, d * d / m) (tail call 0x1329d0): the squared deviation divided once by the level m. Matched, not
+   yet located in the binary (the second divsd in slot 5 is still to read). Evidence, 1204: with d * d pushed, PM / ours
+   = price^-0.4999 over 300 stocks (corr -1.0000); pushing d * d / m gives exact .9999, pearson 1.000. d * d / P gives
+   exact .014, and dividing the output's variance by m gives .013.
 
 ## Slot 7 (output)
 Zero before the open. W = [0x140]; out = ssqrt([0x148] / W) (signed square root; the argument is >= 0 here);
 W = 0 -> out = 0.
-Reading: out = sqrt(EMA((P - EMA(P))^2)), an EMA volatility of the mid around its own EMA, in price units (yuan, not
-relative). Cross-sectional use therefore carries the price level unless the model normalises it.
+Reading: out = sqrt(EMA((P - EMA(P))^2 / EMA(P))): an EMA volatility of the mid around its own EMA, scaled by
+1 / sqrt(price level).
 
 ## Open
-None.
+Where the division by m sits in slot 5 (the push matches; the instruction is not yet read).

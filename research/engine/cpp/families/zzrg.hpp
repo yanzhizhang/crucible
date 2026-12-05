@@ -1,7 +1,7 @@
 // ZZRG (docs/specs/ZZRG.md) and ZZZS (docs/specs/ZZZS.md), both closed 2026-12-02 (ce55a56c). Slot 5 on snapshots in the
 // local session windows with trading clock > 0.
-// ZZRG: P = best-level mid; Ema1.push(P); m = Ema1 mean AFTER the push (0 with no weight); Ema2.push((P - m)^2);
-//       out = ssqrt(Ema2 mean) (price units), 0 with no weight. cfg zzrg.hl for both Emas.
+// ZZRG: P = best-level mid; Ema1.push(P); m = Ema1 mean AFTER the push (0 with no weight); Ema2.push((P - m)^2 / m);
+//       out = ssqrt(Ema2 mean), 0 with no weight. cfg zzrg.hl for both Emas.
 // ZZZS: H / L = running high / low of the raw snapshot fields (a stored 0 is replaced by the next value: no > 0 test),
 //       F0 = the first nonzero snapshot open; stop if F0 + H + p + L <= 0 or NaN; Ema1.push(p - F0), Ema2.push(H - L);
 //       stop if Ema2 has no weight or a zero mean; R = mean1 / mean2, Ema3.push(R). out a = R, b = R - Ema3 mean.
@@ -56,7 +56,7 @@ struct zzrg : family {
             if (!std::isnan(p)) {
                 rg1.update(t, p);
                 const double m = rg1.w != 0 ? rg1.s / rg1.w : 0.0, d = p - m;
-                rg2.update(t, d * d);
+                rg2.update(t, m != 0 ? d * d / m : 0.0);
             }
         }
         if (zs_on) {
