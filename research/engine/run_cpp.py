@@ -55,6 +55,7 @@ SEED_KEYS += [f"zzab2.r.{k}" for k in ("sum", "wgt", "t")]  # ZZAB zzab2 loadCp 
 SEED_KEYS += [f"zzeg.c.{k}" for k in ("rEma.sum", "rEma.wgt", "rEma.t", "span", "high", "low")]  # ZZEG loadCp (families/zzeg_pm.hpp)
 SEED_KEYS += ["zzvm.c.v", "zzvm.c.tpv", "zzvm.c.re.sum", "zzvm.c.re.wgt", "zzvm.c.re.t", "zzqj.v", "zzqj.tpv", "zzvx.high", "zzvx.low", "zzmh.hm"]
 SEED_KEYS += ["zzbd.drSumS", "zzbd.drSumT"]  # ZZBD's carried running sums (families/zzbd.hpp)
+SEED_KEYS += ["zzui.k"]  # ZZUI's carried Kaufman level (families/decoded.hpp seed_emas)
 SEED_KEYS += [f"zzvx.{e}{c}.{k}" for e in ("trEma", "trDEma", "rEma") for c in "OD" for k in ("sum", "wgt", "t")]  # ZZVX loadCp (families/zzvx_pm.hpp)  # day totals PM carries into today (main.cpp, unless CRUCIBLE_DAY_RESET=1)
 FIVE = np.arange(300.0, 14101.0, 300.0)  # trading-clock seconds 09:35 ... 14:55, as feature_intraday.MARKS
 
@@ -197,9 +198,9 @@ def main() -> None:
     n_prev = write_prev(prev_state, names, work / "prev.bin", a.seed_all)
     n_band = write_band(prev_state, work / "band.bin")
     seed_keys = [k for k in SEED_KEYS if any(k in kv for kv in prev_state.values())]
-    gh = sorted({k for kv in prev_state.values() for k in kv if re.fullmatch(r"zzgh2?\.(c\.\d+|nb)|zzxo\.r\.\d+|zzhj\.c\.\d+|zzfb\.c[35]?\.\d+", k)})
+    gh = sorted({k for kv in prev_state.values() for k in kv if re.fullmatch(r"zzgh2?\.(c\.\d+|nb)|zzxo\.r\.\d+|zzhj\.c\.\d+|zzfb\.c[35]?\.\d+|zzui\.r\.\d+", k)})
     seed_keys += sorted({k for kv in prev_state.values() for k in kv if re.search(r"\.(sum|wgt|t)$", k)} - set(seed_keys))  # every carried Ema (PM loadCp), for the rule Emas (main.cpp)
-    seed_keys += gh  # ZZGH's carried table T / offset, ZZXO's tail zzxo.r.*, ZZFB's yesterday bins zzfb.c / c3 / c5 (PM .jz keys; with an engine-made --prev, zzgh.nb means something else)
+    seed_keys += gh  # ZZGH's carried table T / offset, ZZXO's tail zzxo.r.*, ZZFB's yesterday bins zzfb.c / c3 / c5, ZZUI's window size zzui.r.* (PM .jz keys; with an engine-made --prev, zzgh.nb means something else)
     if seed_keys:  # the decoded families' carried state (families/zzxu_pm.hpp): one row per stock, NaN = not in the file
         SOD.write(seed_keys, {s: [kv.get(k, float("nan")) for k in seed_keys] for s, kv in prev_state.items()}, work / "seed.bin")
     if a.events_from:  # the exact engine input of an earlier ring export; the sid / stop filter was applied when it was made

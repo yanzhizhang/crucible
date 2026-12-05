@@ -809,6 +809,7 @@ int main(int argc, char** argv) {
                 std::get<zzuc>(st.fams).seed(row);
                 std::get<zzvx_pm>(st.fams).seed(row, !day_reset);
                 std::get<decoded>(st.fams).seed_hj(row);
+                std::get<decoded>(st.fams).seed_emas(row);
                 std::get<zzab_pm>(st.fams).seed(row);
                 std::get<zzsa_pm>(st.fams).seed(row);
                 std::get<zzeg_pm>(st.fams).seed(row);

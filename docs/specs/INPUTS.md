@@ -78,6 +78,10 @@ Ema carry (every <name>.sum / .wgt / .t of the seed; PM replays of 1204 on its r
   by whole pushes on 1.000 of stocks (snapshot Emas 1 / 10 / 20 pushes by 09:30:03 / 09:30:30 / 09:31, none before 09:30;
   trade Emas zzba, zzbd.*T, zzqj, zztx, zzvm.c.re 8..24 by 09:30:03). Saved t is the clock of the last push (15:01:30..15:02:30
   for snapshot Emas, 15:00:01..15:00:10 for trade Emas), so decay starts near 09:35:10 / 09:33:04. zzui.r is not pushed before 09:31.
+- the decoded families' own Emas load the same way (families/decoded.hpp seed_emas): zzhj.p, zztx.r, zzeb.p, zzeb.r, zzui.r,
+  zzcb.r. zzui also carries its Kaufman level zzui.k (== seed on 300 / 300 at 09:30:03) but NOT its sample window zzui.r.0..9:
+  PM's dump has it all 0 on 300 / 300 at 09:30:03, and zzui.r takes a push only once the window has refilled (hence none
+  before 09:31). Cut grades on 1204 (cut_engine.sh, 300 stocks): these Emas' sum / wgt / t exact at 09:30:03 and 09:31.
 - 14220 is PM's trading-day length, 7200 (09:30-11:30) + 7020 (13:00-14:57, before the closing call): .rodata 0x17bd98, read
   at 0x133bd2 by a bin-grid init 0x133bc0(this, n) (bins = (int)(14220.0 / n)). The rebase maps yesterday's 14:57 onto
   today's 09:30, so an Ema's clock runs on across days without an overnight gap. The loader's own subtraction site is not read.

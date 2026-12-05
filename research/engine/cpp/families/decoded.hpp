@@ -3,6 +3,7 @@
 // named by $CRUCIBLE_RUNTIME_CONSTS, kept off git; without it the family is inert and dumps nothing.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <deque>
@@ -113,6 +114,29 @@ struct decoded : family {
         }
         if (!v.empty()) hj_cy = std::move(v);
     }
+    // PM's loadCp for the decoded Emas, as for the rule Emas: sum / wgt verbatim, t = saved - 14220 (carry_time). Unseeded, the
+    // 1204 cuts read zzhj.p.wgt PM / ours x14.9 at 09:30:03, x1.016 at 10:00, x1.0000001 at 11:30 (t exact): the missing carry.
+    void seed_emas(const std::vector<double>* row) {
+        auto ld = [&](pm_ema& e, const std::string& k) {
+            const double s = seed_of(row, k + ".sum"), w = seed_of(row, k + ".wgt"), t = seed_of(row, k + ".t");
+            if (std::isnan(s) || std::isnan(w) || std::isnan(t)) return;
+            e.s = s;
+            e.w = w;
+            carry_time(e, t);
+            e.has_t = true;
+        };
+        ld(hj, "zzhj.p");
+        ld(tx, "zztx.r");
+        ld(eb1, "zzeb.p");  // the price average whose sum divides zzeb.r's input
+        ld(eb2, "zzeb.r");
+        ld(ui, "zzui.r");
+        ld(cb, "zzcb.r");
+        // zzui's sampler: the Kaufman level zzui.k carries; the sample window zzui.r.0.. does not (PM's 1204 dump at 09:30:03:
+        // zzui.k == seed on 300 / 300 stocks, the window all 0 on 300 / 300 while the seed's is full). Only its size is taken.
+        if (const double k = seed_of(row, "zzui.k"); !std::isnan(k)) kama = k;
+        while (!std::isnan(seed_of(row, "zzui.r." + std::to_string(ui_cap)))) ++ui_cap;
+    }
+    std::size_t ui_cap = 0;  // the window's dumped size (PM dumps unfilled positions as 0)
     double hj_acc1 = 0, hj_acc2 = 0;  // [+0x100]: sum of x * log(mid / c_yesterday[idx]); 1 = idx on the 30 s slot, 2 = quarter-hour index
     std::deque<double> ui_win, ui_lp;  // ui_lp: the |lp probe, the snapshot price instead of the mid
     double kama_lp = std::nan(""), er_lp = std::nan(""), er_lp10 = std::nan("");
@@ -182,8 +206,8 @@ struct decoded : family {
                 ui_er = er;  // zzui.er = [+0x108], the efficiency ratio of the last step
                 double sc = er * (f - sl) + sl;
                 kama += sc * sc * (px - kama);
+                ui.update(t, kama);  // only on a full window: PM's zzui.r takes no push before 09:31 (the window refills from empty)
             }
-            ui.update(t, kama);
         }
         if (!std::isnan(tp.snap_px) && ui_slot.last >= 0 && ui_lp_k != ui_slot.last) {  // the same slots, the snapshot price
             ui_lp_k = ui_slot.last;
@@ -236,8 +260,10 @@ struct decoded : family {
         if (!on) return;
         hj.dump(o, "zzhj.p");
         tx.dump(o, "zztx.r");
+        eb1.dump(o, "zzeb.p");
         eb2.dump(o, "zzeb.r");
         ui.dump(o, "zzui.r");
+        for (std::size_t i = 0; i < std::max(ui_cap, ui_win.size()); ++i) put(o, "zzui.r." + std::to_string(i), i < ui_win.size() ? ui_win[i] : 0.0);
         if (!std::isnan(kama)) put(o, "zzui.k", kama);
         if (!std::isnan(ui_er)) put(o, "zzui.er", ui_er);
         if (!std::isnan(er_lp)) put(o, "zzui.er|lp", er_lp);
