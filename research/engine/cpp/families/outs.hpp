@@ -129,7 +129,7 @@ inline double ema_decayed_sum(const pm_ema& e, double t) {
     double dt = t - e.t;
     if (dt <= 0) return e.s;
     double r = dt / e.half;
-    return r >= 20.0 ? 0.0 : e.s * std::exp(-0.6931471805599453 * r);
+    return r >= 20.0 ? 0.0 : e.s * std::exp(-pm_ln2 * r);
 }
 
 // ZZAV (docs/specs/ZZAV.md + relay 2026-12-03): order-notional imbalance over the first fxs s of each minute; out = decayed sum.

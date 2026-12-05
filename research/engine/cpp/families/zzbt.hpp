@@ -28,7 +28,7 @@ struct zzbt_term {
     static double decayed(const pm_ema& e, double clk) {  // s decayed to clk (0 past 20 half-lives)
         if (!e.has_t) return 0.0;
         const double g = (clk - e.t) / e.half;
-        return g > 20.0 ? 0.0 : e.s * std::exp(-g * 0.6931471805599453);
+        return g > 20.0 ? 0.0 : e.s * std::exp(-g * pm_ln2);
     }
     void trade(double clk, double px, double q, double side) {
         tot.update(clk, q);

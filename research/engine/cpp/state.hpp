@@ -25,6 +25,9 @@ inline const double qnan = std::nan("");
 inline double hj_sample(int k) { double v = k * 900.0 + 870.0; return v < 14190.0 ? v : 14190.0; }
 
 // One decayed average: sum, weight, time of the last update (has_t false = never updated).
+// PM's Ema decay constant: the decimal literal 0.6931472 (8 bytes at 0x17afa0 = 0x3FE62E43096A0C0D), +2.8e-8 relative to ln 2.
+inline constexpr double pm_ln2 = 0.6931472;
+
 struct ema {
     double k = 0, s = 0, w = 0, t = 0;
     bool has_t = false;
@@ -33,7 +36,7 @@ struct ema {
         // PM's shared update 0x1329d0: t_new = max(t_last, now); no decay while now <= t_last; a gap over 20 half-lives drops the state
         const double nl = has_t && t > now ? t : now;
         const double g = has_t ? (nl - t) * k : 0.0;
-        const double d = has_t ? (g > 20.0 * 0.6931471805599453 ? 0.0 : std::exp(-g)) : 1.0;
+        const double d = has_t ? (g > 20.0 * pm_ln2 ? 0.0 : std::exp(-g)) : 1.0;
         s = s * d + x;
         w = w * d + 1.0;
         if (std::fabs(s) < 1e-10) s = 0.0;
@@ -158,7 +161,7 @@ struct tape {
 
     explicit tape(const std::vector<rule>& rules) : emas(rules.size()) {
         for (std::size_t i = 0; i < rules.size(); ++i) {
-            emas[i].k = std::log(2.0) / rules[i].half;
+            emas[i].k = pm_ln2 / rules[i].half;
             if (rules[i].name == "zzxu.a") ix_zzxu_a = static_cast<int>(i);
             if (rules[i].name == "zzxu.a|c0") ix_zzxu_ac = static_cast<int>(i);
             if (rules[i].name == "zzxu.a|c1") ix_zzxu_ac1 = static_cast<int>(i);

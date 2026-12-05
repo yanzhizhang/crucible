@@ -50,7 +50,7 @@ struct pm_ema {
         double nl = has_t && t > now ? t : now;
         // t == NaN with has_t: a state whose time restarts at its first update (no decay then)
         double g = has_t && !std::isnan(t) ? (nl - t) / half : 0.0;
-        double d = has_t ? (g > 20.0 ? 0.0 : std::exp(-g * 0.6931471805599453)) : 0.0;
+        double d = has_t ? (g > 20.0 ? 0.0 : std::exp(-g * pm_ln2)) : 0.0;
         w = w * d + 1.0;
         s = s * d + x;
         if (std::fabs(s) < 1e-10) s = 0.0;
