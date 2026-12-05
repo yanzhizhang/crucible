@@ -30,10 +30,14 @@ struct ema {
     bool has_t = false;
     void update(double now, double x) {
         if (std::isnan(x)) return;
-        double d = has_t ? std::exp(-(now - t) * k) : 1.0;
+        // PM's shared update 0x1329d0: t_new = max(t_last, now); no decay while now <= t_last; a gap over 20 half-lives drops the state
+        const double nl = has_t && t > now ? t : now;
+        const double g = has_t ? (nl - t) * k : 0.0;
+        const double d = has_t ? (g > 20.0 * 0.6931471805599453 ? 0.0 : std::exp(-g)) : 1.0;
         s = s * d + x;
         w = w * d + 1.0;
-        t = now;
+        if (std::fabs(s) < 1e-10) s = 0.0;
+        t = nl;
         has_t = true;
     }
 };

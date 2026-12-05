@@ -839,6 +839,16 @@ int main(int argc, char** argv) {
             auto it = prev.find(ev[ranges[r].first].sid);
             if (it != prev.end())
                 for (const auto& p : it->second) st.seed(p.rule, rules[p.rule].seed, p.sum, p.wgt);
+            if (const auto sd = seeds.find(st.sid); sd != seeds.end())  // PM's loadCp for the rule Emas: sum / wgt verbatim, t = saved - 14220 (decoded.hpp carry_time)
+                for (std::size_t i = 0; i < rules.size(); ++i) {
+                    if (rules[i].name.find('|') != std::string::npos) continue;  // tagged variants keep their own seeding
+                    const double s = seed_of(&sd->second, rules[i].name + ".sum"), w = seed_of(&sd->second, rules[i].name + ".wgt"), t = seed_of(&sd->second, rules[i].name + ".t");
+                    if (std::isnan(s) || std::isnan(w) || std::isnan(t)) continue;
+                    st.emas[i].s = s;
+                    st.emas[i].w = w;
+                    st.emas[i].t = t - 14220.0;
+                    st.emas[i].has_t = true;
+                }
             double cnt[4] = {0, 0, 0, 0};
             const std::vector<double>* sodv = nullptr;
             if (auto s = sod.find(ev[ranges[r].first].sid); s != sod.end()) sodv = &s->second;
