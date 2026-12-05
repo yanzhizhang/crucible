@@ -19,7 +19,12 @@ struct zzwa : family {
     struct lag {  // 0x142780
         double w;
         std::deque<std::pair<double, double>> q;  // (t, x)
+        // probe CRUCIBLE_ZZWA_RING=count: W counts pushes, not seconds (PM's f / g / h have the lag-1 memory of a ~30 s window,
+        // i.e. 10 snapshots, where a 10 s window gives the engine's)
+        double n = 0;
         double push(double t, double x) {
+            static const bool by_count = [] { const char* e = std::getenv("CRUCIBLE_ZZWA_RING"); return e && std::string(e) == "count"; }();
+            if (by_count) t = n++;
             while (!q.empty() && q.front().first + w <= t) q.pop_front();  // 0x142780 (relay asm read): evict t_k + W <= t,
             q.emplace_back(t, x);                                            // push, return the OLDEST kept value
             return q.front().second;
