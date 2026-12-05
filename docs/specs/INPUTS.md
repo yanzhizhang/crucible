@@ -42,6 +42,18 @@ Evidence, 1203 (PM replay dc/20261203 on lake rings, seed = 224's end-of-1202, d
   zzmh.hm (.43 / .61), zzpk.open (.03 / .997), zzfb.c5 bins (0 / 1.000: the replay never writes them), zzeg.c.high (.76 / .85).
 - not yet explained, large gaps on every stock: zzbd.drSumS / drSumT (med rel .41 / .34), zzvx.trDEmaO / trEmaO.sum (.27),
   zzxu.a.sum (.27), zzmh.r.sum (.37); their wgt keys agree to 1e-5.
+Test (zeroed-seed replays, dc/<D>strip, /tmp/sr on 97): PM hangs in a family ctor when day keys are missing from the seed, so
+they are set to 0. Seed = the day's seed with zzqj.v / tpv, zzvm.c.v / tpv, zz{pk,vx,xu}.high / low, zzpk.open, zzmh.hm,
+zzeg.c.high / low, zzbd.drSumS / T and zzfb.c5.# = 0. 1203 end state vs 224's end-of-1203:
+- every zeroed day key except drSum and c5 equal on 1.0000 of stocks;
+- the sums fed by them now agree to the lake-ring level of the other Emas: zzxu.a.sum med rel .27 -> 2.3e-6, zzmh.r.sum .37 ->
+  1.1e-6, zzvx.trEmaO / trDEmaO.sum .27 -> 1.4e-5;
+- zzbd.drSumS / T still apart (med rel .30 / .54): neither today-only nor seed + today;
+- zzfb.c5 stays as seeded (here 0): the replay never writes c5, while 224's file holds today's bins.
+So the day-key list (the job's clearing rule) is: zzqj.v, zzqj.tpv, zzvm.c.v, zzvm.c.tpv, zzpk.high, zzpk.low, zzpk.open,
+zzvx.high, zzvx.low, zzxu.high, zzxu.low, zzmh.hm, zzeg.c.high, zzeg.c.low. drSum and c5 are open.
+1204 alpha vs 224's sig alpha (PIPELINE S10): zeroed-seed replay exact 0, corr .868 (09:30-10:00 .63); carry replay
+exact 0, corr .885 (.72). Clearing the day keys does not explain the sig alpha.
 A live morning run loads that .jz with this binary and does not clear: live day D carries D-1's day totals (D-1 only, as the job
 wrote them), exactly as a replay seeded with the same .jz does. The clearing happens only inside the upstream job. The engine default is the binary's carry; CRUCIBLE_DAY_RESET=1 clears. Engine-vs-replay state
 compares exclude these keys.
