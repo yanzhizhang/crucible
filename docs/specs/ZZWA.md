@@ -65,3 +65,4 @@ Slot 8 = the clock gate (outputs zeroed before the open unless useOb).
 
 ## Open
 1. The loader's label -> time conversion (local seconds of day vs epoch).
+2. zzwa.g sits on a value grid in PM (1204 fingerprint: ongrid 1.000, step 1.1e-16) and not in the engine (ongrid .011). y = bid qty / (free shares - Q): one side likely holds the free float as an integer share count, the other as a float from the start-of-day file.
