@@ -3,7 +3,7 @@
 // ZZUC: at a new bin, M = mean order size (shares) accumulated in the AOS view since the last bin (both / rested / matched);
 //       F = ZZUG samplerS ab / a / b at the record time, D = whole-day means of yesterday's cd / c / d; R1_i.push(M_i - F_i), R2_i.push(clip((M_i -
 //       F_i) / D_i, -10, 10)) unless D_i is 0 / NaN. Out a..c = cbrt(R1 mean), d..f = R2 mean. cfg zzuc.hl, zzuc.blen.
-// ZZHX: at a new bin k >= 2 with 0 < mid < 1e20, d = B[k-1] - B[k-2] (the last two completed bins); U / D Emas (hl) of max(d, 0) / max(-d, 0); RSI = 100 - 100 /
+// ZZHX: at a new bin k >= 2 (mid bins) with 0 < mid < 1e20, d = P[k-1] - P[k-2] (last price, last two completed bins); U / D Emas (hl) of max(d, 0) / max(-d, 0); RSI = 100 - 100 /
 //       (1 + U / D) (D < 1e-7 -> 100); Ema_hlf(RSI); zzhx.d = its mean. cfg zzhx.hl, zzhx.hlf, zzhx.blen.
 #pragma once
 
@@ -22,7 +22,7 @@ namespace eng {
 
 struct zzuc : family {
     bool uc = false, hx = false;
-    zzzl_bins buc, bhx;
+    zzzl_bins buc, bhx, bhp;  // bhp: ZZHX's last-price bins (the difference); bhx: mid bins (the bin clock and gate)
     long kuc = -1, khx = -1;
     pm_ema r1[3], r2[3];
     const day_table* tug = nullptr;
@@ -52,6 +52,7 @@ struct zzuc : family {
         hx = !std::isnan(xh) && !std::isnan(xf) && !std::isnan(xb) && xb > 0;
         if (hx) {
             bhx.init(xb);
+            bhp.init(xb);
             hu.half = hd.half = xh;
             hr.half = xf;
         }
@@ -118,11 +119,14 @@ struct zzuc : family {
             const double p = outs::mid_of(tp);
             if (std::isnan(p)) return;
             bhx.push(t, p);
+            bhp.push(t, tp.snap_px > 0 ? tp.snap_px : std::nan(""));
             const long k = bhx.last;
             if (k <= khx) return;
             khx = k;  // [0x260] = the new bin, before the checks (ZZHX caller of 0x133790, 0xee647..0xee768)
             if (std::isfinite(p) && p > 0 && p < 1e20 && k >= 2) {
-                const double d = bhx.v[static_cast<std::size_t>(k - 1)] - bhx.v[static_cast<std::size_t>(k - 2)];  // completed bins
+                // the last PRICE of the two most recent completed bins (1204 cuts 09:35..11:29:57: uEma / dEma sums bit-exact on
+                // 300 / 300 stocks; the mid's difference matched 0..7%)
+                const double d = bhp.v[static_cast<std::size_t>(k - 1)] - bhp.v[static_cast<std::size_t>(k - 2)];
                 if (std::isnan(d)) return;
                 hu.update(t, std::max(d, 0.0));
                 hd.update(t, std::max(-d, 0.0));

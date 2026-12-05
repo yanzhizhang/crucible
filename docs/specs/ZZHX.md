@@ -20,7 +20,9 @@ snapshot (~14:56:33.17) is not taken. So the end bound lies in (14:56:32.52, 14:
 2. On a new bin index from B.push the term stores it in [0x260] first, then requires P finite, |P| <= DBL_MAX, P > 0 and
    P < 1e20 (K 17afa8). It calls 0x133790(B, clk) -> (k, valid) (k = floor(clk / w) clamped to [0, n-1], valid = 0 when
    clamped) and continues only if valid == 1 AND k >= 2.
-3. d = B[k-1] - B[k-2] (the two most recent COMPLETED bins).
+3. d = P[k-1] - P[k-2]: the LAST PRICE (snapshot last), last value of each of the two most recent COMPLETED bins (not
+   the mid: in the 1204 cut dumps 09:35..11:29:57 the uEma / dEma sums match bit for bit on 300 / 300 stocks with the last
+   price and 0..7% with the mid). The mid bins only set the bin clock and the gate.
    Ema@0x140.push(clk, max(d, 0)) (up moves); Ema@0x170.push(clk, max(-d, 0)) (down moves).
 4. U = [0x158] / [0x150], D = [0x188] / [0x180] (Ema means; 0 when the weight is 0); RS = U / D;
    RSI = 100 - 100 / (1 + RS) (K1 = 17b3d0 = 100.0, K2 = 17c3e0 = 1.0); D < 1e-7 (K 17c3b8) -> RSI = 100.
