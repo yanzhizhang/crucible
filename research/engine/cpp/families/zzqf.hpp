@@ -40,7 +40,19 @@ struct denoi_sgraph {
     std::vector<std::pair<double, double>> nodes;  // confirmed swings, oldest first
     std::pair<double, double> pend{qnan, qnan};
     bool has_pend = false, up = false;
-    double pos = 0, yhat = qnan, tlast = qnan;
+    double pos = 0, yhat = qnan, tlast = qnan, yprev = qnan, tprev = qnan;
+    std::vector<double> stale_q;  // the outputs as they stood before the latest add (probe token stale)
+    // CRUCIBLE_ZZQF_C tokens, under grade: cur = c / d measured from the current smoothed value; prevyh = from the smoothed
+    // value of the previous snapshot; stale = every output taken before this snapshot's update. 1204: inside runs PM's c
+    // equals held + (yh - pend) (per-run slope 1.04, R2 .88); the misses sit on the rows where the pending extreme moves.
+    static bool ctok(const char* k) {
+        static const std::string v = [] { const char* e = std::getenv("CRUCIBLE_ZZQF_C"); return std::string(e ? e : ""); }();
+        for (std::size_t i = 0; (i = v.find(k, i)) != std::string::npos; i += 1) {
+            const std::size_t j = i + std::string(k).size();
+            if ((i == 0 || v[i - 1] == ',') && (j == v.size() || v[j] == ',')) return true;
+        }
+        return false;
+    }
     long n_over = 0;
     int cap = 0;            // probe CRUCIBLE_ZZQF_CAP=N: keep only the newest N confirmed swings (0 = keep all, as decoded)
     bool node_win = false;  // probe CRUCIBLE_ZZQF_NODE_WINDOW=1: drop confirmed swings older than now - h  // output calls with more than 6 swing points (PM throws "invalid len")
@@ -49,6 +61,12 @@ struct denoi_sgraph {
     static double kern(double u) { return u <= 1.0 ? 0.75 * (1.0 - u * u) : 0.0; }
 
     void add(double t, double lv) {
+        if (ctok("stale")) {
+            stale_q.assign(2 + 2 * zzqf_nc + 1, 0.0);
+            compute(stale_q.data());
+        }
+        yprev = yhat;
+        tprev = tlast;
         tlast = t;
         win.emplace_back(t, lv);
         const double cut = t - h;  // 0x107184: t - h first, then the front goes while its time <= that
@@ -116,6 +134,13 @@ struct denoi_sgraph {
 
     // ZZQF slot 7: a, b, c1..c5, d1..d5, last over [pending, newest swings] (anchor = the pending extreme); all 0 with < 2 points.
     void outputs(double* o) {
+        if (ctok("stale") && !stale_q.empty()) {
+            for (std::size_t i = 0; i < stale_q.size(); ++i) o[i] = stale_q[i];
+            return;
+        }
+        compute(o);
+    }
+    void compute(double* o) {
         const int n_out = 2 + 2 * zzqf_nc + 1;
         for (int i = 0; i < n_out; ++i) o[i] = 0.0;
         std::vector<std::pair<double, double>> l(nodes);
@@ -146,8 +171,11 @@ struct denoi_sgraph {
                 // c_k / d_k from the pending extreme to the k-th older point. PM's c moves on .80-.98 of rows where this held value
                 // moves on .24-.46, so a per-row ingredient is missing; measuring from the current smoothed value instead was
                 // graded flat on 1204 (c2 +.01, c1 -.01) and is not it.
-                o[1 + k] = l[0].second - l[j].second;
-                o[1 + zzqf_nc + k] = l[0].first - l[j].first;
+                double y0 = l[0].second, t0 = l[0].first;
+                if (ctok("cur") && has_cur) y0 = yhat, t0 = tlast;
+                if (ctok("prevyh") && !std::isnan(yprev)) y0 = yprev, t0 = tprev;
+                o[1 + k] = y0 - l[j].second;
+                o[1 + zzqf_nc + k] = t0 - l[j].first;
             }
         }
         o[n_out - 1] = std::isnan(yhat) ? 0.0 : std::exp(yhat);
