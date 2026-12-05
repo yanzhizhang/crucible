@@ -27,7 +27,7 @@ inline double clock_time(clock_mod m, double t, double s) {
     if (m == clock_mod::wall) return t > 7200 ? t + 5400.0 : t;
     if (m == clock_mod::exch) return tc(s);
     if (m == clock_mod::o930) return s >= 34200 ? t : qnan;  // NaN = this event does not update
-    return t;
+    return t > 0 ? t : qnan;  // PM pushes no Ema before 09:30 (cut dumps: snapshot Emas 1 push by 09:30:03, no call-auction trades)
 }
 
 inline what parse_what(const std::string& w) {
