@@ -119,14 +119,11 @@ struct zzie : family {
                 }
             }
             const bool a_empty = tp.book.bids.empty();  // an empty side-A vector: a = b = 0, c computed
-            // the model column c is the YOUNG bucket (age < Lo), bid minus ask: PM's c follows the recent order flow (+.48 / +.56
-            // on a 300 s order-flow Ema, 1204 fingerprint) where the old bucket's imbalance ran against it. Outputs a and c
-            // trade places accordingly; token "cold" of CRUCIBLE_ZZIE restores c = old bucket for comparison.
-            const double yy = imb(y[0], y[1]), oo = imb(od[0], od[1]);
-            const bool cold = probe("cold");
-            *o++ = cold ? (a_empty ? 0.0 : yy) : oo;
+            // the model column c is the YOUNG bucket (age < Lo), bid minus ask, and a the old one: PM's c follows the recent
+            // order flow (1204: zzie.c pearson -.21 -> .998, zzie3.c .05 -> .999 against the old-bucket reading)
+            *o++ = imb(od[0], od[1]);
             *o++ = a_empty ? 0.0 : imb(m[0], m[1]);
-            *o++ = cold ? oo : yy;
+            *o++ = imb(y[0], y[1]);
         }
         for (double x : xc_out) *o++ = xc_on ? x : 0.0;
         return o;
