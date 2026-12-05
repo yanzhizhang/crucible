@@ -120,11 +120,15 @@ struct denoi_sgraph {
         for (int i = 0; i < n_out; ++i) o[i] = 0.0;
         std::vector<std::pair<double, double>> l(nodes);
         if (has_pend) l.push_back(pend);
-        // probe CRUCIBLE_ZZQF_ANCHOR=cur: the newest point of the list is the CURRENT smoothed value (PM's c columns change on
-        // ~.98 of rows, also with no event, and forget 2-4x faster than the pending-extreme anchor allows)
-        static const bool cur = [] { const char* e = std::getenv("CRUCIBLE_ZZQF_ANCHOR"); return e && std::string(e) == "cur"; }();
-        if (cur && !std::isnan(yhat) && !l.empty() && !(l.back().first == tlast && l.back().second == yhat)) l.emplace_back(tlast, yhat);
+        // a (the largest leg) also counts the leg from the newest swing point to the CURRENT smoothed value; c / d stay anchored
+        // on the pending extreme (1204 grade with the current point heading the whole list: zzqf.q.a pearson .915 -> .997,
+        // zzqf6.q.a .926 -> .998, while every c column fell)
+        const bool has_cur = !std::isnan(yhat) && !l.empty() && !(l.back().first == tlast && l.back().second == yhat);
         std::reverse(l.begin(), l.end());  // slot 7: newest first (pending extreme, then the newest swings) ...
+        std::vector<std::pair<double, double>> la;  // a's list: the current point first, then the same points, kept to 6
+        if (has_cur) la.emplace_back(tlast, yhat);
+        la.insert(la.end(), l.begin(), l.end());
+        if (static_cast<int>(la.size()) > zzqf_nc + 1) la.resize(zzqf_nc + 1);
         if (static_cast<int>(l.size()) > zzqf_nc + 1) l.resize(zzqf_nc + 1);  // ... kept to DG+0x8 + 1 = 6
         const int n = static_cast<int>(l.size());
         if (n - 1 > zzqf_nc) {
@@ -133,8 +137,8 @@ struct denoi_sgraph {
             return;
         }
         if (n >= 2) {
-            double mx = std::fabs(l[1].second - l[0].second);
-            for (int i = 2; i < n; ++i) mx = std::max(mx, std::fabs(l[i].second - l[i - 1].second));
+            double mx = std::fabs(la[1].second - la[0].second);
+            for (std::size_t i = 2; i < la.size(); ++i) mx = std::max(mx, std::fabs(la[i].second - la[i - 1].second));
             o[0] = mx;
             o[1] = pos;
             for (int k = 1; k <= zzqf_nc; ++k) {
