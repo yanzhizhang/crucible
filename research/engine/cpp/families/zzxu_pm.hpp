@@ -44,7 +44,7 @@ struct zzxu_pm : family {
         v(dir, "zzxu.dir");
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
-        snap_mh(tp, t);
+        snap_mh(tp, t, lsod);
         if (!(lsod >= 34199.99999) || !(t >= 0)) return;
         const double p = tp.snap_px;
         if (!(p > 0)) return;
@@ -76,6 +76,9 @@ struct zzxu_pm : family {
     void dump(std::string& o, const tape&) const {
         put_ema(o, "zzxu.p", ep);
         put_ema(o, "zzxu.a", er);
+        put(o, "zzxu.high", hh);
+        put(o, "zzxu.low", ll);
+        put(o, "zzxu.last", last);
         put(o, "zzxu.lower", lo_b);
         put(o, "zzxu.upper", up_b);
         put(o, "zzxu.dir", dir);
@@ -101,8 +104,8 @@ struct zzxu_pm : family {
             mh.has_t = true;
         }
     }
-    void snap_mh(const tape& tp, double t) {  // every snapshot, as the zzmh.r rule: (s (hm - p) / hm)^2, NaN before 09:30 (no hm)
-        if (!mh_on) return;
+    void snap_mh(const tape& tp, double t, double lsod) {  // session snapshots only: PM makes no push before 09:30 (cut dumps: 1 push by 09:30:03)
+        if (!mh_on || !outs::in_window(lsod) || !(t > 0)) return;
         const double d = mh_k * (tp.hm - tp.snap_px) / tp.hm;
         mh.update(t, d * d);
     }

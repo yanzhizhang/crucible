@@ -50,7 +50,11 @@ struct zzpk_pm : family {
         if (m != "nod") D = z(seed_of(row, "zzpk.open"));
     }
     void dump(std::string& o, const tape&) const {
-        if (on) put_ema(o, "zzpk.p", e);
+        if (!on) return;
+        put_ema(o, "zzpk.p", e);
+        put(o, "zzpk.high", H);
+        put(o, "zzpk.low", L);
+        put(o, "zzpk.open", D);
     }
     zzpk_pm() {
         e.half = rc("zzpk.hl");

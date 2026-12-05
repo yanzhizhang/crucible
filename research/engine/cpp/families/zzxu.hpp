@@ -65,9 +65,6 @@ struct zzxu : family {
         }
     }
     void dump(std::string& o, const tape& t) {
-        put(o, "zzxu.high", t.high);
-        put(o, "zzxu.low", t.low);
-        put(o, "zzxu.last", t.last);
         put(o, "zzxu.upper|c0a", upper);
         put(o, "zzxu.lower|c0a", lower);
         put(o, "zzxu.dir|c0a", dir);

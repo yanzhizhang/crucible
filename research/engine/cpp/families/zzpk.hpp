@@ -11,11 +11,6 @@ struct zzpk : family {
     static void rules(std::vector<rule>& o) {
         o.push_back(family_rule("zzpk.p", "snap", 300, "price"));
     }
-    void dump(std::string& o, const tape& t) {
-        put(o, "zzpk.high", t.high);
-        put(o, "zzpk.low", t.low);
-        put(o, "zzpk.open", t.open);
-    }
 };
 
 }  // namespace eng
