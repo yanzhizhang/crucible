@@ -62,6 +62,7 @@ struct hob {
         bool buy = false;
         double px = 0;  // the cancelled order's price (yuan)
     } last_cx;
+    bool cx_hit = false;  // the latest cancel record found its order (last_cx is that order's)
     long cx_hits = 0;  // cancels that hit a live order (ZZSF's slot-4 trigger)
 
     static std::int64_t ticks(double px) { return std::llround(px * 1e4); }
@@ -205,6 +206,7 @@ struct hob {
     void cancel(std::int64_t no, double qty, double s) {
         ++n_cancels;
         aff.clear();
+        cx_hit = false;
         if (no <= 0) return;
         auto it = orders.find(no);
         if (it != orders.end()) {  // ZZAA's cancel statistics, as cancel()
@@ -216,6 +218,7 @@ struct hob {
             cx_age[sd] += s - o.s;
             last_cx.buy = o.buy;
             last_cx.px = yuan(o.px);
+            cx_hit = true;
             ++cx_hits;
         }
         double left = qty > 0 ? qty : (it != orders.end() ? it->second.rem : 0.0);

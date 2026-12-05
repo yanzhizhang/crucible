@@ -59,10 +59,14 @@ struct zzho : family {
         }
     }
     void on_order(const tape& tp, double t, double, double price, double, double side) {
-        if (!terms.empty() && outs::in_window(tp.ev_lsod)) push(tp, t, price, side, tp.order_del);  // slot 2: session windows on rec+0x18  // the trading clock of rec+0x18 (0xedbc0, read)
+        // a delete / cancel is walked at the CANCELLED ORDER's price (the book annotates the record with it): an SZ cancel
+        // record carries no price, and with p = 0 every sell cancel walked the whole bid side (x ~ 0) while every buy
+        // cancel got x = 1 -- the +.06 level shift against PM on 1204
+        const double p = tp.order_del && tp.book.cx_hit ? tp.book.last_cx.px : price;
+        if (!terms.empty() && outs::in_window(tp.ev_lsod)) push(tp, t, p, side, tp.order_del);  // slot 2: session windows on rec+0x18  // the trading clock of rec+0x18 (0xedbc0, read)
     }
     void on_cancel(const tape& tp, double t, double, double, double side) {
-        if (!terms.empty() && outs::in_window(tp.ev_lsod)) push(tp, t, 0.0, side, true);  // slot 4: session windows on rec+0x18  // rec+0x18 (0xed880, read); an SZ cancel carries no price
+        if (!terms.empty() && outs::in_window(tp.ev_lsod)) push(tp, t, tp.book.cx_hit ? tp.book.last_cx.px : 0.0, side, true);  // slot 4: session windows on rec+0x18  // rec+0x18 (0xed880, read); an SZ cancel carries no price
     }
     static std::vector<std::string> out_names() { return names(); }
     double* outputs(double* o, const tape& tp, double t) const {
