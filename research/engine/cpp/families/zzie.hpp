@@ -77,11 +77,15 @@ struct zzie : family {
         const double f1 = txc->at(tp.sid, f_q, tp.ev_lsod), f2 = txc->at(tp.sid, f_n, tp.ev_lsod);  // table seek on the local second (rec+0x18; TABLES.md)
         auto dv = [](double a, double b) { return b == 0 ? 0.0 : a / b; };
         xc_out[0] = cb - cs;
-        xc_out[1] = dv(cb - cs, cb + cs);
-        xc_out[2] = dv(qb - qs, f1);
-        xc_out[3] = dv(qb - qs, f2);
+        // output order from the fingerprint of PM's columns (1204): PM's b has the quantiles, memory and event response of
+        // (qb - qs) / F1 to four digits; PM's c is a bounded qty ratio (not small counts); PM's d is the net qty over a
+        // day-size quantity (slope -.89 on log day volume): the free float here, a guess under grade
+        xc_out[1] = dv(qb - qs, f1);
+        xc_out[2] = dv(qb - qs, qb + qs);
+        xc_out[3] = dv(qb - qs, tp.wa_fs);
         xc_out[4] = dv(ab - as, f1);
         xc_out[5] = dv(ab - as, ab + as);
+        (void)f2;
         cb = cs = qb = qs = ab = as = 0;
     }
     static std::vector<std::string> out_names() {
