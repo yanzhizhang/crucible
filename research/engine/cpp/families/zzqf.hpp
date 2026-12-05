@@ -35,12 +35,15 @@ constexpr int zzqf_nc = 5;  // ZZQF+0xf8: the fixed number of c / d outputs
 // cte::DenoiSGraph: a time window of (t, log mid), its kernel estimate at the newest time, and a ZigZag on that estimate.
 struct denoi_sgraph {
     double h = qnan, thr = qnan;
+    double nticks = 0;  // > 0: the int jumpval N of this term, for the probe CRUCIBLE_ZZQF_JINT (ticks: thr = N * 0.01 / price;
+                        // invticks: thr = 0.01 / (N * price)); PM's zzqf9 / zzqf10 swings grow as the price falls (1204)
+    int jmode = 0;
     int deg = 0;  // sOrder: 0 = kernel-weighted mean, 1 = local linear
     std::deque<std::pair<double, double>> win;
     std::vector<std::pair<double, double>> nodes;  // confirmed swings, oldest first
     std::pair<double, double> pend{qnan, qnan};
     bool has_pend = false, up = false;
-    double pos = 0, yhat = qnan, tlast = qnan;
+    double pos = 0, yhat = qnan, tlast = qnan, thr_mult = 1.0;
     long n_over = 0;
     int cap = 0;            // probe CRUCIBLE_ZZQF_CAP=N: keep only the newest N confirmed swings (0 = keep all, as decoded)
     bool node_win = false;  // probe CRUCIBLE_ZZQF_NODE_WINDOW=1: drop confirmed swings older than now - h  // output calls with more than 6 swing points (PM throws "invalid len")
@@ -71,6 +74,7 @@ struct denoi_sgraph {
 
     // 0x106920: extend the pending extreme, confirm it on a move of thr against it, else track the retracement position.
     void swing(double t, double v) {
+        if (nticks > 0 && jmode) thr = (jmode == 1 ? nticks * 0.01 : 0.01 / nticks) / std::exp(v) * thr_mult;
         if (nodes.empty() && !has_pend) {
             nodes.emplace_back(t, v);
             pos = 0;
@@ -160,6 +164,9 @@ struct zzqf : family {
     std::vector<denoi_sgraph> g;
     // the clock the smoother runs on: exchange time (record+0x20) by default; CRUCIBLE_ZZQF_CLOCK=local probes the receive time
     bool local = [] { const char* s = std::getenv("CRUCIBLE_ZZQF_CLOCK"); return s && std::string(s) == "local"; }();
+    // CRUCIBLE_ZZQF_CLOCK=wall / lwall: the exchange / local second of day with the lunch break IN (PM's long-window terms jump
+    // at the 13:00 reopen 5-12x more than the engine's, as a window that lost the morning would)
+    int wall = [] { const char* s = std::getenv("CRUCIBLE_ZZQF_CLOCK"); return !s ? 0 : std::string(s) == "wall" ? 1 : std::string(s) == "lwall" ? 2 : 0; }();
     // unit probes: CRUCIBLE_ZZQF_THR_MULT / CRUCIBLE_ZZQF_H_MULT scale every term's threshold / window (default 1)
     static double env_mult(const char* k) { const char* s = std::getenv(k); return s ? std::atof(s) : 1.0; }
     zzqf() {
@@ -174,6 +181,12 @@ struct zzqf : family {
             bool is_int = rc((nm + ".jumpval_int").c_str()) == 1.0;
             d.thr = is_int ? (jv > 0 ? 0.01 / jv : 0.005) : jv;  // cfg int jumpval N -> 0.01 / N (0.005 when N <= 0)
             d.thr *= tm;
+            d.thr_mult = tm;
+            if (is_int && jv > 0) {
+                d.nticks = jv;
+                const char* jm = std::getenv("CRUCIBLE_ZZQF_JINT");
+                d.jmode = !jm ? 0 : std::string(jm) == "ticks" ? 1 : std::string(jm) == "invticks" ? 2 : 0;
+            }
             d.cap = cs ? std::atoi(cs) : 0;
             d.node_win = nw && std::string(nw) == "1";
             d.h *= hm;
@@ -185,7 +198,7 @@ struct zzqf : family {
         if (g.empty() || !((34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150))) return;
         // 0x132aa0 is not clamped: the 09:30:00.000 snapshot has clock 0 and earlier exchange stamps are negative; slot 5 has
         // no clock check (only the local-time session gate), so those points enter the smoother too.
-        double tt = local ? t : tc_of(s);
+        double tt = wall == 1 ? s : wall == 2 ? lsod : local ? t : tc_of(s);
         double a = tp.ask, b = tp.bid;  // NaN when not > 0
         if (!(a >= 1e-10 && b >= 1e-10 && a >= b)) return;
         double mid = (a + b) * 0.5;
