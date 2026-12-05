@@ -52,7 +52,7 @@ struct zzwa : family {
         ta += a;
         tq += q;
     }
-    void on_snap(const tape& tp, double, double, double, double) {
+    void on_snap(const tape& tp, double t, double, double, double) {
         if (!on) return;
         const bool b = tp.bid >= 1e-10, a = tp.ask >= 1e-10;
         if (a && b && tp.ask >= tp.bid) p = (tp.ask + tp.bid) * 0.5;
@@ -62,6 +62,12 @@ struct zzwa : family {
         else p = tp.pc;
         sa = tp.lv_cum_a();
         sq = tp.lv_cum_q();
+        // PM's lag rings already hold values at the first scored row (its f..k are non-zero there on every stock; with an
+        // empty ring x - oldest = 0): the slot-7 step also runs on the snapshots before the scored window
+        if (!(t > 0)) {
+            double tmp[11];
+            step(tmp, tp, t);
+        }
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
@@ -71,10 +77,13 @@ struct zzwa : family {
     }
     double* outputs(double* o, const tape& tp, double t) const {
         if (!on) return o;
-        if (!(t >= 0)) {
+        if (!(t > 0)) {  // t <= 0: on_snap already ran the step for this snapshot
             for (int i = 0; i < 11; ++i) *o++ = 0.0;
             return o;
         }
+        return step(o, tp, t);
+    }
+    double* step(double* o, const tape& tp, double t) const {
         double ask_n = 0, ask_q = 0, bid_n = 0, bid_q = 0;
         tp.book.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
             if (px > 1e-6 && px < 1e6) ask_n += px * q, ask_q += q;
