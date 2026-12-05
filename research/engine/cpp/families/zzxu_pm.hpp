@@ -57,17 +57,15 @@ struct zzxu_pm : family {
         if (t - gate_t < 60.0) return;
         gate_t = t;
         const double m = 0.5 * (hh + ll), x = tm * (er.w != 0 ? er.s / er.w : 0.0), lo = m - x, hi = m + x;
-        if (p > up_b) {
-            dir = 1.0;
+        // dir flips on a break of the active band; then the dir-side band ratchets and the off-side band is rewritten from the
+        // basic band (09:35 cut, 300 stocks: PM's upper is reset on .96 of the dir +1 stocks, its lower on every dir -1 stock)
+        if (p > up_b) dir = 1.0;
+        else if (p < lo_b) dir = -1.0;
+        if (dir > 0) {
             lo_b = std::max(lo_b, lo);
             up_b = hi;
-        } else if (p < lo_b) {
-            dir = -1.0;
-            lo_b = lo;
-            up_b = std::min(up_b, hi);
-        } else if (dir > 0) {
-            lo_b = std::max(lo_b, lo);
         } else if (dir < 0) {
+            lo_b = lo;
             up_b = std::min(up_b, hi);
         }
     }
