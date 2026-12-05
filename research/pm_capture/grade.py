@@ -251,12 +251,21 @@ def main() -> None:
     # capture, alpha and featFile are unchanged (size + mtime in <capture>.pm.json). --no-cache forces a re-parse.
     cache = a.capture.with_name(a.capture.name + ".pm.parquet")
     stamp_f = a.capture.with_name(a.capture.name + ".pm.json")
-    stamp = json.dumps({"files": {str(p): [p.stat().st_size, p.stat().st_mtime_ns] for p in (a.capture, a.alpha, a.feature_csv)},
-                        "fits": a.fits, "by_order": a.by_order, "min_align": a.min_align}, sort_keys=True)
+    # A missing --alpha (that replay's exec dir is gone) still reads the cache when everything else in the stamp matches:
+    # the cache was keyed through the alpha it records.
+    gone = not a.alpha.exists()
+    stamp = json.dumps({"files": {str(p): [p.stat().st_size, p.stat().st_mtime_ns] for p in (a.capture, a.alpha, a.feature_csv)
+                                  if p.exists()}, "fits": a.fits, "by_order": a.by_order, "min_align": a.min_align}, sort_keys=True)
     pm = None
-    if not a.no_cache and cache.exists() and stamp_f.exists() and stamp_f.read_text() == stamp:
-        pm = pl.read_parquet(cache)
-        print(f"PM side from cache {cache} ({pm.height} rows)")
+    if not a.no_cache and cache.exists() and stamp_f.exists():
+        old = json.loads(stamp_f.read_text())
+        if gone:
+            old["files"] = {k: v for k, v in old["files"].items() if not k.endswith("alpha.parquet")}
+        if json.dumps(old, sort_keys=True) == stamp:
+            pm = pl.read_parquet(cache)
+            print(f"PM side from cache {cache} ({pm.height} rows){' (its alpha.parquet is gone)' if gone else ''}")
+    if pm is None and gone:
+        raise SystemExit(f"no {a.alpha} and no current cache {cache}")
     if pm is None:
         pm = pm_side(a, names)
         tmp = cache.with_name(cache.name + ".tmp")

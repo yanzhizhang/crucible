@@ -14,9 +14,10 @@ one() {
   local s=-; if [ "$ANS" != - ] && [ -s "$ANS" ]; then $PY research/engine/eng_vs_jz.py --engine $O/engine_$D.json.gz --jz $ANS --tsv $O/state.tsv > $O/state.log 2>&1; s=$?; fi
   echo "$D engine rc=$e grade rc=$g state rc=$s"; rm -f $O/engine_$D.json.gz.keep
 }
-first=1
+# build once (engine + ring_export), then every day at once
+(cd research/engine && $PY -c "import run_cpp as r; r.ensure_binary(); r.ensure_ring_export()") || exit 1
 while IFS=$'\t' read -r D IN SP U CAP AL ANS; do
   case "$D" in \#*|"") continue;; esac; [ "$want" = "  " ] || [[ "$want" == *" $D "* ]] || continue
-  if [ $first = 1 ]; then one "$D" "$IN" "$SP" "$U" "$CAP" "$AL" "$ANS"; first=0; else one "$D" "$IN" "$SP" "$U" "$CAP" "$AL" "$ANS" & sleep 3; fi
+  one "$D" "$IN" "$SP" "$U" "$CAP" "$AL" "$ANS" & sleep 3
 done < $G/days.tsv; wait
 $PY /work/crucible/research/pm_daily/grade_loop_cmp.py $G $T | tee $G/$T/summary.txt; echo GL_DONE $T $(date +%T)
