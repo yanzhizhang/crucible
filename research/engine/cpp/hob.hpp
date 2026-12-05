@@ -112,11 +112,11 @@ struct hob {
         l.q.erase(std::remove_if(l.q.begin(), l.q.end(), [&](std::int64_t no) { return !alive(no); }), l.q.end());
     }
 
-    // The orders the latest order record touched (PM's book lists obj+0x48 / +0x90): the remainder that came to rest and each
-    // resting order its cross consumed (size before the match). Cleared by every book call; ZZQO reads it in its order hook.
+    // What the latest order record left in the book: its remainder that came to rest (none when it was fully matched).
+    // Cleared by every book call; ZZQO reads it in its order hook.
     struct touched {
-        bool buy, rested;      // rested = the arriving order's own remainder; else a resting order its cross consumed
-        double q, qm, qa, px;  // size before the match, the matched part, what is left after
+        bool buy;
+        double q, px;
     };
     std::vector<touched> aff;
     std::unordered_map<std::int64_t, double> h2;  // order number -> qty matched at order time, not yet confirmed by trades
@@ -160,7 +160,6 @@ struct hob {
                 order& r = rit->second;
                 const double m = std::min(o.rem, r.rem);
                 aos(2, r.rem);  // a resting order consumed by the cross: its size before the match
-                aff.push_back({r.buy, false, r.rem, m, r.rem - m, yuan(r.px)});
                 h2[rno] += m;
                 h2[no] += m;
                 r.rem -= m;
@@ -174,7 +173,7 @@ struct hob {
         if (slot.px > 0) {
             enter(slot);
             aos(1, slot.rem);
-            aff.push_back({slot.buy, true, slot.rem, 0.0, slot.rem, yuan(slot.px)});
+            aff.push_back({slot.buy, slot.rem, yuan(slot.px)});
         }
     }
     void fill(std::int64_t no, std::int64_t px, double qty) {

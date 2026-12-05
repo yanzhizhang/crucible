@@ -115,27 +115,12 @@ struct zzyg : family {
     }
     void on_order(const tape& tp, double t, double, double price, double vol, double side) {
         if (!qo || tp.order_del || !(t > 0)) return;
-        // What an order record adds to the interval sets is under grade (CRUCIBLE_ZZQO tokens). Graded so far on 1204, pearson
-        // of a / d / e: every add order at its full size .96 / .91 / .93; the rested remainder plus every consumed resting
-        // order at its size before the match, two-sided gate on: .81 / .24 / .16. Default now: the rested remainder only.
-        // Tokens: raw = every add order in full; m / after / before = also the consumed resting orders, on their own side,
-        // with the matched part / what is left / the size before; gate = only with a two-sided uncrossed book.
-        static const std::string mode = [] { const char* e = std::getenv("CRUCIBLE_ZZQO"); return std::string(e ? e : ""); }();
-        auto has = [&](const char* tk) { return mode.find(tk) != std::string::npos; };
-        const auto& bk = tp.book;
-        if (has("gate") && (bk.bids.empty() || bk.asks.empty() || !(bk.best(hob::bid) < bk.best(hob::ask)))) return;
-        auto put1 = [&](bool buy, double q, double px) {
-            if (buy) qb += q * px, cnb += 1, vb += q, dayb += 1;
-            else qs += q * px, cns += 1, vs += q, days += 1;
-        };
-        if (has("raw")) {
-            put1(!(side < 0), vol, price);
-            return;
-        }
-        const int cons = has("before") ? 1 : has("after") ? 2 : has("m") ? 3 : 0;
-        for (const auto& e : bk.aff) {
-            if (e.rested) put1(e.buy, e.q, e.px);
-            else if (cons) put1(e.buy, cons == 1 ? e.q : cons == 2 ? e.qa : e.qm, e.px);
+        // An order record adds only its remainder that comes to rest after the book's cross, on its own side (hob::aff).
+        // 1204 grade: a / c / d pearson 1.0000, e .9999, b / f .996, exact .988-.997. Every other form graded lower: the full
+        // order size (.91-.97), also counting the consumed resting orders (.81-.94), a two-sided-book gate (e .915).
+        for (const auto& e : tp.book.aff) {
+            if (e.buy) qb += e.q * e.px, cnb += 1, vb += e.q, dayb += 1;
+            else qs += e.q * e.px, cns += 1, vs += e.q, days += 1;
         }
     }
     static std::vector<std::string> out_names() {
