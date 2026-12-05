@@ -53,6 +53,7 @@ SEED_KEYS = [f"zzxu.{k}" for k in ("p.sum", "p.wgt", "p.t", "a.sum", "a.wgt", "a
 SEED_KEYS += [f"zzpk.{k}" for k in ("high", "low", "open", "p.sum", "p.wgt", "p.t")]  # ZZPK loadCp (families/zzpk_pm.hpp)
 SEED_KEYS += [f"zzab2.r.{k}" for k in ("sum", "wgt", "t")]  # ZZAB zzab2 loadCp (families/zzab_pm.hpp)
 SEED_KEYS += [f"zzeg.c.{k}" for k in ("rEma.sum", "rEma.wgt", "rEma.t", "span")]  # ZZEG loadCp (families/zzeg_pm.hpp)
+SEED_KEYS += ["zzvm.c.v", "zzvm.c.tpv", "zzqj.v", "zzqj.tpv", "zzvx.high", "zzvx.low", "zzmh.hm"]  # day totals PM carries into today (main.cpp, unless CRUCIBLE_DAY_RESET=1)
 FIVE = np.arange(300.0, 14101.0, 300.0)  # trading-clock seconds 09:35 ... 14:55, as feature_intraday.MARKS
 
 
