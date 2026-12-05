@@ -8,3 +8,9 @@ With Ema A (weight [0x120], sum [0x128]) and Ema B (weight [0x150], sum [0x158])
 - both weights non-zero: out = (B_sum / B_w) / (A_sum / A_w) when A's mean is > 0, else B's mean alone;
 - A weight 0: out = B mean; B weight 0: out = A mean; both 0: out = 0.
 A ratio of a short and a long EMA of the same quantity; the engine's lake mismatch is in the state feed, not here.
+
+## State pushes
+A = zzba.p (snapshot price), B = zzba.r (range), half-life 300 s, pushed by snapshots and trades ("both" clock). A trade
+pushes only after the stock's first snapshot inside the session (the trade-only Emas zzbd.*T / zzqj / zzvm.c.re take trades
+from 09:30 on). 1204 cuts: wgt ours - PM was 0..11+ whole pushes per stock at 09:30:03 and 09:31 without this gate, 0 on
+299 / 300 and 300 / 300 with it; zzba.p sum / wgt / t .997 / 1.000.

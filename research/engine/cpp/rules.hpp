@@ -168,6 +168,7 @@ inline void on_snap(stock& st, const compiled_rules& cr, double t, double s, dou
     // snapshot pushes only inside the session windows (local time 09:30-11:32:30, 13:00-15:02:30): PM makes ~2 pushes after
     // 11:29:57 and 1 by 13:00:03 on zzbd / zzeb / zzup / zzba, none over lunch (lunch cut dumps)
     const bool in_sess = (34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150);
+    if (in_sess) st.sess_snap = true;
     for (std::size_t i = 0; in_sess && i < st.emas.size(); ++i)
         if (cr.clock[i] != 1) {
             double tt = clock_time(cr.mod[i], t, s);
@@ -246,8 +247,11 @@ inline void on_trade(stock& st, const compiled_rules& cr, double t, double s, do
         }
     }
     st.fams_trade(t, s, amt, side);
+    // the "both" clock (zzba) takes trades only after the stock's first in-session snapshot; the trade clocks take them from
+    // 09:30 (1204 cuts 09:30:03 / 09:31: zzba wgt ours - PM = 0..11+ whole pushes before, 0 on 299 / 300 and 300 / 300 after;
+    // the same gate on zzbd.pEmaT / zzqj.r / zzvm.c.re wgt: 1.000 -> .11)
     for (std::size_t i = 0; i < st.emas.size(); ++i)
-        if (cr.clock[i] != 0) {
+        if (cr.clock[i] != 0 && !(cr.clock[i] == 2 && !st.sess_snap)) {
             double tt = clock_time(cr.mod[i], t, s);
             if (!std::isnan(tt))
                 st.emas[i].update(tt, (cr.clock[i] == 1 || cr.clock[i] == 3 || cr.clock[i] == 6) ? trade_value(st, cr.kind[i]) : snap_value(st, cr.kind[i]));
