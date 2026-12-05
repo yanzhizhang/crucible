@@ -3,7 +3,6 @@
 // named by $CRUCIBLE_RUNTIME_CONSTS, kept off git; without it the family is inert and dumps nothing.
 #pragma once
 
-#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <deque>
@@ -131,12 +130,9 @@ struct decoded : family {
         ld(eb2, "zzeb.r");
         ld(ui, "zzui.r");
         ld(cb, "zzcb.r");
-        // zzui's sampler: the Kaufman level zzui.k carries; the sample window zzui.r.0.. does not (PM's 1204 dump at 09:30:03:
-        // zzui.k == seed on 300 / 300 stocks, the window all 0 on 300 / 300 while the seed's is full). Only its size is taken.
+        // zzui's Kaufman level zzui.k carries (PM's 1204 dump at 09:30:03: == seed on 300 / 300); its sample window starts empty
         if (const double k = seed_of(row, "zzui.k"); !std::isnan(k)) kama = k;
-        while (!std::isnan(seed_of(row, "zzui.r." + std::to_string(ui_cap)))) ++ui_cap;
     }
-    std::size_t ui_cap = 0;  // the window's dumped size (PM dumps unfilled positions as 0)
     double hj_acc1 = 0, hj_acc2 = 0;  // [+0x100]: sum of x * log(mid / c_yesterday[idx]); 1 = idx on the 30 s slot, 2 = quarter-hour index
     std::deque<double> ui_win, ui_lp;  // ui_lp: the |lp probe, the snapshot price instead of the mid
     double kama_lp = std::nan(""), er_lp = std::nan(""), er_lp10 = std::nan("");
@@ -206,7 +202,7 @@ struct decoded : family {
                 ui_er = er;  // zzui.er = [+0x108], the efficiency ratio of the last step
                 double sc = er * (f - sl) + sl;
                 kama += sc * sc * (px - kama);
-                ui.update(t, kama);  // only on a full window: PM's zzui.r takes no push before 09:31 (the window refills from empty)
+                ui.update(t, kama);  // only on a full window: PM's zzui.r takes no push before 09:31 (1204 cuts: sum / wgt / t exact at 09:30:03 / 09:31)
             }
         }
         if (!std::isnan(tp.snap_px) && ui_slot.last >= 0 && ui_lp_k != ui_slot.last) {  // the same slots, the snapshot price
@@ -263,7 +259,6 @@ struct decoded : family {
         eb1.dump(o, "zzeb.p");
         eb2.dump(o, "zzeb.r");
         ui.dump(o, "zzui.r");
-        for (std::size_t i = 0; i < std::max(ui_cap, ui_win.size()); ++i) put(o, "zzui.r." + std::to_string(i), i < ui_win.size() ? ui_win[i] : 0.0);
         if (!std::isnan(kama)) put(o, "zzui.k", kama);
         if (!std::isnan(ui_er)) put(o, "zzui.er", ui_er);
         if (!std::isnan(er_lp)) put(o, "zzui.er|lp", er_lp);
