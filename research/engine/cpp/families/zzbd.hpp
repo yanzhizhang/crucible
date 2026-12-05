@@ -1,24 +1,38 @@
 // zzbd: log-price (100 s) and log-return (200 s) averages on the snapshot clock and on the trade clock, plus drSumS / drSumT.
 #pragma once
 
+#include <string>
+#include <vector>
+
 #include "base.hpp"
 #include "decoded.hpp"
 
 namespace eng {
 
-// drSum (slots 3 / 5 @ cad70 / cab80): sum of |r - mean r| with r = log p - the previous log p, mean read after the 200 s average took r.
+// One return stream (slots 3 / 5 @ cad70 / cab80): r = log p - the previous log p; the 200 s average takes r; drSum += |r - its mean|
+// (mean read after the push). The previous log p is a member that starts at 0 every day, so the first push of the day is
+// log p1 itself (1204 cut dumps: sum(09:30:03) - sum(seed) = log(first price) on every stock; later pushes are plain returns).
+// The average and drSum are loaded from the seed (zzbd.rEma{S,T}.sum / wgt / t, zzbd.drSum{S,T}).
 struct dr_sum {
-    double prev, sum = 0;
+    double prev = 0, sum = 0;
     pm_ema re;
-    explicit dr_sum(double prev0) : prev(prev0) { re.half = 200; }
+    dr_sum() { re.half = 200; }
+    void seed(const std::vector<double>* row, const std::string& ema, const std::string& dr) {
+        const double s = seed_of(row, ema + ".sum"), w = seed_of(row, ema + ".wgt"), t = seed_of(row, ema + ".t");
+        if (!std::isnan(s) && !std::isnan(w) && !std::isnan(t)) {
+            re.s = s;
+            re.w = w;
+            carry_time(re, t);
+            re.has_t = true;
+        }
+        const double d = seed_of(row, dr);
+        if (!std::isnan(d)) sum = d;
+    }
     void add(double t, double p) {
         if (!(p > 0)) return;
-        double lp = std::log(p);
-        if (!std::isnan(prev)) {
-            double r = lp - prev;
-            re.update(t, r);
-            sum += std::fabs(re.w != 0 ? r - re.s / re.w : r);
-        }
+        const double lp = std::log(p), r = lp - prev;
+        re.update(t, r);
+        sum += std::fabs(re.w != 0 ? r - re.s / re.w : r);
         prev = lp;
     }
 };
@@ -32,23 +46,24 @@ struct zzbd : family {
         o.push_back(family_rule("zzbd.pEmaT", "trade", 100, "logp"));
         o.push_back(family_rule("zzbd.rEmaT", "trade", 200, "logret"));
     }
-    // the previous log price starts unknown (first price only sets it) or at 0 (|p0 probe: the member's zero init)
-    dr_sum ds{std::nan("")}, dt{std::nan("")}, ds0{0.0}, dt0{0.0};
+    dr_sum ds, dt;
+    void seed(const std::vector<double>* row) {
+        ds.seed(row, "zzbd.rEmaS", "zzbd.drSumS");
+        dt.seed(row, "zzbd.rEmaT", "zzbd.drSumT");
+    }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!(t > 0) || !((34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150))) return;
         ds.add(t, tp.snap_px);
-        ds0.add(t, tp.snap_px);
     }
     void on_trade(const tape& tp, double t, double, double, double) {
         if (!(t > 0) || !(t <= 14550)) return;  // the trade hook has no local time: 15:02:30 on the trading clock
         dt.add(t, tp.trade_px);
-        dt0.add(t, tp.trade_px);
     }
-    void dump(std::string& o, const tape&) {
+    void dump(std::string& o, const tape&) {  // the family's own return averages replace the rule Emas of the same name (main.cpp dump)
+        put_ema(o, "zzbd.rEmaS", ds.re);
+        put_ema(o, "zzbd.rEmaT", dt.re);
         put(o, "zzbd.drSumS", ds.sum);
         put(o, "zzbd.drSumT", dt.sum);
-        put(o, "zzbd.drSumS|p0", ds0.sum);
-        put(o, "zzbd.drSumT|p0", dt0.sum);
     }
 };
 
