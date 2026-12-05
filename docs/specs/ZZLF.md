@@ -12,9 +12,10 @@ Zeroes [0x110..0x1c0] (vectors 0x128 / 0x138 / 0x148 / 0x158 / 0x178 / 0x188 / 0
 then reads four cfg keys through the getter 0x161de0 (key = the bytes before the pointer it is passed):
 - [0x108] int `lvlId` (default 1); [0x110] double `lt`; [0x118] int `low`; [0x11c] int `high` (key strings at 17c3f0 / 17b43b /
   17b436, read by the getter in vtable slots +0x20 / +0x28 of the cfg object).
-- string `name` (default "", getter slot +0x18, key at 18008b): formatted with "{}" (179a8c) by 0xc6eb0 into the ptdata name,
-  loaded by 0x15b400(name, 1), and passed to 0xc4a70(this, ptdata). 0xc4a70 is the shared Term helper: it copies the
-  ptdata's field list (32-byte entries) into [this+0x28..0x30] and sizes the pointer vector [this+0x40..0x50] to it, zeroed.
+- string `name` (default "", getter slot +0x18, key at 18008b) = the term's own cfg `name` (zzlf), formatted with "{}"
+  (179a8c) by 0xc6eb0, then 0x15b400(.., 1) and 0xc4a70(this, ..). 0xc4a70 is the shared Term helper: it copies a field
+  list (32-byte entries) into [this+0x28..0x30] and sizes the pointer vector [this+0x40..0x50] to it, zeroed.
+- The cfg entry's keys: high, low, lt, lvlId, name, ptdata, type. `ptdata` is not read by this ctor's getter calls.
 The ctor writes nothing else into [0x120..0x170] beyond the zeroing above.
 0xf5c00(level = rsi, rec = rdx, t = xmm0) is the per-level sum of step 4 (below).
 
