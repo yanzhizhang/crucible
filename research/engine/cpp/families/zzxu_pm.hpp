@@ -45,7 +45,8 @@ struct zzxu_pm : family {
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         snap_mh(tp, t, lsod);
-        if (!(lsod >= 34199.99999) || !(t >= 0)) return;
+        // session windows only: PM makes ~4 pushes between 11:29:57 and 13:00:03 (lunch cuts), the engine made ~174 more
+        if (!outs::in_window(lsod) || !(t >= 0)) return;
         const double p = tp.snap_px;
         if (!(p > 0)) return;
         ep.update(t, p);
