@@ -29,7 +29,13 @@ struct zzyg : family {
     double bpx[ring][10], apx[ring][10], bq[ring][10], aq[ring][10];  // [0xf8] / [0x110] / [0x128] / [0x140]
     int c = 0;                                                        // DWORD [0x188]
     bool qo = false;
-    mutable double qb = 0, qs = 0;
+    // ZZQO (docs/specs/ZZQO.md slot 7): per-interval counts / qty / notional of buy (o) vs sell (f) orders, reset at every
+    // output; the day counts behind c are never reset. Fed here from every add order of the stream (the spec's book lists of
+    // affected orders are approximated by it, as for e).
+    mutable double qb = 0, qs = 0, cnb = 0, cns = 0, vb = 0, vs = 0;
+    double dayb = 0, days = 0;
+    const day_table* tqo = nullptr;
+    int fqo = -1;
     static std::vector<std::pair<std::string, int>> list() {
         std::vector<std::pair<std::string, int>> o;
         for (const char* nm : {"zzyg", "zzyg2"})
@@ -52,7 +58,8 @@ struct zzyg : family {
             e.lag = static_cast<int>(rc((n + ".btsList." + s).c_str()));
             ents.push_back(std::move(e));
         }
-        qo = true;  // zzqo.e needs only the order stream
+        qo = true;  // ZZQO needs only the order stream
+        if ((tqo = find_table("ZZQO"))) fqo = tqo->field("q");
     }
     // the queue qty at price p over rows k = 1 .. L back (k = 1 = the previous snapshot), newest first; stops at no match
     void walk(double p, int L, const double (*px)[10], const double (*q)[10], std::vector<double>& v) const {
@@ -108,8 +115,8 @@ struct zzyg : family {
     }
     void on_order(const tape& tp, double t, double, double price, double vol, double side) {
         if (!qo || tp.order_del || !(t > 0)) return;
-        if (side < 0) qs += vol * price;
-        else qb += vol * price;
+        if (side < 0) qs += vol * price, cns += 1, vs += vol, days += 1;
+        else qb += vol * price, cnb += 1, vb += vol, dayb += 1;
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
@@ -117,17 +124,25 @@ struct zzyg : family {
             o.push_back(n + "." + std::to_string(i) + ".a");
             o.push_back(n + "." + std::to_string(i) + ".b");
         }
-        o.emplace_back("zzqo.e");
+        for (const char* x : {"zzqo.a", "zzqo.b", "zzqo.c", "zzqo.d", "zzqo.e", "zzqo.f"}) o.emplace_back(x);
         return o;
     }
-    double* outputs(double* o, double t) const {
+    double* outputs(double* o, const tape& tp, double t) const {
         for (const auto& e : ents) {  // slot 7: the decayed SUM of each bank entry, NaN / DBL_MAX -> 0
             *o++ = fin(ema_decayed_sum(e.b1, t));
             *o++ = fin(ema_decayed_sum(e.b2, t));
         }
         if (qo) {
-            *o++ = t > 0 ? qb - qs : 0.0;
-            qb = qs = 0;
+            const bool on = t > 0;
+            auto dv = [](double a, double b) { return b == 0 ? 0.0 : a / b; };
+            const double f = tqo ? tqo->at(tp.sid, fqo, tp.ev_lsod) : std::nan("");  // yesterday's ZZQO 'q' at the current time
+            *o++ = on ? cnb - cns : 0.0;
+            *o++ = on ? dv(cnb - cns, cnb + cns) : 0.0;
+            *o++ = on ? dayb - days : 0.0;
+            *o++ = on ? (std::isnan(f) ? vb - vs : dv(vb - vs, f)) : 0.0;  // without the table: the raw net qty
+            *o++ = on ? qb - qs : 0.0;
+            *o++ = on ? dv(qb - qs, qb + qs) : 0.0;
+            qb = qs = cnb = cns = vb = vs = 0;
         }
         return o;
     }

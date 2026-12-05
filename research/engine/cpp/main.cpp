@@ -589,7 +589,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     seg([&](double*& o) { o = std::get<zzwf>(st.fams).outputs(o, tm); });
     seg([&](double*& o) { o = std::get<zzoe>(st.fams).outputs(o, tm); });
     seg([&](double*& o) { o = std::get<zzhk>(st.fams).outputs(o, st, tm); });
-    seg([&](double*& o) { o = std::get<zzyg>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzyg>(st.fams).outputs(o, st, tm); });
     seg([&](double*& o) { o = std::get<zzrb>(st.fams).outputs(o, tm); });
     seg([&](double*& o) { o = std::get<zzxt>(st.fams).outputs(o, st, tm); });
     seg([&](double*& o) { o = std::get<zzpz>(st.fams).outputs(o, tm); });
