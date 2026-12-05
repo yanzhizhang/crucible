@@ -1,6 +1,8 @@
 // ZZYJ (docs/specs/ZZYJ.md) and ZZLK (docs/specs/ZZLK.md): resting orders of the first lvlId book levels bucketed by ORDER SIZE
 // (remaining shares) against yesterday's ZZUG order-size table (ZZUG/<D>/samplerSS.nc, cube ZZUGSS: hi = m, lo = s).
-// Computed at output time (slot 7). ZZYJ buckets: below rem < s, inside s <= rem <= m, above rem > m.
+// Computed at output time (slot 7). ZZYJ buckets: below rem < lo, inside lo <= rem <= hi, above rem > hi, with (lo, hi) =
+// (s, m) from ZZUG for hl = 0 terms, and the live band (m1 - m2, m1 + m2) of slot 2's Emas of today's order-size mean /
+// ssqrt(var) for hl > 0 terms.
 // ZZYJ: age sums per bucket (age = now - order record time, both on the local wall clock), imbalance ask - bid.
 // ZZLK: counts of resting orders with remaining shares > ZZUG 'm' (a size threshold), bid - ask (docs/specs/ZZLK.md).
 // A stock missing from the table keeps its outputs at 0 (PM: slot 7 returns without writing). Without the table: 0 (the
@@ -20,8 +22,18 @@ struct zzyj : family {
     struct term {
         std::string name;
         int nlvl = -1;
+        double hl = 0;
+        pm_ema e1, e2;  // slot 2's Emas of the running mean / ssqrt(var) of today's order sizes (hl > 0 terms)
     };
     std::vector<term> yj, lk;
+    double rn = 0, rs = 0, rq = 0;  // slot 2: running stats of today's order sizes
+    void on_order(const tape& tp, double t, double, double, double vol, double) {
+        if (yj.empty() || tp.order_del || !(t > 0) || !(vol > 0) || !outs::in_window(tp.ev_lsod)) return;
+        rn += 1; rs += vol; rq += vol * vol;
+        const double mean = rs / rn, var = rq / rn - mean * mean, sd = std::copysign(std::sqrt(std::fabs(var)), var);
+        for (auto& z : yj)
+            if (z.hl > 0) { z.e1.update(t, mean); z.e2.update(t, sd); }
+    }
     const day_table* tug = nullptr;
     int f_m = -1, f_s = -1;
     zzyj() {
@@ -31,11 +43,14 @@ struct zzyj : family {
         }
         for (const auto& nm : outs::terms("zzyj", "lvlId")) {
             const double l = rc((nm + ".lvlId").c_str());
-            yj.push_back({nm, std::isnan(l) || l < 0 ? -1 : static_cast<int>(l)});  // ZZYJ: < 0 = all levels
+            const double h = rc((nm + ".hl").c_str());
+            term tt{nm, std::isnan(l) || l < 0 ? -1 : static_cast<int>(l), std::isnan(h) ? 0.0 : h, {}, {}};
+            tt.e1.half = tt.e2.half = tt.hl;
+            yj.push_back(tt);  // ZZYJ: < 0 = all levels
         }
         for (const auto& nm : outs::terms("zzlk", "lvlId")) {
             const double l = rc((nm + ".lvlId").c_str());
-            lk.push_back({nm, std::isnan(l) || l <= 0 ? -1 : static_cast<int>(l)});  // ZZLK: 0 = all levels
+            lk.push_back({nm, std::isnan(l) || l <= 0 ? -1 : static_cast<int>(l), 0.0, {}, {}});  // ZZLK: 0 = all levels
         }
     }
     static std::vector<std::string> out_names() {
@@ -62,6 +77,12 @@ struct zzyj : family {
                 continue;
             }
             double all[2] = {0, 0}, below[2] = {0, 0}, in[2] = {0, 0}, above[2] = {0, 0};  // [0] asks, [1] bids
+            double bhi = hi, blo = lo;
+            if (z.hl > 0 && z.e1.w != 0) {  // hl > 0: the live band m1 -+ m2 replaces ZZUG (no weight yet: ZZUG, unverified)
+                const double m1 = z.e1.s / z.e1.w, m2 = z.e2.w != 0 ? z.e2.s / z.e2.w : 0.0;
+                bhi = m1 + m2;
+                blo = m1 - m2;
+            }
             for (int sd = 0; sd < 2; ++sd) {
                 const hob::side_t side = sd == 0 ? hob::ask : hob::bid;
                 const auto& O = F.o[side];
@@ -71,8 +92,8 @@ struct zzyj : family {
                         const auto& od = O[i];
                         const double age = now - wall(od.t);
                         all[sd] += age;
-                        if (od.rem > hi) above[sd] += age;  // by remaining shares against ZZUG m / s, not by price
-                        else if (od.rem < lo) below[sd] += age;
+                        if (od.rem > bhi) above[sd] += age;  // by remaining shares against ZZUG m / s, not by price
+                        else if (od.rem < blo) below[sd] += age;
                         else in[sd] += age;
                     }
                 }
