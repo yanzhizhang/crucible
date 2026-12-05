@@ -387,6 +387,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : outs::out_names()) k.push_back(nm);  // the decoded slot-7 outputs (families/outs.hpp)
     for (const auto& nm : zzro::out_names()) k.push_back(nm);  // book-based outputs (families/zzro.hpp)
     for (const auto& nm : zzag::out_names()) k.push_back(nm);
+    for (const auto& nm : zzmo::out_names()) k.push_back(nm);
     for (const auto& nm : zzal::out_names()) k.push_back(nm);
     for (const auto& nm : zzhi::out_names()) k.push_back(nm);
     for (const auto& nm : zzxu_pm::out_names()) k.push_back(nm);
@@ -559,6 +560,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     seg([&](double*& o) { o = std::get<outs>(st.fams).outputs(o, tm); });
     seg([&](double*& o) { o = std::get<zzro>(st.fams).outputs(o, st, tm); });
     seg([&](double*& o) { o = std::get<zzag>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzmo>(st.fams).outputs(o, st, tm); });
     seg([&](double*& o) { o = std::get<zzal>(st.fams).outputs(o, st, tm); });
     seg([&](double*& o) { o = std::get<zzhi>(st.fams).outputs(o, st, tm); });
     seg([&](double*& o) { o = std::get<zzxu_pm>(st.fams).outputs(o, tm); });

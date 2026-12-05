@@ -49,7 +49,7 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZLF | not built | -- | no output |
 | ZZLK | spec complete | zzyj.hpp | .001-.023; engine column constant (pearson nan) |
 | ZZMH | spec complete | zzmh.hpp | .405; pearson .946 |
-| ZZMO | not built | -- | no output |
+| ZZMO | spec complete | zzmo.hpp | built, not graded yet |
 | ZZOE | partial | zzoe.hpp | .194; pearson .957 |
 | ZZOP | spec complete | zzop.hpp (+ sod.py for i / j) | zzop.i / j exact; zzop.a .235, zzop2.b .149 |
 | ZZOR | spec complete | zzor.hpp | zzor.a .000, zzor2.a .052; inverted |
