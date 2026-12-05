@@ -1,6 +1,6 @@
 // ZZYG (docs/specs/ZZYG.md, instruction-level 44d0e42 + ec31608): per snapshot (session windows) the 10-level book goes into
 // row c of a 50-row ring; for entry i (lag L = btsList.i, hl = hls.i), V = the queue qty at the CURRENT touch price in rows
-// k = 1..L back (k = 1 = previous snapshot; first level within 1e-5; stops at no match), newest first; n > 2: m = n / 3, S1 /
+// k = 0..L back (k = 0 = the current snapshot; first level within 1e-5; stops at no match), newest first; n > 2: m = n / 3, S1 /
 // S2 / S3 = sums of v[0..m) / [m..2m) / [2m..n); up = S2 > S1 && S2 < S3, down = !(S1 < S2) && !(S3 > S2); x1 = (askUp -
 // bidUp) / (askUp + bidUp), x2 = (bidDown - askDown) / (bidDown + askDown) (sides by member offset, LEVELS.md), NaN -> 0
 // and still pushed; bank1 / bank2 push at
@@ -65,7 +65,7 @@ struct zzyg : family {
     void walk(double p, int L, const double (*px)[10], const double (*q)[10], std::vector<double>& v) const {
         v.clear();
         if (!(p > 0) || L <= 0) return;
-        for (int k = 1; k <= L; ++k) {
+        for (int k = 0; k <= L; ++k) {  // k = 0 is the current snapshot (row c, just written): 1204 zzyg2.0.b exact .000 -> 1.000
             const int row = (c + ring - k) % ring;
             int hit = -1;
             for (int j = 0; j < 10; ++j)
