@@ -113,6 +113,12 @@ struct zzjx_term {
         // trace: t n lo hi P near far v1[near] v1[far] cell[near] cell[far] a b
         ptrace_().row(name.c_str(), "out", sid, {t, static_cast<double>(n), lo, hi, p, static_cast<double>(near), static_cast<double>(far),
                                                  v1[near], v1[far], static_cast<double>(cell[near]), static_cast<double>(cell[far]), D(near), D(far)});
+        {   // trace: t n, then the first 8 bin prices (V1) and the first 8 history entries (V2), NaN-padded
+            auto g = [&](const std::vector<double>& v, std::size_t i) { return i < n && i < v.size() ? v[i] : std::nan(""); };
+            ptrace_().row(name.c_str(), "bins", sid, {t, static_cast<double>(n), lx,
+                                                      g(v1, 0), g(v1, 1), g(v1, 2), g(v1, 3), g(v1, 4), g(v1, 5), g(v1, 6), g(v1, 7),
+                                                      g(hist, 0), g(hist, 1), g(hist, 2), g(hist, 3), g(hist, 4), g(hist, 5), g(hist, 6), g(hist, 7)});
+        }
         *o++ = D(near);
         *o++ = D(far);
     }
