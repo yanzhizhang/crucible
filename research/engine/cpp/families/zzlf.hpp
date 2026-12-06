@@ -39,12 +39,16 @@ struct zzlf : family {
     double mult = 100.0;
     bool absolute = true;
     bool k_bmid = false, k_best = false, k_tex = false;  // CRUCIBLE_ZZLF flags: bmid (the book's own mid) best (reach from each side's best) tex (order age on exchange seconds)
+    int k30 = -1;  // sod key index of the 30-minute-sampler scale (probe)
     int k_nlv = 0;                                      // CRUCIBLE_ZZLF_NLV: the first N levels per side, no price reach
     double k_tick = 0;                                  // CRUCIBLE_ZZLF_TICK: reach = lvlId * K * 0.01 yuan
     bool k_noq = false, k_gt = false, k_swapq = false;  // CRUCIBLE_ZZLF = noq (no size bound) gt (size > bound) swapq (sides' bounds exchanged)
     bool k_cnt = false;                                 // cnt (count orders, not size)
     zzlf() {
         if (const char* e = knob("CRUCIBLE_ZZLF_S")) sfield = e;
+        if (sfield == "vr30") k30 = sod_index("zzso.vr");
+        else if (sfield == "ms30" || sfield == "msr30" || sfield == "mb30") k30 = sod_index(("zzlf." + sfield).c_str());
+        if (k30 >= 0) mult = 1.0, absolute = false;  // the relative form by default for these; MULT / ABS still override
         if (const char* e = knob("CRUCIBLE_ZZLF_MULT")) mult = std::atof(e);
         if (const char* e = knob("CRUCIBLE_ZZLF_ABS")) absolute = *e == '1';
         if (const char* e = knob("CRUCIBLE_ZZLF_NLV")) k_nlv = std::atoi(e);
@@ -76,7 +80,13 @@ struct zzlf : family {
         if (!on) return o;
         if (ssid != tp.sid) {
             ssid = tp.sid;
-            sc = zzhi::day_mean(tds, tp.sid, sfield.c_str());
+            // probe CRUCIBLE_ZZLF_S = vr30 | ms30 | msr30 | mb30: s = sqrt(x / 240) with x the ZZDS 30-minute sampler's field at
+            // its first row (the ctor's form, as ZZSO's vr; <= 0 -> no scale), used relatively unless ABS=1
+            if (k30 >= 0) {
+                const double x = tp.sod_at(k30);
+                sc = x > 0 ? std::sqrt(x / 240.0) : std::nan("");
+            } else
+                sc = zzhi::day_mean(tds, tp.sid, sfield.c_str());
             grid = ac_grid{};
         }
         const double m = k_bmid ? zzso::book_mid(tp) : outs::mid_of(tp);

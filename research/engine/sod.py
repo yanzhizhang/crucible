@@ -53,6 +53,9 @@ TABLE = [
     ("zzop.j", "ZZSQ", "b", "spec"),
     ("zzzl.beta", "barra", "PBeta", "spec"),
     ("zzwa.fs", "dsod", "freeshare", "spec"),  # ZZWA's FS = [0x140]
+    ("zzlf.ms30", "ZZDS30", "ms", "probe"),  # zzlf's scale candidates from the same file (its ctor also takes sqrt(x / 240))
+    ("zzlf.msr30", "ZZDS30", "msr", "probe"),
+    ("zzlf.mb30", "ZZDS30", "mb", "probe"),
     ("zzso.vr", "ZZDS30", "vr", "spec"),  # the raw table value; ZZSO [0x198] = sqrt(vr / 240), taken in the family
 ]
 
@@ -84,10 +87,13 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
     vals = {}
     for s in sids:
         row = []
-        for k, src, var, _ in TABLE:
+        for k, src, var, st in TABLE:
             if src in tabs:
                 kv = tabs[src].get(s)
                 fld = pm_field(kv, var) if kv is not None else None
+                if st == "probe" and fld is None:  # a probe key whose field the file lacks: NaN, not an error
+                    row.append(float("nan"))
+                    continue
                 if k.startswith("zzpe.") and kv is None:  # a stock not in the file: the output keeps its initial 0
                     row.append(0.0)
                     continue
