@@ -165,6 +165,7 @@ struct zzqf : family {
     // unit probes: CRUCIBLE_ZZQF_THR_MULT / CRUCIBLE_ZZQF_H_MULT scale every term's threshold / window (default 1)
     static double env_mult(const char* k) { const char* s = std::getenv(k); return s ? std::atof(s) : 1.0; }
     double thr_mult = env_mult("CRUCIBLE_ZZQF_THR_MULT");
+    bool imp_lunch = improve("zzqf_no_lunch");  // improvement: the break's snapshots are not fed to the smoother
     zzqf() {
         const double tm = env_mult("CRUCIBLE_ZZQF_THR_MULT"), hm = env_mult("CRUCIBLE_ZZQF_H_MULT");
         const char* cs = std::getenv("CRUCIBLE_ZZQF_CAP");
@@ -195,6 +196,7 @@ struct zzqf : family {
         // 91 on an SZ one), stay in the window until t - h passes 7200 and pull the first afternoon estimates toward the lunch
         // mid -- the longer the window, the longer. No point before 09:30:00 enters (no t < 0 in PM's calls).
         if (g.empty() || !(34199.99999 <= lsod && lsod <= 54150)) return;
+        if (imp_lunch && s > 41400 && s < 46800) return;  // PM quirk (PM_QUIRKS.md #18): PM feeds them at the clamped clock
         for (auto& d : g)
             if (d.by_h && !d.h_set) {
                 d.h_set = true;

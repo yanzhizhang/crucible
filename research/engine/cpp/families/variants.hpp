@@ -31,6 +31,17 @@ inline const char* knob(const char* k) {
     return std::getenv(k);
 }
 
+// Improvements over PM's behaviour (docs/specs/PM_QUIRKS.md): CRUCIBLE_IMPROVE=<name,name,...> or "all" switches the named
+// treatments on. Unset = PM's behaviour everywhere, the reproduction. Read through knob(), so an improved instance can run
+// as a variant next to the reproduction in one pass (CRUCIBLE_VARIANTS="zzal@imp:CRUCIBLE_IMPROVE=zzal_one_side"). Call it
+// from a constructor and keep the answer in a member. The names are listed in PM_QUIRKS.md, column "Switch".
+inline bool improve(const char* name) {
+    const char* e = knob("CRUCIBLE_IMPROVE");
+    if (!e || !*e) return false;
+    const std::string v = std::string(",") + e + ",", n = std::string(",") + name + ",";
+    return v.find(",all,") != std::string::npos || v.find(n) != std::string::npos;
+}
+
 // Push trace for the diff against PM's runtime probes (research/pm_daily/pmtrace.c): CRUCIBLE_TRACE_OUT=<file> and
 // CRUCIBLE_TRACE_SIDS=<sid,sid,...> write one line per Ema push of the traced families: "<family> <tag> <sid> <t> <x>",
 // t = the clock handed to the Ema, x = the pushed value, both with 17 significant digits. Off (no cost beyond one branch)

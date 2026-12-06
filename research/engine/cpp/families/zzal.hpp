@@ -18,7 +18,9 @@ struct zzal : family {
     double pref = qnan, q1 = 0, q2 = 0, pq1 = 0, pq2 = 0, lr = 0, im = 0, elr = 0, eim = 0;
     const day_table *tal = nullptr, *tds = nullptr;
     int f_an = -1, f_bn = -1, f_da = -1, f_db = -1, f_mb = -1;
+    bool imp_side = false;  // improvement zzal_one_side: a one-sided book uses the non-empty side's mean price alone
     zzal() {
+        imp_side = improve("zzal_one_side");
         const double hl = rc("zzal.hl");
         on = !std::isnan(hl);
         e1.half = e2.half = hl;
@@ -78,7 +80,7 @@ struct zzal : family {
         // (603893 1204 10:08:54: -.72223 vs -.02908)
         // PM quirk, kept for the reproduction (docs/specs/PM_QUIRKS.md #1): a one-sided book halves the average price. A
         // later improved version would use the non-empty side alone.
-        const double vm = (v1 + v2) / 2;
+        const double vm = imp_side && (q1 == 0) != (q2 == 0) ? (q1 != 0 ? v1 : v2) : (v1 + v2) / 2;
         const double ra = an != 0 ? (pq1 - an) / an : 0.0;
         *o++ = fin(std::log(v1 / pref));
         *o++ = fin(std::log(vm / pref));

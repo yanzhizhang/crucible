@@ -309,7 +309,8 @@ const std::map<int, std::array<double, 16>>& hj_prev_map() {
 // CRUCIBLE_ROW_GRID (probe): 0 = every in-window snapshot is a scored row, 1 / 2 / 3 = one per 3-second bin of the local
 // trading clock / the exchange clock / the local second of day
 static const bool row_dedup = [] { const char* e = std::getenv("CRUCIBLE_ROW_DEDUP"); return e && *e == '1'; }();
-static const bool row_all = [] { const char* e = std::getenv("CRUCIBLE_ROW_ALL"); return e && *e == '1'; }();
+// improvement score_all (PM_QUIRKS.md #21) = CRUCIBLE_ROW_ALL=1: every in-window snapshot is a scored row
+static const bool row_all = [] { const char* e = std::getenv("CRUCIBLE_ROW_ALL"); return (e && *e == '1') || improve("score_all"); }();
 static const int row_grid = [] {
     const char* e = std::getenv("CRUCIBLE_ROW_GRID");
     const std::string v(e ? e : "");

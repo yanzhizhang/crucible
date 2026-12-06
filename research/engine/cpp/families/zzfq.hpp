@@ -30,6 +30,7 @@ struct zzfq : family {
     double hl = 0;
     zzzl_bins bin;
     long kl = -1;
+    bool imp_decay = false;  // improvement zzfq_decay: at a bin change an untouched bucket is pushed 0 instead of keeping its mean
     int mode = 0;  // CRUCIBLE_ZZFQ probe: trade = only trades touch, nocx = orders + trades, rawcx = cancels at the record price
     std::map<double, bucket> bk;
     const day_table* tg = nullptr;
@@ -42,6 +43,7 @@ struct zzfq : family {
         on = !std::isnan(h) && !std::isnan(b) && b > 0 && tg;
         if (!on) return;
         hl = h;
+        imp_decay = improve("zzfq_decay");
         if (const char* m = knob("CRUCIBLE_ZZFQ")) mode = std::string(m) == "trade" ? 1 : std::string(m) == "nocx" ? 2 : std::string(m) == "rawcx" ? 3 : 0;
         bin.init(b);
         const char* nm[6] = {"qab", "qa", "qb", "nab", "na", "nb"};
@@ -90,7 +92,7 @@ struct zzfq : family {
             ptrace_().row("zzfq", "bin", tp.sid, {t, lsod, tp.book.now_s, static_cast<double>(kl), push ? 1.0 : 0.0, nh, static_cast<double>(bk.size()), sb, ss});
         }
         for (auto& [x, e] : bk) {
-            if (!e.hit) continue;
+            if (!e.hit && !(imp_decay && push)) continue;
             if (push) {
                 e.a.update(t, e.buy);
                 e.b.update(t, e.sell);

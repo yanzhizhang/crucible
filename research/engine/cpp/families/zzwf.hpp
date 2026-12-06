@@ -22,12 +22,14 @@ struct zzwf : family {
         int flag = -1;
     };
     bool on = false;
+    bool imp_first = false;  // improvement zzwf_first_trade: the size test also runs on an order's first trade
     pm_ema e;
     std::string colb, cols;
     mutable bool have = false;
     double thb = 0, ths = 0;
     std::unordered_map<std::int64_t, ent> m;
     zzwf() {
+        imp_first = improve("zzwf_first_trade");
         const double h = rc("zzwf.hl"), l = rc("zzwf.lq");
         on = !std::isnan(h) && !std::isnan(l);
         if (!on) return;
@@ -64,7 +66,7 @@ struct zzwf : family {
         ent& x = it->second;
         x.cum = static_cast<double>(static_cast<std::int32_t>(x.cum + tp.trade_vol));
         x.last = t;
-        if (!fresh && x.flag < 0 && x.cum >= (sell ? ths : thb)) {
+        if ((!fresh || imp_first) && x.flag < 0 && x.cum >= (sell ? ths : thb)) {  // PM quirk (PM_QUIRKS.md #19): not on the first trade
             x.flag = 0;
             e.update(t, sell ? -1.0 : 1.0);
             ptrace_()("zzwf", sell ? "sell" : "buy", tp.sid, t, sell ? -1.0 : 1.0);

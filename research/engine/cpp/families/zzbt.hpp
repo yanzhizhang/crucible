@@ -94,6 +94,7 @@ struct zzbt_term {
     int fb = 0;  // probe knob, set by zzbt's constructor
     static int fb_mode() {
         const char* m = knob("CRUCIBLE_ZZBT_FB");
+        if (improve("zzbt_no_level")) return 1;  // improvement: no level with weight on the asked side -> 0, not a far price
         const std::string v = m ? m : "";
         return v == "zero" ? 1 : v == "hi" ? 0 : v == "first" ? 3 : v == "last" ? 4 : v == "p" ? 5 : 2;
     }
