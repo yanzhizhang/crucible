@@ -130,6 +130,15 @@ struct zzjx : family {
     void on_cancel_hit(const tape& tp, double t, double lsod) {
         if (!sf_on || !outs::in_window(lsod) || !(t > 0)) return;
         const auto& c = tp.book.last_cx;
+        // probe CRUCIBLE_ZZSF = mid / opp: the distance measured from the mid or from the opposite best instead of the own
+        // touch (PM's level is ~1.2x the engine's at the median and ~1.06x at q95: an added half spread would do that)
+        static const int ref = [] { const char* e = std::getenv("CRUCIBLE_ZZSF"); return !e ? 0 : std::string(e) == "mid" ? 1 : std::string(e) == "opp" ? 2 : 0; }();
+        if (ref) {
+            const double bb = hob::yuan(tp.book.best(hob::bid)), ba = hob::yuan(tp.book.best(hob::ask));
+            const double r = ref == 1 ? ((bb > 0 && ba > 0) ? 0.5 * (bb + ba) : 0.0) : (c.buy ? ba : bb);
+            if (r > 0) (c.buy ? sf_d : sf_c).update(t, std::max(0.0, c.buy ? (r - c.px) / r : (c.px - r) / r));
+            return;
+        }
         if (c.buy) {
             const double best = std::max(hob::yuan(tp.book.best(hob::bid)), c.px);  // the touch with the cancelled order still in
             if (best > 0) sf_d.update(t, (best - c.px) / best);
