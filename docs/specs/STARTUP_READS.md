@@ -18,18 +18,22 @@ rows) and `hstats/sod/HS300/<FAM>/<D>/samplerS.nc` (the pre-open table most term
 | ZZLF ladder scale | the same value as ZZSO's | sqrt(v / 240), no scale when <= 0 | the same (ctor's field label is `vr`) | confirmed |
 | ZZQF threshold (terms with an int jumpval) | ZZDS samplerS, `h`, row 0 | 0.01 / h | ctor reads key `h`; 1203 / 1204 columns at 1.000 / .997-.999 | confirmed (which dated folder: unverified, two folders differ on 205 of 300 stocks) |
 | ZZWF thresholds | ZZCR samplerR of the latest folder before D, `ab.<q>` buy / `as.<q>` sell, the stock's one row | none | the same (PM's push bracket holds only that column) | confirmed |
-| ZZOP priors | ZZSQ samplerS, `ab` / `a` / `b`, row 0 | none (pushed at clock 0) | zzop.i / j exact | confirmed |
+| ZZOP priors | ZZSQ samplerS, `ab` / `a` / `b`, its one row | none (pushed at clock 0) | the same, bit for bit (start-up trace) | confirmed |
 | ZZEL a | ZZDS samplerS, `msr`, row 0 | none | -- | unverified (field marked guessed) |
 | ZZEL b, ZZZL beta | barra `_stats.nc`, `SRisk` / `PBeta` | none | -- | unverified |
 | ZZPE a..e | barra `_exp.nc`, five style exposures | none (0 for a stock not in the file) | zzpe.a equals float32(STREVRSL) on sampled stocks | partly confirmed |
 | ZZWA free float | CEDxr4d daily `_SOD.nc`, `freeshare` | none | fs equal on every traced row | confirmed |
-| ZZXT mode 0 divisor | ZZUG samplerSS, `cd`, row 0 | none | -- | suspect: zzxt3 is wrong from the first row |
-| ZZYJ bounds | ZZUG samplerSS, `m` / `s`, row 0 | none | -- | unverified |
-| ZZUC scale | ZZUG samplerS, day mean over all rows of `cd` / `c` / `d` | none | ctor aggregates read (the same as ZZHI's) | confirmed by the columns (1.0000) |
-| ZZFQ scale | ZZGW samplerS, day mean over all rows of `qab` / `nab` | none | first row equal to 9 digits | confirmed |
-| ZZHI aggregates | ZZVC samplerS, day mean of `cd` / `c` / `d` | none | -- | unverified |
+| ZZXT mode 0 | ZZUG samplerSS, `cd`, row 0 | none | the ctor reads `cd` AND `ab` at row 0 (every instance, values equal the cube's); the engine does not read `ab` | `cd` confirmed; `ab`'s place in the formula open |
+| ZZYJ bounds | ZZUG samplerSS, `m` / `s`, row 0 | none | the ctor reads `ab`, `s` and `m` at row 0; the engine does not read `ab` | `m` / `s` confirmed; `ab`'s place open |
+| ZZUC scale | ZZUG samplerS, day mean over all rows of `cd` / `c` / `d` | none | the same, bit for bit (start-up trace) | confirmed |
+| ZZFQ scale | ZZGW samplerS, day mean over all rows of `qab` / `nab` | none | the same, bit for bit (start-up trace) | confirmed |
+| ZZHI aggregates | ZZVC samplerS, day mean of `ab a b cd c d` (two instances) | none | the same, bit for bit (start-up trace); ZZVC only | confirmed |
 | ZZJA | ZZJAH (ours, from 1min_src p1..pN) `h<N>` and the sod key `zzja.s<N>` | cum amount / h x s, signed sqrt | 1203 capture | confirmed |
 | ZZZL references | CEDxr4d daily SOD / EOD p1..p3, 1min_src p1..p3, index files | chain of ret_adj factors | spec | unverified bit for bit |
+
+A "day mean" is PM's aggregate read 0x1367b0: the plain forward sum of the cube's rows as doubles divided by the row
+count (bit-exact on all 300 stocks; a reversed or pairwise sum, a multiply by 1 / n or a float32 sum does not reproduce
+it). The engine computes it the same way (zzhi::day_mean, zzfq::divisors).
 
 ## 2. Read at the current time (per row or per record)
 
