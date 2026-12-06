@@ -17,6 +17,16 @@ struct zzgh_t : family {
     long last_k = -1;          // the latest bin a trade went into
     std::vector<double> tab;   // T: yesterday's per-bin table (seed <name>.c.0 .. c.<nb-1>)
     double off = 0.0;          // [0xf8]: the offset, seed <name>.nb (0 when nothing is loaded)
+    // the dumped <name>.nb: the imbalance x of the latest output call that computed one, yesterday's value until then (PM's
+    // cuts, 1204: at 09:30:03 the seed is untouched; at 09:30:30 zzgh.nb is the imbalance of the trades up to 09:30:15 = bins
+    // 0 .. m-1 of that call, and zzgh2.nb differs because its bins are 10 s)
+    mutable double nbv = 0.0;
+    // probe CRUCIBLE_ZZGH=roll: the offset the code is taken against is the previous call's x, not yesterday's value all day
+    mutable double roff = qnan;
+    static bool roll() {
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZGH"); return e && std::string(e) == "roll"; }();
+        return v;
+    }
     static double imb(double b, double s) { return b + s ? (b - s) / (b + s) : qnan; }
     void on_trade(const tape&, double t, double s, double amt, double side) {
         if (34200 <= s && s < 53820 && 0 <= t && t < session) {
@@ -36,6 +46,7 @@ struct zzgh_t : family {
         }
         const double nb = seed_of(row, name + ".nb");
         if (!std::isnan(nb)) off = nb;
+        nbv = off;
     }
     // ZZGH slot 7 (docs/specs/ZZGH.md): a = imbalance of the mean buy / sell amount over the last m bins, b = 25m + 5c + T[m].
     // Window = bins 0 .. m-1 (0x133ca0(B, end = m, start = 0), relay 2026-12-02). Open: the sampler holds the last value
@@ -66,7 +77,8 @@ struct zzgh_t : family {
             *o++ = 0.0;
             return;
         }
-        const double x = (a - b) / (a + b), y = x - off;
+        const double x = (a - b) / (a + b), y = x - (roll() && !std::isnan(roff) ? roff : off);
+        nbv = roff = x;
         const int c = y > 0.6 ? 4 : y > 0.2 ? 3 : y > -0.2 ? 2 : y > -0.6 ? 1 : 0;
         const double tm = static_cast<std::size_t>(m) < tab.size() ? tab[static_cast<std::size_t>(m)] : 0.0;
         *o++ = x;
@@ -96,7 +108,8 @@ struct zzgh_t : family {
 struct zzgh : zzgh_t<948> {
     static constexpr const char* stem = "zzgh";
     void dump(std::string& o, const tape& t) {
-        put(o, "zzgh.nb", imb(t.buy, t.sell));
+        put(o, "zzgh.nb", nbv);
+        put(o, "zzgh.nb|sess", imb(t.buy, t.sell));
         put(o, "zzgh.nb|slots", nb_slots());
         put(o, "zzgh.nb|vol", imb(t.nb_vol[0], t.nb_vol[1]));
         put(o, "zzgh.nb|cnt", imb(t.nb_cnt[0], t.nb_cnt[1]));
@@ -115,7 +128,8 @@ struct zzgh : zzgh_t<948> {
 struct zzgh2 : zzgh_t<1422> {
     static constexpr const char* stem = "zzgh2";
     void dump(std::string& o, const tape&) {
-        put(o, "zzgh2.nb", nb_slots());
+        put(o, "zzgh2.nb", nbv);
+        put(o, "zzgh2.nb|slots", nb_slots());
         codes(o, "zzgh2");
     }
 };
