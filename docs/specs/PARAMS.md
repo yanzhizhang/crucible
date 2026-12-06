@@ -27,12 +27,12 @@ Conventions used throughout:
 | `hlf`, `hlr` | ZZHX: `hlf` = half-life of the EMA of RSI (zzhx.d), `hlr` = half-life of the |RSI - EMA(RSI)| Emas | HX | trading-clock s | separate smoothing of the oscillator and of its deviation |
 | `hls` (list) | ZZYG: one bank entry per element; element i = half-life of bank1[i] / bank2[i] (binding by name read, per-element loop not traced) | YG | trading-clock s | one output per time scale inside one term |
 | `blen` | bin width of the time-binned sampler (0x133d50: last value per bin, gaps forward-filled) | BO, BS, DW, FQ, GH, HX, JB, JX, UC, XO, ZL, SA | trading-clock s | coarser / finer time resolution of the same series; in GH / JB also the slot grid of the carried profile; in BS / JX the window holds the bins seen so far |
-| `qbt` | number of price cells of the grid built over the window (0x134470) | BS, JX | count | resolution of the price histogram (coarse vs fine value-area) |
+| `qbt` | number of price cells of the grid built over the window's completed bins (0x134470) | BS, JX | count | resolution of the price histogram (coarse vs fine value-area) |
 | `lvlId` | book depth: number of levels walked from the best (<= 0 or negative = all levels) | AG, BO, HI, IE, LK, OR, PP, RO, YJ, XT | levels | how deep in the book the signal looks: touch-only vs deep book |
 | `lvlId` (other uses) | HK: clip of the per-side level count; XT: `lvlId == 0` switches to the ssqrt / ZZUG-cd formula, `!= 0` = band count over lvlId levels; OE: gate "order's level index <= N or a new level"; SO: band half-width `N * vr / 10` around the mid (not a depth) | HK, XT, OE, SO | levels / scale | same as above; in SO = how close to the mid an order must be |
 | `lvlIdxList` (list) | explicit 0-based level indices summed / differenced (OFI in EF, depth in EU); unset in ZZZL | EF, EU, ZL | level indices | which book levels enter: touch only vs deeper levels (zzef 1 entry, zzef2 5 entries, ZZEF.md) |
-| `lsq` | which order-size quantile counts as "large": 50 / 90 / 95 / other -> q50 / q90 / q95 / q98 of the side's ZZAC samplerR row for the time bin | OE, SO | quantile code | how large an order must be to count: q50 = half of orders, q98 = only the biggest |
-| `lq` | same mapping into ZZCR samplerR per-stock quantiles of cumulative filled qty (BUY = ps.q*, SELL = as.q*, inferred from read order) | WF | quantile code | threshold for an aggressive order to count |
+| `lsq` | which order-size quantile counts as "large": the code maps to one of the q columns of the side's ZZAC samplerR row for the time bin (the table holds nine, q5 .. q98); the mapping in the engine is confirmed by grade | OE, SO | quantile code | how large an order must be to count: a low quantile = most orders, a high one = only the biggest |
+| `lq` | same mapping into ZZCR samplerR per-stock quantiles of cumulative filled qty, one row per stock; BUY / SELL groups in use: ab.q* / as.q* (best by grade) | WF | quantile code | threshold for an aggressive order to count |
 | `mlc` | ZZRB: fill count at which an aggressive order is counted (once). ZZWF: read into [0x140] but no slot uses it | RB, (WF) | fills | "multi-fill sweep" threshold |
 | `fxs` | only records in the first `fxs` seconds of each minute are counted; the first one after second fxs clears the sums | AV (orders), KO (trades) | seconds into the minute | role (interpretation): isolates the flow at the turn of each minute |
 | `cutoff` | ZZBT: quantile fraction X of pass 2 in 0x134b50 (stop when the cumulative level volume reaches X of the side total) | BT | fraction | how much of the traded volume defines the "zone" |
@@ -44,7 +44,7 @@ Conventions used throughout:
 | `m`, `s` | ZZMH: m = output divisor C, s = drawdown scale (binding inferred, ZZMH.md; m = 3, s = 2 there) | MH | -- | -- |
 | `prevDays` | number of prior days: ZZZL = lags of the reference opens / closes / minute prices; ZZJA = days behind its profile H (source unread) | JA, ZL | trading days | how far back the reference points reach |
 | `forH` | bool: ZZZL index records must pass the session-time check (0x1336f0) when set; also read (absent) by ZZJA; listed as a zzfb key | ZL, FB, (JA) | bool | role in ZZFB unread |
-| `sthspan` | ZZQF kernel window h: points older than t - h are dropped | QF | trading-clock s | several smoothing horizons of the same price path |
+| `sthspan` | ZZQF kernel window h: points older than t - h are dropped; also sets how long the morning's points weigh on the first afternoon values | QF | trading-clock s | several smoothing horizons of the same price path |
 | `sOrder` | ZZQF smoother: 0 = weighted mean, 1 = local linear | QF | 0 / 1 | -- |
 | `jumpval` | ZZQF ZigZag threshold: float = log-price move; int N = 0.01 / N (0.005 if N <= 0) | QF | log price | several swing sizes: small threshold = many small swings, large = only big ones |
 | `forOut` | ZZQF2 only, string list; unread (engine reads no strings yet) | QF | strings | unread |
@@ -89,8 +89,10 @@ unread). Terms: zzab, zzab2. Model: not listed (zzab2 at feed level). Open: what
 **ZZAG** -- order-age bands from today's mean +- sd of resting-order age; side imbalances of young / mid / old counts,
 plus age sd's. Keys: lvlId. Terms: zzag, zzag2. Model: zzag2.a / c / e / f. Open: band-counter mapping, qty weight.
 
-**ZZAL** -- full-depth resting size and VWAP per side vs the reference price and vs yesterday's ZZAL / ZZDS fields.
-Keys: hl, ptdata (ZZAL), ptdata2 (ZZDS, field mb), dump. Terms: zzal. Model: not listed. Open: equality guards, slot 8.
+**ZZAL** -- full-depth resting size and size-weighted mean price per side vs the reference price and vs yesterday's
+ZZAL / ZZDS fields. Output b = log of the plain average of the two sides' mean prices over the reference price; a side
+with no orders enters that average as 0 (limit-up / limit-down: b drops by ln 2; PM_QUIRKS.md #1). Keys: hl, ptdata
+(ZZAL), ptdata2 (ZZDS, field mb), dump. Terms: zzal. Model: zzal.b among a..h (all eight match PM). Open: slot 8.
 
 **ZZAV** -- EMA of the cumulative buy / sell order-notional imbalance (orders in the first fxs s of each minute), clip
 [-3, 3], decayed to now. Keys: fxs, hl. Terms: zzav, zzav2. Model: both.
@@ -108,9 +110,10 @@ hl, lvlId, blen. Terms: zzbo. Model: zzbo.a, zzbo.c.
 the window. Keys: blen, qbt. Terms: zzbs, zzbs2. Model: zzbs.b, zzbs2.b. Open: rec+0x58 field, gap fill (inferred).
 
 **ZZBT** -- decayed buy / sell volume per traded price level (price-sorted list): share of levels and volume share
-above / below the mid up to `cutoff`, and log(P / mode price) below / above. Keys: cutoff, hl, plus [0x168] level-Ema
-hl (key name unread; engine `lhl`). Terms: zzbt, zzbt2. Model: zzbt.a, zzbt.b, zzbt2.a, zzbt2.h. Open: STATUS lists
-ZZBT in group A.
+above / below the mid up to `cutoff`, and the log distance between the price and the max-weight level below / above it.
+Output h = log(q / P) for the level with the largest decayed SELL weight below the price; when no level on the asked side
+has positive weight the level is the lowest price in the map (PM_QUIRKS.md #2). Keys: cutoff, hl, plus [0x168] level-Ema
+hl (key name unread; engine `lhl`). Terms: zzbt, zzbt2. Model: zzbt.a, zzbt.b, zzbt2.a, zzbt2.h.
 
 **ZZCB** -- Ema mean of an Ema state (sell amount, level-1 size). Keys: none named. Terms: zzcb. Model: zzcb.
 
@@ -122,8 +125,10 @@ blen, ptdata (ZZHL). Terms: zzdw. Model: zzdw. Open: none.
 **ZZEF** -- multi-level OFI at events where the touch did not move, normalised to [-1, 1], EMA decayed to now. Keys:
 hl, lvlIdxList. Terms: zzef, zzef2. Model: zzef, zzef2.
 
-**ZZEG** -- value / its EMA (channel mid over the multi-day high / low channel). Keys: none named. Terms: zzeg, zzeg2
-(second term open, STATUS.md). Model: zzeg. Open: rEma push clock / input.
+**ZZEG** -- value / its EMA (channel mid over the multi-day high / low channel). zzeg starts its channel from the carried
+day-end state; zzeg2 starts from the previous days' snapshot high / low, extends it with today's, and its EMA starts
+empty each day with its own half-life (a code constant of the engine, found by grade). Keys: none named. Terms: zzeg,
+zzeg2. Model: zzeg, zzeg2.
 
 **ZZEL** -- start-of-day constants: a = ZZDS msr, b = barra SRisk (zzel.a / b binding guessed in STATUS.md, exact on
 the 1202 grade). Keys: none named. Terms: zzel. Model: zzel.a, zzel.b.
@@ -138,9 +143,11 @@ zzeu2. Model: not listed. Open: which arrays are bid / ask.
 **ZZFE** -- negative t-statistic of the last N snapshot mid returns (short-horizon reversal). Keys: N (engine `bts`,
 to confirm). Terms: zzfe, zzfe2 ("window lengths differ"). Model: zzfe, zzfe2 (zzfe .997 on the capture grade).
 
-**ZZFQ** -- volume-at-price profile (per exact trade price, EMA buy / sell volume) vs yesterday's ZZGW fields, scaled
-by the day means of qab / nab, clip [-10, 10]. Keys: hl (per-bucket Emas), blen (pushes once per bin), ptdata (ZZGW).
-Terms: zzfq. Model: zzfq.b, zzfq.e.
+**ZZFQ** -- volume-at-price profile (one bucket per exact price, EMA of buy / sell traded qty) vs yesterday's ZZGW
+fields, scaled by the day means of qab / nab, clip [-10, 10]. A new order, a cancel or a trade at a price creates / marks
+its bucket; once per `blen` bin every MARKED bucket pushes its EMAs with the bin's traded qty (0 if only orders or cancels
+touched it) and the marks are cleared; an unmarked bucket keeps its mean (PM_QUIRKS.md #3). Keys: hl (per-bucket Emas),
+blen (the push cadence), ptdata (ZZGW). Terms: zzfq. Model: zzfq.b, zzfq.e.
 
 **ZZGH** -- buy / sell trade-amount imbalance over completed bins; b = composite code 25 m + 5 c + T[m] with T
 carried from yesterday. Keys: blen, loadCp (dumpCp). Terms: zzgh, zzgh2. Model: zzgh.b, zzgh2.b. Open: slot 12 per-bin
@@ -174,17 +181,23 @@ Open: H's source (back-solve vs ZZMS failed) and the scale.
 **ZZJB** -- price / pre_close - 1 and a composite slot code. Keys: blen (engine header). Terms: zzjb, zzjb2. Model:
 zzjb.b, zzjb2.b. Open: threshold values, K 17ca20.
 
-**ZZJX** -- mean frozen log-ratio of the bins whose price is nearest to / farthest from the current price. Keys: blen,
-qbt (hl read, unused). Terms: zzjx, zzjx2, zzjx3. Model: zzjx.a, zzjx2.a, zzjx3.a, zzjx3.b.
+**ZZJX** -- per `blen` bin of the mid, the bin's log return on the PRE CLOSE, frozen when the bin is first seen; the
+completed bins' prices are cut into `qbt` cells and the outputs are the mean frozen return of the cell holding the bin
+nearest to (a) / farthest from (b) the current price. The reference is stored once per day (PM_QUIRKS.md #7); the current,
+unfinished bin is not part of the grid. Keys: blen (bin width), qbt (cells); hl is read and unused. Terms: zzjx, zzjx2,
+zzjx3. Model: zzjx.a, zzjx2.a, zzjx3.a, zzjx3.b. Open: the far cell's choice (zzjx3.b).
 
 **ZZKO** -- decayed EMA of the cumulative buy / sell trade-notional imbalance (trades in the first fxs s of each
 minute). Keys: fxs, hl. Terms: zzko. Model: zzko.
 
-**ZZKP** -- (A - B) / (A + B) of cbrt of per-side EMAs of cumulative order notional. Keys: hl. Terms: zzkp. Model:
-not listed. Open: exact cbrt argument.
+**ZZKP** -- (A - B) / (A + B) with A / B = cbrt of the per-side decayed EMA SUM; every new order pushes its own
+notional price x qty into its side's EMA. Keys: hl. Terms: zzkp. Model: zzkp.
 
-**ZZLF** -- distance-weighted depth imbalance on a ladder around the mid in units of a ZZDS daily scale. Keys:
-ptdata (ZZDS). Terms: zzlf. Open: rung multipliers, weight tables, ZZDS field.
+**ZZLF** -- bid-minus-ask imbalance of the size placed within the last `lt` seconds and still resting within `lvlId`
+rungs of the mid; only orders at least as large as the side's ZZAC quantile q<low> for the time bin count. Keys: lt
+(look-back, s), lvlId (rungs), low (quantile code of the size bound), ptdata (ZZDS, the rung scale). Terms: zzlf. Model:
+zzlf. Open: the rung's exact size -- the engine uses the ZZDS 'ms' field as an absolute price distance with a fixed
+multiplier, the best form found (a reach counted in levels or in ticks is worse).
 
 **ZZLK** -- (bid - ask) order counts inside yesterday's ZZUG band [lo = day mean of 'm', hi = day mean of 's'] over the
 first lvlId levels. Keys: lvlId, ptdata (ZZUG samplerSS). Terms: three (zzlk ...). Model: not listed.
@@ -198,8 +211,10 @@ levels. Keys: lvlId, lt, name. Terms: zzmo.
 **ZZOE** -- decayed EMA of +-1 per LARGE order (qty above the lsq quantile) whose price level index <= N or is new;
 clip [-5, 5]. Keys: lsq, lvlId, hl. Terms: zzoe. Model: zzoe.
 
-**ZZOP** -- EMAs of order age at fill (all / buy / sell) seeded from ZZSQ priors, plus the priors. Keys: hl (ctor
-default 300, ZZOP.md). Terms: zzop. Model: i / j used, h not (STATUS.md).
+**ZZOP** -- EMAs of the order's age at each fill (all / buy / sell), seeded from the ZZSQ priors, plus the priors. Age =
+the trade's exchange second minus the order's, the order being read BEFORE the book applies the fill (a fill that
+completes its order still counts). Keys: hl (ctor default 300, ZZOP.md). Terms: zzop, zzop2. Model: zzop.a, zzop2.b,
+zzop.i, zzop.j.
 
 **ZZOR** -- (ask - bid) counts of resting orders above / inside / below today's order-price mean +- sd. Keys: lvlId.
 Terms: zzor, zzor2. Model: zzor.a, zzor2.a.
@@ -215,12 +230,17 @@ Terms: zzpe. Model: zzpe.a..e (exact on the 1202 grade).
 **ZZPP** -- order counts in the first lvlId levels (both / each side) vs yesterday's ZZQI ab / a / b, and their z-scores
 with cd / c / d. Keys: lvlId, ptdata (ZZQI). Terms: two (zzpp ...). Model: not listed.
 
-**ZZPZ** -- touch-queue growth ratios over a 10-snapshot ring and decayed indicator banks. Keys: none (private lag /
-hl lists). Terms: zzpz. Model: zzpz.a..d.
+**ZZPZ** -- touch-queue growth over a 10-snapshot ring: per entry (lag L) the qty resting at the old best price, read in
+each snapshot from L rows back to the newest; r = the LAST value over the FIRST (the rows between do not enter), indicator
+r >= 2; outputs = (r_bid - r_ask) / (r_bid + r_ask) and the difference of the two sides' decayed indicator sums. Keys:
+none (private lag / hl lists, one pair per entry). Terms: zzpz. Model: zzpz.a..d.
 
-**ZZQF** -- log-mid kernel smoother over sthspan, ZigZag swings of size jumpval; outputs swing size, position, swing
-differences. Keys: sthspan, sOrder, jumpval, ptdata (unused), forOut (zzqf2 only). Terms: zzqf.q, zzqf2.q .. zzqf8.q,
-zzqf9, zzqf10. Model: a, b, c1..c4.
+**ZZQF** -- log-mid kernel smoother over `sthspan`, ZigZag swings of size `jumpval`; outputs swing size, position,
+swing differences. Keys: sthspan, sOrder, jumpval, ptdata (unused), forOut (zzqf2 only). Terms: zzqf.q, zzqf2.q ..
+zzqf8.q, zzqf9, zzqf10. Model: a, b, c1..c4. Open: (1) the first afternoon points -- the terms are exact in the morning and
+the damage at 13:00 grows with sthspan, so it is what the window holds across the break; PM's state is carried, not reset;
+(2) the two terms whose jumpval is an int: one updates at other moments than PM (the threshold), one at the same moments
+with other values (the conversion).
 
 **ZZQJ** (engine only, no spec) -- trade-clock EMA of the running VWAP (PM_DATA.md, day-end state).
 
@@ -244,8 +264,11 @@ dumpCp. Terms: zzsa, zzsa2 (spec says three terms). Model: 4 columns. Open: park
 **ZZSF** -- EMA of the relative distance of cancelled orders from the opposite best (sell above ask: c, buy below bid:
 d). Keys: hl. Terms: zzsf. Model: zzsf.c, zzsf.d.
 
-**ZZSO** -- decayed EMA of +-1 per LARGE order (qty above the lsq quantile) priced within N vr / 10 of the mid on the
-passive side. Keys: lsq, lvlId, hl, ptdata (ZZDS 'vr'). Terms: zzso. Model: zzso.
+**ZZSO** -- decayed EMA of +-1 per LARGE order (qty above the lsq quantile of its side's ZZAC row for the time bin)
+priced within N vr / 10 of the mid on the passive side, clip [-5, 5]. The lsq -> column mapping is confirmed by grade
+(the mapped column reproduces the engine's value bit for bit, every other quantile column is far worse); the 13:00 bin
+has no ZZAC row and uses the next one (PM_QUIRKS.md #17). Keys: lsq, lvlId, hl, ptdata (ZZDS 'vr'). Terms: zzso. Model:
+zzso. Open: which records push (the remaining gap is spread over the whole day).
 
 **ZZTS** -- in-session buy - sell notional vs yesterday's ZZTS 'q' (or raw sums in dump mode). Keys: dump, ptdata
 (ZZTS). Terms: zzts. Model: not listed.
@@ -253,8 +276,10 @@ passive side. Keys: lsq, lvlId, hl, ptdata (ZZDS 'vr'). Terms: zzso. Model: zzso
 **ZZTX**, **ZZUI** (engine only, no spec) -- trade / snapshot averages whose clock / input are open (STATUS.md real
 gaps). Keys: private half / step / count / window / fast / slow (ZZUI guessed).
 
-**ZZUC** -- per-bin book order-size means (both / ask / bid) minus yesterday's ZZUG ab / a / b, and the same scaled by
-cd / c / d; EMAs (cbrt for a..c). Keys: hl, blen, ptdata (ZZUG). Terms: zzuc. Model: zzuc.c, zzuc.d, zzuc.f.
+**ZZUC** -- mean size of the orders that came to rest today so far (both sides / asks / bids; a running day mean, never
+cleared; matches do not enter) minus yesterday's ZZUG ab / a / b at each `blen` bin, and the same scaled by the day means
+of cd / c / d; EMAs (cbrt for a..c). Keys: hl, blen (the push cadence), ptdata (ZZUG). Terms: zzuc. Model: zzuc.c, zzuc.d,
+zzuc.f.
 
 **ZZUP** -- ratio of two Ema means (fast / slow price average, zzup.hpp). Keys: none named. Terms: zzup. Model: zzup.
 
@@ -266,7 +291,9 @@ cd / c / d; EMAs (cbrt for a..c). Keys: hl, blen, ptdata (ZZUG). Terms: zzuc. Mo
 ptdata0 (SOD), ptdata (ZZWA), ptdata2 (ZZMS), dump; top-level useOb. Terms: zzwa. Model: not listed.
 
 **ZZWF** -- decayed EMA of +-1 per aggressive order whose cumulative filled qty reaches the lq quantile, clip [-5, 5].
-Keys: hl, lq (mlc read, unused). Terms: zzwf. Model: zzwf. Open: which ZZCR groups are BUY / SELL.
+The thresholds are one ZZCR row per stock (no time of day). Keys: hl, lq (mlc read, unused; PM_QUIRKS.md #16). Terms:
+zzwf. Model: zzwf. Open: the push itself -- the BUY / SELL threshold groups in use are the best pair found (ab / as), the
+threshold level and the quantity added per trade are ruled out as the cause.
 
 **ZZWJ** -- multi-level (5 levels) step OFI summed over L_k snapshot steps, (bid - ask) / M. Keys: none (lookbacks
 are rodata defaults). Terms: zzwj. Model: zzwj.a..d.
@@ -277,8 +304,10 @@ Terms: zzxc. Model: not listed (zzxc.a graded). Open: e / f divisor.
 **ZZXO** -- minus the value-weighted mean bin index over the last 30 bins (window completed with yesterday's tail).
 Keys: blen (bin width; n = 30 hard-coded). Terms: zzxo. Model: zzxo.
 
-**ZZXT** -- lvlId != 0: (ask - bid) order counts within EMA(mean) +- EMA(sd) of order prices; lvlId == 0: ssqrt over
-ZZUG 'cd'. Keys: hl, lvlId, ls, ptdata (ZZUG). Terms: zzxt .. zzxt6. Model: zzxt3 (mode 0), zzxt5 (band count).
+**ZZXT** -- running mean / sd of today's in-session order sizes, each through an EMA; lvlId != 0: (bid - ask) count of
+resting orders larger than mean + sd over lvlId levels; lvlId == 0: (mean - EMA(mean)) over ZZUG 'cd'. Pre-open orders do
+not enter the size statistics. Keys: hl, lvlId, ls, ptdata (ZZUG). Terms: zzxt .. zzxt6. Model: zzxt3 (mode 0), zzxt5 and
+others (band count). Open: mode 0's first ten minutes.
 
 **ZZXU** -- SuperTrend on (H + L) / 2 with an EMA range band: a = ssqrt(EMA(range) / EMA(price)), b = active band /
 EMA(price). Keys: hl (ctor default 300.0), tm (default 3.0), loadCp. Terms: zzxu. Model: zzxu.a, zzxu.b.
