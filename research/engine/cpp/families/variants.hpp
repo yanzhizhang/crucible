@@ -1,0 +1,120 @@
+// Variants: several parameter sets of one family in ONE engine run (a sweep costs one pass over the day, not one per value).
+//   CRUCIBLE_VARIANTS="zzlf@m200:CRUCIBLE_ZZLF_MULT=200,CRUCIBLE_ZZLF_ABS=1;zzlf@lr1:CRUCIBLE_ZZLF_ABS=0,CRUCIBLE_ZZLF_MULT=1"
+// adds, per entry, one more instance of the family named before '@', constructed with those knobs overriding the env; its
+// columns are the family's out_names() suffixed "@<tag>" (zzlf@m200), appended after every other key and written to the
+// matrix after the model columns. grade.py grades "<col>@<tag>" against PM's <col>. The base instance is untouched.
+// A family can run as variants when (1) it reads every knob through knob() in its constructor into members (a function-level
+// static would freeze the first instance's value for all of them) and (2) it has a variant_name<F> specialisation below.
+#pragma once
+
+#include <cstdlib>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "base.hpp"
+
+namespace eng {
+
+// the knobs of the instance being constructed (variants<F> sets it around each construction; thread-local: stocks are built
+// on the worker threads)
+inline thread_local const std::map<std::string, std::string>* g_knob_over = nullptr;
+
+// a knob's value: the variant's override while one is being constructed, else the environment (nullptr = unset)
+inline const char* knob(const char* k) {
+    if (g_knob_over)
+        if (auto it = g_knob_over->find(k); it != g_knob_over->end()) return it->second.c_str();
+    return std::getenv(k);
+}
+
+struct variant_spec {
+    std::string fam, tag;
+    std::map<std::string, std::string> kv;
+};
+
+inline std::vector<std::string> split_on(const std::string& s, char c) {
+    std::vector<std::string> o;
+    std::size_t a = 0;
+    for (std::size_t b; (b = s.find(c, a)) != std::string::npos; a = b + 1) o.push_back(s.substr(a, b - a));
+    o.push_back(s.substr(a));
+    return o;
+}
+
+// CRUCIBLE_VARIANTS, parsed once; a malformed entry is an error, not a skipped variant
+inline const std::vector<variant_spec>& variant_specs() {
+    static const std::vector<variant_spec> v = [] {
+        std::vector<variant_spec> o;
+        const char* e = std::getenv("CRUCIBLE_VARIANTS");
+        if (!e || !*e) return o;
+        for (const auto& ent : split_on(e, ';')) {
+            if (ent.empty()) continue;
+            const auto at = ent.find('@'), co = ent.find(':');
+            if (at == std::string::npos || co == std::string::npos || co < at)
+                throw std::runtime_error("CRUCIBLE_VARIANTS: entry '" + ent + "' is not fam@tag:K=V[,K=V]");
+            variant_spec s{ent.substr(0, at), ent.substr(at + 1, co - at - 1), {}};
+            for (const auto& kv : split_on(ent.substr(co + 1), ',')) {
+                const auto eq = kv.find('=');
+                if (eq == std::string::npos) throw std::runtime_error("CRUCIBLE_VARIANTS: '" + kv + "' is not K=V");
+                s.kv[kv.substr(0, eq)] = kv.substr(eq + 1);
+            }
+            for (const auto& p : o)
+                if (p.fam == s.fam && p.tag == s.tag) throw std::runtime_error("CRUCIBLE_VARIANTS: duplicate " + s.fam + "@" + s.tag);
+            o.push_back(std::move(s));
+        }
+        return o;
+    }();
+    return v;
+}
+
+template <class F>
+struct variant_name;  // static constexpr const char* v = the family's name in CRUCIBLE_VARIANTS
+
+template <class F>
+struct variants : family {
+    std::vector<F> v;
+    variants() {
+        for (const auto& s : variant_specs()) {
+            if (s.fam != variant_name<F>::v) continue;
+            g_knob_over = &s.kv;
+            try {
+                v.emplace_back();
+            } catch (...) {
+                g_knob_over = nullptr;
+                throw;
+            }
+            g_knob_over = nullptr;
+        }
+    }
+    static std::vector<std::string> out_names() {
+        std::vector<std::string> o;
+        for (const auto& s : variant_specs())
+            if (s.fam == variant_name<F>::v)
+                for (const auto& n : F::out_names()) o.push_back(n + "@" + s.tag);
+        return o;
+    }
+    void on_snap(const tape& tp, double t, double s, double lsod, double amount) {
+        for (auto& f : v) f.on_snap(tp, t, s, lsod, amount);
+    }
+    void on_trade(const tape& tp, double t, double s, double amt, double side) {
+        for (auto& f : v) f.on_trade(tp, t, s, amt, side);
+    }
+    void on_order(const tape& tp, double t, double s, double price, double vol, double side) {
+        for (auto& f : v) f.on_order(tp, t, s, price, vol, side);
+    }
+    void on_index(const tape& tp, double t, double s, double level) {
+        for (auto& f : v) f.on_index(tp, t, s, level);
+    }
+    void on_cancel(const tape& tp, double t, double s, double vol, double side) {
+        for (auto& f : v) f.on_cancel(tp, t, s, vol, side);
+    }
+    double* outputs(double* o, const tape& tp, double t) const {
+        for (const auto& f : v) {
+            if constexpr (requires { f.outputs(o, tp, t); }) o = f.outputs(o, tp, t);
+            else o = f.outputs(o, t);
+        }
+        return o;
+    }
+};
+
+}  // namespace eng

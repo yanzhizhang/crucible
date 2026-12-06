@@ -362,12 +362,15 @@ def ranks(x: np.ndarray) -> np.ndarray:
 def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.DataFrame) -> None:
     """Join the engine matrix to PM's rows and grade every column: the per-round part."""
     have = set(pl.read_parquet_schema(a.matrix))
-    en = pl.read_parquet(a.matrix, columns=["sid", "src_epoch"] + [c for c in names if c in have])  # only the graded columns
+    # CRUCIBLE_VARIANTS columns "<col>@<tag>" (engine families/variants.hpp) are graded against PM's <col>, after the model columns
+    var = sorted(c for c in have if "@" in c and c.split("@")[0] in names)
+    en = pl.read_parquet(a.matrix, columns=["sid", "src_epoch"] + [c for c in names if c in have] + var)  # only the graded columns
+    en = en.rename({c: c + "_eng" for c in var})
     # join keys: integer sid and the exchange time rounded to 10 us (float epochs from two writers need not be bit-equal)
     def keyed(df: pl.DataFrame) -> pl.DataFrame:
         return df.with_columns(pl.col("sid").cast(pl.Int64), (pl.col("src_epoch") * 1e5).round().cast(pl.Int64).alias("_k"))
     pm = keyed(pm)
-    en = keyed(en.select(["sid", "src_epoch"] + [c for c in names if c in en.columns])).drop("src_epoch")
+    en = keyed(en.select(["sid", "src_epoch"] + [c for c in names if c in en.columns] + [c + "_eng" for c in var])).drop("src_epoch")
     j = pm.join(en, on=["sid", "_k"], how="left", suffix="_eng")
     hit = int(j.select(pl.any_horizontal([pl.col(c + "_eng").is_not_null() for c in names if c + "_eng" in j.columns])).to_series().sum())         if any(c + "_eng" in j.columns for c in names) else 0
     print(f"rows with an engine match: {hit} of {j.height}")
@@ -378,7 +381,7 @@ def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.Dat
              "\tpearson\tspearman"]
 
     def one(i: int, nm: str) -> str:  # one column's line; numpy releases the GIL in sort and the vector ops, so columns run in threads
-        p = j[nm].to_numpy()
+        p = j[nm.split("@")[0]].to_numpy()  # a variant column is graded against PM's base column
         ec = nm + "_eng"
         if ec not in j.columns:
             return f"Column_{i}\t{nm}\tnot built\t{len(p)}\t\t\t\t\t\t\t\t\t"
@@ -404,7 +407,7 @@ def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.Dat
                 f"\t{pr:.6f}\t{sr:.6f}")
 
     with ThreadPoolExecutor(max_workers=a.jobs) as ex_pool:  # map keeps column order: the tsv is byte-identical to a serial run
-        lines += list(ex_pool.map(one, range(len(names)), names))
+        lines += list(ex_pool.map(one, range(len(names) + len(var)), names + var))
     for nm in names:
         ec = nm + "_eng"
         if nm in samples and ec in j.columns:  # a few (pm, engine) pairs: the first mismatches, then random rows

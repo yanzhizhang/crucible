@@ -17,6 +17,7 @@
 #include "outs.hpp"
 #include "zzhi.hpp"
 #include "zzso.hpp"
+#include "variants.hpp"
 
 namespace eng {
 
@@ -30,11 +31,14 @@ struct zzlf : family {
     mutable ac_grid grid;
     mutable std::int32_t ssid = -1;
     mutable double sc = std::nan("");
-    static const char* scale_field() {
-        const char* e = std::getenv("CRUCIBLE_ZZLF_S");
-        return e ? e : "vr";
-    }
+    // knobs (variants.hpp: read once here through knob(), so each variant instance keeps its own)
+    std::string sfield = "vr";
+    double mult = 1.0;
+    bool absolute = false;
     zzlf() {
+        if (const char* e = knob("CRUCIBLE_ZZLF_S")) sfield = e;
+        if (const char* e = knob("CRUCIBLE_ZZLF_MULT")) mult = std::atof(e);
+        if (const char* e = knob("CRUCIBLE_ZZLF_ABS")) absolute = *e == '1';
         const double l = rc("zzlf.lvlId");
         lt = rc("zzlf.lt");
         tds = find_table("ZZDS");
@@ -56,7 +60,7 @@ struct zzlf : family {
         if (!on) return o;
         if (ssid != tp.sid) {
             ssid = tp.sid;
-            sc = zzhi::day_mean(tds, tp.sid, scale_field());
+            sc = zzhi::day_mean(tds, tp.sid, sfield.c_str());
             grid = ac_grid{};
         }
         const double m = outs::mid_of(tp);
@@ -69,8 +73,6 @@ struct zzlf : family {
         const book_flat& F = tp.flat.valid ? tp.flat : own;
         // CRUCIBLE_ZZLF_MULT scales the reach (probe): 'ms' is ~half a spread, so lvlId * ms / 10 holds no level at all, while
         // 'mb' is a size and makes the reach the whole book (the .86 is the whole-book form)
-        static const double mult = [] { const char* e = std::getenv("CRUCIBLE_ZZLF_MULT"); return e ? std::atof(e) : 1.0; }();
-        static const bool absolute = [] { const char* e = std::getenv("CRUCIBLE_ZZLF_ABS"); return e && *e == '1'; }();
         const double reach = (absolute ? 1.0 : m) * static_cast<double>(lvl) * sc / 10.0 * mult, eps = 1e-5;
         double qlow[2] = {0, 0};  // [bid], [ask]: the size bound (0 = none)
         if (tac && fa >= 0 && fb >= 0) {
@@ -94,6 +96,11 @@ struct zzlf : family {
         *o++ = std::isfinite(x) ? x : 0.0;
         return o;
     }
+};
+
+template <>
+struct variant_name<zzlf> {
+    static constexpr const char* v = "zzlf";
 };
 
 }  // namespace eng
