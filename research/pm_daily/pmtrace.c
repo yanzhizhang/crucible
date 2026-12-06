@@ -1,15 +1,18 @@
 // pmtrace: run a command under ptrace with silent int3 probes in one shared library, log registers + memory per hit,
-// continue. A probe point must be a function entry whose first instruction pmtrace can emulate (push r12..r15 / rbx /
-// rbp, ucomisd xmm1,xmm1), so the original byte is never restored and no thread can run past a probe (no single-step).
+// continue. Modes 'e' / 'r' need an instruction pmtrace can emulate: a function entry (push r12..r15 / rbx / rbp,
+// ucomisd xmm1,xmm1) or a call site (call rel32; the registers are the callee's arguments); the original byte is never
+// restored. Mode 's' takes any instruction: the byte is restored, the thread single-steps it, the record holds the state
+// AFTER it (a load's destination, a store's memory), the int3 goes back; another thread passing meanwhile is not seen.
 // Return probes ('r') swap the return address for a trampoline: an int3 written into dead bytes of the library (e.g.
 // alignment padding after a jmp); the function returns there, the return record is logged, rip = the real address.
 //
-//   pmtrace <out.bin> <lib substring> <trampoline off> <off:e|r:BLKA:BLKB>... -- <command...>
-//   BLK = reg+off (reg: rdi rsi rdx rcx rbx rbp r12 r13 r14 r15 rsp) or '-': 12 qwords read from reg + off at the hit.
+//   pmtrace <out.bin> <lib substring> <trampoline off> <off:e|r|s:BLKA:BLKB>... -- <command...>
+//   BLK = reg+off (reg: rdi rsi rdx rcx rbx rbp r12 r13 r14 r15 rsp rax r8 r9 r10 r11), 'xmm' (xmm4..xmm15 low lanes)
+//   or '-': 24 qwords read from reg + off at the hit.
 //
-// Record (336 bytes, little endian): u32 id (probe index; | 0x100 = return), u32 tid, u64 ret (return address at
+// Record (528 bytes, little endian): u32 id (probe index; | 0x100 = return), u32 tid, u64 ret (return address at
 // entry; the real one on a return record), u64 rdi rsi rdx rcx rbx rbp r12 r13 r14 r15, u64 rsp, u64 rax,
-// f64 xmm0..xmm3 (low lanes), u64 blkA[12], u64 blkB[12]. On a return record, BLK registers are the entry's values.
+// f64 xmm0..xmm3 (low lanes), u64 blkA[24], u64 blkB[24]. On a return record, BLK registers are the entry's values.
 // env PMTRACE_SECS = stop after that many seconds. research/pm_daily/pmtrace_read.py turns it into parquet. Build: gcc -O2 -o pmtrace pmtrace.c
 #define _GNU_SOURCE
 #include <errno.h>
@@ -26,7 +29,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define NB 12
+#define NB 24
 #define MAXP 32
 #define MAXT 4096
 #define DEPTH 256
@@ -38,15 +41,17 @@ typedef struct {
     uint64_t a[NB], b[NB];
 } rec_t;
 
-enum { K_PUSH, K_UCOMI11 };
+enum { K_PUSH, K_UCOMI11, K_CALL, K_STEP };
 typedef struct {
     uint64_t off, addr;
-    int ret, kind, pushreg, ilen, ra, rb;
+    int ret, step, kind, pushreg, ilen, ra, rb;
+    uint8_t orig;
+    int32_t rel;  // K_CALL: call rel32 displacement
     int64_t oa, ob;
     uint64_t hits, rets;
 } probe_t;
 typedef struct {
-    uint64_t ret, rsp, regs[11];
+    uint64_t ret, rsp, regs[16];
     int p;
 } frame_t;
 typedef struct {
@@ -63,7 +68,8 @@ static FILE *out;
 static volatile sig_atomic_t stop_flag;  // 1 = requested, 2 = SIGTERM sent to PM
 static uint64_t base, tramp_off, tramp;
 static const char *LIB;
-static const char *RN[11] = {"rdi", "rsi", "rdx", "rcx", "rbx", "rbp", "r12", "r13", "r14", "r15", "rsp"};
+static const char *RN[16] = {"rdi", "rsi", "rdx", "rcx", "rbx", "rbp", "r12", "r13", "r14", "r15", "rsp", "rax", "r8", "r9", "r10", "r11"};
+#define RXMM 100
 
 static void die(const char *m) {
     fprintf(stderr, "pmtrace: %s (errno %d %s)\n", m, errno, strerror(errno));
@@ -73,14 +79,16 @@ static void die(const char *m) {
 static void regs11(const struct user_regs_struct *r, uint64_t *g) {
     g[0] = r->rdi; g[1] = r->rsi; g[2] = r->rdx; g[3] = r->rcx; g[4] = r->rbx; g[5] = r->rbp;
     g[6] = r->r12; g[7] = r->r13; g[8] = r->r14; g[9] = r->r15; g[10] = r->rsp;
+    g[11] = r->rax; g[12] = r->r8; g[13] = r->r9; g[14] = r->r10; g[15] = r->r11;
 }
 static int regidx(const char *s, size_t n) {
-    for (int i = 0; i < 11; ++i)
+    for (int i = 0; i < 16; ++i)
         if (strlen(RN[i]) == n && !strncmp(RN[i], s, n)) return i;
     return -2;
 }
 static void parse_blk(const char *s, int *r, int64_t *o) {
     if (!strcmp(s, "-")) { *r = -1; *o = 0; return; }
+    if (!strcmp(s, "xmm")) { *r = RXMM; *o = 0; return; }
     const char *p = strchr(s, '+');
     if (!p) { fprintf(stderr, "pmtrace: bad block %s\n", s); exit(2); }
     *r = regidx(s, (size_t)(p - s));
@@ -104,9 +112,13 @@ static uint64_t rd64(uint64_t a) {
 static void wr64(uint64_t a, uint64_t v) {
     if (pwrite(memfd, &v, 8, (off_t)a) != 8) die("write tracee memory");
 }
-static void blk(const uint64_t *g, int r, int64_t o, uint64_t *dst) {
+static void blk(const uint64_t *g, const struct user_fpregs_struct *fp, int r, int64_t o, uint64_t *dst) {
     memset(dst, 0, NB * 8);
     if (r < 0) return;
+    if (r == RXMM) {
+        for (int k = 0; k < 12; ++k) memcpy(&dst[k], &fp->xmm_space[4 * (4 + k)], 8);
+        return;
+    }
     if (pread(memfd, dst, NB * 8, (off_t)(g[r] + o)) != NB * 8) memset(dst, 0xff, NB * 8);  // unreadable -> all ones
 }
 
@@ -136,14 +148,18 @@ static int try_insert(pid_t pid) {
         uint8_t b[8];
         p->addr = base + p->off;
         if (pread(memfd, b, 8, (off_t)p->addr) != 8) die("read probe bytes");
-        if (b[0] == 0x41 && b[1] >= 0x54 && b[1] <= 0x57) { p->kind = K_PUSH; p->pushreg = 6 + (b[1] - 0x54); p->ilen = 2; }
+        p->orig = b[0];
+        if (p->step) p->kind = K_STEP;
+        else if (b[0] == 0x41 && b[1] >= 0x54 && b[1] <= 0x57) { p->kind = K_PUSH; p->pushreg = 6 + (b[1] - 0x54); p->ilen = 2; }
         else if (b[0] == 0x53) { p->kind = K_PUSH; p->pushreg = 4; p->ilen = 1; }
         else if (b[0] == 0x55) { p->kind = K_PUSH; p->pushreg = 5; p->ilen = 1; }
         else if (b[0] == 0x66 && b[1] == 0x0f && b[2] == 0x2e && b[3] == 0xc9) { p->kind = K_UCOMI11; p->ilen = 4; }
+        else if (b[0] == 0xe8) { p->kind = K_CALL; p->ilen = 5; memcpy(&p->rel, b + 1, 4); }  // a call site (mode 'e' only)
         else {
             fprintf(stderr, "pmtrace: probe %#lx: cannot emulate %02x %02x %02x %02x\n", (unsigned long)p->off, b[0], b[1], b[2], b[3]);
             exit(2);
         }
+        if (p->kind == K_CALL && p->ret) { fprintf(stderr, "pmtrace: probe %#lx is a call site: mode e only\n", (unsigned long)p->off); exit(2); }
         uint8_t cc = 0xcc;
         if (pwrite(memfd, &cc, 1, (off_t)p->addr) != 1) die("write probe");
     }
@@ -164,7 +180,7 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; ++i)
         if (!strcmp(argv[i], "--")) { dd = i; break; }
     if (argc < 6 || !dd || dd < 4) {
-        fprintf(stderr, "usage: pmtrace <out.bin> <lib> <tramp off> <off:e|r:BLKA:BLKB>... -- cmd...\n");
+        fprintf(stderr, "usage: pmtrace <out.bin> <lib> <tramp off> <off:e|r|s:BLKA:BLKB>... -- cmd...\n");
         return 2;
     }
     out = fopen(argv[1], "wb");
@@ -179,6 +195,7 @@ int main(int argc, char **argv) {
         if (sscanf(argv[i], "%lx:%7[^:]:%63[^:]:%63s", &off, m, ba, bb) != 4) { fprintf(stderr, "pmtrace: bad probe %s\n", argv[i]); return 2; }
         P[np].off = off;
         P[np].ret = m[0] == 'r';
+        P[np].step = m[0] == 's';
         parse_blk(ba, &P[np].ra, &P[np].oa);
         parse_blk(bb, &P[np].rb, &P[np].ob);
         ++np;
@@ -255,7 +272,7 @@ int main(int argc, char **argv) {
         rec_t q;
         memset(&q, 0, sizeof q);
         q.tid = (uint32_t)w;
-        uint64_t g[11];
+        uint64_t g[16];
         regs11(&r, g);
         for (int k = 0; k < 4; ++k) memcpy(&q.xmm[k], &fp.xmm_space[4 * k], 8);
         q.rax = r.rax;
@@ -265,8 +282,39 @@ int main(int argc, char **argv) {
             q.ret = rd64(r.rsp);
             memcpy(q.gp, g, 80);
             q.rsp = r.rsp;
-            blk(g, p->ra, p->oa, q.a);
-            blk(g, p->rb, p->ob, q.b);
+            if (p->kind == K_STEP) {  // restore, single-step this thread, record the state after the instruction, re-arm
+                int pend = 0, st2;
+                if (pwrite(memfd, &p->orig, 1, (off_t)p->addr) != 1) die("restore probe byte");
+                r.rip = p->addr;
+                if (ptrace(PTRACE_SETREGS, w, 0, &r) < 0) die("setregs (step)");
+                for (;;) {
+                    if (ptrace(PTRACE_SINGLESTEP, w, 0, 0) < 0) die("singlestep");
+                    if (waitpid(w, &st2, __WALL) != w) die("wait (step)");
+                    if (!WIFSTOPPED(st2)) { rc = 128; break; }
+                    if (WSTOPSIG(st2) == SIGTRAP && (st2 >> 16) == 0) break;
+                    if (WSTOPSIG(st2) != SIGTRAP) pend = WSTOPSIG(st2);  // delivered at the next continue
+                }
+                uint8_t cc = 0xcc;
+                if (pwrite(memfd, &cc, 1, (off_t)p->addr) != 1) die("re-arm probe");
+                if (!WIFSTOPPED(st2)) continue;
+                if (ptrace(PTRACE_GETREGS, w, 0, &r) < 0) die("getregs (step)");
+                if (ptrace(PTRACE_GETFPREGS, w, 0, &fp) < 0) die("getfpregs (step)");
+                regs11(&r, g);
+                q.ret = r.rip - base;  // step records: ret = library offset of the next rip (a call's target)
+                memcpy(q.gp, g, 80);
+                q.rsp = r.rsp;
+                q.rax = r.rax;
+                for (int k = 0; k < 4; ++k) memcpy(&q.xmm[k], &fp.xmm_space[4 * k], 8);
+                blk(g, &fp, p->ra, p->oa, q.a);
+                blk(g, &fp, p->rb, p->ob, q.b);
+                ++p->hits;
+                fwrite(&q, sizeof q, 1, out);
+                ++nrec;
+                ptrace(PTRACE_CONT, w, 0, pend);
+                continue;
+            }
+            blk(g, &fp, p->ra, p->oa, q.a);
+            blk(g, &fp, p->rb, p->ob, q.b);
             if (p->ret) {
                 if (t->n == DEPTH) die("return stack full");
                 frame_t *f = &t->f[t->n++];
@@ -278,6 +326,12 @@ int main(int argc, char **argv) {
                 uint64_t v = g[p->pushreg];
                 r.rsp -= 8;
                 wr64(r.rsp, v);
+            } else if (p->kind == K_CALL) {  // call rel32: push the next instruction's address, jump to the callee
+                r.rsp -= 8;
+                wr64(r.rsp, p->addr + 5);
+                r.rip = p->addr + 5 + (int64_t)p->rel;
+                ++p->hits;
+                goto done;
             } else {  // ucomisd xmm1, xmm1: ZF PF CF = 1 if NaN, else ZF = 1; OF SF AF = 0
                 double x = q.xmm[1];
                 r.eflags &= ~((1UL << 0) | (1UL << 2) | (1UL << 4) | (1UL << 6) | (1UL << 7) | (1UL << 11));
@@ -297,11 +351,12 @@ int main(int argc, char **argv) {
             q.ret = f->ret;
             memcpy(q.gp, f->regs, 80);
             q.rsp = f->rsp;
-            blk(f->regs, p->ra, p->oa, q.a);
-            blk(f->regs, p->rb, p->ob, q.b);
+            blk(f->regs, &fp, p->ra, p->oa, q.a);
+            blk(f->regs, &fp, p->rb, p->ob, q.b);
             r.rip = f->ret;
             ++p->rets;
         }
+    done:
         if (ptrace(PTRACE_SETREGS, w, 0, &r) < 0) die("setregs");
         fwrite(&q, sizeof q, 1, out);
         ++nrec;
