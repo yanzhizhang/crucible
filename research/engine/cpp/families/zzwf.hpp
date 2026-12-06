@@ -32,6 +32,7 @@ struct zzwf : family {
     double thb = 0, ths = 0;
     std::unordered_map<std::int64_t, ent> m;
     double k_tm = 1.0;  // CRUCIBLE_ZZWF_TM: threshold multiplier (probe)
+    bool k_rowt = false, k_both = false;  // both (probe): the passive order of the trade is tracked too, pushing its own side's sign
     bool k_sw = false, k_nomin = false, k_noev = false, k_evf = false, k_gt = false, k_dbl = false;
     void sweep(double t) {
         for (auto it = m.begin(); it != m.end();) {
@@ -63,6 +64,11 @@ struct zzwf : family {
         colb = (pr == 1 ? "pb." : pr == 2 ? "ab." : "ps.") + c;
         cols = (pr == 1 ? "ps." : "as.") + c;
         if (k_sw) std::swap(colb, cols);
+        // probes: CRUCIBLE_ZZWF_B / _S = pb | ps | ab | as pick the buy / sell threshold's column prefix outright;
+        // CRUCIBLE_ZZWF=rowt reads the thresholds at the trade's time instead of the table's first row
+        if (const char* e = knob("CRUCIBLE_ZZWF_B")) colb = std::string(e) + "." + c;
+        if (const char* e = knob("CRUCIBLE_ZZWF_S")) cols = std::string(e) + "." + c;
+        k_rowt = has("rowt"), k_both = has("both");
     }
     void thresholds(const tape& tp) {
         have = true;
@@ -75,6 +81,12 @@ struct zzwf : family {
     void on_trade(const tape& tp, double t, double, double, double) {
         if (!on || !outs::in_window(tp.ev_lsod)) return;
         if (!have) thresholds(tp);
+        if (k_rowt)
+            if (const day_table* tb = find_table("ZZCR")) {
+                const double b = tb->at(tp.sid, tb->field(colb), tp.ev_lsod), s = tb->at(tp.sid, tb->field(cols), tp.ev_lsod);
+                thb = std::isnan(b) ? 0.0 : b;
+                ths = std::isnan(s) ? 0.0 : s;
+            }
         const double bno = tp.tr_bno, ano = tp.tr_ano;
         if (k_evf && !k_noev) sweep(t);
         const bool sell = k_gt ? ano > bno : ano >= bno;
@@ -89,6 +101,16 @@ struct zzwf : family {
             } else if (sell && x.cum >= ths * k_tm) {
                 x.flag = 0;
                 e.update(t, -1.0);
+            }
+        }
+        if (k_both) {  // the other order of the trade, with its own side
+            const bool psell = !sell;
+            ent& y = m[static_cast<std::int64_t>(psell ? ano : bno)];
+            y.cum = static_cast<double>(static_cast<std::int32_t>(y.cum + tp.trade_vol));
+            y.last = t;
+            if (y.flag < 0 && y.cum >= (psell ? ths : thb)) {
+                y.flag = 0;
+                e.update(t, psell ? -1.0 : 1.0);
             }
         }
         if (!k_evf && !k_noev) sweep(t);  // the 5 s sweep runs AFTER the update and push (0x1235c8)
