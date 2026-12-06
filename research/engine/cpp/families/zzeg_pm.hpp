@@ -65,25 +65,34 @@ struct zzeg_pm : family {
     }
 };
 
-// Term zzeg2: the same class with no hl and no loadCp in its cfg, so nothing is restored from the .jz: H / L start unset (today's
-// snapshot high / low only), the Ema starts empty. Half-life = the ctor's default when hl is absent: NOT READ YET; the probe
-// CRUCIBLE_ZZEG2_HL sets it (default here: zzeg's hl), "inf" = no decay. Under grade against PM's zzeg2 column.
+// Term zzeg2: PM's zzeg2 equals PM's zzeg per stock (1204: ratio 1 at q10 / q50 / q90, within-stock sd 2e-5; exactly 1.0 on
+// .56 of rows against zzeg's .63), so it runs on the SAME carried state as zzeg -- the channel started from the seed and the
+// Ema loaded from zzeg.c.rEma.* -- and differs at most in its half-life: its cfg has no hl, the ctor default is 300 s
+// (0x17a9d0). CRUCIBLE_ZZEG2_HL overrides it for grading. (The first build, on today's range with an empty Ema, had .71.)
 struct zzeg2_pm : family {
     pm_ema e;
-    double H = 0, L = 0, span = 0;
+    double span = 0;
     mutable double last = 0;
     zzeg2_pm() {
-        e.half = rc("zzeg.hl");
+        e.half = 300.0;
         if (const char* x = std::getenv("CRUCIBLE_ZZEG2_HL")) e.half = std::string(x) == "inf" ? 1e300 : std::atof(x);
     }
+    void seed(const std::vector<double>* row) {
+        const double s = seed_of(row, "zzeg.c.rEma.sum"), w = seed_of(row, "zzeg.c.rEma.wgt"), t = seed_of(row, "zzeg.c.rEma.t");
+        if (!std::isnan(s) && !std::isnan(w) && !std::isnan(t)) {
+            e.s = s;
+            e.w = w;
+            carry_time(e, t);
+            e.has_t = true;
+        }
+        const double sp = seed_of(row, "zzeg.c.span");
+        if (!std::isnan(sp)) span = sp;
+    }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
-        if (std::isnan(e.half) || !outs::in_window(lsod) || !(t > 0)) return;
-        const double h = tp.raw_hi, l = tp.raw_lo;
-        if (H == 0) H = h;
-        else if (h > 0 && h > H) H = h;
-        if (L == 0) L = l;
-        else if (l > 0 && L > l) L = l;
-        span = (H + L) * 0.5;
+        if (!outs::in_window(lsod) || !(t > 0)) return;
+        const double m = chan_span(tp);
+        if (std::isnan(m)) return;
+        span = m;
         e.update(t, span);
     }
     static std::vector<std::string> out_names() { return {"zzeg2"}; }

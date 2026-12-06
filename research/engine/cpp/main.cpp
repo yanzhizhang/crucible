@@ -816,6 +816,7 @@ int main(int argc, char** argv) {
                 std::get<zzab_pm>(st.fams).seed(row);
                 std::get<zzsa_pm>(st.fams).seed(row);
                 std::get<zzeg_pm>(st.fams).seed(row);
+                std::get<zzeg2_pm>(st.fams).seed(row);
                 std::get<zzfb_pm>(st.fams).seed(row);
                 if (!day_reset) std::get<outs>(st.fams).seed_vm(row);
                 if (!day_reset) {  // PM has no start-of-day reset: the seed's day totals carry into today (docs/specs/INPUTS.md)
