@@ -65,10 +65,11 @@ struct zzeg_pm : family {
     }
 };
 
-// Term zzeg2: PM's zzeg2 equals PM's zzeg per stock (1204: ratio 1 at q10 / q50 / q90, within-stock sd 2e-5; exactly 1.0 on
-// .56 of rows against zzeg's .63), so it runs on the SAME carried state as zzeg -- the channel started from the seed and the
-// Ema loaded from zzeg.c.rEma.* -- and differs at most in its half-life: its cfg has no hl, the ctor default is 300 s
-// (0x17a9d0). CRUCIBLE_ZZEG2_HL overrides it for grading. (The first build, on today's range with an empty Ema, had .71.)
+// Term zzeg2 (cfg: prevDays and blen, no hl, no loadCp). It is NOT zzeg: pearson(PM zzeg2, PM zzeg) = .70 on 1204, and where
+// PM's zzeg rests at exactly 1 its zzeg2 still moves on 22 % of rows. Graded so far: today's range with an empty Ema .71
+// (hl 300; .41-.73 over hl 30 .. inf); zzeg's own carried state .70 (it is then zzeg itself). This form, under grade: the
+// channel starts from the previous days' high / low (chan.bin, the prevDays input) instead of the seed, the Ema starts empty,
+// half-life 300 s (the ctor default when hl is absent; CRUCIBLE_ZZEG2_HL overrides).
 struct zzeg2_pm : family {
     pm_ema e;
     double span = 0;
@@ -77,22 +78,11 @@ struct zzeg2_pm : family {
         e.half = 300.0;
         if (const char* x = std::getenv("CRUCIBLE_ZZEG2_HL")) e.half = std::string(x) == "inf" ? 1e300 : std::atof(x);
     }
-    void seed(const std::vector<double>* row) {
-        const double s = seed_of(row, "zzeg.c.rEma.sum"), w = seed_of(row, "zzeg.c.rEma.wgt"), t = seed_of(row, "zzeg.c.rEma.t");
-        if (!std::isnan(s) && !std::isnan(w) && !std::isnan(t)) {
-            e.s = s;
-            e.w = w;
-            carry_time(e, t);
-            e.has_t = true;
-        }
-        const double sp = seed_of(row, "zzeg.c.span");
-        if (!std::isnan(sp)) span = sp;
-    }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!outs::in_window(lsod) || !(t > 0)) return;
-        const double m = chan_span(tp);
-        if (std::isnan(m)) return;
-        span = m;
+        const double h = nmax(tp.ch0_h, tp.hi_f), l = nmin(tp.ch0_l, tp.lo_f);
+        if (std::isnan(h) || std::isnan(l)) return;
+        span = (h + l) / 2;
         e.update(t, span);
     }
     static std::vector<std::string> out_names() { return {"zzeg2"}; }

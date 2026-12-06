@@ -816,7 +816,6 @@ int main(int argc, char** argv) {
                 std::get<zzab_pm>(st.fams).seed(row);
                 std::get<zzsa_pm>(st.fams).seed(row);
                 std::get<zzeg_pm>(st.fams).seed(row);
-                std::get<zzeg2_pm>(st.fams).seed(row);
                 std::get<zzfb_pm>(st.fams).seed(row);
                 if (!day_reset) std::get<outs>(st.fams).seed_vm(row);
                 if (!day_reset) {  // PM has no start-of-day reset: the seed's day totals carry into today (docs/specs/INPUTS.md)
@@ -829,8 +828,8 @@ int main(int argc, char** argv) {
                 }
             }
             if (auto c = chan.find(ev[ranges[r].first].sid); c != chan.end()) {
-                st.ch_h = c->second.high;
-                st.ch_l = c->second.low;
+                st.ch_h = st.ch0_h = c->second.high;
+                st.ch_l = st.ch0_l = c->second.low;
             }
             if (!day_reset) {  // PM's zzeg channel is a running max / min that starts from the seed (dump == max(seed, today) on 1.000 of stocks)
                 const auto sd = seeds.find(st.sid);

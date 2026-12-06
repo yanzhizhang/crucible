@@ -128,7 +128,8 @@ struct tape {
     double vol_all = 0, amt_all = 0, vol_o = 0, amt_o = 0, vol_loc = 0, amt_loc = 0;  // zzqj.v / tpv variants
     double hm = qnan, pc = qnan, op = qnan;
     double lm = qnan, sp_hi = qnan, sp_lo = qnan, c_high = qnan, c_low = qnan;  // narrower ranges: snapshot prices (session / day), session trades
-    double ch_h = qnan, ch_l = qnan;  // zzeg.c: the previous 3 trading days' snapshot high / low (chan.bin)
+    double ch_h = qnan, ch_l = qnan;  // zzeg.c: the channel start (the seed's zzeg.c.high / low; chan.bin when the seed has none)
+    double ch0_h = qnan, ch0_l = qnan;  // chan.bin itself: the previous trading days' snapshot high / low (term zzeg2)
     double snap_px = qnan, snap_prev = qnan, trade_px = qnan, trade_prev = qnan;
     bool sess_snap = false;  // a snapshot inside the session windows has been seen today (gates the "both" clock's trades)
     double trade_vol = qnan;
