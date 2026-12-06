@@ -74,7 +74,7 @@ struct zzzl : family {
         k_beta = sod_index("zzzl.beta");
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
-        if (terms.empty() || !outs::in_window(lsod) || !(t > 0)) return;
+        if (terms.empty() || !outs::in_window(lsod) || !(t >= 0)) return;
         double px;
         const bool a = tp.ask >= 1e-10, b = tp.bid >= 1e-10;
         if (tp.snap_px > 0) px = tp.snap_px;
@@ -86,7 +86,7 @@ struct zzzl : family {
         p = px;
     }
     void on_index(const tape&, double t, double, double level) {
-        if (terms.empty() || !(t > 0) || !(level > 0)) return;
+        if (terms.empty() || !(t >= 0) || !(level > 0)) return;
         for (auto& x : terms) x.si.push(t, level);
         r = level;
     }
@@ -107,7 +107,7 @@ struct zzzl : family {
         const long m = static_cast<long>(std::floor(t / 60.0)) + 15;
         for (const auto& x : terms) {
             const long k = static_cast<long>(std::floor(t / x.blen));
-            if (!(t > 0) || k < 0 || k >= static_cast<long>(x.sp.v.size())) {
+            if (!(t >= 0) || k < 0 || k >= static_cast<long>(x.sp.v.size())) {
                 for (int i = 0; i < 9; ++i) *o++ = 0.0;
                 continue;
             }

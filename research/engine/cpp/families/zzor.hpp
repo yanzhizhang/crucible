@@ -30,7 +30,7 @@ struct zzor : family {
     }
     void on_order(const tape& tp, double t, double, double, double vol, double) {
         static const double t_max = rc("window.t_max");
-        if (ts.empty() || tp.order_del || !(t > 0) || !(t <= t_max) || !(vol > 0)) return;  // session gate, adds only
+        if (ts.empty() || tp.order_del || !(t >= 0) || !(t <= t_max) || !(vol > 0)) return;  // session gate, adds only
         n += 1;
         mean += (vol - mean) / n;
         ssq += vol * vol;
@@ -47,7 +47,7 @@ struct zzor : family {
         const double sd = std::copysign(std::sqrt(std::fabs(var)), var);
         const double lo = mean - sd, hi = mean + sd;
         for (const auto& z : ts) {
-            if (!(t > 0)) {
+            if (!(t >= 0)) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;
                 continue;
             }

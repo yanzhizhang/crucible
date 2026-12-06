@@ -50,7 +50,7 @@ struct zzxt : family {
     static double ssqrt(double v) { return std::copysign(std::sqrt(std::fabs(v)), v); }
     void on_order(const tape& tp, double t, double, double, double vol, double) {
         if (terms.empty() || tp.order_del || !(vol > 0)) return;
-        const bool in = t > 0 && outs::in_window(tp.ev_lsod);
+        const bool in = t >= 0 && outs::in_window(tp.ev_lsod);
         if (!in && !k_pre) return;
         n += 1;
         sum += vol;
@@ -68,7 +68,7 @@ struct zzxt : family {
     static std::vector<std::string> out_names() { return names(); }
     double* outputs(double* o, const tape& tp, double t) const {
         for (const auto& x : terms) {
-            if (!(t > 0)) {
+            if (!(t >= 0)) {
                 *o++ = 0.0;
                 continue;
             }
