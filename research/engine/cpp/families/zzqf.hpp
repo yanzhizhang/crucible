@@ -48,19 +48,30 @@ struct denoi_sgraph {
     // Epanechnikov weight of distance u (the "m1" tricube kernel is never configured)
     static double kern(double u) { return u <= 1.0 ? 0.75 * (1.0 - u * u) : 0.0; }
 
-    void add(double t, double lv) {
+    // probe CRUCIBLE_ZZQF_LUNCH = xgap / wgap: a second clock r with the break left in (s - 34200). xgap: window and weights on
+    // the clamped clock, the local-linear fit's abscissa on r (the first afternoon point is a high-leverage point against the
+    // morning cluster). wgap: window on the clamped clock, weights on r, abscissa clamped.
+    std::deque<double> rwin;
+    int two = 0;
+    void add(double t, double lv, double r = qnan) {
+        if (std::isnan(r)) r = t;
         tlast = t;
         win.emplace_back(t, lv);
+        rwin.push_back(r);
         const double cut = t - h;  // 0x107184: t - h first, then the front goes while its time <= that
-        while (!win.empty() && win.front().first <= cut) win.pop_front();
+        while (!win.empty() && win.front().first <= cut) win.pop_front(), rwin.pop_front();
         double s0 = 0, s1 = 0, s2 = 0, t0 = 0, t1 = 0;
-        for (const auto& [x, y] : win) {  // 0x1070e0: oldest first, raw x (not centred), w = (1 - u u) 0.75
-            double w = kern(std::fabs(x - t) / h);
+        std::size_t i = 0;
+        for (const auto& [xc, y] : win) {  // 0x1070e0: oldest first, raw x (not centred), w = (1 - u u) 0.75
+            const double xr = rwin[i++];
+            const double x = two == 1 ? xr : xc;
+            double w = kern(std::fabs(two == 2 ? xr - r : xc - t) / h);
             s0 += w, s1 += w * x, s2 += w * x * x, t0 += w * y, t1 += w * x * y;
         }
+        const double te = two == 1 ? r : t;
         double d = s0 * s2 - s1 * s1;
         if (deg == 1 && win.size() > 2 && !(std::fabs(d) < 1e-10))
-            yhat = ((s2 - s1 * t) * t0 + (s0 * t - s1) * t1) / d;
+            yhat = ((s2 - s1 * te) * t0 + (s0 * te - s1) * t1) / d;
         else
             yhat = s0 != 0 ? t0 / s0 : qnan;
         if (!std::isnan(yhat)) swing(t, yhat);
@@ -191,7 +202,7 @@ struct zzqf : family {
     int lunch = [] {
         const char* s = std::getenv("CRUCIBLE_ZZQF_LUNCH");
         const std::string v(s ? s : "");
-        return v == "unc13" ? 1 : v == "unc12" ? 2 : v == "drop" ? 3 : v == "dropam" ? 4 : v == "reset" ? 5 : v == "gap" ? 6 : v == "resetw" ? 7 : 0;
+        return v == "unc13" ? 1 : v == "unc12" ? 2 : v == "drop" ? 3 : v == "dropam" ? 4 : v == "reset" ? 5 : v == "gap" ? 6 : v == "resetw" ? 7 : v == "xgap" ? 8 : v == "wgap" ? 9 : 0;
     }();
     bool pm_seen = false;
     double tc_probe(double s) const {
@@ -212,6 +223,7 @@ struct zzqf : family {
             pm_seen = true;
             for (auto& d : g) {
                 d.win.clear();
+                d.rwin.clear();
                 if (lunch == 5) d.nodes.clear(), d.has_pend = false, d.pos = 0;
             }
         }
@@ -221,7 +233,10 @@ struct zzqf : family {
         double mid = (a + b) * 0.5;
         if (!(mid > 0)) return;
         double lv = std::log(mid);
-        for (auto& d : g) d.add(tt, lv);
+        for (auto& d : g) {
+            d.two = lunch == 8 ? 1 : lunch == 9 ? 2 : 0;
+            d.add(tt, lv, s - 34200);
+        }
     }
     void dump(std::string& o, const tape&) {
         const auto& names = zzqf_terms();
