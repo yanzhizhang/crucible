@@ -27,8 +27,19 @@ struct zzyj : family {
     };
     std::vector<term> yj, lk;
     double rn = 0, rs = 0, rq = 0;  // slot 2: running stats of today's order sizes
+    // probes, CRUCIBLE_ZZYJ = any of: prior (the size statistics start from one pseudo-observation of ZZUGSS `ab`, as ZZXT's
+    // do -- this class's ctor reads `ab` too) lunch (no order stamped after 11:30:00 local in the morning: PM drops the one
+    // order of 601727 with exchange 11:29:59.850 / local 11:30:00.108)
+    bool k_prior = false, k_lunch = false, primed = false;
+    int f_ab = -1;
     void on_order(const tape& tp, double t, double, double, double vol, double) {
         if (yj.empty() || tp.order_del || !(t > 0) || !(vol > 0) || !outs::in_window(tp.ev_lsod)) return;
+        if (k_lunch && tp.ev_lsod > 41400.0 && tp.ev_lsod < 46799.99999) return;
+        if (!primed) {
+            primed = true;
+            const double ab = k_prior && tug && f_ab >= 0 ? tug->at(tp.sid, f_ab, 0) : std::nan("");
+            if (ab == ab) rn = 1, rs = ab, rq = ab * ab;
+        }
         rn += 1; rs += vol; rq += vol * vol;
         const double mean = rs / rn, var = rq / rn - mean * mean, sd = std::copysign(std::sqrt(std::fabs(var)), var);
         for (auto& z : yj)
@@ -40,6 +51,12 @@ struct zzyj : family {
         if ((tug = find_table("ZZUGSS"))) {
             f_m = tug->field("m");
             f_s = tug->field("s");
+            f_ab = tug->field("ab");
+        }
+        if (const char* e = std::getenv("CRUCIBLE_ZZYJ")) {
+            const std::string kn(e);
+            k_prior = kn.find("prior") != std::string::npos;
+            k_lunch = kn.find("lunch") != std::string::npos;
         }
         for (const auto& nm : outs::terms("zzyj", "lvlId")) {
             const double l = rc((nm + ".lvlId").c_str());

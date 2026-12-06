@@ -18,7 +18,7 @@
 
 namespace eng {
 
-// An int histogram (size -> weight): weighted mean, and the weighted median in int arithmetic (two middles averaged).
+// An int histogram (size -> weight): weighted mean, and the weighted median (the two middles averaged as doubles).
 struct int_hist {
     std::map<std::int32_t, std::int32_t> h;
     void add(std::int32_t x, std::int32_t w) { h[x] += w; }
@@ -53,7 +53,7 @@ struct int_hist {
                 break;
             }
         }
-        return static_cast<double>((v1 + v2) / 2);
+        return (static_cast<double>(v1) + static_cast<double>(v2)) / 2.0;
     }
 };
 
@@ -77,8 +77,10 @@ struct sorted_hist {
     double median() const {
         const auto w = static_cast<std::int64_t>(v.size());
         if (w <= 0) return 0.0;
+        // the two middle sizes are averaged as doubles: an odd sum gives .5 (688183 1204: PM's median 257.5, an int division
+        // 257). Only sizes that are not multiples of 2 show it, i.e. the STAR board's single-share orders.
         const std::int32_t v1 = v[static_cast<std::size_t>((w - 1) / 2)], v2 = v[static_cast<std::size_t>(w / 2)];
-        return static_cast<double>((v1 + v2) / 2);
+        return (static_cast<double>(v1) + static_cast<double>(v2)) / 2.0;
     }
 };
 

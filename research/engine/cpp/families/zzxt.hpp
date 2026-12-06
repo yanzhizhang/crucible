@@ -26,6 +26,7 @@ struct zzxt : family {
     const day_table* tug = nullptr;
     int fcd = -1, fab = -1;  // ZZUGSS cd and ab, row 0: the ctor reads both (PM's start-up trace)
     bool k_pre = false;
+    bool k_prior = true, primed = false;
     int k0 = 0;
     static std::vector<std::string> names() {
         std::vector<std::string> o;
@@ -37,6 +38,7 @@ struct zzxt : family {
     }
     zzxt() {
         if (const char* m = knob("CRUCIBLE_ZZXT")) k_pre = std::string(m) == "pre";
+        if (const char* m = knob("CRUCIBLE_ZZXT_PRIOR")) k_prior = *m != '0';
         if (const char* m = knob("CRUCIBLE_ZZXT0")) k0 = std::string(m) == "sd" ? 1 : std::string(m) == "n1" ? 2 : std::string(m) == "half" ? 3 : std::string(m) == "ab" ? 4 : std::string(m) == "mab" ? 5 : std::string(m) == "dab" ? 6 : 0;
         for (const auto& s : names()) {
             term t;
@@ -48,8 +50,24 @@ struct zzxt : family {
         if ((tug = find_table("ZZUGSS"))) fcd = tug->field("cd"), fab = tug->field("ab");
     }
     static double ssqrt(double v) { return std::copysign(std::sqrt(std::fabs(v)), v); }
+    // The size statistics start from ONE pseudo-observation of the stock's ZZUGSS `ab` (yesterday's mean order size): n0 = 1,
+    // sum0 = ab, ssq0 = ab^2. 002074 1204, PM's first call: n 10 = our 9 orders + 1, sum = 14300 + ab and ssq = 36730000 +
+    // ab^2 to the last bit. CRUCIBLE_ZZXT_PRIOR=0 starts from nothing (the old form).
+    void prime(const tape& tp) {
+        if (primed) return;
+        primed = true;
+        if (!k_prior) return;
+        const double ab = tug && fab >= 0 ? tug->at(tp.sid, fab, 0) : std::nan("");
+        if (!(ab == ab)) return;
+        n = 1;
+        sum = ab;
+        ssq = ab * ab;
+        mean = sum / n;
+        sd = ssqrt(ssq / n - mean * mean);
+    }
     void on_order(const tape& tp, double t, double, double, double vol, double) {
         if (terms.empty() || tp.order_del || !(vol > 0)) return;
+        prime(tp);
         const bool in = t >= 0 && outs::in_window(tp.ev_lsod);
         if (!in && !k_pre) return;
         n += 1;
