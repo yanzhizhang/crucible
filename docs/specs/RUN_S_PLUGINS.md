@@ -128,10 +128,60 @@ Findings:
   not run with these files or the key comes from another config. Open: which of qAlpEngine / AlgW run on a run_s day,
   and whether a HasKey guard precedes the `alpha_dur` read (none was seen right before it).
 
-## 6. Work list
+## 6. The two builds (read)
 
-1. The inventory and the build-to-build diff of section 1 (anchors: the qTrader ctor's prod read and the four readers;
-   whether `setInProd` is still empty in the latest build).
-2. The open point of section 5: which of qAlpEngine / AlgW run, and where `alpha_dur` / `alg_cfg` come from.
+| | `/work/plugins.20261204/libcatchRun.so` | `/work/plugins.latest/libcatchRun.so` |
+|---|---|---|
+| size | 59.5 MB | 29.8 MB |
+| symbols | not stripped, with debug sections (54,947 functions in the symbol table) | stripped; the only PM export is `chrono_plugin` |
+| code | unoptimized (frame-pointer prologues, every call kept; `setInProd` an empty function) | optimized (inlined, larger functions) |
+| functions (FDEs) | 47,906 | 36,919 |
+| needs | libstdc++, libm, libgcc_s, libc | the same |
+| compiler | GCC 11 | the same family |
+| config beside it | config2_HS300.json with `prod` at the root; sc.p3.json | config2_HS300.json with `trader.prod`; the same sc.p3.json |
+
+`/work/plugins.20261119` is empty; neither directory has a static archive. Third-party code inside (JSON, msgpack,
+formatting / logging, the standard library) is not covered.
+
+## 7. 20261204 -> latest (read; the latest build is stripped, so it is compared by anchors: string literals, offsets)
+
+No PM function is byte-identical between the builds (0 of 591): they differ in optimization level, so the comparison is
+by meaning.
+
+- `qTrader` constructor: the same reads in the same order (`trader`, `univ`, `dataPath`, `prod`), and the same store at
+  `GlobalConfig + 0x88` (setProd inlined). Which object the prod getter runs on is not traced in either build; the read
+  order and the latest config's `trader.prod` agree with "read under trader".
+- The latest build logs the switch at start-up ("prod: {}"); the 20261204 build never did.
+- The four guards of section 4:
+  - `AlgW::onInnerMsg`: the "book->IsInTrading() is false" warning is still there, behind a byte test at an offset 0x88
+    (that the object is GlobalConfig is likely, not traced).
+  - `Engine::toAlg`: the stale-message check and its warning are still there, but the function reads nothing at +0x88:
+    the check is either unconditional now or gated by a copy of prod held elsewhere. It is no longer a direct test of
+    the prod byte.
+  - `qAlpEngine::Check`: the "{} <= 0" warning is still there, behind one test at an offset 0x88; probably the same guard
+    inlined, not proven.
+  - `AlgW::loadCfgs` / `setInProd`: cannot be compared -- the keys that function read (`alg_cfg`, `ahubs`) do not occur
+    in the latest build at all.
+- Config-key literals absent from the latest build: `streams`, `type`, `src`, `alpha_alias`, `epoch_name`, `alpha_path`,
+  `alg_cfg`, `ahubs` (and sol::Alg's `nmvcst`; only `tqub` remains as a literal). `alpha_name` / `alpha_dur` are still
+  read. In neither build: `tpub`, `neg_mmvcst`. So the latest build no longer reads `streams` or the pqAlpha keys under
+  those names, and nothing in it names `ahubs`: sc.p3.json looks unread by the latest build (how `tqub` is reached is
+  not traced).
+- Source files named in log / assert paths: 16 in the 20261204 build, 10 in the latest. Gone: data/pq.cpp (pqAlpha),
+  pl/pltr.cpp (PLTr), rea/s.cpp and the bundled JSON / msgpack headers. New: qlive/catchRun.hpp. (A path that no longer
+  appears is not proof that the code is gone.)
+- Log formats: 57 in common. Only in 20261204: "Loading alpha from {}", the old "Alg::onInnerMsg seq=..." line without
+  recvTs, and the "sidIdx = {}, aIdx = {}, fa = {}, ..., emsOurVol = {}, emsMktVol = {}" decision line. Only in the latest:
+  three early-exit lines "Alg::onInnerMsg exit 1 / 2 / 3: sidIdx = {} ...", onInnerMsg with recvTs, and "prod: {}".
+
+Reading: the latest build is not the 20261204 build recompiled. The sizing-parameter file's loader, the pqAlpha alpha
+loader and the P&L tracker are gone or renamed, onInnerMsg has three new early exits, and the stale-message guard no
+longer hangs on the prod byte. The decode has to be done on the latest build, with the 20261204 symbols as a map only.
+
+## 8. Work list
+
+1. In the latest build: where the sizing parameters now come from (nothing names `ahubs`), what the three new early
+   exits of `onInnerMsg` test, and what gates the stale-message check.
+2. Which of qAlpEngine / AlgW run on a run_s day, and where `alpha_dur` comes from (section 5).
 
 Not pursued: tracing the getter's default, and a search for other mode literals.
