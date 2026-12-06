@@ -920,6 +920,7 @@ int main(int argc, char** argv) {
                 mrow = mout[r].data();
             }
             long row_bin = std::numeric_limits<long>::min();
+            bool row_1130 = false;  // a snapshot stamped >= 11:30:00 has been scored
             std::vector<double> all(want_rows ? nk : 0), rbuf;  // one full mark row, then this stock's selected rows
             if (want_rows) {  // size the row buffer once: one record per scored snapshot
                 std::size_t nsnap = 0;
@@ -970,7 +971,12 @@ int main(int argc, char** argv) {
                 // stamped exactly 11:30:00 (1202 capture: all 250 PM-only rows were at 11:30:00)
                 // probe CRUCIBLE_ROW_GRID = local | exch | lsod: at most one scored row per 3-second bin of that clock (the first
                 // snapshot in the bin); PM's slot 7 runs on a 3-second grid and skips ~1-2 % of the snapshots the engine scores
-                bool row_ok = want_rows && e.kind == 0 && e.s >= row_lo && e.s < row_hi && !(e.s > 41400.0 && e.s < 46800.0);
+                // The morning's last scored row is the first snapshot stamped at or after 11:30:00: on a stock with none stamped
+                // exactly 11:30:00 PM scores the first one after it (clock clamped to 7200; 601319 1204, PM's runtime), and no
+                // other snapshot of the break.
+                const bool in_break = e.s > 41400.0 && e.s < 46800.0;
+                bool row_ok = want_rows && e.kind == 0 && e.s >= row_lo && e.s < row_hi && (!in_break || !row_1130);
+                if (row_ok && e.s >= 41400.0) row_1130 = true;
                 if (row_ok && row_grid) {
                     const double c = row_grid == 1 ? e.t : row_grid == 2 ? (e.s <= 41400.0 ? e.s - 34200.0 : e.s - 39600.0) : e.lsod;
                     const long bin = static_cast<long>(std::floor(c / 3.0));
