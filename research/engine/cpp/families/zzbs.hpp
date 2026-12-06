@@ -1,7 +1,7 @@
 // ZZBS (docs/specs/ZZBS.md; slot 7 tail, input side and a / b read; c = ZZJX's helpers): price vs the least- / most-traded
 // cell. Last-value samplers per blen bin: B1 = snapshot last price, B2 = trade notional; P = last price, else (normal book)
 // the mid / (crossed) rec+0x58 / (one side) its best, kept when 0 < P < 1e20. Slot 7: k = floor(clk / w) on B2, valid ->
-// on a new bin recompute (else the cached pair): m = min(k, last1, last2), window [s, m - 1) from the first in-range B1
+// on a new bin recompute and output (0 on the other rows): m = min(k, last1, last2), window [s, m - 1) from the first in-range B1
 // bin s (s < m - 2), copied unfiltered; qbt cells over the price range, V = summed notional, D = mean price; a = log(P /
 // D[argmin nonzero V]), b = log(P / D[argmax V]). cfg <term>.blen / .qbt. Open: rec+0x58's field.
 #pragma once
@@ -125,12 +125,16 @@ struct zzbs : family {
     double* outputs(double* o, double t) const {
         for (auto& x : terms) {
             const long k = static_cast<long>(std::floor(t / x.b2.w));  // 0x133790 on B2: valid when 0 <= k < n
-            if (k >= 0 && k < static_cast<long>(x.b2.v.size()) && k > x.kc) {  // new bin: recompute, else the cached pair
+            // The pair is output on the first row of a new bin only, 0 on every other row (1204: PM's zzbs.b is non-zero on
+            // exactly one row per 30 s per stock, the first at or after each bin boundary, and 0 between; smallest non-zero
+            // |value| 1e-16, so no threshold).
+            const bool fresh = k >= 0 && k < static_cast<long>(x.b2.v.size()) && k > x.kc;
+            if (fresh) {
                 x.kc = k;
                 compute(x, k);
             }
-            *o++ = x.a;
-            *o++ = x.b;
+            *o++ = fresh ? x.a : 0.0;
+            *o++ = fresh ? x.b : 0.0;
         }
         return o;
     }
