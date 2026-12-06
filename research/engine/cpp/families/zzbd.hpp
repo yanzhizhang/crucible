@@ -10,7 +10,7 @@
 namespace eng {
 
 // One return stream (slots 3 / 5 @ cad70 / cab80): r = log p - the previous log p; the 200 s average takes r; drSum += |r - its mean|
-// (mean read after the push). The previous log p is a member that starts at 0 every day, so the first push of the day is
+// (mean read after the push). PM quirk (PM_QUIRKS.md #8): the previous log p is a member that starts at 0 every day, so the first push of the day is
 // log p1 itself (1204 cut dumps: sum(09:30:03) - sum(seed) = log(first price) on every stock; later pushes are plain returns).
 // The average and drSum are loaded from the seed (zzbd.rEma{S,T}.sum / wgt / t, zzbd.drSum{S,T}).
 struct dr_sum {
