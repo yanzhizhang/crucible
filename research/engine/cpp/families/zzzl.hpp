@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -85,10 +86,15 @@ struct zzzl : family {
         for (auto& x : terms) x.sp.push(t, px);
         p = px;
     }
+    // The latest index level is taken from EVERY index record, the pre-open ones included: on the first scored row
+    // (09:30:00.000) PM has values on all 300 stocks, where a level known only from clock >= 0 is still 0 (no index record has
+    // arrived yet in the session). The binned series still starts at clock 0. CRUCIBLE_ZZZL=gate restores the gated level.
     void on_index(const tape&, double t, double, double level) {
-        if (terms.empty() || !(t >= 0) || !(level > 0)) return;
-        for (auto& x : terms) x.si.push(t, level);
-        r = level;
+        if (terms.empty() || !(level > 0)) return;
+        static const bool gate = [] { const char* e = std::getenv("CRUCIBLE_ZZZL"); return e && std::string(e) == "gate"; }();
+        if (t >= 0)
+            for (auto& x : terms) x.si.push(t, level);
+        if (t >= 0 || !gate) r = level;
     }
     double f(double beta, double pr, double rr) const {
         if (p == 0 || r == 0 || pr == 0 || rr == 0) return 0.0;
