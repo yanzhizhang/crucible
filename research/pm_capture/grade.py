@@ -421,7 +421,7 @@ def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.Dat
     a.out.mkdir(parents=True, exist_ok=True)
     dst = a.out / f"grade_{a.date}.tsv"
     dst.write_text("\n".join(lines) + "\n")
-    g = pl.read_csv(dst, separator="\t")["grade"].value_counts()
+    g = pl.read_csv(dst, separator="\t", infer_schema_length=0)["grade"].value_counts()
     print(f"-> {dst}\n{g}")
 
 
