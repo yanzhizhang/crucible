@@ -309,6 +309,7 @@ const std::map<int, std::array<double, 16>>& hj_prev_map() {
 // CRUCIBLE_ROW_GRID (probe): 0 = every in-window snapshot is a scored row, 1 / 2 / 3 = one per 3-second bin of the local
 // trading clock / the exchange clock / the local second of day
 static const bool row_dedup = [] { const char* e = std::getenv("CRUCIBLE_ROW_DEDUP"); return e && *e == '1'; }();
+static const bool row_all = [] { const char* e = std::getenv("CRUCIBLE_ROW_ALL"); return e && *e == '1'; }();
 static const int row_grid = [] {
     const char* e = std::getenv("CRUCIBLE_ROW_GRID");
     const std::string v(e ? e : "");
@@ -924,6 +925,8 @@ int main(int argc, char** argv) {
             std::vector<double> prev_lv;
             double prev_px = qnan;
             double prev_f[9] = {qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan};
+            bool have_q = false;
+            double q_amt = qnan, q_b1 = qnan, q_a1 = qnan;  // the previous snapshot's cumulative amount, bid1 qty, ask1 qty
             bool row_1130 = false;  // a snapshot stamped >= 11:30:00 has been scored
             std::vector<double> all(want_rows ? nk : 0), rbuf;  // one full mark row, then this stock's selected rows
             if (want_rows) {  // size the row buffer once: one record per scored snapshot
@@ -980,7 +983,19 @@ int main(int argc, char** argv) {
                 // other snapshot of the break.
                 const bool in_break = e.s > 41400.0 && e.s < 46800.0;
                 bool row_ok = want_rows && e.kind == 0 && e.s >= row_lo && e.s < row_hi && (!in_break || !row_1130);
+                const bool lunch_row = row_ok && e.s >= 41400.0 && !row_1130;  // the row that closes the morning
                 if (row_ok && e.s >= 41400.0) row_1130 = true;
+                // PM does not score a snapshot whose cumulative amount, best-bid size and best-ask size all equal the stock's
+                // previous snapshot's (deeper levels may move); the snapshot is still applied to every family. The row that
+                // closes the morning is scored regardless. PM's runtime, 1204 / 1203, two stocks: this separates the scored
+                // from the unscored snapshots exactly (CRUCIBLE_ROW_ALL=1 scores every snapshot, the old behaviour).
+                if (e.kind == 0) {
+                    auto ne = [](double a, double b) { return !(a == b || (std::isnan(a) && std::isnan(b))); };
+                    const bool moved = !have_q || ne(q_amt, e.f[6]) || ne(q_b1, e.f[7]) || ne(q_a1, e.f[8]);
+                    if (row_ok && !moved && !lunch_row && !row_all) row_ok = false;
+                    have_q = true;
+                    q_amt = e.f[6], q_b1 = e.f[7], q_a1 = e.f[8];
+                }
                 // probe CRUCIBLE_ROW_DEDUP=1: a snapshot whose price, cumulative volume / amount and ten levels all equal the previous
                 // snapshot's is applied but not scored (PM's slot 7 skips 1-2 % of the snapshots; every skipped one has no new
                 // volume and an unchanged price)
