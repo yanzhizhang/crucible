@@ -1,0 +1,94 @@
+# Static inputs -- what PM reads at start-up, how each field is made, and whether we can make it ourselves
+
+The engine reproduces PM's intraday computation on PM's OWN static inputs. To run the factors without PM, every input
+below has to be produced by us. This file is the checklist: one row per table field, its consumer, its definition as far
+as it is known, and how our own rebuild compares with PM's file. Paths, layouts and the day-flow are in docs/PM_DATA.md
+and docs/PM_DAILY_PIPELINE.md; per-family bindings in docs/specs/INPUTS.md; the seek rule in docs/specs/TABLES.md.
+
+Status words: **exact** = our rebuild equals PM's cell for cell; **close** = equal up to the stated error; **open** = a
+definition exists but does not match yet; **unknown** = no definition yet; **not reproducible** = PM's value depends on
+a random sample, only a statistically equivalent table can be built.
+
+Naming: a `sod/` folder named D holds what is known before the open of D, i.e. data up to D-1.
+
+## 1. Time tables (hstats samplerS / samplerSS, netCDF x(S, D, I, V))
+
+General rule (PM_DATA.md S5): I = 5-minute bars labelled by their end (09:35 .. 11:30, 13:05 .. 15:00); each cell = the
+median over the last 22 trading days of a per-(stock, bar) daily value; SSE ticks timed by receive time - 25 ms, SZSE by
+exchange time; the opening auction is left out of trade flows; flows come from the trade stream.
+To verify for every table: whether the 22-day median also applies to tables with ONE row per day (ZZDS, ZZSQ, the ZZUG
+daily cube), and whether prices in them are adjusted for corporate actions across the 22 days.
+
+| table | field | consumer (what it is used as) | definition of the daily value | our rebuild vs PM |
+|---|---|---|---|---|
+| ZZDS | h, l, c | ZZQF int-jumpval terms (h: threshold = 0.01 / h) | high / low / last price over every fill up to 14:57 exchange time; c = last fill by (time, seq) | exact (daily value); median / adjustment step to verify |
+| ZZDS | o | none found yet | by position an open price | unknown |
+| ZZDS | ms | ZZLF (rung of the ladder) | -- | unknown |
+| ZZDS | msr | ZZEL a | -- | unknown |
+| ZZDS | mb | ZZAL h (divisor of the size difference) | -- | unknown |
+| ZZDS | vr | ZZSO (band half-width N vr / 10) | -- | unknown |
+| ZZXC | q, n | ZZXC b, d (divisors) | the bar's continuous-session trade volume / amount | close (.97 of cells exact) |
+| ZZTS | q | ZZTS (the buy-notional baseline) | the bar's buy-initiated amount by the BS flag | close (.965 exact) |
+| ZZQO | q | ZZQO d (divisor) | new-order volume from 09:30 (SZSE net of the order's own aggressive fills, SSE as published) | SZ close; SH open (biased) |
+| ZZAL | an, bn | ZZAL d, e (resting-amount baseline per side) | resting amount per side at the last snapshot strictly before the bar end | SZ close (+-0.06 %); SH open |
+| ZZAL | da, db | ZZAL f, g (baseline of the log ratio / imbalance of resting size) | -- | unknown |
+| ZZMS | q, n | ZZWA k (n), ZZDW | day-cumulative volume / amount, opening auction included | close (+-0.5 %) |
+| ZZWA | aq, bq, an, bn | ZZWA a..e (baselines of book size vs traded / free float) | -- | unknown |
+| ZZUG | ab, a, b | ZZUC a..c (baseline of the mean resting-order size: both / ask / bid) | by the ZZUC reading: mean size of the orders that came to rest, per side | unknown (definition now known from ZZUC; rebuild not tried) |
+| ZZUG | cd, c, d | ZZUC d..f (scale), ZZXT mode 0 (cd) | -- | unknown |
+| ZZUG (samplerSS, daily cube) | ab, cd, s, m, a, c, b, d | ZZYJ, ZZXT, ZZLK | -- | unknown |
+| ZZGW | qab, qa, qb, nab, na, nb | ZZFQ (volume-at-price baseline and its day-mean scale) | by the ZZFQ reading: sums over price buckets of the EMA buy / sell traded qty, plain and price-weighted | unknown (rebuild not tried) |
+| ZZVC | fields read by ZZHI | ZZHI | -- | unknown |
+| ZZQI | fields read by ZZPP | ZZPP (lvlId 0 = cbrt of the table value) | -- | unknown |
+| ZZHL | n | ZZDW | -- | unknown |
+| ZZSQ | ab, a, b (one row) | ZZOP priors h / i / j (mean order age at fill: all / buy / sell) | by the ZZOP reading: the EMA of the order's age at each fill | unknown (rebuild not tried) |
+
+## 2. Order-size quantile tables (hstats samplerR, parquet)
+
+| table | fields | consumer | definition | our rebuild vs PM |
+|---|---|---|---|---|
+| ZZAC | {as, bs} x {q5 .. q98}, 48 five-minute rows per stock | ZZSO, ZZOE (the "large order" bound), ZZLF (size bound) | quantiles of submitted order sizes in shares, from a random sample of about 40 orders per bin | not reproducible |
+| ZZCR | {as, ps, ab, pb} x {q50, q90, q95, q98}, one row per stock | ZZWF (threshold on a taker order's cumulative fill: ab buy / as sell) | quantiles from a random sample of about 100 orders; a / p = active / passive, s / b = sell / buy | not reproducible |
+| ZZQO | its own quantile columns | ZZQO | as above | not reproducible |
+
+For these three an own table with the same definition gives the same factor in distribution, not PM's numbers. What to
+settle before building one: the population sampled (all submitted orders, or only resting / only taker ones per
+column), the sample size, and for ZZCR whether the size is the order's own qty or its cumulative filled qty (ZZWF
+compares it with a cumulative fill).
+
+## 3. Minute bars (1min_src)
+
+| file | fields | consumer | our rebuild vs PM |
+|---|---|---|---|
+| 1min_src/<D>.nc and p1..p10 | volumeTotal, dollarVolumeTotal, tradesTotal, lastTradePrice, askPrice, askSize, bidPrice, bidSize, close, midPriceLastValid | ZZZL (midPriceLastValid lags), ZZJA (dollarVolumeTotal of prior days) | exact, every field (rules in PM_DATA.md S3) |
+| index/1min_src p1..p3 | cumVol, cumTo, lastTradePrice | ZZZL | exact |
+
+## 4. Daily reference data (CEDxr4d)
+
+| file | fields | consumer | source | our rebuild |
+|---|---|---|---|---|
+| CEDxr4d/sod/barra/<D>_exp.nc | STREVRSL, RESVOL, MOMENTUM, LIQUIDTY, EARNYILD | ZZPE a..e | Barra style exposures | vendor data, not rebuilt |
+| CEDxr4d/sod/barra/<D>_stats.nc | SRisk, PBeta | ZZEL b, ZZZL (beta hedge) | Barra | vendor data, not rebuilt |
+| CEDxr4d/daily/<D>_SOD.nc (+ p1..p3) | ret_adj, freeshare | ZZZL, ZZWA (free float) | daily reference (CED) | not rebuilt; the adjustment rule of ret_adj to verify |
+| CEDxr4d/daily/p1..p3/<D>_EOD.nc | open, close of D-1..D-3 | ZZZL | daily bars | not rebuilt |
+| CEDxr4d/index/daily_eod/p1..p3 | index open / close | ZZZL | daily index bars | not rebuilt |
+
+## 5. Carried state (.jz) and prior-day channel
+
+| input | content | consumer | how it is made | our rebuild |
+|---|---|---|---|---|
+| h/HS300/sod/p1_intrading_dcp/<D>.jz | about 7500 keys per stock: EMAs (sum / wgt / t), day highs / lows, profiles, scalars of the families with state | every family with carried state | the end-of-day state of D-1 written by an evening batch job that runs the same factor code seeded with the previous file, with 14 day-level keys cleared at its start (INPUTS.md) | the engine's own end-of-day dump; graded key by key against PM's (SCOREBOARD.md, state grade) |
+| chan.bin (ours) | previous days' snapshot high / low | ZZEG, ZZEG2 (channel start) | from the lake's merged snapshot layer | ours by construction |
+
+## 6. Order of work
+
+1. ZZDS, all eight fields: it feeds five families and is one row per stock -- the cheapest to settle. o / h / l / c against
+   the daily bars and against a 22-day median; whether the prices are adjusted; ms / msr / mb / vr by fitting candidate
+   daily statistics (spread, tick-relative spread, book size, volatility ratio) to PM's values.
+2. The tables whose definition the intraday decode has already given: ZZUG (ZZUC), ZZGW (ZZFQ), ZZSQ (ZZOP), ZZTS,
+   ZZXC, ZZMS, ZZAL an / bn. Build each daily value with the engine itself (the family's own state at each bar end),
+   take the 22-day median, compare with PM's file.
+3. The unknown ones: ZZWA, ZZAL da / db, ZZUG cd / c / d and the daily cube, ZZVC, ZZQI, ZZHL.
+4. The sampled tables (ZZAC, ZZCR, ZZQO): settle population and sample size, then build an own table and measure how far
+   the dependent factors move.
+5. The SSE side of ZZQO q and ZZAL an / bn.
