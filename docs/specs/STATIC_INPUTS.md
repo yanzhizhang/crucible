@@ -11,6 +11,23 @@ a random sample, only a statistically equivalent table can be built.
 
 Naming: a `sod/` folder named D holds what is known before the open of D, i.e. data up to D-1.
 
+## 0. Who makes the tables
+
+PM's runtime (libCtePolicyBTE.so, src/base/sampler.cpp) only READS the hstats tables. Terms name them by their
+`ptdata` / `path` / `fn` keys: samplerS.nc for ZZDS, ZZHL, ZZGW, ZZVC, ZZQI, ZZSQ; samplerSS.nc for ZZUG; samplerR.parquet
+for ZZAC, ZZCR; the daily sampler.nc for ZZDS.
+- The runtime's one sampler class is the ALPHA sampler (cfg `sampler`: an eHms time grid, ratios, `regressors` = the
+  LightGBM models with their feature file, `out`, `publish_alpha`): it writes rows with headers on a time grid.
+- Terms have a `dump` flag (false in production: five terms carry the key) and the runtime has dumpCp / dumpCpFile. So a
+  term's dump outputs can be recorded by this binary on a time grid -- the plausible origin of a daily sampler.nc: the
+  same terms with dump on and a sampler whose grid is the table's. To be verified per table.
+- The binary holds no samplerS / samplerSS / samplerR builder and no quantile / median code, and no cfg on 97 lists
+  samplers to write. The aggregation over days (the per-bar statistic of samplerS, the one-row daily cube samplerSS, the
+  random sample and quantiles of samplerR) is done by a separate job whose code is not on 97.
+
+So the static side has two halves: (i) the daily sampler.nc of each family, expected to be the engine's own terms in
+dump mode; (ii) the over-days step, which has to be inferred from the files unless the builder's code is found.
+
 ## 1. Time tables (hstats samplerS / samplerSS, netCDF x(S, D, I, V))
 
 General rule (PM_DATA.md S5): I = 5-minute bars labelled by their end (09:35 .. 11:30, 13:05 .. 15:00); each cell = the
