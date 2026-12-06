@@ -123,10 +123,20 @@ struct hob {
     std::unordered_map<std::int64_t, double> h2;  // order number -> qty matched at order time, not yet confirmed by trades
     // An order arrives. cross_now = PM's one gate (slot 3 0x898e0 sets it per record, 0x887a0 tests it before the cross): time
     // of day of rec+0x20 (the exchange stamp) >= 09:30:00; before that an order only rests. No lunch / 14:57 gate.
-    // ZZHO's walks, counted on the book as it stands BEFORE the record is applied (PM's slots 2 / 4 run before the book's):
-    // pre_k = for a new order, the opposite side's levels priced strictly inside its price (buy: asks below p, sell: bids
-    // above p); for a cancel, the order's OWN side's levels strictly better than its price. Capped at 10.
-    int pre_k = 0;
+    // ZZHO's count, taken on the book as it stands BEFORE the record is applied (PM's slots run before the book's): pre_k =
+    // the levels of the record's OWN side priced strictly better than its price (buy: bids above p, sell: asks below p), for
+    // a new order and for a cancel alike, capped at 10. pre_ko / pre_kw (trace only): the opposite side's levels strictly
+    // inside the price / the own side's levels strictly worse.
+    int pre_k = 0, pre_ko = 0, pre_kw = 0;
+    template <class M>
+    int count_worse(const M& m, double p, bool above) const {  // from the far end of the side toward the price
+        int k = 0;
+        for (auto it = m.rbegin(); it != m.rend(); ++it) {
+            if (above ? !(p < yuan(it->first)) : !(yuan(it->first) < p)) break;
+            if (++k >= 10) break;
+        }
+        return k;
+    }
     template <class M>
     int count_inside(const M& m, double p, bool below) const {
         int k = 0;
@@ -139,7 +149,9 @@ struct hob {
     void add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cross_now) {
         ++n_orders;
         aff.clear();
-        pre_k = buy ? count_inside(asks, px_yuan, true) : count_inside(bids, px_yuan, false);
+        pre_k = buy ? count_inside(bids, px_yuan, false) : count_inside(asks, px_yuan, true);
+        pre_ko = buy ? count_inside(asks, px_yuan, true) : count_inside(bids, px_yuan, false);
+        pre_kw = buy ? count_worse(bids, px_yuan, false) : count_worse(asks, px_yuan, true);
         if (no <= 0 || qty <= 0) return;
         if (orders.count(no)) return;
         order o;

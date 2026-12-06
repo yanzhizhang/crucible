@@ -63,10 +63,10 @@ struct zzho : family {
         // probes, CRUCIBLE_ZZHO = any of: nocx (cancels push nothing) cxone (a cancel pushes 1.0, no walk) cxopp (a cancel
         // counts on the other side) cxhit (only cancels that found their order push)
         if (cancel && (k_nocx || (k_cxhit && !tp.book.cx_hit))) return;
-        // x = 1.0 less 0.1 per counted level, at most nine (PM never pushes below 0.1), counted on the book BEFORE this record
-        // was applied (hob::pre_k). PM's runtime, 1204: a new order is below 1 on 21-25 % of pushes (ours on the applied book:
-        // 3 %), a cancel on 65-70 % (ours: 0 %) -- the cancel counts its own side's levels better than the order.
-        // CRUCIBLE_ZZHO=post probes the old walk on the applied book.
+        // x = 1.0 less 0.1 per level of the record's OWN side priced strictly better than it, at most nine (never below 0.1),
+        // counted on the book BEFORE the record is applied (hob::pre_k): 1.0 = at or through the best, 0.1 = nine or more
+        // levels deep. PM's runtime, 1204 / 1203: cancels equal push for push; new orders under grade (the opposite-side count
+        // was the complement: every 0.1 of ours was a 1.0 of PM's). CRUCIBLE_ZZHO=post probes the old walk on the applied book.
         double x = 1.0;
         if (k_post) x = cancel && k_cxone ? 1.0 : walk(tp, p, buy);
         else
@@ -75,7 +75,8 @@ struct zzho : family {
         for (auto& t : terms) {
             pm_ema& e = sb ? (cancel ? t.bc : t.bo) : (cancel ? t.sc : t.so);
             e.update(clk, x);
-            ptrace_()(t.name.c_str(), sb ? (cancel ? "bc" : "bo") : (cancel ? "sc" : "so"), tp.sid, clk, x);
+            ptrace_().row(t.name.c_str(), sb ? (cancel ? "bc" : "bo") : (cancel ? "sc" : "so"), tp.sid,
+                          {clk, x, static_cast<double>(tp.book.pre_k), static_cast<double>(tp.book.pre_ko), static_cast<double>(tp.book.pre_kw)});  // t x k_own_better k_opp_inside k_own_worse
         }
     }
     void on_order(const tape& tp, double t, double, double price, double, double side) {
