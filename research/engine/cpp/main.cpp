@@ -923,6 +923,7 @@ int main(int argc, char** argv) {
             long row_bin = std::numeric_limits<long>::min();
             std::vector<double> prev_lv;
             double prev_px = qnan;
+            double prev_f[9] = {qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan};
             bool row_1130 = false;  // a snapshot stamped >= 11:30:00 has been scored
             std::vector<double> all(want_rows ? nk : 0), rbuf;  // one full mark row, then this stock's selected rows
             if (want_rows) {  // size the row buffer once: one record per scored snapshot
@@ -983,13 +984,33 @@ int main(int argc, char** argv) {
                 // probe CRUCIBLE_ROW_DEDUP=1: a snapshot whose price, cumulative volume / amount and ten levels all equal the previous
                 // snapshot's is applied but not scored (PM's slot 7 skips 1-2 % of the snapshots; every skipped one has no new
                 // volume and an unchanged price)
-                if (row_dedup && e.kind == 0 && st.lv) {
+                if ((row_dedup || ptrace_().f) && e.kind == 0 && st.lv) {
                     const std::size_t nw = static_cast<std::size_t>(st.lv_w);
-                    bool same = prev_lv.size() == nw && prev_px == e.price;
-                    for (std::size_t q = 0; same && q < nw; ++q) same = prev_lv[q] == st.lv[q] || (std::isnan(prev_lv[q]) && std::isnan(st.lv[q]));
-                    if (same) row_ok = false;
+                    const bool had = prev_lv.size() == nw;
+                    auto ne = [](double a, double b) { return !(a == b || (std::isnan(a) && std::isnan(b))); };
+                    // which parts of the snapshot differ from the previous snapshot of the stock: [0] last price, [1..9] the
+                    // record's nine scalar fields f0..f8, [10..17] ask px L1 / L2-10, bid px L1 / L2-10, ask qty L1 / L2-10, bid qty
+                    // L1 / L2-10, [18] / [19] the cumulative qty / amount of the levels row
+                    double ch[20];
+                    ch[0] = !had || ne(prev_px, e.price);
+                    for (int q = 0; q < 9; ++q) ch[1 + q] = !had || ne(prev_f[q], e.f[q]);
+                    for (int g2 = 0; g2 < 4; ++g2) {
+                        bool d1 = !had, dr = !had;
+                        for (int q = 0; had && q < 10; ++q) (q == 0 ? d1 : dr) = (q == 0 ? d1 : dr) || ne(prev_lv[static_cast<std::size_t>(g2 * 10 + q)], st.lv[g2 * 10 + q]);
+                        ch[10 + 2 * g2] = d1;
+                        ch[11 + 2 * g2] = dr;
+                    }
+                    ch[18] = !had || (nw > 40 && ne(prev_lv[40], st.lv[40]));
+                    ch[19] = !had || (nw > 41 && ne(prev_lv[41], st.lv[41]));
+                    bool same = had && ch[0] == 0;
+                    for (int q = 10; same && q < 20; ++q) same = ch[q] == 0;
+                    if (row_dedup && same) row_ok = false;
+                    // trace: t s scored-candidate, then the 20 change flags
+                    ptrace_().row("snap", "chg", e.sid, {e.t, e.s, row_ok ? 1.0 : 0.0, ch[0], ch[1], ch[2], ch[3], ch[4], ch[5], ch[6], ch[7], ch[8], ch[9],
+                                                         ch[10], ch[11], ch[12], ch[13], ch[14], ch[15], ch[16], ch[17], ch[18], ch[19]});
                     prev_lv.assign(st.lv, st.lv + nw);
                     prev_px = e.price;
+                    for (int q = 0; q < 9; ++q) prev_f[q] = e.f[q];
                 }
                 if (row_ok && row_grid) {
                     const double c = row_grid == 1 ? e.t : row_grid == 2 ? (e.s <= 41400.0 ? e.s - 34200.0 : e.s - 39600.0) : e.lsod;
