@@ -46,7 +46,7 @@ Conventions used throughout:
 | `forH` | bool: ZZZL index records must pass the session-time check (0x1336f0) when set; also read (absent) by ZZJA; listed as a zzfb key | ZL, FB, (JA) | bool | role in ZZFB unread |
 | `sthspan` | ZZQF kernel window h: points older than t - h are dropped; also sets how long the morning's points weigh on the first afternoon values | QF | trading-clock s | several smoothing horizons of the same price path |
 | `sOrder` | ZZQF smoother: 0 = weighted mean, 1 = local linear | QF | 0 / 1 | -- |
-| `jumpval` | ZZQF ZigZag threshold: float = log-price move; int N = 0.01 / N (0.005 if N <= 0) | QF | log price | several swing sizes: small threshold = many small swings, large = only big ones |
+| `jumpval` | ZZQF ZigZag threshold. A float = the log-price move itself. An int = a switch only: the threshold becomes 0.01 / h with h the stock's ZZDS samplerS field 'h' (the int's value is not used; PM_QUIRKS.md #20) | QF | log price | several swing sizes: small threshold = many small swings, large = only big ones; the int form = one tick relative to the stock's price level |
 | `forOut` | ZZQF2 only, string list; unread (engine reads no strings yet) | QF | strings | unread |
 | `ptdata`, `ptdata0`, `ptdata2` | path of a prior-day hstats table (see conventions). AL: ZZAL + ZZDS; DW: ZZHL; FQ: ZZGW; HI / PP / IE: ZZVC / ZZQI; LK / XT / YJ: ZZUG samplerSS (daily); UC: ZZUG; QO: ZZQO; SO / LF: ZZDS; TS: ZZTS; WA: SOD + ZZWA + ZZMS; XC: ZZXC; QF: ZZDS (read by the base class, unused) | many | file path | the same intraday quantity normalised by yesterday's (22-day median) value for the same time of day |
 | `fn` | ZZPE: barra exposure file (CEDxr4d/sod/barra) | PE | file path | -- |
@@ -236,11 +236,10 @@ r >= 2; outputs = (r_bid - r_ask) / (r_bid + r_ask) and the difference of the tw
 none (private lag / hl lists, one pair per entry). Terms: zzpz. Model: zzpz.a..d.
 
 **ZZQF** -- log-mid kernel smoother over `sthspan`, ZigZag swings of size `jumpval`; outputs swing size, position,
-swing differences. Keys: sthspan, sOrder, jumpval, ptdata (unused), forOut (zzqf2 only). Terms: zzqf.q, zzqf2.q ..
-zzqf8.q, zzqf9, zzqf10. Model: a, b, c1..c4. Open: (1) the first afternoon points -- the terms are exact in the morning and
-the damage at 13:00 grows with sthspan, so it is what the window holds across the break; PM's state is carried, not reset;
-(2) the two terms whose jumpval is an int: one updates at other moments than PM (the threshold), one at the same moments
-with other values (the conversion).
+swing differences. Every snapshot from 09:30:00 on enters the smoother, the lunch break's included, at the clamped
+trading clock (PM_QUIRKS.md #18); the local-linear fit is used from three points on. Keys: sthspan, sOrder, jumpval,
+ptdata (ZZDS: field 'h' for the terms with an int jumpval), forOut (zzqf2 only). Terms: zzqf.q, zzqf2.q .. zzqf8.q,
+zzqf9, zzqf10. Model: a, b, c1..c4.
 
 **ZZQJ** (engine only, no spec) -- trade-clock EMA of the running VWAP (PM_DATA.md, day-end state).
 

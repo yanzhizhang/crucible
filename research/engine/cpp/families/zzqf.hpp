@@ -43,6 +43,7 @@ struct denoi_sgraph {
     double pos = 0, yhat = qnan, tlast = qnan;
     long n_over = 0;
     int cap = 0;            // probe CRUCIBLE_ZZQF_CAP=N: keep only the newest N confirmed swings (0 = keep all, as decoded)
+    bool by_h = false, h_set = false;  // threshold = 0.01 / ZZDS 'h' of the stock, read once
     bool node_win = false;  // probe CRUCIBLE_ZZQF_NODE_WINDOW=1: drop confirmed swings older than now - h  // output calls with more than 6 swing points (PM throws "invalid len")
 
     // Epanechnikov weight of distance u (the "m1" tricube kernel is never configured)
@@ -162,6 +163,7 @@ struct zzqf : family {
     bool local = [] { const char* s = std::getenv("CRUCIBLE_ZZQF_CLOCK"); return s && std::string(s) == "local"; }();
     // unit probes: CRUCIBLE_ZZQF_THR_MULT / CRUCIBLE_ZZQF_H_MULT scale every term's threshold / window (default 1)
     static double env_mult(const char* k) { const char* s = std::getenv(k); return s ? std::atof(s) : 1.0; }
+    double thr_mult = env_mult("CRUCIBLE_ZZQF_THR_MULT");
     zzqf() {
         const double tm = env_mult("CRUCIBLE_ZZQF_THR_MULT"), hm = env_mult("CRUCIBLE_ZZQF_H_MULT");
         const char* cs = std::getenv("CRUCIBLE_ZZQF_CAP");
@@ -172,9 +174,12 @@ struct zzqf : family {
             d.deg = static_cast<int>(rc((nm + ".sOrder").c_str()));
             double jv = rc((nm + ".jumpval").c_str());
             bool is_int = rc((nm + ".jumpval_int").c_str()) == 1.0;
-            d.thr = is_int ? (jv > 0 ? 0.01 / jv : 0.005) : jv;  // cfg int jumpval N -> 0.01 / N (0.005 when N <= 0)
-            // Graded lower on 1204 for the two int terms (zzqf9 / zzqf10, pearson ~.77 as is): N price ticks (N * 0.01 / price) .18-.46,
-            // 0.01 / (N * price) .63-.77. A smoother clock with the lunch break in lowered all 21 columns (zzqf5.q.c4 .988 -> .901).
+            // A term whose cfg jumpval is an int does not use that int: its threshold is 0.01 / h with h the stock's ZZDS samplerS
+            // field 'h' (PM's runtime: the ctor's value read uses key "h" on every call), so it is one tick as a fraction of a
+            // per-stock price level, the same for every such term. Set at the stock's first snapshot (by_h); the fallback below
+            // stands until then and when h is missing or <= 0.
+            d.by_h = is_int;
+            d.thr = is_int ? (jv > 0 ? 0.01 / jv : 0.005) : jv;
             d.thr *= tm;
             d.cap = cs ? std::atoi(cs) : 0;
             d.node_win = nw && std::string(nw) == "1";
@@ -189,6 +194,14 @@ struct zzqf : family {
         // 91 on an SZ one), stay in the window until t - h passes 7200 and pull the first afternoon estimates toward the lunch
         // mid -- the longer the window, the longer. No point before 09:30:00 enters (no t < 0 in PM's calls).
         if (g.empty() || !(34199.99999 <= lsod && lsod <= 54150)) return;
+        for (auto& d : g)
+            if (d.by_h && !d.h_set) {
+                d.h_set = true;
+                const day_table* tds = find_table("ZZDS");
+                const int fh = tds ? tds->field("h") : -1;
+                const double hv = fh >= 0 ? tds->at_row(tp.sid, fh, 0) : qnan;
+                if (hv > 0) d.thr = 0.01 / hv * thr_mult;
+            }
         double tt = local ? t : tc_of(s);
         double a = tp.ask, b = tp.bid;  // NaN when not > 0
         if (!(a >= 1e-10 && b >= 1e-10 && a >= b)) return;
