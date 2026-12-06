@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <map>
 #include <vector>
@@ -89,7 +90,13 @@ struct zzbt_term {
     struct scratch {
         std::vector<double> px, wb, wa;  // ascending price, buy / sell weight decayed to clk
     };
+    static int fb_mode() {
+        const char* m = std::getenv("CRUCIBLE_ZZBT_FB");
+        const std::string v = m ? m : "";
+        return v == "zero" ? 1 : v == "lo" ? 2 : v == "first" ? 3 : v == "last" ? 4 : v == "p" ? 5 : 0;
+    }
     void outputs8(double*& o, double clk, scratch& w) const {
+        static const int fb = fb_mode();
         const std::size_t n = lv.size();
         w.px.resize(n);
         w.wb.resize(n);
@@ -128,14 +135,21 @@ struct zzbt_term {
             if (n == 0) return 0.0;
             const std::vector<double>& wt = buy ? w.wb : w.wa;
             double bw = 0, hit = w.px[n - 1];
+            bool found = false;
+            double first = 0, lastm = 0;  // the first / last level on the asked side in walk order (high -> low)
             for (std::size_t k = n; k-- > 0;) {
                 if (!(above ? w.px[k] > p : p > w.px[k])) continue;
+                if (first == 0) first = w.px[k];
+                lastm = w.px[k];
                 if (wt[k] > bw) {
                     bw = wt[k];
                     hit = w.px[k];
+                    found = true;
                 }
             }
-            return hit;
+            if (found || fb == 0) return hit;
+            // CRUCIBLE_ZZBT_FB probes for "no level with positive weight on the asked side" (default: the highest price)
+            return fb == 1 ? 0.0 : fb == 2 ? w.px[0] : fb == 3 ? first : fb == 4 ? lastm : p;
         };
         double r, v;
         pass(true, r, v);

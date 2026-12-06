@@ -33,9 +33,13 @@ struct zzjx_term {
         bins[static_cast<std::size_t>(k)] = v;
         if (k > last) last = k;
     }
+    static bool done_only() {  // CRUCIBLE_ZZJX_BINS=done: only completed bins count (probe)
+        static const bool v = [] { const char* m = std::getenv("CRUCIBLE_ZZJX_BINS"); return m && std::string(m) == "done"; }();
+        return v;
+    }
     void filled_into(std::vector<double>& o) const {  // the valid bins, oldest first, into a reused buffer
         o.clear();
-        for (long j = 0; j <= last; ++j)
+        for (long j = 0; j <= last - (done_only() ? 1 : 0); ++j)
             if (ok(bins[static_cast<std::size_t>(j)])) o.push_back(bins[static_cast<std::size_t>(j)]);
     }
     std::vector<double> filled() const {
