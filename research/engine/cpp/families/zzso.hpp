@@ -40,7 +40,14 @@ struct ac_grid {
     }
     double q(double tod, bool buy) {
         while (cur + 1 < static_cast<long>(g.size()) && tod > g[static_cast<std::size_t>(cur + 1)]) ++cur;
-        return g.empty() ? 0.0 : (buy ? qb : qs)[static_cast<std::size_t>(cur)];
+        if (g.empty()) return 0.0;
+        // A step with no ZZAC row (13:00:00: the afternoon rows start at 13:05) takes the next step that has one. With 0 there
+        // no order passed for the first minutes after lunch and the Ema ran out: 98.6 % of the engine's exact-zero rows of
+        // zzso sat in 13:00-13:30 on 1204, where PM still holds a value.
+        const std::vector<double>& v = buy ? qb : qs;
+        for (std::size_t k = static_cast<std::size_t>(cur); k < v.size(); ++k)
+            if (v[k] > 0) return v[k];
+        return 0.0;
     }
 };
 
