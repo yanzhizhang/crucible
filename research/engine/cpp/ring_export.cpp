@@ -145,6 +145,22 @@ double hms(int64_t x) {  // hhmmssxxx -> seconds of day
     const int64_t ms = x % 1000, s = (x / 1000) % 100, m = (x / 100000) % 100, hh = x / 10000000;
     return static_cast<double>(hh * 3600 + m * 60 + s) + static_cast<double>(ms) / 1000.0;
 }
+// The exchange second of day of an ORDER / TRADE record as PM holds it: PM's rec+0x20 is an EPOCH double, D0 + ms / 1000 with
+// D0 = the trading day's 00:00 China time, so the time of day is rounded to an epoch's ulp (2.4e-7 s) before the clock is
+// taken (PM's runtime, 1204: bit-equal on every order / trade record probed). The value returned is fmod(epoch, 86400) + 8 h,
+// i.e. the same second of day carrying that rounding, so that s - 34200 equals PM's clock bit for bit. Snapshot records
+// hold the exact ms / 1000 clock in PM and keep hms(). CRUCIBLE_EXCH_EXACT=1 restores hms() for these too.
+double hms_epoch(int64_t local_ns, int64_t x) {
+    static const bool exact = [] { const char* e = std::getenv("CRUCIBLE_EXCH_EXACT"); return e && *e == '1'; }();
+    if (exact) return hms(x);
+    const int64_t ms = x % 1000, sec = (x / 1000) % 100, mn = (x / 100000) % 100, hh = x / 10000000;
+    const int64_t ms_of_day = (hh * 3600 + mn * 60 + sec) * 1000 + ms;
+    const int64_t d0 = ((local_ns / 1000000000 + 28800) / 86400) * 86400 - 28800;  // 00:00 China time of the record's day
+    const double e = static_cast<double>(d0) + static_cast<double>(ms_of_day) / 1000.0;
+    double v = std::fmod(e, 86400.0) + 28800.0;
+    if (v >= 86400.0) v -= 86400.0;
+    return v;
+}
 int sid_of(const char* inst) {  // "600000.SH" -> 600000
     int v = 0;
     for (int i = 0; i < 6; ++i) {
@@ -320,7 +336,7 @@ int main(int argc, char** argv) {
                 k.e.mkt = mkt;
                 k.e.kind = 2;
                 k.e.t = tc(lsod);
-                k.e.s = hms(static_cast<int64_t>(o.exchange_time));
+                k.e.s = hms_epoch(ls, static_cast<int64_t>(o.exchange_time));
                 k.e.lsod = lsod;
                 k.e.price = o.price;
                 k.e.f[0] = o.volumn;
@@ -349,7 +365,7 @@ int main(int argc, char** argv) {
                 k.e.sid = sid;
                 k.e.mkt = mkt;
                 k.e.t = tc(lsod);
-                k.e.s = hms(static_cast<int64_t>(t.exchange_time));
+                k.e.s = hms_epoch(ls, static_cast<int64_t>(t.exchange_time));
                 k.e.lsod = lsod;
                 if (mkt == mkt_szse && t.function_code == 'C') {  // SZ cancel: the cancelled order's number
                     k.e.kind = 3;
