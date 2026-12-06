@@ -18,27 +18,16 @@
 namespace eng {
 
 struct zzwa : family {
-    // The lag rings of f..k start empty and return 0 until they are full; nothing is pushed before the scored window.
-    // f / g / h (W = 10): a ring of slots, the value W - 1 pushes ago. i / j / k (W = 300 / 60 / 60): a time window, the oldest
-    // value kept (evict t_k + W <= t), 0 until the window has spanned W seconds once. 1204: PM's first-row means match on
-    // all six to 3 digits; pearson f .68 -> .96, g .86 -> .96, i .71 -> .95, j .91 -> .95 (h .92, k .91 unchanged).
+    // R_W (0x142780), read from PM's runtime on every call (1204, 55830 calls, 12 rings): drop the leading entries with
+    // time + W <= t, push (t, x), return the OLDEST kept entry -- the current one included, so the first call returns x itself
+    // and the output starts at 0. All six rings are time windows on the row time: f / g / h W = 10, i W = 300, j / k W = 60.
     struct lag {
         double w;
-        bool by_count = false;
         std::deque<std::pair<double, double>> q;  // (t, x)
-        bool spanned = false;
         double push(double t, double x) {
-            if (by_count) {
-                const std::size_t cap = static_cast<std::size_t>(w) - 1;
-                q.emplace_back(0.0, x);
-                if (q.size() <= cap) return 0.0;
-                const double old = q.front().second;
-                q.pop_front();
-                return old;
-            }
-            while (!q.empty() && q.front().first + w <= t) q.pop_front(), spanned = true;
+            while (!q.empty() && q.front().first + w <= t) q.pop_front();
             q.emplace_back(t, x);
-            return spanned ? q.front().second : 0.0;
+            return q.front().second;
         }
     };
     bool on = false;
@@ -46,7 +35,7 @@ struct zzwa : family {
     const day_table* t2 = nullptr;
     int f_aq = -1, f_bq = -1, f_bn = -1, f_an = -1, f_n = -1;
     double ta = 0, tq = 0, sa = 0, sq = 0, p = 0;  // [0x120] [0x128] [0x130] [0x138] [0x148]
-    mutable lag rf{10, true}, rg{10, true}, rh{10, true}, ri{300}, rj{60}, rk{60};
+    mutable lag rf{10}, rg{10}, rh{10}, ri{300}, rj{60}, rk{60};
     bool k_hbid = false, k_hinv = false, k_hsum = false, k_htq = false, k_kq = false, k_kta = false, k_ksa = false;  // probe knobs
     zzwa() {
         const char* km = knob("CRUCIBLE_ZZWA");

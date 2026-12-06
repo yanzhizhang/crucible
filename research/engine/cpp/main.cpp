@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cctype>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -305,6 +306,13 @@ const std::map<int, std::array<double, 16>>& hj_prev_map() {
     return m;
 }
 
+// CRUCIBLE_ROW_GRID (probe): 0 = every in-window snapshot is a scored row, 1 / 2 / 3 = one per 3-second bin of the local
+// trading clock / the exchange clock / the local second of day
+static const int row_grid = [] {
+    const char* e = std::getenv("CRUCIBLE_ROW_GRID");
+    const std::string v(e ? e : "");
+    return v == "local" ? 1 : v == "exch" ? 2 : v == "lsod" ? 3 : 0;
+}();
 int zzmh_rule = -1;  // index of zzmh.r in the rule table, set by mark_keys
 int rix_ba_p = -1, rix_ba_r = -1, rix_eg = -1, rix_up_f = -1, rix_up_s = -1;  // rule indices the slot-7 outputs below read
 
@@ -911,6 +919,7 @@ int main(int argc, char** argv) {
                 mout[r].assign(nm * nk, qnan);
                 mrow = mout[r].data();
             }
+            long row_bin = std::numeric_limits<long>::min();
             std::vector<double> all(want_rows ? nk : 0), rbuf;  // one full mark row, then this stock's selected rows
             if (want_rows) {  // size the row buffer once: one record per scored snapshot
                 std::size_t nsnap = 0;
@@ -959,7 +968,16 @@ int main(int argc, char** argv) {
                 } else on_order(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
                 // the row PM scores on this snapshot, after it is applied; none inside the lunch break -- PM DOES score the snapshot
                 // stamped exactly 11:30:00 (1202 capture: all 250 PM-only rows were at 11:30:00)
-                if (want_rows && e.kind == 0 && e.s >= row_lo && e.s < row_hi && !(e.s > 41400.0 && e.s < 46800.0)) {
+                // probe CRUCIBLE_ROW_GRID = local | exch | lsod: at most one scored row per 3-second bin of that clock (the first
+                // snapshot in the bin); PM's slot 7 runs on a 3-second grid and skips ~1-2 % of the snapshots the engine scores
+                bool row_ok = want_rows && e.kind == 0 && e.s >= row_lo && e.s < row_hi && !(e.s > 41400.0 && e.s < 46800.0);
+                if (row_ok && row_grid) {
+                    const double c = row_grid == 1 ? e.t : row_grid == 2 ? (e.s <= 41400.0 ? e.s - 34200.0 : e.s - 39600.0) : e.lsod;
+                    const long bin = static_cast<long>(std::floor(c / 3.0));
+                    if (bin <= row_bin) row_ok = false;
+                    else row_bin = bin;
+                }
+                if (row_ok) {
                     const std::int64_t row_t0 = g_prof ? now_ns() : 0;
                     mark_values(st, cnt, all.data(), e.t, sodv, &plan);
                     const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
