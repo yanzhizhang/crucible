@@ -10,7 +10,7 @@ tree, read throughput, GPU when present). This file records the decisions those 
 | machine | CPU | RAM | GPU | notes |
 |---|---|---|---|---|
 | dev box (Windows + WSL2 Ubuntu 26.04) | i5-10500, 6C/12T | 15.7 GB host, **11 GB + 8 GB swap for WSL** (was 7 GB until 2026-09-29) | Intel UHD 630 only, no CUDA | raw dumps live on `C:` and are read through the 9p `/mnt/c` mount |
-| 97 (intranet) | tbd (`lscpu`) | tbd | tbd (`nvidia-smi`) | |
+| 97 (intranet) | 384 cores | 1.5 TB | not used | runs every engine grade; the only writable intranet host |
 
 GPU paths (LightGBM CUDA, cudf-polars, CuPy) cannot be validated on the dev box.
 
@@ -104,3 +104,57 @@ the aggregation (5e3 symbols) made it **2.1 GB / 19 s** with identical results. 
 the three quote-side checks. Whole quality run on 20260615: **7.6 GB -> 2.4 GB** peak.
 Rule: never evaluate a derived per-row predicate that only depends on the group key before a
 large `group_by` -- aggregate on the key, then filter the groups.
+
+## Grading on 97 -- engine + grade.py per day
+
+One grade = `run_cpp.py` (C++ engine, matrix of the 209 model columns) then
+`research/pm_capture/grade.py` against PM's capture. Measured on 1204 (300 stocks, 7.7e7
+events) with `research/pm_daily/engine_perf.py`, which runs the engine under ResourceMonitor
+with `CRUCIBLE_PROFILE=1` (CPU seconds per family block).
+
+### Engine threads
+
+| --threads | engine | wall incl. ring export |
+|---|---|---|
+| 16 | 145 s | 227 s |
+| 32 | 78 s | 161 s |
+| 64 | 62 s | 145 s |
+| 128 | 64 s | 146 s |
+
+Stocks are the unit of parallelism, so the engine plateaus at about 64 threads: the largest
+stock is the critical path. More throughput comes from running more days or more variant
+sets at once, not from more threads per run (at 128 threads the run averages 5 % of the
+384 cores). Peak RSS of the process tree is 66 GB at every thread count: that is the ring export; scoring
+itself holds about 9.5 GB.
+
+### Where the CPU goes (one day, 2160 CPU s)
+
+Scored rows 1773 s, event handling 387 s. The hot family blocks: zzxt 431 s, zzyj 429 s,
+zzor 265 s (together 52 %), zzhi 120 s, zzie 86 s, zzag 55 s, zzbs 45 s. Engine speed work
+starts with those three.
+
+### Fixed costs and how they are skipped
+
+- Ring export: 64 s per run regardless of threads. `GL_SAVE_EVENTS=<dir>` makes grade_loop
+  save each day's export once; `GL_DAYS=<days list with --events-from <dir>/<day>>` reruns
+  read it instead. A run from saved events is bit-identical to the exporting run (all 209
+  columns). The saved exports take about 9 GB per day.
+- grade.py: 77 s -> 8.2 s, byte-identical output. 57 s of the 77 s were the Spearman rank
+  (argsort per column); columns are graded on a 32-thread pool. Reading PM's capture was
+  never the cost: it is cached as columnar Parquet (`capture.bin.pm.parquet`) on first use.
+
+### Sweeps: one pass, many parameter sets
+
+- `CRUCIBLE_VARIANTS="fam@tag:K=V,K=V;..."` builds extra instances of a family under knob
+  overrides inside the same run; their columns are `<col>@<tag>`, after the model columns,
+  graded against PM's `<col>`. A sweep of N values costs one day pass plus N family
+  instances, instead of N full runs (each paying the 64 s export and all other families).
+  Measured: 67 variants of 8 families in one 1204 run, 283 s engine total, base columns
+  bit-identical to a run without variants, variant columns bit-identical to the same knobs
+  run alone.
+  A family qualifies when it reads every knob through `knob()` in its constructor and has a
+  `variant_name<F>`. Variant instances get only the five generic hooks, so columns that need
+  other hooks (zzjx's zzsf.c / d, zzuc's zzhx.d) are not valid there.
+- `research/pm_daily/grade_par.sh <days> <tag[:ENV=..]> ...` builds once and runs one
+  grade_loop per spec in parallel, for knobs that cannot be variants.
+- Days run in parallel inside grade_loop already.
