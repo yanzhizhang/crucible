@@ -31,6 +31,8 @@ struct zzwf : family {
     mutable bool have = false;
     double thb = 0, ths = 0;
     std::unordered_map<std::int64_t, ent> m;
+    int k_u = 0;
+    bool k_omean = false, k_once = false;  // CRUCIBLE_ZZWF flags: omean (output = the Ema mean, not the decayed sum) once (an order pushes on its first trade only if that trade alone reaches the size)
     double k_tm = 1.0;  // CRUCIBLE_ZZWF_TM: threshold multiplier (probe)
     bool k_rowt = false, k_both = false;  // both (probe): the passive order of the trade is tracked too, pushing its own side's sign
     bool k_sw = false, k_nomin = false, k_noev = false, k_evf = false, k_gt = false, k_dbl = false;
@@ -68,7 +70,8 @@ struct zzwf : family {
         // CRUCIBLE_ZZWF=rowt reads the thresholds at the trade's time instead of the table's first row
         if (const char* e = knob("CRUCIBLE_ZZWF_B")) colb = std::string(e) + "." + c;
         if (const char* e = knob("CRUCIBLE_ZZWF_S")) cols = std::string(e) + "." + c;
-        k_rowt = has("rowt"), k_both = has("both");
+        k_rowt = has("rowt"), k_both = has("both"), k_omean = has("omean"), k_once = has("once");
+        if (const char* e = knob("CRUCIBLE_ZZWF_U")) k_u = std::string(e) == "amt" ? 1 : std::string(e) == "lots" ? 2 : std::string(e) == "cnt" ? 3 : 0;
     }
     void thresholds(const tape& tp) {
         have = true;
@@ -91,8 +94,16 @@ struct zzwf : family {
         if (k_evf && !k_noev) sweep(t);
         const bool sell = k_gt ? ano > bno : ano >= bno;
         const std::int64_t key = static_cast<std::int64_t>(sell ? ano : bno);
+        const bool fresh = m.find(key) == m.end();
         ent& x = m[key];
-        x.cum = k_dbl ? x.cum + tp.trade_vol : static_cast<double>(static_cast<std::int32_t>(x.cum + tp.trade_vol));
+        if (k_once && !fresh) {
+            x.last = t;
+            if (!k_evf && !k_noev) sweep(t);
+            return;
+        }
+        // CRUCIBLE_ZZWF_U (probe): what one trade adds to the order's running total -- amt (price x qty), lots (qty / 100), cnt (1)
+        const double add = k_u == 1 ? tp.trade_px * tp.trade_vol : k_u == 2 ? tp.trade_vol / 100.0 : k_u == 3 ? 1.0 : tp.trade_vol;
+        x.cum = k_dbl ? x.cum + add : static_cast<double>(static_cast<std::int32_t>(x.cum + add));
         x.last = t;
         if ((k_nomin || x.cum >= std::min(thb, ths) * k_tm) && x.flag < 0) {
             if (!sell && x.cum >= thb * k_tm) {
@@ -121,7 +132,7 @@ struct zzwf : family {
         return o;
     }
     double* outputs(double* o, double t) const {
-        if (on) *o++ = t > 0 ? std::min(5.0, std::max(-5.0, ema_decayed_sum(e, t))) : 0.0;
+        if (on) *o++ = !(t > 0) ? 0.0 : k_omean ? (e.w != 0 ? e.s / e.w : 0.0) : std::min(5.0, std::max(-5.0, ema_decayed_sum(e, t)));
         return o;
     }
 };
