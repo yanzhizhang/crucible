@@ -29,6 +29,9 @@ struct zzro_term {
                 }
             });
         if (s[0] + s[1] == 0) return 0.0;
+        // one side empty (a stock at its limit): no depth price. PM's c holds its value through such a minute while the engine's
+        // Ema of D collapsed (zzro2.c went to -6.5 on one stock, the whole of its pearson .09)
+        if (!(s[0] > 0) || !(s[1] > 0)) return qnan;
         const double m0 = s[0] > 0 ? pq[0] / s[0] : 0.0, m1 = s[1] > 0 ? pq[1] / s[1] : 0.0;
         return (s[1] * m0 + s[0] * m1) / (s[0] + s[1]);
     }
@@ -38,6 +41,7 @@ struct zzro_term {
         ep.update(t, p);
         const double d = depth(tp.book);
         ed.update(t, d);
+        if (std::isnan(d)) return;  // nothing is pushed and the previous D is kept
         if (prev_d != 0) {
             const double r = std::log(d / prev_d);
             er.update(t, r);
@@ -48,7 +52,7 @@ struct zzro_term {
         prev_d = d;
     }
     static double fin(double x) { return std::isfinite(x) ? x : 0.0; }
-    static double lg(double a, double b) { return (b == 0 || a == 0) ? 0.0 : fin(std::log(a / b)); }
+    static double lg(double a, double b) { return (b == 0 || a == 0 || std::isnan(a) || std::isnan(b)) ? 0.0 : fin(std::log(a / b)); }
     void out(double*& o, const tape& tp, double t) const {
         if (!(t > 0)) {
             for (int i = 0; i < 6; ++i) *o++ = 0.0;
