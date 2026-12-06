@@ -1,13 +1,16 @@
 // ZZFQ (docs/specs/ZZFQ.md): per-price-bucket EMAs of buy / sell traded qty against yesterday's ZZGW profile.
-// Slot 3: side 1 -> bucket(price).buy += qty, side -1 -> .sell += qty. Slot 5 (session windows): each bucket's Ema A / B
-// (hl) pushes its raw sum, then the sums reset. Slot 7: over buckets in price order (x = bucket price), a / b = Ema means,
-// V = (sum a + b, sum a, sum b, sum (a + b) x, sum a x, sum b x); out_i = clip((V_i - F_i) / s, -10, 10), F = ZZGW qab qa qb
-// nab na nb at t, s = day mean of ZZGW qab (i < 3) / nab (i >= 3). No open gate (PM: -F / s at 09:30:00).
-// Confirmed (relay): bucket key = the EXACT trade price (0xded50, no tick); blen = the bin width gating the slot-5 pushes.
+// Slots 2 / 3 / 4: a new order, a trade or a cancel at price p finds or creates bucket(p) and marks it touched; a trade also
+// adds its qty (side 1 -> buy, side -1 -> sell). Slot 5 (session windows, once per new blen bin): every TOUCHED bucket pushes
+// its Ema A / B (hl) with the bin's raw buy / sell qty (0 when only orders or cancels touched it), the raws reset and the
+// touched set is cleared; an untouched bucket gets no push and keeps its mean. Slot 7: over all buckets (x = bucket price),
+// a / b = Ema means, V = (sum a + b, sum a, sum b, sum (a + b) x, sum a x, sum b x); out_i = clip((V_i - F_i) / s, -10, 10),
+// F = ZZGW qab qa qb nab na nb at t, s = day mean of ZZGW qab (i < 3) / nab (i >= 3). No open gate (PM: -F / s at 09:30:00).
+// Bucket key = the EXACT price (0xded50, no tick). Open: the price a cancel touches (here the cancelled order's book price).
 #pragma once
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 #include <string>
 #include <vector>
@@ -20,11 +23,13 @@ struct zzfq : family {
     struct bucket {
         double buy = 0, sell = 0;
         pm_ema a, b;
+        bool hit = false;  // in the touched set since the last bin
     };
     bool on = false;
     double hl = 0;
     zzzl_bins bin;
     long kl = -1;
+    int mode = 0;  // CRUCIBLE_ZZFQ probe: trade = only trades touch, nocx = orders + trades, rawcx = cancels at the record price
     std::map<double, bucket> bk;
     const day_table* tg = nullptr;
     int f[6] = {-1, -1, -1, -1, -1, -1};
@@ -36,19 +41,37 @@ struct zzfq : family {
         on = !std::isnan(h) && !std::isnan(b) && b > 0 && tg;
         if (!on) return;
         hl = h;
+        if (const char* m = std::getenv("CRUCIBLE_ZZFQ")) mode = std::string(m) == "trade" ? 1 : std::string(m) == "nocx" ? 2 : std::string(m) == "rawcx" ? 3 : 0;
         bin.init(b);
         const char* nm[6] = {"qab", "qa", "qb", "nab", "na", "nb"};
         for (int i = 0; i < 6; ++i) f[i] = tg->field(nm[i]);
     }
+    bucket* touch(double px) {
+        auto it = bk.find(px);
+        if (it == bk.end()) {
+            it = bk.emplace(px, bucket{}).first;
+            it->second.a.half = it->second.b.half = hl;
+        }
+        it->second.hit = true;
+        return &it->second;
+    }
     void on_trade(const tape& tp, double t, double, double, double side) {
         if (!on || !(t > 0) || !(tp.trade_px > 0)) return;
         if (!(side > 0) && !(side < 0)) return;
-        auto it = bk.find(tp.trade_px);
-        if (it == bk.end()) {
-            it = bk.emplace(tp.trade_px, bucket{}).first;
-            it->second.a.half = it->second.b.half = hl;
-        }
-        (side > 0 ? it->second.buy : it->second.sell) += tp.trade_vol;
+        (side > 0 ? touch(tp.trade_px)->buy : touch(tp.trade_px)->sell) += tp.trade_vol;
+    }
+    void on_order(const tape& tp, double t, double, double price, double, double) {
+        if (!on || !(t > 0) || mode == 1) return;
+        if (tp.order_del) return cancel(tp, price);
+        if (std::isfinite(price)) touch(price);
+    }
+    void on_cancel(const tape& tp, double t, double, double, double) {
+        if (on && t > 0 && mode != 1) cancel(tp, 0.0);
+    }
+    void cancel(const tape& tp, double rec_px) {
+        if (mode == 2) return;                                       // probe: cancels touch nothing
+        if (mode == 3) return void(std::isfinite(rec_px) ? touch(rec_px) : nullptr);                 // probe: the record's own price (0 on an SZ cancel)
+        if (tp.book.cx_hit) touch(tp.book.last_cx.px);
     }
     void on_snap(const tape&, double t, double, double lsod, double) {
         if (!on || !outs::in_window(lsod) || !(t > 0)) return;
@@ -56,9 +79,11 @@ struct zzfq : family {
         if (bin.last <= kl) return;
         kl = bin.last;
         for (auto& [x, e] : bk) {
+            if (!e.hit) continue;
             e.a.update(t, e.buy);
             e.b.update(t, e.sell);
             e.buy = e.sell = 0;
+            e.hit = false;
         }
     }
     void divisors(const tape& tp) const {  // [0x140] / [0x148]: the day means of ZZGW qab / nab (relay, 1202: exact)
