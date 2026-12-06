@@ -6,8 +6,9 @@
 set -u; PY=/opt/anaconda3/envs/crucible/bin/python; G=/work/gradeloop; D=$1; shift; cd /work/crucible
 (cd research/engine && $PY -c "import run_cpp as r; r.ensure_binary(); r.ensure_ring_export()") || exit 1
 for spec in "$@"; do
-  t=${spec%%:*}; envs=; [ "$t" != "$spec" ] && envs=${spec#*:}
+  # pairs split at a comma that starts a new NAME=, so a value may hold commas (CRUCIBLE_ZZSO=ge,mid)
+  t=${spec%%:*}; envs=; [ "$t" != "$spec" ] && envs=$(printf %s "${spec#*:}" | sed -E 's/,([A-Z][A-Z0-9_]*=)/ \1/g')
   [ -e $G/$t ] && { echo "tag $t exists, skipped (rerun = overwrite: rm it first)"; continue; }
-  (env ${envs//,/ } bash research/pm_daily/grade_loop.sh $t $D > $G/$t.gl.log 2>&1; echo "$t done $(date +%T)") &
+  (env $envs bash research/pm_daily/grade_loop.sh $t $D > $G/$t.gl.log 2>&1; echo "$t done $(date +%T)") &
   sleep 2
 done; wait; echo GP_DONE $(date +%T)
