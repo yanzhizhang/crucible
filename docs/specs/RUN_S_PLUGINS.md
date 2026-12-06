@@ -178,7 +178,25 @@ Reading: the latest build is not the 20261204 build recompiled. The sizing-param
 loader and the P&L tracker are gone or renamed, onInnerMsg has three new early exits, and the stale-message guard no
 longer hangs on the prod byte. The decode has to be done on the latest build, with the 20261204 symbols as a map only.
 
-## 8. Work list
+## 8. What the rewrite carries (sht-demo `chrono/cpp/strategy_plugins/run_s/run_s.cpp`)
+
+Findings above that are in the rewrite's code:
+
+| finding | in the rewrite |
+|---|---|
+| prod = input guards only (section 4) | param `prod`, default ON, accepted at the top level or under `trader` (`trader` wins), logged at start-up as "prod: ..." |
+| stale / out-of-order message dropped (Engine::toAlg) | `signal_ok`: a prediction whose stamp is not newer than the stock's last one is dropped |
+| clock gap over 5 s dropped (qAlpEngine::Check b) | `signal_ok`: \|chrono's receive time - the stamp\| above `max_signal_lag_ms` (default 5000) is dropped |
+| non-positive value dropped (qAlpEngine::Check a) | `signal_ok`: a stamp <= 0 is dropped |
+| book not in trading dropped (AlgW::onInnerMsg) | already there: the trading window and the valid-book test in `decide` |
+| dropped messages warned | the first 20 drops and every 1000th are warned with the reason and the stamps; the count is kept |
+| sc.p3 keys nobody reads (tpub, neg_nmvcst) | the comment on the alg_cfg fields says which keys PM's code reads and which it does not |
+
+Not in the rewrite: the alpha-band check (qAlpEngine::Check c / d: its reference and EPS are unread) and LiveEs's
+`ttHold` (its meaning and built-in default are unread). The stamp used is the emitter's receive time of the market data
+the signal was built on, falling back to its exchange time; PM's own stamp for these checks is the message's OurEpoch.
+
+## 9. Work list
 
 1. In the latest build: where the sizing parameters now come from (nothing names `ahubs`), what the three new early
    exits of `onInnerMsg` test, and what gates the stale-message check.
