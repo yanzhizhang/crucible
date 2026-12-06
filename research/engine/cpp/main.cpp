@@ -446,6 +446,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     k.emplace_back("idx.last");  // diagnostic: the latest index level seen (not a model column)
     for (const auto& s : sod_keys) k.push_back(s);  // start-of-day constants (--sod)
     for (const auto& nm : variants<zzlf>::out_names()) k.push_back(nm);  // CRUCIBLE_VARIANTS columns, last (families/variants.hpp)
+    for (const auto& nm : variants<zzxt>::out_names()) k.push_back(nm);
     for (const auto& nm : variants<zzso>::out_names()) k.push_back(nm);
     for (const auto& nm : variants<zzpz>::out_names()) k.push_back(nm);
     for (const auto& nm : variants<zzwa>::out_names()) k.push_back(nm);
@@ -622,6 +623,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     *o++ = st.idx_last;
     for (std::size_t i = 0; i < sod_keys.size(); ++i) *o++ = !(tm > 0) ? 0.0 : sod ? (*sod)[i] : qnan;
     o = std::get<variants<zzlf>>(st.fams).outputs(o, st, tm);  // CRUCIBLE_VARIANTS, in mark_keys order
+    o = std::get<variants<zzxt>>(st.fams).outputs(o, st, tm);
     o = std::get<variants<zzso>>(st.fams).outputs(o, st, tm);
     o = std::get<variants<zzpz>>(st.fams).outputs(o, st, tm);
     o = std::get<variants<zzwa>>(st.fams).outputs(o, st, tm);
@@ -754,6 +756,7 @@ int main(int argc, char** argv) {
             cols.push_back(x);
         }
         for (const auto& nm : variants<zzlf>::out_names()) cols.push_back(nm);  // variant columns ride after the model columns
+        for (const auto& nm : variants<zzxt>::out_names()) cols.push_back(nm);
         for (const auto& nm : variants<zzso>::out_names()) cols.push_back(nm);
         for (const auto& nm : variants<zzpz>::out_names()) cols.push_back(nm);
         for (const auto& nm : variants<zzwa>::out_names()) cols.push_back(nm);

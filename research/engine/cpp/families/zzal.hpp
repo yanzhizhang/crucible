@@ -74,7 +74,9 @@ struct zzal : family {
         const double da = tal ? tal->at(tp.sid, f_da, now) : qnan, db = tal ? tal->at(tp.sid, f_db, now) : qnan;
         const double mb = tds ? tds->at(tp.sid, f_mb, now) : qnan;
         const double v1 = q1 != 0 ? pq1 / q1 : 0.0, v2 = q2 != 0 ? pq2 / q2 : 0.0;
-        const double vm = (v1 != 0 && v2 != 0) ? (v1 + v2) / 2 : (v1 != 0 ? v1 : v2);
+        // the plain average, also when one side is empty: at limit-up (no asks) PM's b sits at ours - ln 2 exactly
+        // (603893 1204 10:08:54: -.72223 vs -.02908)
+        const double vm = (v1 + v2) / 2;
         const double ra = an != 0 ? (pq1 - an) / an : 0.0;
         *o++ = fin(std::log(v1 / pref));
         *o++ = fin(std::log(vm / pref));

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "outs.hpp"
+#include "variants.hpp"
 
 namespace eng {
 
@@ -24,6 +25,7 @@ struct zzxt : family {
     double n = 0, sum = 0, ssq = 0, mean = std::nan(""), sd = std::nan("");
     const day_table* tug = nullptr;
     int fcd = -1;
+    bool k_pre = false;
     static std::vector<std::string> names() {
         std::vector<std::string> o;
         for (const char* nm : {"zzxt", "zzxt2", "zzxt3", "zzxt4", "zzxt5", "zzxt6"}) {
@@ -33,6 +35,7 @@ struct zzxt : family {
         return o;
     }
     zzxt() {
+        if (const char* m = knob("CRUCIBLE_ZZXT")) k_pre = std::string(m) == "pre";
         for (const auto& s : names()) {
             term t;
             t.name = s;
@@ -44,13 +47,16 @@ struct zzxt : family {
     }
     static double ssqrt(double v) { return std::copysign(std::sqrt(std::fabs(v)), v); }
     void on_order(const tape& tp, double t, double, double, double vol, double) {
-        if (terms.empty() || tp.order_del || !(t > 0) || !(vol > 0) || !outs::in_window(tp.ev_lsod)) return;
+        if (terms.empty() || tp.order_del || !(vol > 0)) return;
+        const bool in = t > 0 && outs::in_window(tp.ev_lsod);
+        if (!in && !k_pre) return;
         n += 1;
         sum += vol;
         ssq += vol * vol;
         mean = sum / n;
         const double var = ssq / n - mean * mean;
         sd = ssqrt(var);
+        if (!in) return;  // CRUCIBLE_ZZXT=pre (probe): pre-open orders count in the running stats, the Emas still start at the open
         for (auto& x : terms) {
             x.e1.update(t, mean);
             x.e2.update(t, sd);
@@ -83,6 +89,11 @@ struct zzxt : family {
         }
         return o;
     }
+};
+
+template <>
+struct variant_name<zzxt> {
+    static constexpr const char* v = "zzxt";
 };
 
 }  // namespace eng
