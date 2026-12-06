@@ -22,6 +22,7 @@ import argparse
 import json
 import struct
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -241,6 +242,7 @@ def main() -> None:
     ap.add_argument("--close", type=float, default=1e-9, help="'close' tolerance, relative to max(1, |PM|)")
     ap.add_argument("--min-align", type=float, default=0.99, help="required share of rows whose ensemble equals the alpha")
     ap.add_argument("--out", type=Path, default=Path("."))
+    ap.add_argument("--jobs", type=int, default=32, help="threads grading columns at once (the per-column ranks dominate)")
     ap.add_argument("--no-cache", action="store_true", help="re-parse the capture even if <capture>.pm.parquet is current")
     ap.add_argument("--pm-bin-only", action="store_true", help="only write <capture>.pm.bin for the engine's --grade, then stop "
                     "(--matrix is not read)")
@@ -346,8 +348,9 @@ def pearson(x: np.ndarray, y: np.ndarray) -> float:
 
 
 def ranks(x: np.ndarray) -> np.ndarray:
-    """1-based ranks, ties get their average rank (inline_grade.hpp's ranks())."""
-    o = np.argsort(x, kind="stable")
+    """1-based ranks, ties get their average rank (inline_grade.hpp's ranks()). Every member of a tie gets the same average,
+    so the order inside a tie is irrelevant: the default (SIMD quicksort) argsort gives the same ranks as a stable one, faster."""
+    o = np.argsort(x)
     xs = x[o]
     start = np.flatnonzero(np.r_[True, xs[1:] != xs[:-1]])
     end = np.r_[start[1:], len(xs)]
@@ -373,12 +376,12 @@ def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.Dat
     print(f"capture data_type: {'float32 (exact = float32(engine) == PM)' if pm_f32 else 'float64 (exact = engine == PM)'}")
     lines = ["col\tname\tgrade\tn\texact_share\tclose_share\tmax_abs\tmed_abs\tpm_nan_eng_finite\tpm_finite_eng_nan\texact_f64"
              "\tpearson\tspearman"]
-    for i, nm in enumerate(names):
+
+    def one(i: int, nm: str) -> str:  # one column's line; numpy releases the GIL in sort and the vector ops, so columns run in threads
         p = j[nm].to_numpy()
         ec = nm + "_eng"
         if ec not in j.columns:
-            lines.append(f"Column_{i}\t{nm}\tnot built\t{len(p)}\t\t\t\t\t\t\t\t\t")
-            continue
+            return f"Column_{i}\t{nm}\tnot built\t{len(p)}\t\t\t\t\t\t\t\t\t"
         e_dbl = j[ec].to_numpy()
         # PM feeds LightGBM a float32 matrix (capture data_type 0): what PM saw of our double is float32(ours)
         e = e_dbl.astype(np.float32).astype(np.float64) if pm_f32 else e_dbl
@@ -396,10 +399,18 @@ def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.Dat
         # correlations over the rows where both are finite, engine value as graded (float32 on a float32 capture)
         pr = pearson(p[fin], e[fin])
         sr = pearson(ranks(p[fin]), ranks(e[fin]))
-        lines.append(f"Column_{i}\t{nm}\t{grade}\t{len(p)}\t{ex:.6f}\t{cl:.6f}\t{mx:.3g}\t{md:.3g}\t"
-                     f"{int((np.isnan(p) & np.isfinite(e)).sum())}\t{int((np.isfinite(p) & np.isnan(e)).sum())}\t{ex32:.6f}"
-                     f"\t{pr:.6f}\t{sr:.6f}")
-        if nm in samples:  # a few (pm, engine) pairs: the first mismatches, then random rows
+        return (f"Column_{i}\t{nm}\t{grade}\t{len(p)}\t{ex:.6f}\t{cl:.6f}\t{mx:.3g}\t{md:.3g}\t"
+                f"{int((np.isnan(p) & np.isfinite(e)).sum())}\t{int((np.isfinite(p) & np.isnan(e)).sum())}\t{ex32:.6f}"
+                f"\t{pr:.6f}\t{sr:.6f}")
+
+    with ThreadPoolExecutor(max_workers=a.jobs) as ex_pool:  # map keeps column order: the tsv is byte-identical to a serial run
+        lines += list(ex_pool.map(one, range(len(names)), names))
+    for nm in names:
+        ec = nm + "_eng"
+        if nm in samples and ec in j.columns:  # a few (pm, engine) pairs: the first mismatches, then random rows
+            p = j[nm].to_numpy()
+            e = j[ec].to_numpy().astype(np.float32).astype(np.float64) if pm_f32 else j[ec].to_numpy()
+            exact = (p == e) | (np.isnan(p) & np.isnan(e))
             bad_i = np.flatnonzero(~exact)
             pick = list(bad_i[: a.nsamp]) + list(np.random.default_rng(0).choice(len(p), min(a.nsamp, len(p)), replace=False))
             for r in pick:
