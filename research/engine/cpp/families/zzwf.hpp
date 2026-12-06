@@ -34,6 +34,8 @@ struct zzwf : family {
     int k_u = 0;
     bool k_omean = false, k_once = false;  // CRUCIBLE_ZZWF flags: omean (output = the Ema mean, not the decayed sum) once (an order pushes on its first trade only if that trade alone reaches the size)
     double k_tm = 1.0;  // CRUCIBLE_ZZWF_TM: threshold multiplier (probe)
+    bool k_byno = false;
+    bool k_tloc = false, k_nowin = false;  // nowin (probe): no session-window gate on the trade
     bool k_rowt = false, k_both = false;  // both (probe): the passive order of the trade is tracked too, pushing its own side's sign
     bool k_sw = false, k_nomin = false, k_noev = false, k_evf = false, k_gt = false, k_dbl = false;
     void sweep(double t) {
@@ -71,6 +73,7 @@ struct zzwf : family {
         if (const char* e = knob("CRUCIBLE_ZZWF_B")) colb = std::string(e) + "." + c;
         if (const char* e = knob("CRUCIBLE_ZZWF_S")) cols = std::string(e) + "." + c;
         k_rowt = has("rowt"), k_both = has("both"), k_omean = has("omean"), k_once = has("once");
+        k_tloc = has("tloc"), k_nowin = has("nowin"), k_byno = has("byno");
         if (const char* e = knob("CRUCIBLE_ZZWF_U")) k_u = std::string(e) == "amt" ? 1 : std::string(e) == "lots" ? 2 : std::string(e) == "cnt" ? 3 : 0;
     }
     void thresholds(const tape& tp) {
@@ -81,8 +84,11 @@ struct zzwf : family {
         thb = std::isnan(b) ? 0.0 : b;
         ths = std::isnan(s) ? 0.0 : s;
     }
-    void on_trade(const tape& tp, double t, double, double, double) {
-        if (!on || !outs::in_window(tp.ev_lsod)) return;
+    void on_trade(const tape& tp, double t_loc, double s_ex, double, double side) {
+        if (!on || (!k_nowin && !outs::in_window(tp.ev_lsod))) return;
+        // the clock of the pushes and of the 5 s sweep: PM's push times sit on the exchange stamp's 10 ms grid from 0.00 on
+        // (runtime trace, 1204), so the exchange clock is the default; CRUCIBLE_ZZWF=tloc probes the local one
+        const double t = k_tloc ? t_loc : outs::rec20_clk(t_loc, s_ex);
         if (!have) thresholds(tp);
         if (k_rowt)
             if (const day_table* tb = find_table("ZZCR")) {
@@ -92,7 +98,10 @@ struct zzwf : family {
             }
         const double bno = tp.tr_bno, ano = tp.tr_ano;
         if (k_evf && !k_noev) sweep(t);
-        const bool sell = k_gt ? ano > bno : ano >= bno;
+        // the sign is the trade record's own side byte (PM's runtime: side 1 pushes +1, side -1 pushes -1 on every push); a
+        // record with no side pushes nothing. CRUCIBLE_ZZWF=byno probes the old reading (the larger order number is the taker)
+        if (!k_byno && !(side > 0) && !(side < 0)) return;
+        const bool sell = k_byno ? (k_gt ? ano > bno : ano >= bno) : side < 0;
         const std::int64_t key = static_cast<std::int64_t>(sell ? ano : bno);
         const bool fresh = m.find(key) == m.end();
         ent& x = m[key];
