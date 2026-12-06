@@ -75,12 +75,16 @@ def midnight_epoch(date: int) -> float:
 def build(rows: Path, date: int, names: list[str], out: Path, gain: Path | None = None) -> tuple[Path, Path]:
     """Write matrix_<date>.parquet and coverage_<date>.tsv; return both paths."""
     keys, flags, rec = read_rows(rows)
-    if len(keys) != len(names):
-        raise SystemExit(f"{rows} has {len(keys)} columns, the featFile {len(names)}")
+    # CRUCIBLE_VARIANTS columns "<col>@<tag>" (engine families/variants.hpp) ride after the featFile's, and only those
+    extra = keys[len(names):]
+    if len(keys) < len(names) or any("@" not in k for k in extra):
+        raise SystemExit(f"{rows} has {len(keys)} columns, the featFile {len(names)} (extras must be <col>@<tag> variants)")
     base = midnight_epoch(date)
     cols: dict[str, np.ndarray] = {"sid": rec["sid"], "src_epoch": base + rec["s"], "s": rec["s"], "t": rec["t"], "lsod": rec["lsod"]}
     v = rec["v"]
     for i, n in enumerate(names):
+        cols[n] = v[:, i]
+    for i, n in enumerate(extra, start=len(names)):
         cols[n] = v[:, i]
     out.mkdir(parents=True, exist_ok=True)
     mx = out / f"matrix_{date}.parquet"
