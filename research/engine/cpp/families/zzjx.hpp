@@ -38,12 +38,15 @@ struct zzjx_term {
         if (k > last) last = k;
     }
     int binv = 0;
+    long lag = 0, skip0 = 0;
     std::vector<double> firsts;
     bool done = true;  // only completed bins count (1204: all four columns up, level offset 1e-4 -> 2e-5); CRUCIBLE_ZZJX_BINS=all is the probe
     bool done_only() const { return done; }
     void filled_into(std::vector<double>& o) const {  // the valid bins, oldest first, into a reused buffer
         o.clear();
-        for (long j = 0; j <= last - (done_only() ? 1 : 0); ++j)
+        // probes: CRUCIBLE_ZZJX_LAG = N more bins held back at the end (PM's first non-zero output comes exactly one bin later
+        // than with the completed-bins rule alone); CRUCIBLE_ZZJX_SKIP0 = 1 the day's first bin never enters
+        for (long j = skip0; j <= last - (done_only() ? 1 : 0) - lag; ++j)
             if (ok(bins[static_cast<std::size_t>(j)])) o.push_back(bins[static_cast<std::size_t>(j)]);
     }
     std::vector<double> filled() const {
@@ -56,7 +59,7 @@ struct zzjx_term {
         const auto v1 = filled();
         if (binv == 2) {
             std::size_t n = 0;
-            for (long j = 0; j <= last - (done_only() ? 1 : 0); ++j) {
+            for (long j = skip0; j <= last - (done_only() ? 1 : 0) - lag; ++j) {
                 if (!ok(bins[static_cast<std::size_t>(j)])) continue;
                 if (n++ >= hist.size()) hist.push_back(std::log(ok(firsts[static_cast<std::size_t>(j)]) ? firsts[static_cast<std::size_t>(j)] : bins[static_cast<std::size_t>(j)]) - lx);
             }
@@ -134,6 +137,8 @@ struct zzjx : family {
             const std::size_t nbins = z.w > 0 ? static_cast<std::size_t>(std::ceil(14400.0 / z.w)) : 0;
             z.bins.assign(nbins, qnan);
             z.firsts.assign(nbins, qnan);
+            if (const char* e = knob("CRUCIBLE_ZZJX_LAG")) z.lag = std::atol(e);
+            if (const char* e = knob("CRUCIBLE_ZZJX_SKIP0")) z.skip0 = std::atol(e);
             if (const char* bv = knob("CRUCIBLE_ZZJX_BINV")) z.binv = std::string(bv) == "first" ? 1 : std::string(bv) == "hfirst" ? 2 : 0;
             ts.push_back(z);
         }
