@@ -25,6 +25,20 @@ for ZZAC, ZZCR; the daily sampler.nc for ZZDS.
   samplers to write. The aggregation over days (the per-bar statistic of samplerS, the one-row daily cube samplerSS, the
   random sample and quantiles of samplerR) is done by a separate job whose code is not on 97.
 
+- One table per day: `sod/HS300/<FAM>/<D>/samplerS.nc` is byte-identical to `HS300/<FAM>/<D-1>/samplerS.nc` (13 families
+  and ZZUG's samplerSS, md5). The sod file read on day D is a plain copy of the file made after D-1's close.
+- On 97 a DAILY sampler.nc exists only for ZZDS (2 data days); every other family has only its samplerS / SS / R, for
+  at most four consecutive days. The daily values of those families are in no file there: they have to come from the
+  engine's own terms.
+- Decision (2026-12-07): the tables are reproduced by fitting -- daily values from the engine in dump mode, the
+  over-days rule inferred from the files -- not by looking for the builder.
+
+How the over-days rule is fitted, per (stock, bar): (1) membership -- is the samplerS cell bit-equal to one of the daily
+values of the days before (an order statistic: which rank among the last N), or to the mean of two of them (a median of
+an even count, an interpolated quantile); (2) otherwise least squares on the last K daily values across stocks, the
+weights showing a mean, an exponential average or a quantile; (3) whether D-1 is inside the window and how a missing day
+counts. The engine supplies 22+ days of daily values from the lake; PM's samplerS files are the target.
+
 So the static side has two halves: (i) the daily sampler.nc of each family, expected to be the engine's own terms in
 dump mode; (ii) the over-days step, which has to be inferred from the files unless the builder's code is found.
 
