@@ -183,11 +183,39 @@ struct zzqf : family {
         }
     }
     static double tc_of(double s) { return s <= 41400 ? s - 34200 : (s < 46800 ? 7200.0 : s - 46800 + 7200); }
+    // probes for the lunch boundary, CRUCIBLE_ZZQF_LUNCH (2 / 3 / 5 / 8 are 1.000 every morning half hour and break at 13:00):
+    //   unc13 / unc12 = the morning clock is NOT clamped at 11:30 (s - 34200 until 13:00 / 12:00, then the afternoon formula,
+    //   so time steps back at the switch); drop = snapshots stamped inside the break are not fed; dropam = nothing after
+    //   11:30:00 in the morning is fed; reset = the window and the swings restart at the first afternoon point; gap = raw
+    //   seconds across the break (5400 s more)
+    int lunch = [] {
+        const char* s = std::getenv("CRUCIBLE_ZZQF_LUNCH");
+        const std::string v(s ? s : "");
+        return v == "unc13" ? 1 : v == "unc12" ? 2 : v == "drop" ? 3 : v == "dropam" ? 4 : v == "reset" ? 5 : v == "gap" ? 6 : v == "resetw" ? 7 : 0;
+    }();
+    bool pm_seen = false;
+    double tc_probe(double s) const {
+        switch (lunch) {
+            case 1: return s < 46800 ? s - 34200 : s - 46800 + 7200;
+            case 2: return s < 43200 ? s - 34200 : s - 46800 + 7200;
+            case 6: return s - 34200;
+            default: return tc_of(s);
+        }
+    }
     void on_snap(const tape& tp, double t, double s, double lsod, double) {
         if (g.empty() || !((34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150))) return;
         // 0x132aa0 is not clamped: the 09:30:00.000 snapshot has clock 0 and earlier exchange stamps are negative; slot 5 has
         // no clock check (only the local-time session gate), so those points enter the smoother too.
-        double tt = local ? t : tc_of(s);
+        if ((lunch == 3 || lunch == 4) && s > 41400 && s < 46800) return;
+        if (lunch == 4 && lsod > 41400 && lsod < 46800) return;
+        if ((lunch == 5 || lunch == 7) && !pm_seen && s >= 46800) {
+            pm_seen = true;
+            for (auto& d : g) {
+                d.win.clear();
+                if (lunch == 5) d.nodes.clear(), d.has_pend = false, d.pos = 0;
+            }
+        }
+        double tt = local ? t : tc_probe(s);
         double a = tp.ask, b = tp.bid;  // NaN when not > 0
         if (!(a >= 1e-10 && b >= 1e-10 && a >= b)) return;
         double mid = (a + b) * 0.5;
