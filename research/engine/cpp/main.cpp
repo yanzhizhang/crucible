@@ -449,6 +449,7 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     for (const auto& nm : variants<zzxt>::out_names()) k.push_back(nm);
     for (const auto& nm : variants<zzho>::out_names()) k.push_back(nm);
     for (const auto& nm : variants<zzwf>::out_names()) k.push_back(nm);
+    for (const auto& nm : variants<zzop>::out_names()) k.push_back(nm);
     for (const auto& nm : variants<zzso>::out_names()) k.push_back(nm);
     for (const auto& nm : variants<zzpz>::out_names()) k.push_back(nm);
     for (const auto& nm : variants<zzwa>::out_names()) k.push_back(nm);
@@ -628,6 +629,7 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     o = std::get<variants<zzxt>>(st.fams).outputs(o, st, tm);
     o = std::get<variants<zzho>>(st.fams).outputs(o, st, tm);
     o = std::get<variants<zzwf>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzop>>(st.fams).outputs(o, st, tm);
     o = std::get<variants<zzso>>(st.fams).outputs(o, st, tm);
     o = std::get<variants<zzpz>>(st.fams).outputs(o, st, tm);
     o = std::get<variants<zzwa>>(st.fams).outputs(o, st, tm);
@@ -763,6 +765,7 @@ int main(int argc, char** argv) {
         for (const auto& nm : variants<zzxt>::out_names()) cols.push_back(nm);
         for (const auto& nm : variants<zzho>::out_names()) cols.push_back(nm);
         for (const auto& nm : variants<zzwf>::out_names()) cols.push_back(nm);
+        for (const auto& nm : variants<zzop>::out_names()) cols.push_back(nm);
         for (const auto& nm : variants<zzso>::out_names()) cols.push_back(nm);
         for (const auto& nm : variants<zzpz>::out_names()) cols.push_back(nm);
         for (const auto& nm : variants<zzwa>::out_names()) cols.push_back(nm);

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "outs.hpp"
+#include "variants.hpp"
 
 namespace eng {
 
@@ -21,6 +22,7 @@ struct zzop : family {
         bool seeded = false;
     };
     std::vector<term> terms;
+    bool k_other = false, k_pre = false, k_tloc = false;
     static std::vector<std::string> names() {
         std::vector<std::string> o;
         for (const char* nm : {"zzop", "zzop2"})
@@ -28,6 +30,10 @@ struct zzop : family {
         return o;
     }
     zzop() {
+        const char* km = knob("CRUCIBLE_ZZOP");
+        const std::string kn(km ? km : "");
+        auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
+        k_other = has("other"), k_pre = has("pre"), k_tloc = has("tloc");
         for (const auto& n : names()) {
             term t;
             t.name = n;
@@ -54,12 +60,20 @@ struct zzop : family {
         double x = 0;
         const bool buy = side > 0, sell = side < 0;
         if (buy || sell) {
-            const double no = buy ? tp.tr_ano : tp.tr_bno;  // side 1 -> the order at rec+0x28 (ZZOP.md), which the tape calls tr_ano
+            // probes, CRUCIBLE_ZZOP = any of: other (the order on the other side of the record) pre (the order's time as it stood
+            // BEFORE the book applied this fill, so an order the fill completes still counts) tloc (age on the local trading clock)
+            const bool first = buy != k_other;
+            const double no = first ? tp.tr_ano : tp.tr_bno;  // side 1 -> the order at rec+0x28 (ZZOP.md), which the tape calls tr_ano
             if (!(no > 0)) return;
             auto it = tp.book.orders.find(static_cast<std::int64_t>(no));  // looked up after the book applies the fill
-            const double os = it == tp.book.orders.end() ? std::nan("") : it->second.s;
+            double os = it == tp.book.orders.end() ? std::nan("") : it->second.s;
+            if (k_pre) os = first ? tp.tr_a_os : tp.tr_b_os;
             if (std::isnan(os)) return;  // not in the order table: no update at all
             x = s_ex - os;
+            if (k_tloc) {
+                if (it == tp.book.orders.end()) return;
+                x = t - it->second.t;
+            }
         }
         for (auto& tm : terms) {
             if (buy) {
@@ -93,6 +107,11 @@ struct zzop : family {
         }
         return o;
     }
+};
+
+template <>
+struct variant_name<zzop> {
+    static constexpr const char* v = "zzop";
 };
 
 }  // namespace eng
