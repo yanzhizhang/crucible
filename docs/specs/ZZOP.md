@@ -1,6 +1,7 @@
 # ZZOP (cte::TermZZOP)
 
-Status: complete. zzop.i / zzop.j grade exact (float32(engine) == PM) on every matched row of the 1202 capture.
+Status: matches PM. 1204: zzop.a pearson 1.0000 (exact .992), zzop2.b 1.0000 (exact .999); zzop.i / zzop.j grade
+exact (float32(engine) == PM) on every matched row of the 1202 capture.
 Engine: sod.py loads the priors (zzop.h <- "ab", zzop.i <- "a", zzop.j <- "b").
 
 Source: slot 3, slot 7, ctor (prior loader cd040 / 1367b0).
@@ -17,8 +18,9 @@ after the previous session). It has one time row (stocks x 1 row x 8 fields), so
 
 ## Update (slot 3), every trade inside the session gate
 t = trading clock(rec+0x18).
-- side byte rec+0x50 == 1: o = the buy order (rec+0x28; 0 -> return), looked up in the order table (not found ->
-  return, no update at all). x = rec+0x20 - o+0x18 (the order's age at the fill). A.update(t, x);
+- side byte rec+0x50 == 1: o = the buy order (rec+0x28; 0 -> return), looked up in the order table BEFORE the book
+  applies this fill, so an order that the fill completes is still found (not found -> return, no update at all).
+  x = rec+0x20 - o+0x18 = the order's age at the fill in exchange seconds. A.update(t, x);
   last_A = x - mean(A).
 - side == 0xff: the same with the sell order (rec+0x30) and B; last_B = x - mean(B).
 - other side: x = 0.
@@ -32,4 +34,5 @@ g = (a == 0 && b == 0) ? 0 : (b - a) / (a + b);
 h = prior ab, i = prior a, j = prior b.
 
 ## Open
-1. The units of rec+0x20 / order+0x18 (exchange time?).
+None. (Settled by the grade on 1204: the lookup after the fill, the other order of the trade, and an age on the local
+clock give zzop.a .973 / .438 / .926.)
