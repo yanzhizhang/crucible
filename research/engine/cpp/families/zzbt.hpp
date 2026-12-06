@@ -95,7 +95,7 @@ struct zzbt_term {
     static int fb_mode() {
         const char* m = knob("CRUCIBLE_ZZBT_FB");
         const std::string v = m ? m : "";
-        return v == "zero" ? 1 : v == "lo" ? 2 : v == "first" ? 3 : v == "last" ? 4 : v == "p" ? 5 : 0;
+        return v == "zero" ? 1 : v == "hi" ? 0 : v == "first" ? 3 : v == "last" ? 4 : v == "p" ? 5 : 2;
     }
     void outputs8(double*& o, double clk, scratch& w) const {
         const std::size_t n = lv.size();
@@ -149,7 +149,8 @@ struct zzbt_term {
                 }
             }
             if (found || fb == 0) return hit;
-            // CRUCIBLE_ZZBT_FB probes for "no level with positive weight on the asked side" (default: the highest price)
+            // no level with positive weight on the asked side -> the LOWEST price in the map (1204 zzbt2.h pearson: lo .9913, last
+            // .9893, zero / first / p .9846, the highest price .5973). CRUCIBLE_ZZBT_FB = hi | zero | first | last | p are probes.
             return fb == 1 ? 0.0 : fb == 2 ? w.px[0] : fb == 3 ? first : fb == 4 ? lastm : p;
         };
         double r, v;
@@ -163,7 +164,7 @@ struct zzbt_term {
         *o++ = lg(best_w(false, false));
         *o++ = lg(best_w(true, true));
         // h = log(q / P) of the max sell-weight level BELOW the price (1204: equal to PM on .976 of rows; the "above, sell"
-        // reading ~0). Open: the other 2.4% of rows carry the variance (pearson .60).
+        // reading ~0).
         *o++ = -lg(best_w(false, false));
     }
 };

@@ -34,7 +34,7 @@ struct zzjx_term {
         bins[static_cast<std::size_t>(k)] = v;
         if (k > last) last = k;
     }
-    bool done = false;  // CRUCIBLE_ZZJX_BINS=done: only completed bins count (probe; set by zzjx's constructor)
+    bool done = true;  // only completed bins count (1204: all four columns up, level offset 1e-4 -> 2e-5); CRUCIBLE_ZZJX_BINS=all is the probe
     bool done_only() const { return done; }
     void filled_into(std::vector<double>& o) const {  // the valid bins, oldest first, into a reused buffer
         o.clear();
@@ -112,7 +112,7 @@ struct zzjx : family {
             z.w = rc((nm + ".blen").c_str());
             const double q = rc((nm + ".qbt").c_str());
             const char* db = knob("CRUCIBLE_ZZJX_BINS");
-            z.done = db && std::string(db) == "done";
+            z.done = !(db && std::string(db) == "all");
             z.nb = std::isnan(q) || q < 1 ? 1 : static_cast<int>(q);
             const std::size_t nbins = z.w > 0 ? static_cast<std::size_t>(std::ceil(14400.0 / z.w)) : 0;
             z.bins.assign(nbins, qnan);
