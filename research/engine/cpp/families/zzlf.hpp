@@ -33,11 +33,11 @@ struct zzlf : family {
     mutable std::int32_t ssid = -1;
     mutable double sc = std::nan("");
     // knobs (variants.hpp: read once here through knob(), so each variant instance keeps its own)
-    // best so far on 1204: ZZDS 'ms' as an absolute price distance x 100 (pearson .968; 'vr' relative .90; a reach in levels
-    // or in ticks is worse). Not settled.
-    std::string sfield = "ms";
-    double mult = 100.0;
-    bool absolute = true;
+    // the scale is ZZSO's: s = sqrt(vr / 240), vr = the ZZDS 30-minute sampler's field at its first row (the ctor's label is
+    // "vr"; PM's runtime). The reach form (how s and the mid combine) is the relative one until slot 7's literals are read.
+    std::string sfield = "vr30";
+    double mult = 1.0;
+    bool absolute = false;
     bool k_bmid = false, k_best = false, k_tex = false;  // CRUCIBLE_ZZLF flags: bmid (the book's own mid) best (reach from each side's best) tex (order age on exchange seconds)
     int k30 = -1;  // sod key index of the 30-minute-sampler scale (probe)
     int k_nlv = 0;                                      // CRUCIBLE_ZZLF_NLV: the first N levels per side, no price reach

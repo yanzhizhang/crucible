@@ -96,7 +96,7 @@ struct zzso : family {
         // probes, CRUCIBLE_ZZSO = any of: tloc (local clock) ge (vol >= q) mid (snapshot mid) noband (no price band)
         // qother (the other side's size bound) nowin (no session gate) amt (push the notional sign-weighted by vol / q)
         const double t = k_tloc ? t_loc : outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
-        if (!on || tp.order_del || (!k_nw && !outs::in_window(tp.ev_lsod))) return;
+        if (!on || tp.order_del || (!k_nw && !outs::in_order_window(tp.ev_lsod))) return;
         // [0x198] = sqrt(v / 240), v = the stock's ZZDS 30-minute sampler 'vr' at its first row (ctor: divsd 240.0, sqrtsd)
         const double vraw = tp.sod_at(k_vr);
         if (!(vraw > 0)) return;
