@@ -36,7 +36,7 @@ struct zzoe : family {
     }
     void on_order(const tape& tp, double t_loc, double s_ex, double price, double vol, double side) {
         const double t = outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
-        if (!on || tp.order_del || !outs::in_order_window(tp.ev_lsod)) return;
+        if (!on || tp.order_del || !outs::in_window(tp.ev_lsod)) return;
         if (!(side > 0) && !(side < 0)) return;
         if (!grid.built) grid.build(tb, tp.sid, fb, fs);
         const double q = grid.q(tp.ev_lsod, side > 0);

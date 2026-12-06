@@ -48,11 +48,12 @@ struct ac_grid {
         // The rows are labelled by the END of their 5-minute bin and the cursor sits on the last label the record is strictly
         // after, so the bound of the CURRENT bin is the row of the next label, grid[cur + 1] (PM's runtime, 1204: the size test
         // agrees on .9995 / .99997 of ~90 000 orders with that row, .988 with grid[cur]). Before 09:40 that is the 09:40 row;
-        // after 13:00 it is the 13:05 row, the first of the afternoon. Past the last label the last row stays.
+        // after 13:00 it is the 13:05 row, the first of the afternoon. Past the last label the last row stays. A label with no
+        // row gives 0 = no bound = nothing passes: from 11:30:00 on the next label is a lunch step, so an order stamped
+        // 11:30:00.07 is inside the slot's window (which runs to 11:32:30, as the snapshot window: literals 34200 - 1e-5,
+        // 41550, 46800 - 1e-5, 54150 in the slot's own gate) but meets a bound of 0.
         const std::vector<double>& v = buy ? qb : qs;
-        for (std::size_t k = std::min(static_cast<std::size_t>(cur + 1), v.size() - 1); k < v.size(); ++k)
-            if (v[k] > 0) return v[k];
-        return 0.0;
+        return v[std::min(static_cast<std::size_t>(cur + 1), v.size() - 1)];
     }
 };
 
@@ -96,7 +97,7 @@ struct zzso : family {
         // probes, CRUCIBLE_ZZSO = any of: tloc (local clock) ge (vol >= q) mid (snapshot mid) noband (no price band)
         // qother (the other side's size bound) nowin (no session gate) amt (push the notional sign-weighted by vol / q)
         const double t = k_tloc ? t_loc : outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
-        if (!on || tp.order_del || (!k_nw && !outs::in_order_window(tp.ev_lsod))) return;
+        if (!on || tp.order_del || (!k_nw && !outs::in_window(tp.ev_lsod))) return;
         // [0x198] = sqrt(v / 240), v = the stock's ZZDS 30-minute sampler 'vr' at its first row (ctor: divsd 240.0, sqrtsd)
         const double vraw = tp.sod_at(k_vr);
         if (!(vraw > 0)) return;

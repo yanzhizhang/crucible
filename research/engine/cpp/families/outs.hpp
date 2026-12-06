@@ -257,9 +257,6 @@ struct outs : family {
         return a ? tp.ask : (b ? tp.bid : std::nan(""));
     }
     static bool in_window(double lsod) { return (34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150); }
-    // the order slots of ZZSO / ZZOE: the morning ends at 11:30:00 sharp on the local stamp (PM takes no order stamped
-    // 11:30:00.07; 1203, PM's runtime), not at the snapshot window's 11:32:30
-    static bool in_order_window(double lsod) { return in_window(lsod) && !(lsod > 41400.0 && lsod < 46799.99999); }
     // PM's rec+0x20 (epoch s; the clock of ZZSO / ZZOE / ZZRB and the slot-5 gate of ZZPZ / ZZYG / ZZWJ) = the EXCHANGE
     // stamp (1202 grade, exchange vs local: zzrb .048 -> .498, zzwj up on all four).
     static double rec20_tod(double, double s) { return s; }
