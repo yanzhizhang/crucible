@@ -1,7 +1,7 @@
 // ZZOP intraday outputs a..g (docs/specs/ZZOP.md, complete): order age at the fill, Emas C (all) / A (buy) / B (sell), hl = cfg.
 // Priors (t = 0 update) = ZZSQ samplerS ab / a / b, the sod keys zzop.h / i / j (zzop.i / j exact on 1202); zzop2 uses the same
-// file (unread: its own ptdata). Order lookup AFTER the book applies the fill (grade Y: zzop.a .037 -> .235, zzop2.b .008 ->
-// .155 vs before). Side 1 = rec+0x28 (rec+0x30 grades 0). HELD: the age unit (exchange second of the trade minus the order's).
+// file (unread: its own ptdata). The order's time is read BEFORE the book applies the fill. Side 1 = rec+0x28. Age = the
+// exchange second of the trade minus the order's.
 #pragma once
 
 #include <cmath>
@@ -22,7 +22,6 @@ struct zzop : family {
         bool seeded = false;
     };
     std::vector<term> terms;
-    bool k_other = false, k_pre = false, k_tloc = false;
     static std::vector<std::string> names() {
         std::vector<std::string> o;
         for (const char* nm : {"zzop", "zzop2"})
@@ -30,10 +29,6 @@ struct zzop : family {
         return o;
     }
     zzop() {
-        const char* km = knob("CRUCIBLE_ZZOP");
-        const std::string kn(km ? km : "");
-        auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
-        k_other = has("other"), k_pre = has("pre"), k_tloc = has("tloc");
         for (const auto& n : names()) {
             term t;
             t.name = n;
@@ -60,20 +55,13 @@ struct zzop : family {
         double x = 0;
         const bool buy = side > 0, sell = side < 0;
         if (buy || sell) {
-            // probes, CRUCIBLE_ZZOP = any of: other (the order on the other side of the record) pre (the order's time as it stood
-            // BEFORE the book applied this fill, so an order the fill completes still counts) tloc (age on the local trading clock)
-            const bool first = buy != k_other;
-            const double no = first ? tp.tr_ano : tp.tr_bno;  // side 1 -> the order at rec+0x28 (ZZOP.md), which the tape calls tr_ano
-            if (!(no > 0)) return;
-            auto it = tp.book.orders.find(static_cast<std::int64_t>(no));  // looked up after the book applies the fill
-            double os = it == tp.book.orders.end() ? std::nan("") : it->second.s;
-            if (k_pre) os = first ? tp.tr_a_os : tp.tr_b_os;
+            // the order at rec+0x28 for side 1 (the tape's tr_ano), its exchange second as it stood BEFORE the book applied this
+            // fill: an order the fill completes still counts (1204: zzop.a .973 -> 1.0000 exact .992, zzop2.b .989 -> 1.0000
+            // exact .999; the other order or a local-clock age are far off)
+            if (!((buy ? tp.tr_ano : tp.tr_bno) > 0)) return;
+            const double os = buy ? tp.tr_a_os : tp.tr_b_os;
             if (std::isnan(os)) return;  // not in the order table: no update at all
             x = s_ex - os;
-            if (k_tloc) {
-                if (it == tp.book.orders.end()) return;
-                x = t - it->second.t;
-            }
         }
         for (auto& tm : terms) {
             if (buy) {
