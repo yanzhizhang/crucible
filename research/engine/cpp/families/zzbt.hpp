@@ -147,7 +147,9 @@ struct zzbt_term {
         *o++ = lg(best_w(false, true));
         *o++ = lg(best_w(false, false));
         *o++ = lg(best_w(true, true));
-        *o++ = lg(best_w(true, false));
+        // h = log(q / P) of the max sell-weight level BELOW the price (1204: equal to PM on .976 of rows; the "above, sell"
+        // reading ~0). Open: the other 2.4% of rows carry the variance (pearson .60).
+        *o++ = -lg(best_w(false, false));
     }
 };
 
