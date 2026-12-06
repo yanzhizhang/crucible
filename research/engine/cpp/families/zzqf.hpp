@@ -13,6 +13,7 @@
 
 #include "base.hpp"
 #include "decoded.hpp"
+#include "variants.hpp"
 
 namespace eng {
 
@@ -208,7 +209,15 @@ struct zzqf : family {
         double mid = (a + b) * 0.5;
         if (!(mid > 0)) return;
         double lv = std::log(mid);
-        for (auto& d : g) d.add(tt, lv);
+        const auto& names = zzqf_terms();
+        for (std::size_t i = 0; i < g.size(); ++i) {
+            auto& d = g[i];
+            const double n0 = static_cast<double>(d.win.size());  // points in the window before this one
+            d.add(tt, lv);
+            // trace: t logmid n_before n_after yhat swings(with the pending one) pos
+            ptrace_().row(names[i].c_str(), "add", tp.sid, {tt, lv, n0, static_cast<double>(d.win.size()), d.yhat,
+                                                           static_cast<double>(d.nodes.size() + (d.has_pend ? 1 : 0)), d.pos});
+        }
     }
     void dump(std::string& o, const tape&) {
         const auto& names = zzqf_terms();
