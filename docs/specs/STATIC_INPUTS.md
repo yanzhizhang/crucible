@@ -16,17 +16,19 @@ Naming: a `sod/` folder named D holds what is known before the open of D, i.e. d
 General rule (PM_DATA.md S5): I = 5-minute bars labelled by their end (09:35 .. 11:30, 13:05 .. 15:00); each cell = the
 median over the last 22 trading days of a per-(stock, bar) daily value; SSE ticks timed by receive time - 25 ms, SZSE by
 exchange time; the opening auction is left out of trade flows; flows come from the trade stream.
+Each family has two files: `sampler.nc` (per data day, coarser time rows, the daily values) and `samplerS.nc` (under sod/, what
+most terms read). A term may read either: ZZSO reads `vr` from the daily sampler.nc.
 To verify for every table: whether the 22-day median also applies to tables with ONE row per day (ZZDS, ZZSQ, the ZZUG
 daily cube), and whether prices in them are adjusted for corporate actions across the 22 days.
 
 | table | field | consumer (what it is used as) | definition of the daily value | our rebuild vs PM |
 |---|---|---|---|---|
-| ZZDS | h, l, c | ZZQF int-jumpval terms (h: threshold = 0.01 / h) | high / low / last price over every fill up to 14:57 exchange time; c = last fill by (time, seq) | exact (daily value); median / adjustment step to verify |
+| ZZDS (samplerS) | h, l, c | ZZQF int-jumpval terms (h: threshold = 0.01 / h) | the daily sampler holds high / low / last over every fill up to 14:57 exchange time; samplerS is NOT a mean, median or exponential smoothing of those over 1..9 days | daily value exact; the samplerS step open |
 | ZZDS | o | none found yet | by position an open price | unknown |
 | ZZDS | ms | ZZLF (rung of the ladder) | -- | unknown |
 | ZZDS | msr | ZZEL a | -- | unknown |
 | ZZDS | mb | ZZAL h (divisor of the size difference) | -- | unknown |
-| ZZDS | vr | ZZSO (band half-width N vr / 10) | -- | unknown |
+| ZZDS (the 30-minute sampler.nc of D-1, first row -- not samplerS) | vr | ZZSO: band half-width N x sqrt(vr / 240) / 10 | a per-stock variance-like daily value (the square root of a 240th of it is the scale) | unknown |
 | ZZXC | q, n | ZZXC b, d (divisors) | the bar's continuous-session trade volume / amount | close (.97 of cells exact) |
 | ZZTS | q | ZZTS (the buy-notional baseline) | the bar's buy-initiated amount by the BS flag | close (.965 exact) |
 | ZZQO | q | ZZQO d (divisor) | new-order volume from 09:30 (SZSE net of the order's own aggressive fills, SSE as published) | SZ close; SH open (biased) |

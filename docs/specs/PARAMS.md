@@ -263,11 +263,10 @@ dumpCp. Terms: zzsa, zzsa2 (spec says three terms). Model: 4 columns. Open: park
 **ZZSF** -- EMA of the relative distance of cancelled orders from the opposite best (sell above ask: c, buy below bid:
 d). Keys: hl. Terms: zzsf. Model: zzsf.c, zzsf.d.
 
-**ZZSO** -- decayed EMA of +-1 per LARGE order (qty above the lsq quantile of its side's ZZAC row for the time bin)
-priced within N vr / 10 of the mid on the passive side, clip [-5, 5]. The lsq -> column mapping is confirmed by grade
-(the mapped column reproduces the engine's value bit for bit, every other quantile column is far worse); the 13:00 bin
-has no ZZAC row and uses the next one (PM_QUIRKS.md #17). Keys: lsq, lvlId, hl, ptdata (ZZDS 'vr'). Terms: zzso. Model:
-zzso. Open: which records push (the remaining gap is spread over the whole day).
+**ZZSO** -- decayed EMA of +-1 per LARGE order (qty above the lsq quantile of its side's ZZAC row for the current
+5-minute bin, i.e. the row labelled with the bin's end) priced within N x vr / 10 of the live book mid on the passive
+side, clip [-5, 5]; vr = sqrt(v / 240) with v the stock's ZZDS 30-minute sampler value 'vr' at its first row, read once at
+construction. Pushed at the exchange-stamp clock. Keys: lsq, lvlId (N), hl, ptdata (ZZDS). Terms: zzso. Model: zzso.
 
 **ZZTS** -- in-session buy - sell notional vs yesterday's ZZTS 'q' (or raw sums in dump mode). Keys: dump, ptdata
 (ZZTS). Terms: zzts. Model: not listed.

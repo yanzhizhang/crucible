@@ -97,8 +97,10 @@ struct zzso : family {
         // qother (the other side's size bound) nowin (no session gate) amt (push the notional sign-weighted by vol / q)
         const double t = k_tloc ? t_loc : outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
         if (!on || tp.order_del || (!k_nw && !outs::in_window(tp.ev_lsod))) return;
-        const double vr = tp.sod_at(k_vr);
-        if (!(vr > 0)) return;
+        // [0x198] = sqrt(v / 240), v = the stock's ZZDS 30-minute sampler 'vr' at its first row (ctor: divsd 240.0, sqrtsd)
+        const double vraw = tp.sod_at(k_vr);
+        if (!(vraw > 0)) return;
+        const double vr = std::sqrt(vraw / 240.0);
         const double m = k_mid ? outs::mid_of(tp) : book_mid(tp), delta = n * vr / 10.0, up = m * (1.0 + delta), lo = m * (1.0 - delta);
         if (!(side > 0) && !(side < 0)) return;
         if (!grid.built) grid.build(tb, tp.sid, fb, fs);

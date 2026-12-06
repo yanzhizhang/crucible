@@ -32,6 +32,9 @@ SOURCES = {
     "dsod": "CEDxr4d/daily/{D}_SOD.nc",
     "ZZSQ": "hstats/sod/HS300/ZZSQ/{D}/samplerS.nc",
     "ZZDS": "hstats/sod/HS300/ZZDS/{D}/samplerS.nc",
+    # the 30-minute ZZDS sampler of the latest data day before D (not the sod samplerS), first time row: ZZSO's ctor reads
+    # 'vr' there (PM's runtime, 1203 / 1204: sqrt(vr / 240) equals the term's stored value exactly on both traced stocks)
+    "ZZDS30": "hstats/HS300/ZZDS/{P}/sampler.nc",
 }
 
 # engine key, source, variable in that file, status (docs/specs/<FAM>.md)
@@ -50,7 +53,7 @@ TABLE = [
     ("zzop.j", "ZZSQ", "b", "spec"),
     ("zzzl.beta", "barra", "PBeta", "spec"),
     ("zzwa.fs", "dsod", "freeshare", "spec"),  # ZZWA's FS = [0x140]
-    ("zzso.vr", "ZZDS", "vr", "spec"),  # ZZSO [0x198] (ctor read 2026-12-02)
+    ("zzso.vr", "ZZDS30", "vr", "spec"),  # the raw table value; ZZSO [0x198] = sqrt(vr / 240), taken in the family
 ]
 
 
@@ -64,9 +67,15 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
     """(keys, sid -> values in key order, notes): every TABLE row whose file exists; a missing file is a note, not an error."""
     tabs, notes = {}, []
     for src, tmpl in SOURCES.items():
-        p = prod / tmpl.format(D=date)
+        if "{P}" in tmpl:  # the latest dated folder before D that holds the file
+            root = prod / tmpl.split("{P}")[0]
+            tail = tmpl.split("{P}")[1].lstrip("/")
+            days = sorted(d.name for d in root.glob("2*") if d.name < str(date) and (d / tail).exists()) if root.exists() else []
+            p = root / days[-1] / tail if days else root / "MISSING" / tail
+        else:
+            p = prod / tmpl.format(D=date)
         if p.exists():
-            tabs[src] = _nc_table(p, i_slot if not src.startswith("bar") else 0)
+            tabs[src] = _nc_table(p, 0 if src.startswith("bar") or src == "ZZDS30" else i_slot)
             notes.append(f"{src}: {p} ({len(tabs[src])} stocks)")
         else:
             notes.append(f"{src}: MISSING {p}")
