@@ -18,16 +18,20 @@
 namespace eng {
 
 struct zzwa : family {
-    // R_W (0x142780), read from PM's runtime on every call (1204, 55830 calls, 12 rings): drop the leading entries with
-    // time + W <= t, push (t, x), return the OLDEST kept entry -- the current one included, so the first call returns x itself
-    // and the output starts at 0. All six rings are time windows on the row time: f / g / h W = 10, i W = 300, j / k W = 60.
+    // R_W (0x142780), read from PM's runtime on every call (1204, 55830 calls, 12 rings): a time list and a value list, the
+    // value list starting with FIVE zeros the time list does not have. Per call: k = the leading times with time + W <= t;
+    // drop k entries from the front of BOTH lists; append t and x; return the front VALUE. So the return is the value pushed
+    // (kept times + 4) pushes ago, and 0 until five real values are behind the front. Rings: f / g / h W = 10, i W = 300,
+    // j / k W = 60.
     struct lag {
         double w;
-        std::deque<std::pair<double, double>> q;  // (t, x)
+        std::deque<double> ts;
+        std::deque<double> vs{0.0, 0.0, 0.0, 0.0, 0.0};
         double push(double t, double x) {
-            while (!q.empty() && q.front().first + w <= t) q.pop_front();
-            q.emplace_back(t, x);
-            return q.front().second;
+            while (!ts.empty() && ts.front() + w <= t) ts.pop_front(), vs.pop_front();
+            ts.push_back(t);
+            vs.push_back(x);
+            return vs.front();
         }
     };
     bool on = false;

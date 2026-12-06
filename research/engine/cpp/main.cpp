@@ -308,6 +308,7 @@ const std::map<int, std::array<double, 16>>& hj_prev_map() {
 
 // CRUCIBLE_ROW_GRID (probe): 0 = every in-window snapshot is a scored row, 1 / 2 / 3 = one per 3-second bin of the local
 // trading clock / the exchange clock / the local second of day
+static const bool row_dedup = [] { const char* e = std::getenv("CRUCIBLE_ROW_DEDUP"); return e && *e == '1'; }();
 static const int row_grid = [] {
     const char* e = std::getenv("CRUCIBLE_ROW_GRID");
     const std::string v(e ? e : "");
@@ -920,6 +921,8 @@ int main(int argc, char** argv) {
                 mrow = mout[r].data();
             }
             long row_bin = std::numeric_limits<long>::min();
+            std::vector<double> prev_lv;
+            double prev_px = qnan;
             bool row_1130 = false;  // a snapshot stamped >= 11:30:00 has been scored
             std::vector<double> all(want_rows ? nk : 0), rbuf;  // one full mark row, then this stock's selected rows
             if (want_rows) {  // size the row buffer once: one record per scored snapshot
@@ -977,6 +980,17 @@ int main(int argc, char** argv) {
                 const bool in_break = e.s > 41400.0 && e.s < 46800.0;
                 bool row_ok = want_rows && e.kind == 0 && e.s >= row_lo && e.s < row_hi && (!in_break || !row_1130);
                 if (row_ok && e.s >= 41400.0) row_1130 = true;
+                // probe CRUCIBLE_ROW_DEDUP=1: a snapshot whose price, cumulative volume / amount and ten levels all equal the previous
+                // snapshot's is applied but not scored (PM's slot 7 skips 1-2 % of the snapshots; every skipped one has no new
+                // volume and an unchanged price)
+                if (row_dedup && e.kind == 0 && st.lv) {
+                    const std::size_t nw = static_cast<std::size_t>(st.lv_w);
+                    bool same = prev_lv.size() == nw && prev_px == e.price;
+                    for (std::size_t q = 0; same && q < nw; ++q) same = prev_lv[q] == st.lv[q] || (std::isnan(prev_lv[q]) && std::isnan(st.lv[q]));
+                    if (same) row_ok = false;
+                    prev_lv.assign(st.lv, st.lv + nw);
+                    prev_px = e.price;
+                }
                 if (row_ok && row_grid) {
                     const double c = row_grid == 1 ? e.t : row_grid == 2 ? (e.s <= 41400.0 ? e.s - 34200.0 : e.s - 39600.0) : e.lsod;
                     const long bin = static_cast<long>(std::floor(c / 3.0));
