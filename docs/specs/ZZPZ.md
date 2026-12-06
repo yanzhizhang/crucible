@@ -32,10 +32,11 @@ clk = lunch-free clock ([rsp+0x10]). prev = (c + 9) mod 10 = the most recently w
 Per entry i of the lag list (L_i):
 1. row_b = (prev - L_i + 10) mod 10. Level-0 price of row_b must be > 0.
 2. V_bid [0x158] and V_ask [0x170] are cleared (end = begin, 0x10b18d..0x10b1a4 / 0x10b1b7..0x10b1c7), then get the
-   level-0 qty of row_b. Walk r14d from 1 while r14d <= L_i (0x10b4c2..0x10b4cd) over rows further back from row_b
-   ((.. + 10) mod 10): append the qty at the level whose price matches row_b's level-0 price (tol K 176b00). A row with
-   no matching level ends that side's walk.
-   So V = [qty_lvl0(row_b), qty at the same price in row_b-1, row_b-2, ...] (<= L_i + 1 entries).
+   level-0 qty of row_b. Walk r14d from 1 while r14d <= L_i (0x10b4c2..0x10b4cd) over the rows from row_b toward the
+   newest one ((row_b + r14d) mod 10): append the qty at the level whose price matches row_b's level-0 price (tol
+   K 176b00). A row with no matching level ends that side's walk.
+   So V = [qty_lvl0(row_b), qty at the same price in row_b+1, row_b+2, ...] (<= L_i + 1 entries, oldest first), and
+   r = V[n-1] / V[0] is the queue's growth at that price.
 3. Per side (n = len V): if n > 1: r = V[n-1] / V[0] (the walk's last entry over its first); ind = [r >= 2.0]
    (K 17af90, cmpnlesd, blendvpd). If n <= 1: r = 1.0, ind = 0. Settled by the grade (1204: zzpz.c exact 1.000,
    zzpz.d pearson .9986); the halves' sums or means (S2 / S1 over m = n >> 1) differ from it only when n = 3.
