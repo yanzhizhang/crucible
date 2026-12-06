@@ -132,8 +132,10 @@ struct zzjx : family {
     // output (1204: ours all 0; PM's .a is a log ratio within +-.1, 0 on the first row, drifting with the day, the three
     // terms' .a alike at .999). x is set once per day: the history is each bin's log return on the pre close.
     int x_src = 0;
+    int px_src = 0;  // 0 = the snapshot's last price (bins and P), 1 = the mid for both, 2 = last in the bins, mid as P
     std::int32_t tsid = -1;  // the stock (for the trace rows)
     zzjx() {
+        if (const char* e = knob("CRUCIBLE_ZZJX_PX")) px_src = std::string(e) == "mid" ? 1 : std::string(e) == "pmid" ? 2 : 0;
         for (const auto& nm : outs::terms("zzjx", "blen")) {
             zzjx_term z;
             z.name = nm;
@@ -159,12 +161,19 @@ struct zzjx : family {
     // slot 5 (in session, clock > 0); the history update stands in for slot 7's faba0 on scored-window snapshots
     void on_snap(const tape& tp, double t, double s, double lsod, double) {
         if (ts.empty() || !outs::in_window(lsod) || !(t > 0)) return;
-        const double pm = outs::mid_of(tp);
+        // The price binned (and kept as P) is the SNAPSHOT's last price, not the mid: PM's bin prices sit on the tick grid
+        // (002074 1204: 22.13, 22.07, 21.97, 22.02 ... where the mids are 22.15, 22.055, 21.975, 22.025) and its history
+        // entries are log(bin / pre close) of exactly those. CRUCIBLE_ZZJX_PX = mid restores the mid for both, pmid keeps
+        // the last price in the bins and the mid as P.
+        const double mid = outs::mid_of(tp);
+        const double last = tp.snap_px > 0 ? tp.snap_px : mid;
+        const double pm = px_src == 1 ? mid : last;
+        const double pp = px_src == 0 ? last : mid;
         tsid = tp.sid;
         for (auto& z : ts) {
             z.push(t, pm);
-            if (zzjx_term::ok(pm)) {
-                z.p = pm;
+            if (zzjx_term::ok(pp)) {
+                z.p = pp;
             }
             // x = log(rec+0x58) = log(pre close), stored once while x is still 0 (0xfb058..0xfb281, read).
             // CRUCIBLE_ZZJX probes: bid | ask | mid (the first snapshot's) | live (the mid at every push: all outputs 0)
