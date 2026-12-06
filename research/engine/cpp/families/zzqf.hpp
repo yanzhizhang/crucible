@@ -173,6 +173,8 @@ struct zzqf : family {
             double jv = rc((nm + ".jumpval").c_str());
             bool is_int = rc((nm + ".jumpval_int").c_str()) == 1.0;
             d.thr = is_int ? (jv > 0 ? 0.01 / jv : 0.005) : jv;  // cfg int jumpval N -> 0.01 / N (0.005 when N <= 0)
+            // Graded lower on 1204 for the two int terms (zzqf9 / zzqf10, pearson ~.77 as is): N price ticks (N * 0.01 / price) .18-.46,
+            // 0.01 / (N * price) .63-.77. A smoother clock with the lunch break in lowered all 21 columns (zzqf5.q.c4 .988 -> .901).
             d.thr *= tm;
             d.cap = cs ? std::atoi(cs) : 0;
             d.node_win = nw && std::string(nw) == "1";
