@@ -2,9 +2,11 @@
 // resting within lvlId rungs of the mid, a rung being s / 10 with s the stock's daily ZZDS scale. Per side, walk the levels
 // from the best price while the level lies inside rung lvlId (ask: price < mid + lvlId * s / 10; bid: mirrored); per level sum
 // the sizes of the orders with arrival >= t - lt; out = (S_bid - S_ask) / (S_bid + S_ask), 0 on a zero sum or s <= 0.
-// NOT BUILT: the per-bin order-size bound (cfg low, a quantile code; high is unset) -- its table is not among the hstats
-// cubes, so every order passes. The default scale 'mb' is a SIZE, so the reach spans the whole book: the .86 it grades on
-// 1204 is the form without rungs. 'ms' (~half a spread) is the price-like field; CRUCIBLE_ZZLF_S / _MULT probe it.
+// The size bound: an order counts when its size >= the side's per-bin quantile q<low> of yesterday's ZZAC samplerR (as.q* for
+// asks, bs.q* for bids; the 7 quantile codes of the spec are its q5 .. q98 columns; grid and cursor as ZZSO's). cfg high is
+// unset. Scale under grade: default ZZDS 'vr' used RELATIVELY, reach = mid * lvlId * vr / 10 (ZZSO's band form with the same
+// field); CRUCIBLE_ZZLF_S picks the field, CRUCIBLE_ZZLF_ABS=1 makes the reach absolute, CRUCIBLE_ZZLF_MULT scales it. Graded
+// before the bound existed, 1204: 'mb' absolute (a size: the whole book) .86, 'ms' .03.
 #pragma once
 
 #include <cmath>
@@ -14,6 +16,7 @@
 
 #include "outs.hpp"
 #include "zzhi.hpp"
+#include "zzso.hpp"
 
 namespace eng {
 
@@ -22,17 +25,26 @@ struct zzlf : family {
     int lvl = 1;
     double lt = 0;
     const day_table* tds = nullptr;
+    const day_table* tac = nullptr;
+    int fa = -1, fb = -1;
+    mutable ac_grid grid;
     mutable std::int32_t ssid = -1;
     mutable double sc = std::nan("");
     static const char* scale_field() {
         const char* e = std::getenv("CRUCIBLE_ZZLF_S");
-        return e ? e : "mb";
+        return e ? e : "vr";
     }
     zzlf() {
         const double l = rc("zzlf.lvlId");
         lt = rc("zzlf.lt");
         tds = find_table("ZZDS");
         on = !std::isnan(lt) && tds != nullptr;
+        const double lo = rc("zzlf.low");
+        if ((tac = find_table("ZZAC")) && lo > 0) {
+            const std::string q = "q" + std::to_string(static_cast<int>(lo));
+            fa = tac->field("as." + q);
+            fb = tac->field("bs." + q);
+        }
         lvl = std::isnan(l) ? 1 : static_cast<int>(l);
     }
     static std::vector<std::string> out_names() {
@@ -45,6 +57,7 @@ struct zzlf : family {
         if (ssid != tp.sid) {
             ssid = tp.sid;
             sc = zzhi::day_mean(tds, tp.sid, scale_field());
+            grid = ac_grid{};
         }
         const double m = outs::mid_of(tp);
         if (!(t > 0) || !(sc > 0) || !std::isfinite(sc) || std::isnan(m) || lvl <= 0) {
@@ -57,7 +70,14 @@ struct zzlf : family {
         // CRUCIBLE_ZZLF_MULT scales the reach (probe): 'ms' is ~half a spread, so lvlId * ms / 10 holds no level at all, while
         // 'mb' is a size and makes the reach the whole book (the .86 is the whole-book form)
         static const double mult = [] { const char* e = std::getenv("CRUCIBLE_ZZLF_MULT"); return e ? std::atof(e) : 1.0; }();
-        const double reach = static_cast<double>(lvl) * sc / 10.0 * mult, eps = 1e-5;
+        static const bool absolute = [] { const char* e = std::getenv("CRUCIBLE_ZZLF_ABS"); return e && *e == '1'; }();
+        const double reach = (absolute ? 1.0 : m) * static_cast<double>(lvl) * sc / 10.0 * mult, eps = 1e-5;
+        double qlow[2] = {0, 0};  // [bid], [ask]: the size bound (0 = none)
+        if (tac && fa >= 0 && fb >= 0) {
+            if (!grid.built) grid.build(tac, tp.sid, fb, fa);
+            qlow[hob::bid] = grid.q(tp.ev_lsod, true);
+            qlow[hob::ask] = grid.q(tp.ev_lsod, false);
+        }
         double s[2] = {0, 0};
         for (int sd = 0; sd < 2; ++sd) {
             const auto& O = F.o[sd];
@@ -66,7 +86,7 @@ struct zzlf : family {
                 if (!in) break;
                 double lv = 0;
                 for (std::uint32_t i = L.b; i < L.e; ++i)
-                    if (O[i].t >= t - lt) lv += O[i].rem;
+                    if (O[i].t >= t - lt && O[i].rem >= qlow[sd]) lv += O[i].rem;
                 s[sd] += lv;
             }
         }
