@@ -51,7 +51,7 @@ struct zzjx_term {
         const auto v1 = filled();
         for (std::size_t i = hist.size(); i < v1.size(); ++i) hist.push_back(std::log(v1[i]) - lx);
     }
-    void out(double*& o, double t) const {
+    void out(double*& o, double t, std::int32_t sid = -1) const {
         thread_local std::vector<double> v1, sum, cnt;  // reused per thread: same values, no per-row allocation
         thread_local std::vector<int> cell;
         filled_into(v1);
@@ -92,6 +92,9 @@ struct zzjx_term {
             const auto c = static_cast<std::size_t>(cell[i] - 1);
             return cnt[c] > 0 ? sum[c] / cnt[c] : 0.0;
         };
+        // trace: t n lo hi P near far v1[near] v1[far] cell[near] cell[far] a b
+        ptrace_().row(name.c_str(), "out", sid, {t, static_cast<double>(n), lo, hi, p, static_cast<double>(near), static_cast<double>(far),
+                                                 v1[near], v1[far], static_cast<double>(cell[near]), static_cast<double>(cell[far]), D(near), D(far)});
         *o++ = D(near);
         *o++ = D(far);
     }
@@ -105,6 +108,7 @@ struct zzjx : family {
     // output (1204: ours all 0; PM's .a is a log ratio within +-.1, 0 on the first row, drifting with the day, the three
     // terms' .a alike at .999). x is set once per day: the history is each bin's log return on the pre close.
     int x_src = 0;
+    std::int32_t tsid = -1;  // the stock (for the trace rows)
     zzjx() {
         for (const auto& nm : outs::terms("zzjx", "blen")) {
             zzjx_term z;
@@ -127,6 +131,7 @@ struct zzjx : family {
     void on_snap(const tape& tp, double t, double s, double lsod, double) {
         if (ts.empty() || !outs::in_window(lsod) || !(t > 0)) return;
         const double pm = outs::mid_of(tp);
+        tsid = tp.sid;
         for (auto& z : ts) {
             z.push(t, pm);
             if (zzjx_term::ok(pm)) {
@@ -163,7 +168,7 @@ struct zzjx : family {
         return o;
     }
     double* outputs(double* o, double t) const {
-        for (const auto& z : ts) z.out(o, t);
+        for (const auto& z : ts) z.out(o, t, tsid);
         if (sf_on) {
             const bool on = t > 0;
             *o++ = on && sf_c.w != 0 ? sf_c.s / sf_c.w : 0.0;

@@ -126,6 +126,8 @@ struct zzwa : family {
         *o++ = z - rh.push(t, z);
         const double w = dv(bid_n, fp), r300 = ri.push(t, w);
         *o++ = r300 == 0 ? 0.0 : std::min(25.0, std::max(-25.0, w / r300 - 1.0));
+        // trace: t ask_q ask_n bid_q bid_n A Q ta tq sa sq p fs aq bq bn an n x y z w
+        ptrace_().row("zzwa", "in", tp.sid, {t, ask_q, ask_n, bid_q, bid_n, A, Q, ta, tq, sa, sq, p, fs, aq, bq, bn, an, n, x, y, z, w});
         const double v = dv(bid_n + A, fp), u = k_kq ? dv(Q, n) : k_kta ? dv(ta, n) : k_ksa ? dv(sa, n) : dv(A, n);
         *o++ = v - rj.push(t, v);
         *o++ = u - rk.push(t, u);

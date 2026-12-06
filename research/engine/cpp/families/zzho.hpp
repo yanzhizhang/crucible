@@ -90,6 +90,8 @@ struct zzho : family {
                 w.cclk = t;
                 const double sb = ema_decayed_sum(w.bo, t) + ema_decayed_sum(w.bc, t), ss = ema_decayed_sum(w.so, t) + ema_decayed_sum(w.sc, t);
                 const double x = (sb - ss) / (sb + ss);
+                // trace: t dec(buy orders) dec(buy cancels) dec(sell orders) dec(sell cancels) out
+                ptrace_().row(w.name.c_str(), "out", tp.sid, {t, ema_decayed_sum(w.bo, t), ema_decayed_sum(w.bc, t), ema_decayed_sum(w.so, t), ema_decayed_sum(w.sc, t), x});
                 w.cout_ = std::isfinite(x) ? x : 0.0;
             }
             *o++ = w.cout_;

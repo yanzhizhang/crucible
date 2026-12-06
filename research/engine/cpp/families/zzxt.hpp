@@ -58,6 +58,7 @@ struct zzxt : family {
         mean = sum / n;
         const double var = ssq / n - mean * mean;
         sd = ssqrt(var);
+        ptrace_().row("zzxt", "ord", tp.sid, {t, vol, n, sum, ssq, mean, sd});  // trace: t qty n sum ssq mean sd
         if (!in) return;  // CRUCIBLE_ZZXT=pre (probe): pre-open orders count in the running stats, the Emas still start at the open
         for (auto& x : terms) {
             x.e1.update(t, mean);
@@ -89,6 +90,7 @@ struct zzxt : family {
                 // of the difference
                 const double mu = k0 == 2 ? sum / (n + 1.0) : mean;
                 const double v = k0 == 1 ? (mu - m) / s : (k0 == 3 ? 0.5 : 1.0) * (mu - m) / cd;
+                ptrace_().row(x.name.c_str(), "out0", tp.sid, {t, mean, m, s, cd, v});  // trace: t mean ema_mean ema_sd cd out
                 *o++ = (cd > 0 && std::isfinite(v)) ? v : 0.0;
             }
         }

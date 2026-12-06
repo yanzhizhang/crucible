@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -58,6 +59,21 @@ struct push_trace {
                 std::fprintf(f, "%s %s %d %.17g %.17g\n", fam, tag, sid, t, x);
                 return;
             }
+    }
+    // a row of named internals: "<family> <tag> <sid> v0 v1 ..." (the order of the values is given at the call site)
+    void row(const char* fam, const char* tag, std::int32_t sid, std::initializer_list<double> v) const {
+        if (!f) return;
+        bool hit = false;
+        for (std::int32_t k : sids) hit = hit || k == sid;
+        if (!hit) return;
+        std::string s = std::string(fam) + " " + tag + " " + std::to_string(sid);
+        char buf[40];
+        for (double x : v) {
+            std::snprintf(buf, sizeof buf, " %.17g", x);
+            s += buf;
+        }
+        s += '\n';
+        std::fwrite(s.data(), 1, s.size(), f);
     }
 };
 inline const push_trace& ptrace_() {

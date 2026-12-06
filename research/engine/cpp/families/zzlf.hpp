@@ -114,6 +114,8 @@ struct zzlf : family {
             }
         }
         const double sum = s[hob::ask] + s[hob::bid], x = sum == 0 ? 0.0 : (s[hob::bid] - s[hob::ask]) / sum;
+        // trace: t mid scale reach qlow_bid qlow_ask sum_bid sum_ask out
+        ptrace_().row("zzlf", "out", tp.sid, {t, m, sc, reach, qlow[hob::bid], qlow[hob::ask], s[hob::bid], s[hob::ask], x});
         *o++ = std::isfinite(x) ? x : 0.0;
         return o;
     }
