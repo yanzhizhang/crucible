@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -82,21 +83,28 @@ struct zzso : family {
         return std::nan("");
     }
     void on_order(const tape& tp, double t_loc, double s_ex, double price, double vol, double side) {
-        const double t = outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
-        if (!on || tp.order_del || !outs::in_window(tp.ev_lsod)) return;
+        // probes, CRUCIBLE_ZZSO = any of: tloc (local clock) ge (vol >= q) mid (snapshot mid) noband (no price band)
+        // qother (the other side's size bound) nowin (no session gate) amt (push the notional sign-weighted by vol / q)
+        static const std::string kn = [] { const char* m = std::getenv("CRUCIBLE_ZZSO"); return std::string(m ? m : ""); }();
+        static const auto has = [](const char* f) { return kn.find(f) != std::string::npos; };
+        static const bool k_tloc = has("tloc"), k_ge = has("ge"), k_mid = has("mid"), k_nob = has("noband"), k_qo = has("qother"),
+                          k_nw = has("nowin"), k_amt = has("amt");
+        const double t = k_tloc ? t_loc : outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
+        if (!on || tp.order_del || (!k_nw && !outs::in_window(tp.ev_lsod))) return;
         const double vr = tp.sod_at(k_vr);
         if (!(vr > 0)) return;
-        const double m = book_mid(tp), delta = n * vr / 10.0, up = m * (1.0 + delta), lo = m * (1.0 - delta);
+        const double m = k_mid ? outs::mid_of(tp) : book_mid(tp), delta = n * vr / 10.0, up = m * (1.0 + delta), lo = m * (1.0 - delta);
         if (!(side > 0) && !(side < 0)) return;
         if (!grid.built) grid.build(tb, tp.sid, fb, fs);
-        const double q = grid.q(tp.ev_lsod, side > 0);
-        if (!(q > 0) || !(vol > q)) return;
+        const double q = grid.q(tp.ev_lsod, k_qo ? !(side > 0) : side > 0);
+        if (!(q > 0) || !(k_ge ? vol >= q : vol > q)) return;
+        const double x = k_amt ? vol / q : 1.0;
         if (side > 0) {
-            if (n >= 0 && !(price >= lo)) return;
-            e.update(t, 1.0);
+            if (!k_nob && n >= 0 && !(price >= lo)) return;
+            e.update(t, x);
         } else {
-            if (n >= 0 && !(price <= up)) return;
-            e.update(t, -1.0);
+            if (!k_nob && n >= 0 && !(price <= up)) return;
+            e.update(t, -x);
         }
     }
     static std::vector<std::string> out_names() {

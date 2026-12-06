@@ -8,7 +8,9 @@
 // / zzpz.hl.<i> (rodata 0x17d330 / 0x17d340, read). Slot 5 gate: session windows on rec+0x20 (read); its stamp = the exchange second (outs::rec20_tod).
 #pragma once
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -52,7 +54,14 @@ struct zzpz : family {
     }
     void side(int L, const double (*px)[10], const double (*q)[10], double& r, double& ind) const {
         std::vector<double> v;
-        const int prev = (c + 9) % ring, rb = (prev - L + 10) % ring;
+        // probes, CRUCIBLE_ZZPZ = any of: skip (a row without the price is skipped, the walk goes on) zero (it counts as 0)
+        // ceil (m = (n + 1) >> 1) lagm1 / lagp1 (L - 1 / L + 1 rows) fromc (row_b counted from c, not from the newest row)
+        static const std::string kn = [] { const char* m = std::getenv("CRUCIBLE_ZZPZ"); return std::string(m ? m : ""); }();
+        static const auto has = [](const char* f) { return kn.find(f) != std::string::npos; };
+        static const bool k_skip = has("skip"), k_zero = has("zero"), k_ceil = has("ceil"), k_fc = has("fromc");
+        static const int k_dl = has("lagm1") ? -1 : has("lagp1") ? 1 : 0;
+        L = std::max(1, std::min(ring - 1, L + k_dl));
+        const int prev = k_fc ? c : (c + 9) % ring, rb = (prev - L + 10) % ring;
         if (px[rb][0] > 0) {
             v.push_back(q[rb][0]);
             const double p = px[rb][0];
@@ -67,8 +76,11 @@ struct zzpz : family {
                         hit = j;
                         break;
                     }
-                if (hit < 0) break;
-                v.push_back(q[row][hit]);
+                if (hit < 0) {
+                    if (k_skip) continue;
+                    if (!k_zero) break;
+                }
+                v.push_back(hit < 0 ? 0.0 : q[row][hit]);
             }
         }
         const int n = static_cast<int>(v.size());
@@ -77,7 +89,7 @@ struct zzpz : family {
             ind = 0.0;
             return;
         }
-        const int m = n >> 1;
+        const int m = k_ceil ? (n + 1) >> 1 : n >> 1;
         double s1 = 0, s2 = 0;
         for (int i = 0; i < m; ++i) s1 += v[static_cast<std::size_t>(i)];
         for (int i = m; i < n; ++i) s2 += v[static_cast<std::size_t>(i)];

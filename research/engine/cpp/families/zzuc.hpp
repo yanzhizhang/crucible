@@ -32,9 +32,17 @@ struct zzuc : family {
     // M = the AOS view's means (hob::aos_s / aos_n): [1] orders that came to rest, [2] resting orders taken by a match, [0] both,
     // accumulated since the last bin (ZZUC.md "O = misc::hob::AOS").
     double dday[3] = {std::nan(""), std::nan(""), std::nan("")};
+    int km = 0;
+    bool kskip = false, kcum = false;
     zzuc() {
         const double h = rc("zzuc.hl"), b = rc("zzuc.blen");
         uc = !std::isnan(h) && !std::isnan(b) && b > 0;
+        if (const char* m = std::getenv("CRUCIBLE_ZZUC_M")) {
+            const std::string v(m);
+            km = v == "lots" ? 1 : v == "book" ? 2 : v == "booklots" ? 3 : v == "swap" ? 4 : 0;
+        }
+        if (const char* m = std::getenv("CRUCIBLE_ZZUC_EMPTY")) kskip = std::string(m) == "skip";
+        if (const char* m = std::getenv("CRUCIBLE_ZZUC_CUM")) kcum = std::string(m) == "1";
         if (uc) {
             buc.init(b);
             for (int i = 0; i < 3; ++i) r1[i].half = r2[i].half = h;
@@ -107,12 +115,19 @@ struct zzuc : family {
                 }
                 for (int i = 0; i < 3; ++i) {
                     const double F = tug ? tug->at(tp.sid, fF[i], now) : std::nan(""), D = dday[i];
-                    const double M = tp.book.aos_n[i] > 0 ? tp.book.aos_s[i] / tp.book.aos_n[i] : 0.0;  // empty AOS histogram: 0
+                    const bool empty = !(tp.book.aos_n[i] > 0);
+                    double M = empty ? 0.0 : tp.book.aos_s[i] / tp.book.aos_n[i];  // empty AOS histogram: 0
+                    // probes (CRUCIBLE_ZZUC_M): lots = the AOS mean in lots; book / booklots = the resting book's mean order
+                    // size now (both / asks / bids) in shares / lots; swap = [1] and [2] exchanged
+                    if (km == 1) M /= 100.0;
+                    else if (km == 2 || km == 3) M = wmean(tp, i) * (km == 2 ? 100.0 : 1.0);
+                    else if (km == 4 && i > 0) M = tp.book.aos_n[3 - i] > 0 ? tp.book.aos_s[3 - i] / tp.book.aos_n[3 - i] : 0.0;
+                    if (kskip && empty && km != 2 && km != 3) continue;  // CRUCIBLE_ZZUC_EMPTY=skip: no push from an empty bin
                     const double dev = M - F;
                     r1[i].update(t, dev);
                     if (D != 0 && !std::isnan(D)) r2[i].update(t, std::min(10.0, std::max(-10.0, dev / D)));
                 }
-                for (int i = 0; i < 3; ++i) tp.book.aos_s[i] = tp.book.aos_n[i] = 0.0;  // slot 5 clears O after the push
+                if (!kcum) for (int i = 0; i < 3; ++i) tp.book.aos_s[i] = tp.book.aos_n[i] = 0.0;  // slot 5 clears O after the push (CRUCIBLE_ZZUC_CUM=1: never)
             }
         }
         if (hx) {

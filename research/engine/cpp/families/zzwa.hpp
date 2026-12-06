@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <deque>
 #include <string>
 #include <utility>
@@ -110,13 +111,20 @@ struct zzwa : family {
         *o++ = dv(dv(bid_q, fq), bn);
         *o++ = clip01((dv(dv(ask_q, fq), an) - 0.75) / 1.75);
         *o++ = clip01((dv(dv(bid_q, fq), bn) - 0.7) / 1.8);
-        const double x = dv(ask_q, fq), y = dv(bid_q, fq), z = dv(Q, ask_q);
+        // probes, CRUCIBLE_ZZWA = any of: hbid (h on Q / bid qty) hinv (h on ask qty / Q) hsum (h on Q / (ask + bid qty))
+        // htq (h on trade Q only) kq (k on Q / n) kta (k on the trade amount / n) ksa (k on the snapshot amount / n)
+        static const std::string kn = [] { const char* m = std::getenv("CRUCIBLE_ZZWA"); return std::string(m ? m : ""); }();
+        static const auto has = [](const char* f) { return kn.find(f) != std::string::npos; };
+        static const bool k_hbid = has("hbid"), k_hinv = has("hinv"), k_hsum = has("hsum"), k_htq = has("htq"), k_kq = has("kq"),
+                          k_kta = has("kta"), k_ksa = has("ksa");
+        const double x = dv(ask_q, fq), y = dv(bid_q, fq);
+        const double z = k_hbid ? dv(Q, bid_q) : k_hinv ? dv(ask_q, Q) : k_hsum ? dv(Q, ask_q + bid_q) : k_htq ? dv(tq, ask_q) : dv(Q, ask_q);
         *o++ = x - rf.push(t, x);
         *o++ = y - rg.push(t, y);
         *o++ = z - rh.push(t, z);
         const double w = dv(bid_n, fp), r300 = ri.push(t, w);
         *o++ = r300 == 0 ? 0.0 : std::min(25.0, std::max(-25.0, w / r300 - 1.0));
-        const double v = dv(bid_n + A, fp), u = dv(A, n);
+        const double v = dv(bid_n + A, fp), u = k_kq ? dv(Q, n) : k_kta ? dv(ta, n) : k_ksa ? dv(sa, n) : dv(A, n);
         *o++ = v - rj.push(t, v);
         *o++ = u - rk.push(t, u);
         return o;
