@@ -124,12 +124,33 @@ struct zzfe_term {
 };
 
 // the shared Ema's value as the runtime reads it in slot 7: sum x decay since the last update, 0 past 20 half-lives
+// probe CRUCIBLE_DECAY_OUT = 1..7: the floating-point form of the read-out's decay factor (the decisions of ZZSO / ZZOE / ZZWF
+// equal PM's push for push while 16 % of their rows miss by 1-4 float32 ulp, flat over the day and over stocks):
+// 0 exp(-(c * r)), r = dt / hl (the coded one); 1 exp(-(dt * c) / hl); 2 exp(-dt * (c / hl)); 3 exp2(-r); 4 pow(0.5, r);
+// 5 pow(2, -r); 6 exp(-r * ln 2) with the exact double ln 2; 7 = 0 with the product taken as (s * exp) in long double
+inline int decay_out_form() {
+    static const int f = [] {
+        const char* e = std::getenv("CRUCIBLE_DECAY_OUT");
+        return e ? std::atoi(e) : 0;
+    }();
+    return f;
+}
 inline double ema_decayed_sum(const pm_ema& e, double t) {
     if (!e.has_t) return 0.0;
     double dt = t - e.t;
     if (dt <= 0) return e.s;
     double r = dt / e.half;
-    return r >= 20.0 ? 0.0 : e.s * std::exp(-pm_ln2 * r);
+    if (r >= 20.0) return 0.0;
+    switch (decay_out_form()) {
+        case 1: return e.s * std::exp(-(dt * pm_ln2) / e.half);
+        case 2: return e.s * std::exp(-dt * (pm_ln2 / e.half));
+        case 3: return e.s * std::exp2(-r);
+        case 4: return e.s * std::pow(0.5, r);
+        case 5: return e.s * std::pow(2.0, -r);
+        case 6: return e.s * std::exp(-r * 0.693147180559945309417232121458);
+        case 7: return static_cast<double>(static_cast<long double>(e.s) * std::exp(static_cast<long double>(-pm_ln2 * r)));
+        default: return e.s * std::exp(-pm_ln2 * r);
+    }
 }
 
 // ZZAV (docs/specs/ZZAV.md + relay 2026-12-03): order-notional imbalance over the first fxs s of each minute; out = decayed sum.
