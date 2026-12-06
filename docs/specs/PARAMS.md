@@ -290,10 +290,11 @@ zzuc.f.
 **ZZWA** -- full-depth book sizes vs free float and vs yesterday's ZZWA / ZZMS profiles; changes vs R_W lags. Keys:
 ptdata0 (SOD), ptdata (ZZWA), ptdata2 (ZZMS), dump; top-level useOb. Terms: zzwa. Model: not listed.
 
-**ZZWF** -- decayed EMA of +-1 per aggressive order whose cumulative filled qty reaches the lq quantile, clip [-5, 5].
-The thresholds are one ZZCR row per stock (no time of day). Keys: hl, lq (mlc read, unused; PM_QUIRKS.md #16). Terms:
-zzwf. Model: zzwf. Open: the push itself -- the BUY / SELL threshold groups in use are the best pair found (ab / as), the
-threshold level and the quantity added per trade are ruled out as the cause.
+**ZZWF** -- decayed EMA of +-1 per taker order whose cumulative filled qty reaches the lq quantile, clip [-5, 5]. The
+order is keyed by its number (buy: the bid order, sell: the ask order, the side being the trade record's own), pushes
+once at the exchange-stamp clock, and is tested only from its second trade on (PM_QUIRKS.md #19). The thresholds are one
+ZZCR row per stock (no time of day), groups ab (buy) / as (sell). Keys: hl, lq (mlc read, unused; PM_QUIRKS.md #16).
+Terms: zzwf. Model: zzwf.
 
 **ZZWJ** -- multi-level (5 levels) step OFI summed over L_k snapshot steps, (bid - ask) / M. Keys: none (lookbacks
 are rodata defaults). Terms: zzwj. Model: zzwj.a..d.

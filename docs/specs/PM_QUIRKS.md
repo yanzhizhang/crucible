@@ -28,6 +28,7 @@ improvement. The code carries a one-line "PM quirk" comment pointing at the entr
 | 16 | ZZJX, ZZWF | Config keys that the class never reads: ZZJX's hl, ZZWF's mlc. | None for the value; a config change to them has no effect. | Drop the keys or wire them. |
 | 17 | ZZSO, ZZOE, ZZLF (size bound) | The per-bin size table has no row for the 13:00 step; the lookup falls forward to the next step that has one. | 13:00-13:05 uses the 13:05 bin's size bound. | Build the table with a row for every step, or interpolate. |
 | 18 | ZZQF | Every snapshot of the lunch break is added to the smoother at the clamped clock value of 11:30 (one point per break snapshot, all at the same time, all with the lunch mid). | After 13:00 the window still holds those duplicates until it has moved a full span past the break: the first afternoon estimates are pulled to the lunch mid, for as long as the term's window is long. | Do not feed break snapshots, or keep one point for the break. |
+| 19 | ZZWF | An order's cumulative filled qty is tested against the size threshold only from its second trade on. | A large taker order filled by ONE trade never counts, whatever its size; only orders that sweep several resting orders do. | Test on the first trade as well. |
 
 Related, not quirks of the factor code: the order book rules in docs/specs/BOOK.md (no price cage, market orders at fixed
 far prices) are PM's model of the exchange and are reproduced there.
