@@ -38,7 +38,9 @@ struct zzjx_term {
         if (k > last) last = k;
     }
     int binv = 0;
-    long lag = 0, skip0 = 0, gate = 0;
+    // gate = 2: nothing is output until two bins are in the list (1203 / 1204: with it and the last-price bins all four
+    // columns are at pearson 1.00000, exact .9999; a bin keeps its LAST value and P is the last price too)
+    long lag = 0, skip0 = 0, gate = 2;
     std::vector<double> firsts;
     bool done = true;  // only completed bins count (1204: all four columns up, level offset 1e-4 -> 2e-5); CRUCIBLE_ZZJX_BINS=all is the probe
     bool done_only() const { return done; }
