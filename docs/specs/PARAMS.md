@@ -193,11 +193,11 @@ minute). Keys: fxs, hl. Terms: zzko. Model: zzko.
 **ZZKP** -- (A - B) / (A + B) with A / B = cbrt of the per-side decayed EMA SUM; every new order pushes its own
 notional price x qty into its side's EMA. Keys: hl. Terms: zzkp. Model: zzkp.
 
-**ZZLF** -- bid-minus-ask imbalance of the size placed within the last `lt` seconds and still resting within `lvlId`
-rungs of the mid; only orders at least as large as the side's ZZAC quantile q<low> for the time bin count. Keys: lt
-(look-back, s), lvlId (rungs), low (quantile code of the size bound), ptdata (ZZDS, the rung scale). Terms: zzlf. Model:
-zzlf. Open: the rung's exact size -- the engine uses the ZZDS 'ms' field as an absolute price distance with a fixed
-multiplier, the best form found (a reach counted in levels or in ticks is worse).
+**ZZLF** -- bid-minus-ask imbalance of the size placed within the last `lt` seconds and still resting inside rung
+`lvlId` of a ladder around the mid: ask rung k = mid x (1 + s k / 10), bid rung k = mid x (1 - s k / 10), k = 1..10, with
+s = sqrt(vr / 240), vr = the stock's ZZDS 30-minute sampler value at its first row (the same scale as ZZSO's band; no
+scale when <= 0). Only orders at least as large as the side's ZZAC quantile q<low> for the current 5-minute bin count.
+Keys: lt (look-back, s), lvlId (the rung), low (quantile code of the size bound), ptdata (ZZDS). Terms: zzlf. Model: zzlf.
 
 **ZZLK** -- (bid - ask) order counts inside yesterday's ZZUG band [lo = day mean of 'm', hi = day mean of 's'] over the
 first lvlId levels. Keys: lvlId, ptdata (ZZUG samplerSS). Terms: three (zzlk ...). Model: not listed.

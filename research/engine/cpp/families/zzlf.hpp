@@ -113,8 +113,15 @@ struct zzlf : family {
             const auto& O = F.o[sd];
             int nl = 0;
             const double ref = k_best && !F.l[sd].empty() ? F.l[sd].front().px : m;
+            // PM's rung edges (slot 7 0xf7cc0..0xf7e31, read): ask_k = m * (1 + (s * k) / 10), bid_k = m * (1 - (s * k) / 10),
+            // in exactly this order of operations; used when no probe changes the reach
+            const bool plain = k30 >= 0 && mult == 1.0 && !absolute && !(k_tick > 0) && !k_best;
+            const double sk = (sc * static_cast<double>(lvl)) / 10.0;
+            const double edge = sd == hob::ask ? m * (1.0 + sk) : m * (1.0 - sk);
             for (const auto& L : F.l[sd]) {
-                const bool in = k_nlv > 0 ? nl < k_nlv : sd == hob::ask ? L.px + eps < ref + reach : L.px - eps > ref - reach;
+                const bool in = k_nlv > 0 ? nl < k_nlv
+                                : plain ? (sd == hob::ask ? L.px + eps < edge : L.px - eps > edge)
+                                        : sd == hob::ask ? L.px + eps < ref + reach : L.px - eps > ref - reach;
                 if (!in) break;
                 ++nl;
                 double lv = 0;

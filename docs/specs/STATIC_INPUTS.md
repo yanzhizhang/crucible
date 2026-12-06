@@ -25,10 +25,10 @@ daily cube), and whether prices in them are adjusted for corporate actions acros
 |---|---|---|---|---|
 | ZZDS (samplerS) | h, l, c | ZZQF int-jumpval terms (h: threshold = 0.01 / h) | the daily sampler holds high / low / last over every fill up to 14:57 exchange time; samplerS is NOT a mean, median or exponential smoothing of those over 1..9 days | daily value exact; the samplerS step open |
 | ZZDS | o | none found yet | by position an open price | unknown |
-| ZZDS | ms | ZZLF (rung of the ladder) | -- | unknown |
+| ZZDS | ms | none found (ZZLF reads vr, not ms) | -- | unknown |
 | ZZDS | msr | ZZEL a | -- | unknown |
 | ZZDS | mb | ZZAL h (divisor of the size difference) | -- | unknown |
-| ZZDS (the 30-minute sampler.nc of D-1, first row -- not samplerS) | vr | ZZSO: band half-width N x sqrt(vr / 240) / 10 | a per-stock variance-like daily value (the square root of a 240th of it is the scale) | unknown |
+| ZZDS (the 30-minute sampler.nc of D-1, first row -- not samplerS) | vr | ZZSO (band half-width N s / 10) and ZZLF (ladder rungs mid x (1 +- s k / 10)), s = sqrt(vr / 240) | a per-stock variance-like daily value (the square root of a 240th of it is the scale) | unknown |
 | ZZXC | q, n | ZZXC b, d (divisors) | the bar's continuous-session trade volume / amount | close (.97 of cells exact) |
 | ZZTS | q | ZZTS (the buy-notional baseline) | the bar's buy-initiated amount by the BS flag | close (.965 exact) |
 | ZZQO | q | ZZQO d (divisor) | new-order volume from 09:30 (SZSE net of the order's own aggressive fills, SSE as published) | SZ close; SH open (biased) |
