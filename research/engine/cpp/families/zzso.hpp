@@ -105,9 +105,11 @@ struct zzso : family {
         if (side > 0) {
             if (!k_nob && n >= 0 && !(price >= lo)) return;
             e.update(t, x);
+            ptrace_()("zzso", "buy", tp.sid, t, x);
         } else {
             if (!k_nob && n >= 0 && !(price <= up)) return;
             e.update(t, -x);
+            ptrace_()("zzso", "sell", tp.sid, t, -x);
         }
     }
     static std::vector<std::string> out_names() {

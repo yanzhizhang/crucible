@@ -7,6 +7,8 @@
 // static would freeze the first instance's value for all of them) and (2) it has a variant_name<F> specialisation below.
 #pragma once
 
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <stdexcept>
@@ -26,6 +28,41 @@ inline const char* knob(const char* k) {
     if (g_knob_over)
         if (auto it = g_knob_over->find(k); it != g_knob_over->end()) return it->second.c_str();
     return std::getenv(k);
+}
+
+// Push trace for the diff against PM's runtime probes (research/pm_daily/pmtrace.c): CRUCIBLE_TRACE_OUT=<file> and
+// CRUCIBLE_TRACE_SIDS=<sid,sid,...> write one line per Ema push of the traced families: "<family> <tag> <sid> <t> <x>",
+// t = the clock handed to the Ema, x = the pushed value, both with 17 significant digits. Off (no cost beyond one branch)
+// when the env is unset.
+struct push_trace {
+    std::FILE* f = nullptr;
+    std::vector<std::int32_t> sids;
+    push_trace() {
+        const char* o = std::getenv("CRUCIBLE_TRACE_OUT");
+        const char* s = std::getenv("CRUCIBLE_TRACE_SIDS");
+        if (!o || !s) return;
+        for (const auto& x : split_on_c(s, ',')) sids.push_back(static_cast<std::int32_t>(std::atol(x.c_str())));
+        f = std::fopen(o, "w");
+    }
+    static std::vector<std::string> split_on_c(const std::string& s, char c) {
+        std::vector<std::string> o;
+        std::size_t a = 0;
+        for (std::size_t b; (b = s.find(c, a)) != std::string::npos; a = b + 1) o.push_back(s.substr(a, b - a));
+        o.push_back(s.substr(a));
+        return o;
+    }
+    void operator()(const char* fam, const char* tag, std::int32_t sid, double t, double x) const {
+        if (!f) return;
+        for (std::int32_t k : sids)
+            if (k == sid) {
+                std::fprintf(f, "%s %s %d %.17g %.17g\n", fam, tag, sid, t, x);
+                return;
+            }
+    }
+};
+inline const push_trace& ptrace_() {
+    static const push_trace p;
+    return p;
 }
 
 struct variant_spec {

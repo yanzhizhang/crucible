@@ -48,6 +48,7 @@ struct zzoe : family {
         });
         if (!(n < 0 || n >= c)) return;
         e.update(t, side > 0 ? 1.0 : -1.0);
+        ptrace_()("zzoe", side > 0 ? "buy" : "sell", tp.sid, t, side > 0 ? 1.0 : -1.0);
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;

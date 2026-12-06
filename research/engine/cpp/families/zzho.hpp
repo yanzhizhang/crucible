@@ -66,6 +66,7 @@ struct zzho : family {
         for (auto& t : terms) {
             pm_ema& e = sb ? (cancel ? t.bc : t.bo) : (cancel ? t.sc : t.so);
             e.update(clk, x);
+            ptrace_()(t.name.c_str(), sb ? (cancel ? "bc" : "bo") : (cancel ? "sc" : "so"), tp.sid, clk, x);
         }
     }
     void on_order(const tape& tp, double t, double, double price, double, double side) {

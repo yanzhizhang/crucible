@@ -109,9 +109,11 @@ struct zzwf : family {
             if (!sell && x.cum >= thb * k_tm) {
                 x.flag = 0;
                 e.update(t, 1.0);
+                ptrace_()("zzwf", "buy", tp.sid, t, 1.0);
             } else if (sell && x.cum >= ths * k_tm) {
                 x.flag = 0;
                 e.update(t, -1.0);
+                ptrace_()("zzwf", "sell", tp.sid, t, -1.0);
             }
         }
         if (k_both) {  // the other order of the trade, with its own side
