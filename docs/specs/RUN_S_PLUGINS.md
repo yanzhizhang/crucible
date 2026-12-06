@@ -39,12 +39,12 @@ which PM functions differ between builds.
   keeps its default, and all four readers take the non-prod path although the file says prod. With `trader.prod` (the
   latest file) the switch is applied. No error or log line distinguishes the two.
 
-## 4. Open
+## 4. Work list
 
-1. What each of the four readers does on the prod and the non-prod path (the decode proper): which checks, which
-   config reads and which order path differ.
-2. Whether the default is false, by tracing the getter.
-3. Other mode switches: literals such as sim / live / test / debug / mock / replay and where they are compared.
-4. Every config key the plugin reads, with the section it is read from and whether a default applies -- the same
+1. What each of the four readers does on the prod and the non-prod path: which checks, which config reads and which
+   order path differ.
+2. Every config key the plugin reads, with the section it is read from and whether a default applies -- the same
    audit as `prod`, since a key at the wrong level fails silently.
-5. The inventory and the build-to-build diff of section 1.
+3. The inventory and the build-to-build diff of section 1.
+
+Not pursued: tracing the getter's default, and a search for other mode literals.
