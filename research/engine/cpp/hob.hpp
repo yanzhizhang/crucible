@@ -50,7 +50,7 @@ struct hob {
     double cx_qty[2] = {0, 0}, cx_cnt[2] = {0, 0}, cx_age[2] = {0, 0};
     // misc::hob::AOS inputs (0x89119 / 0x8948e push into the record's S+0x48 / S+0x90; AOS 0x7e210 adds int(order +8)):
     // [1] = orders that come to rest (the remainder after the cross), [2] = resting orders consumed by an arriving order's
-    // cross, [0] = both. Only while aos_on (local tod in the AOS session window). ZZUC reads and clears these at each new bin.
+    // cross (their remaining size after it), [0] = both. Only while aos_on (local tod in the AOS session window). ZZUC reads and clears these at each new bin.
     mutable double aos_s[3] = {0, 0, 0}, aos_n[3] = {0, 0, 0};  // cleared by the reader (ZZUC slot 5)
     bool aos_on = false;
     void aos(int k, double q) {
@@ -160,7 +160,10 @@ struct hob {
                 auto rit = orders.find(rno);
                 order& r = rit->second;
                 const double m = std::min(o.rem, r.rem);
-                aos(2, r.rem);  // a resting order consumed by the cross: its size before the match
+                // a resting order consumed by the cross, at what is LEFT of it after the match (0 when eaten whole): AOS reads the
+                // order node's size field after the book has processed the record, and the engine's means were ~2x PM's with the
+                // size before the match
+                aos(2, r.rem - m);
                 h2[rno] += m;
                 h2[no] += m;
                 r.rem -= m;
