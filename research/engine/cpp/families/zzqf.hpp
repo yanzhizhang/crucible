@@ -52,7 +52,8 @@ struct denoi_sgraph {
     // the clamped clock, the local-linear fit's abscissa on r (the first afternoon point is a high-leverage point against the
     // morning cluster). wgap: window on the clamped clock, weights on r, abscissa clamped.
     std::deque<double> rwin;
-    int two = 0;
+    int two = 0, minlin = 3;
+    double minspan = 0;
     void add(double t, double lv, double r = qnan) {
         if (std::isnan(r)) r = t;
         tlast = t;
@@ -70,7 +71,10 @@ struct denoi_sgraph {
         }
         const double te = two == 1 ? r : t;
         double d = s0 * s2 - s1 * s1;
-        if (deg == 1 && win.size() > 2 && !(std::fabs(d) < 1e-10))
+        // probes: CRUCIBLE_ZZQF_MINLIN = N (the local-linear fit needs at least N points, else the kernel mean; default 3);
+        // CRUCIBLE_ZZQF_MINSPAN = F (it needs the window's points to span at least F * h seconds)
+        const bool lin_ok = static_cast<int>(win.size()) >= minlin && (minspan <= 0 || win.back().first - win.front().first >= minspan * h);
+        if (deg == 1 && lin_ok && !(std::fabs(d) < 1e-10))
             yhat = ((s2 - s1 * te) * t0 + (s0 * te - s1) * t1) / d;
         else
             yhat = s0 != 0 ? t0 / s0 : qnan;
@@ -190,6 +194,8 @@ struct zzqf : family {
             d.cap = cs ? std::atoi(cs) : 0;
             d.node_win = nw && std::string(nw) == "1";
             d.h *= hm;
+            if (const char* e = std::getenv("CRUCIBLE_ZZQF_MINLIN")) d.minlin = std::atoi(e);
+            if (const char* e = std::getenv("CRUCIBLE_ZZQF_MINSPAN")) d.minspan = std::atof(e);
             g.push_back(d);
         }
     }
