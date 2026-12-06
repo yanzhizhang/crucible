@@ -41,6 +41,21 @@ inline std::vector<std::string> split_on(const std::string& s, char c) {
     return o;
 }
 
+// K=V pairs split at a comma that starts a new NAME= (as grade_par.sh), so a value may hold commas: CRUCIBLE_ZZSO=ge,mid
+inline std::vector<std::string> split_pairs(const std::string& s) {
+    std::vector<std::string> o;
+    std::size_t a = 0;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] != ',') continue;
+        std::size_t j = i + 1;
+        if (j >= s.size() || !(s[j] >= 'A' && s[j] <= 'Z')) continue;
+        while (j < s.size() && ((s[j] >= 'A' && s[j] <= 'Z') || (s[j] >= '0' && s[j] <= '9') || s[j] == '_')) ++j;
+        if (j < s.size() && s[j] == '=') o.push_back(s.substr(a, i - a)), a = i + 1;
+    }
+    o.push_back(s.substr(a));
+    return o;
+}
+
 // CRUCIBLE_VARIANTS, parsed once; a malformed entry is an error, not a skipped variant
 inline const std::vector<variant_spec>& variant_specs() {
     static const std::vector<variant_spec> v = [] {
@@ -53,7 +68,7 @@ inline const std::vector<variant_spec>& variant_specs() {
             if (at == std::string::npos || co == std::string::npos || co < at)
                 throw std::runtime_error("CRUCIBLE_VARIANTS: entry '" + ent + "' is not fam@tag:K=V[,K=V]");
             variant_spec s{ent.substr(0, at), ent.substr(at + 1, co - at - 1), {}};
-            for (const auto& kv : split_on(ent.substr(co + 1), ',')) {
+            for (const auto& kv : split_pairs(ent.substr(co + 1))) {
                 const auto eq = kv.find('=');
                 if (eq == std::string::npos) throw std::runtime_error("CRUCIBLE_VARIANTS: '" + kv + "' is not K=V");
                 s.kv[kv.substr(0, eq)] = kv.substr(eq + 1);
