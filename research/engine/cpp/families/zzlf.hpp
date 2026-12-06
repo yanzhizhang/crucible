@@ -9,6 +9,7 @@
 // before the bound existed, 1204: 'mb' absolute (a size: the whole book) .86, 'ms' .03.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -35,10 +36,21 @@ struct zzlf : family {
     std::string sfield = "vr";
     double mult = 1.0;
     bool absolute = false;
+    int k_nlv = 0;                                      // CRUCIBLE_ZZLF_NLV: the first N levels per side, no price reach
+    double k_tick = 0;                                  // CRUCIBLE_ZZLF_TICK: reach = lvlId * K * 0.01 yuan
+    bool k_noq = false, k_gt = false, k_swapq = false;  // CRUCIBLE_ZZLF = noq (no size bound) gt (size > bound) swapq (sides' bounds exchanged)
+    bool k_cnt = false;                                 // cnt (count orders, not size)
     zzlf() {
         if (const char* e = knob("CRUCIBLE_ZZLF_S")) sfield = e;
         if (const char* e = knob("CRUCIBLE_ZZLF_MULT")) mult = std::atof(e);
         if (const char* e = knob("CRUCIBLE_ZZLF_ABS")) absolute = *e == '1';
+        if (const char* e = knob("CRUCIBLE_ZZLF_NLV")) k_nlv = std::atoi(e);
+        if (const char* e = knob("CRUCIBLE_ZZLF_TICK")) k_tick = std::atof(e);
+        if (const char* e = knob("CRUCIBLE_ZZLF")) {
+            const std::string kn(e);
+            auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
+            k_noq = has("noq"), k_gt = has("gt"), k_swapq = has("swapq"), k_cnt = has("cnt");
+        }
         const double l = rc("zzlf.lvlId");
         lt = rc("zzlf.lt");
         tds = find_table("ZZDS");
@@ -73,22 +85,26 @@ struct zzlf : family {
         const book_flat& F = tp.flat.valid ? tp.flat : own;
         // CRUCIBLE_ZZLF_MULT scales the reach (probe): 'ms' is ~half a spread, so lvlId * ms / 10 holds no level at all, while
         // 'mb' is a size and makes the reach the whole book (the .86 is the whole-book form)
-        const double reach = (absolute ? 1.0 : m) * static_cast<double>(lvl) * sc / 10.0 * mult, eps = 1e-5;
+        const double reach = k_tick > 0 ? lvl * k_tick * 0.01 : (absolute ? 1.0 : m) * static_cast<double>(lvl) * sc / 10.0 * mult, eps = 1e-5;
         double qlow[2] = {0, 0};  // [bid], [ask]: the size bound (0 = none)
         if (tac && fa >= 0 && fb >= 0) {
             if (!grid.built) grid.build(tac, tp.sid, fb, fa);
             qlow[hob::bid] = grid.q(tp.ev_lsod, true);
             qlow[hob::ask] = grid.q(tp.ev_lsod, false);
+            if (k_swapq) std::swap(qlow[0], qlow[1]);
+            if (k_noq) qlow[0] = qlow[1] = 0;
         }
         double s[2] = {0, 0};
         for (int sd = 0; sd < 2; ++sd) {
             const auto& O = F.o[sd];
+            int nl = 0;
             for (const auto& L : F.l[sd]) {
-                const bool in = sd == hob::ask ? L.px + eps < m + reach : L.px - eps > m - reach;
+                const bool in = k_nlv > 0 ? nl < k_nlv : sd == hob::ask ? L.px + eps < m + reach : L.px - eps > m - reach;
                 if (!in) break;
+                ++nl;
                 double lv = 0;
                 for (std::uint32_t i = L.b; i < L.e; ++i)
-                    if (O[i].t >= t - lt && O[i].rem >= qlow[sd]) lv += O[i].rem;
+                    if (O[i].t >= t - lt && (k_gt ? O[i].rem > qlow[sd] : O[i].rem >= qlow[sd])) lv += k_cnt ? 1.0 : O[i].rem;
                 s[sd] += lv;
             }
         }

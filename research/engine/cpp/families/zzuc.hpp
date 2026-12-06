@@ -1,6 +1,6 @@
 // ZZUC (docs/specs/ZZUC.md, complete) and ZZHX.d (docs/specs/ZZHX.md, complete for d). Both run on a binned sampler
 // (0x133d50, k = floor(t / blen)) and act once per new bin.
-// ZZUC: at a new bin, M = mean order size (shares) accumulated in the AOS view since the last bin (both / rested / matched);
+// ZZUC: at a new bin, M = mean size (shares) of the orders that came to rest today so far (both sides / asks / bids);
 //       F = ZZUG samplerS ab / a / b at the record time, D = whole-day means of yesterday's cd / c / d; R1_i.push(M_i - F_i), R2_i.push(clip((M_i -
 //       F_i) / D_i, -10, 10)) unless D_i is 0 / NaN. Out a..c = cbrt(R1 mean), d..f = R2 mean. cfg zzuc.hl, zzuc.blen.
 // ZZHX: at a new bin k >= 2 (mid bins) with 0 < mid < 1e20, d = P[k-1] - P[k-2] (last price, last two completed bins); U / D Emas (hl) of max(d, 0) / max(-d, 0); RSI = 100 - 100 /
@@ -30,29 +30,12 @@ struct zzuc : family {
     int fF[3] = {-1, -1, -1}, fD[3] = {-1, -1, -1};
     pm_ema hu, hd, hr;
     std::int32_t dsid = -1;
-    // M = the AOS view's means (hob::aos_s / aos_n): [1] orders that came to rest, [2] resting orders taken by a match, [0] both,
-    // accumulated since the last bin (ZZUC.md "O = misc::hob::AOS").
+    // M = the AOS view's means (hob::aos_s / aos_n) over the day so far, never cleared: the sizes of the orders that came to
+    // rest, [0] both sides, [1] asks, [2] bids (ZZUC.md "O = misc::hob::AOS").
     double dday[3] = {std::nan(""), std::nan(""), std::nan("")};
-    int km = 0, kv = -1;  // kv: CRUCIBLE_ZZUC_AOS view of the book's AOS counters (-1 = the coded one)
-    const double* as_(const tape& tp) const { return kv < 0 ? tp.book.aos_s : tp.book.ax_s[kv]; }
-    const double* an_(const tape& tp) const { return kv < 0 ? tp.book.aos_n : tp.book.ax_n[kv]; }
-    double a0s[3] = {0, 0, 0}, a0n[3] = {0, 0, 0};
-    bool kskip = false, kcum = false;
     zzuc() {
         const double h = rc("zzuc.hl"), b = rc("zzuc.blen");
         uc = !std::isnan(h) && !std::isnan(b) && b > 0;
-        if (const char* m = knob("CRUCIBLE_ZZUC_M")) {
-            const std::string v(m);
-            km = v == "lots" ? 1 : v == "book" ? 2 : v == "booklots" ? 3 : v == "swap" ? 4 : 0;
-        }
-        if (const char* m = knob("CRUCIBLE_ZZUC_EMPTY")) kskip = std::string(m) == "skip";
-        // the AOS sums are never cleared: with a per-bin clear zzuc.d was exact on .3 % of rows, without it on 62 % (1204)
-        kcum = true;
-        if (const char* m = knob("CRUCIBLE_ZZUC_CUM")) kcum = std::string(m) != "0";
-        if (const char* m = knob("CRUCIBLE_ZZUC_AOS")) {
-            const std::string v(m);
-            kv = v == "pre" ? 0 : v == "qty" ? 1 : v == "nz" ? 2 : v == "side" ? 3 : -1;
-        }
         if (uc) {
             buc.init(b);
             for (int i = 0; i < 3; ++i) r1[i].half = r2[i].half = h;
@@ -74,19 +57,6 @@ struct zzuc : family {
             hu.half = hd.half = xh;
             hr.half = xf;
         }
-    }
-    static double wmean(const tape& tp, int which) {  // 0 = both sides, 1 = asks, 2 = bids: mean order size in lots
-        int_hist h;
-        auto walk = [&](hob::side_t sd) {
-            tp.book.levels(sd, -1, [&](double, double, int, const hob::level& l) {
-                std::map<std::int32_t, std::int32_t> lv;
-                tp.book.queue(l, [&](const hob::order& od) { ++lv[static_cast<std::int32_t>(od.rem / 100.0)]; });
-                for (const auto& [x, w] : lv) h.add(x, w);
-            });
-        };
-        if (which != 2) walk(hob::ask);
-        if (which != 1) walk(hob::bid);
-        return h.mean();
     }
     // ZZHX loadCp: the up / down / RSI Emas come from yesterday's .jz (zzhx.uEma / dEma / rEma)
     void seed(const std::vector<double>* row) {
@@ -125,25 +95,12 @@ struct zzuc : family {
                 }
                 for (int i = 0; i < 3; ++i) {
                     const double F = tug ? tug->at(tp.sid, fF[i], now) : std::nan(""), D = dday[i];
-                    const double as = as_(tp)[i] - a0s[i], an = an_(tp)[i] - a0n[i];  // since this instance's last bin
-                    const bool empty = !(an > 0);
-                    double M = empty ? 0.0 : as / an;  // empty AOS histogram: 0
-                    // probes (CRUCIBLE_ZZUC_M): lots = the AOS mean in lots; book / booklots = the resting book's mean order
-                    // size now (both / asks / bids) in shares / lots; swap = [1] and [2] exchanged
-                    if (km == 1) M /= 100.0;
-                    else if (km == 2 || km == 3) M = wmean(tp, i) * (km == 2 ? 100.0 : 1.0);
-                    else if (km == 4 && i > 0) {
-                        const double xs = as_(tp)[3 - i] - a0s[3 - i], xn = an_(tp)[3 - i] - a0n[3 - i];
-                        M = xn > 0 ? xs / xn : 0.0;
-                    }
-                    if (kskip && empty && km != 2 && km != 3) continue;  // CRUCIBLE_ZZUC_EMPTY=skip: no push from an empty bin
+                    const double as = tp.book.aos_s[i], an = tp.book.aos_n[i];
+                    const double M = an > 0 ? as / an : 0.0;  // no order rested yet: 0
                     const double dev = M - F;
                     r1[i].update(t, dev);
                     if (D != 0 && !std::isnan(D)) r2[i].update(t, std::min(10.0, std::max(-10.0, dev / D)));
                 }
-                // slot 5 clears O after the push: the book's counters only grow (share counts, exact in a double), each instance
-                // keeps its own baseline (CRUCIBLE_ZZUC_CUM=1: never moved)
-                if (!kcum) for (int i = 0; i < 3; ++i) a0s[i] = as_(tp)[i], a0n[i] = an_(tp)[i];
             }
         }
         if (hx) {

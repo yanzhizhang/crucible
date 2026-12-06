@@ -48,23 +48,15 @@ struct hob {
     double now_s = 0;  // exchange second of the stock's latest event (the "now" of a slot-7 walk)
     // ZZAA slot 4 (docs/specs/ZZAA.md): per side (0 = buy, 1 = sell) all-day cancelled qty, count and resting-time sum
     double cx_qty[2] = {0, 0}, cx_cnt[2] = {0, 0}, cx_age[2] = {0, 0};
-    // misc::hob::AOS inputs (0x89119 / 0x8948e push into the record's S+0x48 / S+0x90; AOS 0x7e210 adds int(order +8)):
-    // [1] = orders that come to rest (the remainder after the cross), [2] = resting orders consumed by an arriving order's
-    // cross (their remaining size after it), [0] = both. Only while aos_on (local tod in the AOS session window). ZZUC reads and clears these at each new bin.
-    mutable double aos_s[3] = {0, 0, 0}, aos_n[3] = {0, 0, 0};  // cleared by the reader (ZZUC slot 5)
+    // misc::hob::AOS: the sizes (truncated to int) of the orders that come to rest, the remainder after the order-time cross:
+    // [1] = sells (asks), [2] = buys (bids), [0] = both; sums and counts only grow. Only while aos_on (local tod in the AOS
+    // session window). Matches push nothing. 1204: zzuc.c / d / f pearson 1.0000, exact .993 (ZZUG's ab / a / b = both / ask / bid).
+    double aos_s[3] = {0, 0, 0}, aos_n[3] = {0, 0, 0};
     bool aos_on = false;
     void aos(int k, double q) {
         if (!aos_on) return;
         const double x = static_cast<double>(static_cast<std::int32_t>(q));
         aos_s[k] += x; aos_n[k] += 1.0; aos_s[0] += x; aos_n[0] += 1.0;
-    }
-    // probe views of AOS for ZZUC (CRUCIBLE_ZZUC_AOS): 0 pre = [2] at the size before the match, 1 qty = [2] the matched qty,
-    // 2 nz = [2] only when something is left, 3 side = [1] rested buys / [2] rested sells and nothing from matches
-    mutable double ax_s[4][3] = {}, ax_n[4][3] = {};
-    void aosx(int v, int k, double q) {
-        if (!aos_on) return;
-        const double x = static_cast<double>(static_cast<std::int32_t>(q));
-        ax_s[v][k] += x; ax_n[v][k] += 1.0; ax_s[v][0] += x; ax_n[v][0] += 1.0;
     }
     struct cx_info {
         bool buy = false;
@@ -168,13 +160,6 @@ struct hob {
                 auto rit = orders.find(rno);
                 order& r = rit->second;
                 const double m = std::min(o.rem, r.rem);
-                // a resting order consumed by the cross, at what is LEFT of it after the match (0 when eaten whole): AOS reads the
-                // order node's size field after the book has processed the record, and the engine's means were ~2x PM's with the
-                // size before the match
-                aos(2, r.rem - m);
-                aosx(0, 2, r.rem);
-                aosx(1, 2, m);
-                if (r.rem - m > 1e-9) aosx(2, 2, r.rem - m);
                 h2[rno] += m;
                 h2[no] += m;
                 r.rem -= m;
@@ -187,9 +172,7 @@ struct hob {
         auto& slot = orders.emplace(no, o).first->second;
         if (slot.px > 0) {
             enter(slot);
-            aos(1, slot.rem);
-            for (int v = 0; v < 3; ++v) aosx(v, 1, slot.rem);
-            aosx(3, slot.buy ? 1 : 2, slot.rem);
+            aos(slot.buy ? 2 : 1, slot.rem);
             aff.push_back({slot.buy, slot.rem, yuan(slot.px)});
         }
     }
