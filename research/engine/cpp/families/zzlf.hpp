@@ -3,8 +3,8 @@
 // from the best price while the level lies inside rung lvlId (ask: price < mid + lvlId * s / 10; bid: mirrored); per level sum
 // the sizes of the orders with arrival >= t - lt; out = (S_bid - S_ask) / (S_bid + S_ask), 0 on a zero sum or s <= 0.
 // NOT BUILT: the per-bin order-size bound (cfg low, a quantile code; high is unset) -- its table is not among the hstats
-// cubes, so every order passes. The scale field is ZZDS 'mb' by grade (1204 pearson: mb .86, ms .03, msr .00);
-// CRUCIBLE_ZZLF_S picks another.
+// cubes, so every order passes. The default scale 'mb' is a SIZE, so the reach spans the whole book: the .86 it grades on
+// 1204 is the form without rungs. 'ms' (~half a spread) is the price-like field; CRUCIBLE_ZZLF_S / _MULT probe it.
 #pragma once
 
 #include <cmath>
@@ -54,7 +54,10 @@ struct zzlf : family {
         thread_local book_flat own;
         if (!tp.flat.valid) own.build(tp.book);
         const book_flat& F = tp.flat.valid ? tp.flat : own;
-        const double reach = static_cast<double>(lvl) * sc / 10.0, eps = 1e-5;
+        // CRUCIBLE_ZZLF_MULT scales the reach (probe): 'ms' is ~half a spread, so lvlId * ms / 10 holds no level at all, while
+        // 'mb' is a size and makes the reach the whole book (the .86 is the whole-book form)
+        static const double mult = [] { const char* e = std::getenv("CRUCIBLE_ZZLF_MULT"); return e ? std::atof(e) : 1.0; }();
+        const double reach = static_cast<double>(lvl) * sc / 10.0 * mult, eps = 1e-5;
         double s[2] = {0, 0};
         for (int sd = 0; sd < 2; ++sd) {
             const auto& O = F.o[sd];
