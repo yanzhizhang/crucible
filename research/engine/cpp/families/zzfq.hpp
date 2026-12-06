@@ -74,7 +74,7 @@ struct zzfq : family {
         if (mode == 3) return void(std::isfinite(rec_px) ? touch(rec_px) : nullptr);                 // probe: the record's own price (0 on an SZ cancel)
         if (tp.book.cx_hit) touch(tp.book.last_cx.px);
     }
-    void on_snap(const tape&, double t, double, double lsod, double) {
+    void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!on || !outs::in_window(lsod) || !(t > 0)) return;
         bin.push(t, 0.0);
         if (bin.last <= kl) return;
@@ -82,6 +82,13 @@ struct zzfq : family {
         // slot 5: the Emas are pushed only when the new bin index is > 0; in the day's first bin the touched buckets are just
         // cleared (PM's first scored row is exactly -F / s: its bucket sums are still 0 there)
         const bool push = kl > 0;
+        {
+            // trace: t local bin push touched buckets sum_buy sum_sell (the raws this bin change pushes)
+            double nh = 0, sb = 0, ss = 0;
+            for (const auto& [x, e] : bk)
+                if (e.hit) nh += 1, sb += e.buy, ss += e.sell;
+            ptrace_().row("zzfq", "bin", tp.sid, {t, lsod, tp.book.now_s, static_cast<double>(kl), push ? 1.0 : 0.0, nh, static_cast<double>(bk.size()), sb, ss});
+        }
         for (auto& [x, e] : bk) {
             if (!e.hit) continue;
             if (push) {
@@ -129,6 +136,10 @@ struct zzfq : family {
         static const int seek = [] { const char* e = std::getenv("CRUCIBLE_ZZFQ_SEEK"); const std::string v(e ? e : ""); return v == "exch" ? 1 : v == "exchfloor" ? 2 : 0; }();
         const double st = seek == 1 ? tp.book.now_s : seek == 2 ? std::floor(tp.book.now_s) : tp.ev_lsod;
         const long r = static_cast<long>(tg->row_at(st));
+        // trace: local exch row F(row-1) F(row) F(row+1) V0 s0 buckets
+        ptrace_().row("zzfq", "out", tp.sid, {tp.ev_lsod, tp.book.now_s, static_cast<double>(r), r > 0 ? tg->at_row(tp.sid, f[0], r - 1) : std::nan(""),
+                                              tg->at_row(tp.sid, f[0], r), r + 1 < static_cast<long>(tg->lab.size()) ? tg->at_row(tp.sid, f[0], r + 1) : std::nan(""),
+                                              V[0], s0, static_cast<double>(bk.size())});
         for (int i = 0; i < 6; ++i) {
             const double F = tg->at_row(tp.sid, f[i], r), v = (V[i] - F) / (i < 3 ? s0 : s1);
             *o++ = std::isnan(v) ? v : std::min(10.0, std::max(-10.0, v));
