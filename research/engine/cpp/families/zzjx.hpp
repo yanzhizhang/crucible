@@ -100,7 +100,7 @@ struct zzjx : family {
     bool sf_on = false;
     // With x = log of every pushed mid a bin is frozen against its own first value: every history entry is 0 and so is every
     // output (1204: ours all 0; PM's .a is a log ratio within +-.1, 0 on the first row, drifting with the day, the three
-    // terms' .a alike at .999). x is set once per day.
+    // terms' .a alike at .999). x is set once per day: the history is each bin's log return on the pre close.
     int x_src = 0;
     zzjx() {
         for (const auto& nm : outs::terms("zzjx", "blen")) {
@@ -113,7 +113,7 @@ struct zzjx : family {
             z.bins.assign(nbins, qnan);
             ts.push_back(z);
         }
-        if (const char* m = std::getenv("CRUCIBLE_ZZJX")) x_src = std::string(m) == "bid" ? 1 : std::string(m) == "ask" ? 2 : std::string(m) == "live" ? 3 : 0;
+        if (const char* m = std::getenv("CRUCIBLE_ZZJX")) x_src = std::string(m) == "bid" ? 1 : std::string(m) == "ask" ? 2 : std::string(m) == "live" ? 3 : std::string(m) == "mid" ? 4 : 0;
         const double hl = rc("zzsf.hl");
         sf_on = !std::isnan(hl);
         sf_c.half = sf_d.half = hl;
@@ -127,9 +127,9 @@ struct zzjx : family {
             if (zzjx_term::ok(pm)) {
                 z.p = pm;
             }
-            // x = log(rec+0x58), one side's best, stored once while x is still 0 (0xfb058..0xfb281, read); which side is open:
-            // CRUCIBLE_ZZJX = bid | ask | mid (default mid) | live (the mid at every push: all outputs 0)
-            const double xv = x_src == 1 ? tp.bid : x_src == 2 ? tp.ask : pm;
+            // x = log(rec+0x58) = log(pre close), stored once while x is still 0 (0xfb058..0xfb281, read).
+            // CRUCIBLE_ZZJX probes: bid | ask | mid (the first snapshot's) | live (the mid at every push: all outputs 0)
+            const double xv = x_src == 1 ? tp.bid : x_src == 2 ? tp.ask : x_src == 0 ? tp.pc : pm;
             if (zzjx_term::ok(xv) && (x_src == 3 || z.lx == 0)) {
                 z.lx = std::log(xv);
             }
