@@ -31,9 +31,14 @@ struct zzjx_term {
         if (k < 0 || k >= static_cast<long>(bins.size())) return;
         if (k > last && last >= 0)
             for (long j = last + 1; j < k; ++j) bins[static_cast<std::size_t>(j)] = bins[static_cast<std::size_t>(last)];  // forward fill
-        bins[static_cast<std::size_t>(k)] = v;
+        // probe CRUCIBLE_ZZJX_BINV: first = a bin keeps its FIRST value; hfirst = the bin's price is its last value but the
+        // frozen history entry is taken from its first; (default) the last value pushed in the bin
+        if (k > last) firsts[static_cast<std::size_t>(k)] = v;
+        if (!(binv == 1 && k == last)) bins[static_cast<std::size_t>(k)] = v;
         if (k > last) last = k;
     }
+    int binv = 0;
+    std::vector<double> firsts;
     bool done = true;  // only completed bins count (1204: all four columns up, level offset 1e-4 -> 2e-5); CRUCIBLE_ZZJX_BINS=all is the probe
     bool done_only() const { return done; }
     void filled_into(std::vector<double>& o) const {  // the valid bins, oldest first, into a reused buffer
@@ -49,6 +54,14 @@ struct zzjx_term {
     void freeze() {  // faba0: every valid bin not yet in the history gets log(bin) - x
         if (lx == 0 || std::isnan(lx)) return;
         const auto v1 = filled();
+        if (binv == 2) {
+            std::size_t n = 0;
+            for (long j = 0; j <= last - (done_only() ? 1 : 0); ++j) {
+                if (!ok(bins[static_cast<std::size_t>(j)])) continue;
+                if (n++ >= hist.size()) hist.push_back(std::log(ok(firsts[static_cast<std::size_t>(j)]) ? firsts[static_cast<std::size_t>(j)] : bins[static_cast<std::size_t>(j)]) - lx);
+            }
+            return;
+        }
         for (std::size_t i = hist.size(); i < v1.size(); ++i) hist.push_back(std::log(v1[i]) - lx);
     }
     void out(double*& o, double t, std::int32_t sid = -1) const {
@@ -120,6 +133,8 @@ struct zzjx : family {
             z.nb = std::isnan(q) || q < 1 ? 1 : static_cast<int>(q);
             const std::size_t nbins = z.w > 0 ? static_cast<std::size_t>(std::ceil(14400.0 / z.w)) : 0;
             z.bins.assign(nbins, qnan);
+            z.firsts.assign(nbins, qnan);
+            if (const char* bv = knob("CRUCIBLE_ZZJX_BINV")) z.binv = std::string(bv) == "first" ? 1 : std::string(bv) == "hfirst" ? 2 : 0;
             ts.push_back(z);
         }
         if (const char* m = knob("CRUCIBLE_ZZJX")) x_src = std::string(m) == "bid" ? 1 : std::string(m) == "ask" ? 2 : std::string(m) == "live" ? 3 : std::string(m) == "mid" ? 4 : 0;
