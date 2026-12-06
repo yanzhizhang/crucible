@@ -38,7 +38,7 @@ struct zzjx_term {
         if (k > last) last = k;
     }
     int binv = 0;
-    long lag = 0, skip0 = 0;
+    long lag = 0, skip0 = 0, gate = 0;
     std::vector<double> firsts;
     bool done = true;  // only completed bins count (1204: all four columns up, level offset 1e-4 -> 2e-5); CRUCIBLE_ZZJX_BINS=all is the probe
     bool done_only() const { return done; }
@@ -71,7 +71,9 @@ struct zzjx_term {
         thread_local std::vector<double> v1, sum, cnt;  // reused per thread: same values, no per-row allocation
         thread_local std::vector<int> cell;
         filled_into(v1);
-        if (!(t > 0) || v1.empty() || lx == 0 || std::isnan(lx)) {
+        // probe CRUCIBLE_ZZJX_GATE = N: no output until N bins are in the list (PM's first non-zero comes one bin after ours
+        // while its level then is nearer the unlagged list's)
+        if (!(t > 0) || v1.empty() || static_cast<long>(v1.size()) < gate || lx == 0 || std::isnan(lx)) {
             *o++ = 0.0;
             *o++ = 0.0;
             return;
@@ -139,6 +141,7 @@ struct zzjx : family {
             z.firsts.assign(nbins, qnan);
             if (const char* e = knob("CRUCIBLE_ZZJX_LAG")) z.lag = std::atol(e);
             if (const char* e = knob("CRUCIBLE_ZZJX_SKIP0")) z.skip0 = std::atol(e);
+            if (const char* e = knob("CRUCIBLE_ZZJX_GATE")) z.gate = std::atol(e);
             if (const char* bv = knob("CRUCIBLE_ZZJX_BINV")) z.binv = std::string(bv) == "first" ? 1 : std::string(bv) == "hfirst" ? 2 : 0;
             ts.push_back(z);
         }
