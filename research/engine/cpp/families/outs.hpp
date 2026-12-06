@@ -302,7 +302,7 @@ struct outs : family {
         if (!(t > 0) || !(t <= t_max)) return;
         if (!tp.order_del)
             for (auto& a : av) a.order(t, tp.ev_lsod, price, vol, side);
-        if (!(price > 0)) return;
+        if (!(price > 0) || tp.order_del) return;  // an SH delete is not a new order: it added its notional to ZZKP's cumulative side sums
         for (auto& k : kp) k.order(t, price, vol, side);
     }
     // the model columns this family emits, in a fixed order (mark_keys / mark_values)
