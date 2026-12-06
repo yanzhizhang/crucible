@@ -925,8 +925,7 @@ int main(int argc, char** argv) {
             std::vector<double> prev_lv;
             double prev_px = qnan;
             double prev_f[9] = {qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan};
-            bool have_q = false;
-            double q_amt = qnan, q_b1 = qnan, q_a1 = qnan;  // the previous snapshot's cumulative amount, bid1 qty, ask1 qty
+            double q_amt = 0, q_b1 = 0, q_a1 = 0;  // the previous snapshot's cumulative amount, bid1 qty, ask1 qty
             bool row_1130 = false;  // a snapshot stamped >= 11:30:00 has been scored
             std::vector<double> all(want_rows ? nk : 0), rbuf;  // one full mark row, then this stock's selected rows
             if (want_rows) {  // size the row buffer once: one record per scored snapshot
@@ -990,11 +989,13 @@ int main(int argc, char** argv) {
                 // closes the morning is scored regardless. PM's runtime, 1204 / 1203, two stocks: this separates the scored
                 // from the unscored snapshots exactly (CRUCIBLE_ROW_ALL=1 scores every snapshot, the old behaviour).
                 if (e.kind == 0) {
-                    auto ne = [](double a, double b) { return !(a == b || (std::isnan(a) && std::isnan(b))); };
-                    const bool moved = !have_q || ne(q_amt, e.f[6]) || ne(q_b1, e.f[7]) || ne(q_a1, e.f[8]);
+                    // the stock's first snapshot is compared with zeros (one that carries no amount and no best sizes is not
+                    // scored: 002074 on 1203); a missing value counts as 0
+                    auto z = [](double a) { return std::isnan(a) ? 0.0 : a; };
+                    const double amt = z(e.f[6]), b1 = z(e.f[7]), a1 = z(e.f[8]);
+                    const bool moved = q_amt != amt || q_b1 != b1 || q_a1 != a1;
                     if (row_ok && !moved && !lunch_row && !row_all) row_ok = false;
-                    have_q = true;
-                    q_amt = e.f[6], q_b1 = e.f[7], q_a1 = e.f[8];
+                    q_amt = amt, q_b1 = b1, q_a1 = a1;
                 }
                 // probe CRUCIBLE_ROW_DEDUP=1: a snapshot whose price, cumulative volume / amount and ten levels all equal the previous
                 // snapshot's is applied but not scored (PM's slot 7 skips 1-2 % of the snapshots; every skipped one has no new
