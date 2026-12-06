@@ -86,6 +86,19 @@ Ema carry (every <name>.sum / .wgt / .t of the seed; PM replays of 1204 on its r
   at 0x133bd2 by a bin-grid init 0x133bc0(this, n) (bins = (int)(14220.0 / n)). The rebase maps yesterday's 14:57 onto
   today's 09:30, so an Ema's clock runs on across days without an overnight gap. The loader's own subtraction site is not read.
 
+## Graded days: the rings PM's capture run read = the rings the events are exported from
+The engine's events of a day must come from the same rings the PM run that made that day's capture read; events from
+another copy of the day do not line up with the capture (1203 from the raw ring copy: 155 columns collapse).
+| day | PM's capture run read | engine events |
+|---|---|---|
+| 20261203 | `/work/pmrun/20261203/lake_rings` (dc_day lake mode; rebuilt by lake_rings.py: 300 sids + the index 399300.SZ / 399905.SZ, no 000300.SH amount records) | ring_export from the same lake_rings |
+| 20261204 | `/work/pmrun/dc/20261204/rings` (dc_day live mode; a copy of 97's datayes shm rings with the descriptors repointed) | ring_export from the same rings |
+How to tell which copy a saved events file came from: re-export each candidate with the same sids / stop and compare the
+byte size first, then the fields (1203: lake_rings gives the saved size; every field equal except the index market in
+f[3] of the kind-4 amount records, which the exporter only writes since bea2f8d).
+An order / trade record's exchange second carries PM's epoch rounding since 133e337 (ring_export `hms_epoch`); events
+exported before that give 1-ulp misses on every family pushed on the exchange clock.
+
 ## Start-of-day tables / constants
 | class | input | source path | engine | on 97 |
 |---|---|---|---|---|
