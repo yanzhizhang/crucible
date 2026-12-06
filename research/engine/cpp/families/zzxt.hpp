@@ -26,6 +26,7 @@ struct zzxt : family {
     const day_table* tug = nullptr;
     int fcd = -1;
     bool k_pre = false;
+    int k0 = 0;
     static std::vector<std::string> names() {
         std::vector<std::string> o;
         for (const char* nm : {"zzxt", "zzxt2", "zzxt3", "zzxt4", "zzxt5", "zzxt6"}) {
@@ -36,6 +37,7 @@ struct zzxt : family {
     }
     zzxt() {
         if (const char* m = knob("CRUCIBLE_ZZXT")) k_pre = std::string(m) == "pre";
+        if (const char* m = knob("CRUCIBLE_ZZXT0")) k0 = std::string(m) == "sd" ? 1 : std::string(m) == "n1" ? 2 : std::string(m) == "half" ? 3 : 0;
         for (const auto& s : names()) {
             term t;
             t.name = s;
@@ -83,7 +85,10 @@ struct zzxt : family {
                 *o++ = (c[0] + c[1]) == 0 ? 0.0 : (c[0] - c[1]) / (c[0] + c[1]);
             } else {
                 const double cd = tug ? tug->at(tp.sid, fcd, 0) : std::nan("");
-                const double v = (mean - m) / cd;
+                // probes, CRUCIBLE_ZZXT0: sd = over the sd Ema instead of cd; n1 = the running mean as sum / (n + 1); half = half
+                // of the difference
+                const double mu = k0 == 2 ? sum / (n + 1.0) : mean;
+                const double v = k0 == 1 ? (mu - m) / s : (k0 == 3 ? 0.5 : 1.0) * (mu - m) / cd;
                 *o++ = (cd > 0 && std::isfinite(v)) ? v : 0.0;
             }
         }

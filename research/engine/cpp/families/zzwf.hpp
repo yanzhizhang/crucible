@@ -31,6 +31,7 @@ struct zzwf : family {
     mutable bool have = false;
     double thb = 0, ths = 0;
     std::unordered_map<std::int64_t, ent> m;
+    double k_tm = 1.0;  // CRUCIBLE_ZZWF_TM: threshold multiplier (probe)
     bool k_sw = false, k_nomin = false, k_noev = false, k_evf = false, k_gt = false, k_dbl = false;
     void sweep(double t) {
         for (auto it = m.begin(); it != m.end();) {
@@ -44,15 +45,18 @@ struct zzwf : family {
         if (!on) return;
         e.half = h;
         const int q = static_cast<int>(l);
-        const std::string c = q == 50 ? "q50" : q == 90 ? "q90" : q == 95 ? "q95" : "q98";
+        std::string c = q == 50 ? "q50" : q == 90 ? "q90" : q == 95 ? "q95" : "q98";
+        if (const char* e = knob("CRUCIBLE_ZZWF_Q")) c = e;  // probe: the threshold table's quantile column
         const double pv = rc("zzwf.pair");  // engine-only switch: absent = ps / as (ZZCR read order, 792a9ab), 1 = pb / ps, 2 = ab / as
-        int pr = std::isnan(pv) ? 0 : static_cast<int>(pv);
+        int pr = std::isnan(pv) ? 2 : static_cast<int>(pv);  // ab / as: the best pair on 1204 (.832; ps / as .790, pb / ps .787); pair0 probes the old one
         // probes, CRUCIBLE_ZZWF = any of: pair1 / pair2 (the threshold columns) pairsw (buy / sell thresholds exchanged) nomin
         // (no min(thrB, thrS) pre-test) noevict (entries never evicted) evfirst (the 5 s sweep before the update) gt (ano > bno
         // picks the sell key) dbl (cum kept as a double)
+        if (const char* e = knob("CRUCIBLE_ZZWF_TM")) k_tm = std::atof(e);
         const char* km = knob("CRUCIBLE_ZZWF");
         const std::string kn(km ? km : "");
         auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
+        if (has("pair0")) pr = 0;
         if (has("pair1")) pr = 1;
         if (has("pair2")) pr = 2;
         k_sw = has("pairsw"), k_nomin = has("nomin"), k_noev = has("noevict"), k_evf = has("evfirst"), k_gt = has("gt"), k_dbl = has("dbl");
@@ -78,11 +82,11 @@ struct zzwf : family {
         ent& x = m[key];
         x.cum = k_dbl ? x.cum + tp.trade_vol : static_cast<double>(static_cast<std::int32_t>(x.cum + tp.trade_vol));
         x.last = t;
-        if ((k_nomin || x.cum >= std::min(thb, ths)) && x.flag < 0) {
-            if (!sell && x.cum >= thb) {
+        if ((k_nomin || x.cum >= std::min(thb, ths) * k_tm) && x.flag < 0) {
+            if (!sell && x.cum >= thb * k_tm) {
                 x.flag = 0;
                 e.update(t, 1.0);
-            } else if (sell && x.cum >= ths) {
+            } else if (sell && x.cum >= ths * k_tm) {
                 x.flag = 0;
                 e.update(t, -1.0);
             }

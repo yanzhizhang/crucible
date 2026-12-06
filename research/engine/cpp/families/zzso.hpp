@@ -74,7 +74,8 @@ struct zzso : family {
         e.half = h;
         n = static_cast<int>(nv);
         const int q = static_cast<int>(l);
-        const std::string col = q == 50 ? "q50" : q == 90 ? "q90" : q == 95 ? "q95" : "q98";
+        std::string col = q == 50 ? "q50" : q == 90 ? "q90" : q == 95 ? "q95" : "q98";
+        if (const char* e = knob("CRUCIBLE_ZZSO_Q")) col = e;  // probe: the size table's quantile column (q5 .. q98)
         fb = tb->field("bs." + col);
         fs = tb->field("as." + col);
         k_vr = sod_index("zzso.vr");
