@@ -46,7 +46,7 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZJX | spec complete | zzjx.hpp | zzjx.a .018, zzjx2.a .024, zzjx3.a .024, zzjx3.b .047; pearson nan |
 | ZZKO | solved | zzko.hpp | exact |
 | ZZKP | spec complete | outs.hpp | zzkp .000; pearson .561 |
-| ZZLF | not built | -- | zzlf .000; pearson nan |
+| ZZLF | partial | zzlf.hpp | built without the order-size bound; not graded yet |
 | ZZLK | solved | zzyj.hpp | all 3 columns exact |
 | ZZMH | solved | zzmh.hpp | exact |
 | ZZMO | solved | zzmo.hpp | exact |
