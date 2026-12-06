@@ -139,6 +139,9 @@ def shape(v: np.ndarray, rng: np.random.Generator) -> list[str]:
     return out
 
 
+RTOL = 0.0  # --rtol
+
+
 def per_stock(df: pl.DataFrame, col: str) -> list[str]:
     """cadence / memory / tod over the (sid, _t, value, events) frame, rows in time order per stock."""
     v = df[col].to_numpy().astype(np.float64)
@@ -148,6 +151,9 @@ def per_stock(df: pl.DataFrame, col: str) -> list[str]:
     dv = np.where(same, np.r_[np.nan, np.diff(v)], np.nan)
     ok = same & np.isfinite(dv)
     ch = ok & (dv != 0)
+    if RTOL > 0:  # a change only above RTOL relative to the larger of the two values
+        vp = np.r_[np.nan, v[:-1]]
+        ch = ok & (np.abs(dv) > RTOL * np.maximum(np.abs(v), np.abs(vp)))
     tr = (df["tb"].to_numpy() + df["ts"].to_numpy()) > 0
     oc = ((df["ob"].to_numpy() + df["oa"].to_numpy() + df["cb"].to_numpy() + df["ca"].to_numpy()) > 0) & ~tr
     no = ~tr & ~oc
@@ -243,7 +249,10 @@ def main() -> None:
     ap.add_argument("--snap-source", default="datayes")
     ap.add_argument("--family", action="store_true", help="also the Spearman between the selected columns of one family")
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--rtol", type=float, default=0.0, help="cadence: count a change only above this relative size")
     a = ap.parse_args()
+    global RTOL
+    RTOL = a.rtol
     names = [c for c in pl.read_parquet_schema(a.pm) if c not in ("sid", "src_epoch") and not c.startswith("_")]
     pats = [p.strip() for p in a.cols.split(",") if p.strip()]
     cols = [n for n in names if any(fnmatch.fnmatchcase(n, p) for p in pats)]
