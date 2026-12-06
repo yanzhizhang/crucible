@@ -28,7 +28,10 @@ struct zzpz : family {
     static constexpr int ring = 10;
     double bpx[ring][10], apx[ring][10], bq[ring][10], aq[ring][10];
     int c = 0;
-    bool k_skip = false, k_zero = false, k_ceil = false, k_fc = false, k_mean = false;  // probe knobs
+    bool k_skip = false, k_zero = false, k_ceil = false, k_fc = false;  // probe knobs
+    // r = the ratio of the halves' MEANS (entry 0's halves are one row each, so only entry 1 tells: 1204 c .856 -> .944, d
+    // .571 -> .948). CRUCIBLE_ZZPZ=sum restores the sums.
+    bool k_mean = true;
     int k_dl = 0, k_l1r = 0, k_l1i = 0;  // CRUCIBLE_ZZPZ_L1R / _L1I: entry 1's lag for the ratio (c) / the indicator (d)
     double k_thr1 = 0;                  // CRUCIBLE_ZZPZ_THR1: entry 1's indicator threshold
     static int count() {
@@ -40,7 +43,7 @@ struct zzpz : family {
         const char* km = knob("CRUCIBLE_ZZPZ");
         const std::string kn(km ? km : "");
         auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
-        k_skip = has("skip"), k_zero = has("zero"), k_ceil = has("ceil"), k_fc = has("fromc"), k_mean = has("mean");
+        k_skip = has("skip"), k_zero = has("zero"), k_ceil = has("ceil"), k_fc = has("fromc"), k_mean = !has("sum");
         k_dl = has("lagm1") ? -1 : has("lagp1") ? 1 : 0;
         if (const char* m = knob("CRUCIBLE_ZZPZ_L1R")) k_l1r = std::atoi(m);
         if (const char* m = knob("CRUCIBLE_ZZPZ_L1I")) k_l1i = std::atoi(m);
@@ -101,7 +104,7 @@ struct zzpz : family {
         double s1 = 0, s2 = 0;
         for (int i = 0; i < m; ++i) s1 += v[static_cast<std::size_t>(i)];
         for (int i = m; i < n; ++i) s2 += v[static_cast<std::size_t>(i)];
-        r = k_mean ? (s2 / (n - m)) / (s1 / m) : s2 / s1;  // CRUCIBLE_ZZPZ=mean (probe): the halves' means, not their sums
+        r = k_mean ? (s2 / (n - m)) / (s1 / m) : s2 / s1;  // the halves' means
         ind = r >= thr ? 1.0 : 0.0;
     }
     static double fin(double x) { return (std::isnan(x) || std::fabs(x) > 1.7976931348623157e308) ? 0.0 : x; }

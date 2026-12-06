@@ -33,9 +33,12 @@ struct zzlf : family {
     mutable std::int32_t ssid = -1;
     mutable double sc = std::nan("");
     // knobs (variants.hpp: read once here through knob(), so each variant instance keeps its own)
-    std::string sfield = "vr";
-    double mult = 1.0;
-    bool absolute = false;
+    // best so far on 1204: ZZDS 'ms' as an absolute price distance x 100 (pearson .968; 'vr' relative .90; a reach in levels
+    // or in ticks is worse). Not settled.
+    std::string sfield = "ms";
+    double mult = 100.0;
+    bool absolute = true;
+    bool k_bmid = false, k_best = false, k_tex = false;  // CRUCIBLE_ZZLF flags: bmid (the book's own mid) best (reach from each side's best) tex (order age on exchange seconds)
     int k_nlv = 0;                                      // CRUCIBLE_ZZLF_NLV: the first N levels per side, no price reach
     double k_tick = 0;                                  // CRUCIBLE_ZZLF_TICK: reach = lvlId * K * 0.01 yuan
     bool k_noq = false, k_gt = false, k_swapq = false;  // CRUCIBLE_ZZLF = noq (no size bound) gt (size > bound) swapq (sides' bounds exchanged)
@@ -50,6 +53,7 @@ struct zzlf : family {
             const std::string kn(e);
             auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
             k_noq = has("noq"), k_gt = has("gt"), k_swapq = has("swapq"), k_cnt = has("cnt");
+            k_bmid = has("bmid"), k_best = has("best"), k_tex = has("tex");
         }
         const double l = rc("zzlf.lvlId");
         lt = rc("zzlf.lt");
@@ -75,7 +79,7 @@ struct zzlf : family {
             sc = zzhi::day_mean(tds, tp.sid, sfield.c_str());
             grid = ac_grid{};
         }
-        const double m = outs::mid_of(tp);
+        const double m = k_bmid ? zzso::book_mid(tp) : outs::mid_of(tp);
         if (!(t > 0) || !(sc > 0) || !std::isfinite(sc) || std::isnan(m) || lvl <= 0) {
             *o++ = 0.0;
             return o;
@@ -98,13 +102,14 @@ struct zzlf : family {
         for (int sd = 0; sd < 2; ++sd) {
             const auto& O = F.o[sd];
             int nl = 0;
+            const double ref = k_best && !F.l[sd].empty() ? F.l[sd].front().px : m;
             for (const auto& L : F.l[sd]) {
-                const bool in = k_nlv > 0 ? nl < k_nlv : sd == hob::ask ? L.px + eps < m + reach : L.px - eps > m - reach;
+                const bool in = k_nlv > 0 ? nl < k_nlv : sd == hob::ask ? L.px + eps < ref + reach : L.px - eps > ref - reach;
                 if (!in) break;
                 ++nl;
                 double lv = 0;
                 for (std::uint32_t i = L.b; i < L.e; ++i)
-                    if (O[i].t >= t - lt && (k_gt ? O[i].rem > qlow[sd] : O[i].rem >= qlow[sd])) lv += k_cnt ? 1.0 : O[i].rem;
+                    if ((k_tex ? O[i].s >= tp.book.now_s - lt : O[i].t >= t - lt) && (k_gt ? O[i].rem > qlow[sd] : O[i].rem >= qlow[sd])) lv += k_cnt ? 1.0 : O[i].rem;
                 s[sd] += lv;
             }
         }
