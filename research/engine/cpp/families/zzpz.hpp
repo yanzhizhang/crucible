@@ -29,7 +29,8 @@ struct zzpz : family {
     double bpx[ring][10], apx[ring][10], bq[ring][10], aq[ring][10];
     int c = 0;
     bool k_skip = false, k_zero = false, k_ceil = false, k_fc = false;  // probe knobs
-    int k_dl = 0;
+    int k_dl = 0, k_l1r = 0, k_l1i = 0;  // CRUCIBLE_ZZPZ_L1R / _L1I: entry 1's lag for the ratio (c) / the indicator (d)
+    double k_thr1 = 0;                  // CRUCIBLE_ZZPZ_THR1: entry 1's indicator threshold
     static int count() {
         int n = 0;
         while (n < 8 && !std::isnan(rc(("zzpz.lag." + std::to_string(n)).c_str())) && !std::isnan(rc(("zzpz.hl." + std::to_string(n)).c_str()))) ++n;
@@ -41,6 +42,9 @@ struct zzpz : family {
         auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
         k_skip = has("skip"), k_zero = has("zero"), k_ceil = has("ceil"), k_fc = has("fromc");
         k_dl = has("lagm1") ? -1 : has("lagp1") ? 1 : 0;
+        if (const char* m = knob("CRUCIBLE_ZZPZ_L1R")) k_l1r = std::atoi(m);
+        if (const char* m = knob("CRUCIBLE_ZZPZ_L1I")) k_l1i = std::atoi(m);
+        if (const char* m = knob("CRUCIBLE_ZZPZ_THR1")) k_thr1 = std::atof(m);
         for (int r = 0; r < ring; ++r)
             for (int j = 0; j < 10; ++j) bpx[r][j] = apx[r][j] = bq[r][j] = aq[r][j] = std::nan("");
         for (int i = 0, n = count(); i < n; ++i) {
@@ -60,11 +64,11 @@ struct zzpz : family {
         }
         c = (c + 1) % ring;
     }
-    void side(int L, const double (*px)[10], const double (*q)[10], double& r, double& ind) const {
+    void side(int L, const double (*px)[10], const double (*q)[10], double& r, double& ind, double thr = 2.0) const {
         std::vector<double> v;
         // probes, CRUCIBLE_ZZPZ = any of: skip (a row without the price is skipped, the walk goes on) zero (it counts as 0)
         // ceil (m = (n + 1) >> 1) lagm1 / lagp1 (L - 1 / L + 1 rows) fromc (row_b counted from c, not from the newest row)
-        L = std::max(1, std::min(ring - 1, L + k_dl));
+        L += k_dl;
         const int prev = k_fc ? c : (c + 9) % ring, rb = (prev - L + 10) % ring;
         if (px[rb][0] > 0) {
             v.push_back(q[rb][0]);
@@ -98,7 +102,7 @@ struct zzpz : family {
         for (int i = 0; i < m; ++i) s1 += v[static_cast<std::size_t>(i)];
         for (int i = m; i < n; ++i) s2 += v[static_cast<std::size_t>(i)];
         r = s2 / s1;
-        ind = r >= 2.0 ? 1.0 : 0.0;
+        ind = r >= thr ? 1.0 : 0.0;
     }
     static double fin(double x) { return (std::isnan(x) || std::fabs(x) > 1.7976931348623157e308) ? 0.0 : x; }
     static std::vector<std::string> out_names() {
@@ -111,10 +115,18 @@ struct zzpz : family {
         return o;
     }
     double* outputs(double* o, double t) const {
-        for (const auto& e : ents) {
+        for (std::size_t i = 0; i < ents.size(); ++i) {
+            const auto& e = ents[i];
             double ra, ia, rbid, ib;
             side(e.lag, apx, aq, ra, ia);
             side(e.lag, bpx, bq, rbid, ib);
+            if (i == 1 && (k_l1r > 0 || k_l1i > 0 || k_thr1 > 0)) {  // probes: entry 1's ratio lag / indicator lag / threshold
+                double x, y;
+                if (k_l1r > 0) side(k_l1r, apx, aq, ra, x), side(k_l1r, bpx, bq, rbid, y);
+                const int li = k_l1i > 0 ? k_l1i : e.lag;
+                const double th = k_thr1 > 0 ? k_thr1 : 2.0;
+                side(li, apx, aq, x, ia, th), side(li, bpx, bq, y, ib, th);
+            }
             e.b1.update(t, ib);  // bank1 <- the BID indicator, bank2 <- the ASK one (LEVELS.md)
             e.b2.update(t, ia);
             *o++ = fin((rbid - ra) / (rbid + ra));

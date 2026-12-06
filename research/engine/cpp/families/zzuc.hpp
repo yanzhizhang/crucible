@@ -33,7 +33,9 @@ struct zzuc : family {
     // M = the AOS view's means (hob::aos_s / aos_n): [1] orders that came to rest, [2] resting orders taken by a match, [0] both,
     // accumulated since the last bin (ZZUC.md "O = misc::hob::AOS").
     double dday[3] = {std::nan(""), std::nan(""), std::nan("")};
-    int km = 0;
+    int km = 0, kv = -1;  // kv: CRUCIBLE_ZZUC_AOS view of the book's AOS counters (-1 = the coded one)
+    const double* as_(const tape& tp) const { return kv < 0 ? tp.book.aos_s : tp.book.ax_s[kv]; }
+    const double* an_(const tape& tp) const { return kv < 0 ? tp.book.aos_n : tp.book.ax_n[kv]; }
     double a0s[3] = {0, 0, 0}, a0n[3] = {0, 0, 0};
     bool kskip = false, kcum = false;
     zzuc() {
@@ -44,7 +46,13 @@ struct zzuc : family {
             km = v == "lots" ? 1 : v == "book" ? 2 : v == "booklots" ? 3 : v == "swap" ? 4 : 0;
         }
         if (const char* m = knob("CRUCIBLE_ZZUC_EMPTY")) kskip = std::string(m) == "skip";
-        if (const char* m = knob("CRUCIBLE_ZZUC_CUM")) kcum = std::string(m) == "1";
+        // the AOS sums are never cleared: with a per-bin clear zzuc.d was exact on .3 % of rows, without it on 62 % (1204)
+        kcum = true;
+        if (const char* m = knob("CRUCIBLE_ZZUC_CUM")) kcum = std::string(m) != "0";
+        if (const char* m = knob("CRUCIBLE_ZZUC_AOS")) {
+            const std::string v(m);
+            kv = v == "pre" ? 0 : v == "qty" ? 1 : v == "nz" ? 2 : v == "side" ? 3 : -1;
+        }
         if (uc) {
             buc.init(b);
             for (int i = 0; i < 3; ++i) r1[i].half = r2[i].half = h;
@@ -117,7 +125,7 @@ struct zzuc : family {
                 }
                 for (int i = 0; i < 3; ++i) {
                     const double F = tug ? tug->at(tp.sid, fF[i], now) : std::nan(""), D = dday[i];
-                    const double as = tp.book.aos_s[i] - a0s[i], an = tp.book.aos_n[i] - a0n[i];  // since this instance's last bin
+                    const double as = as_(tp)[i] - a0s[i], an = an_(tp)[i] - a0n[i];  // since this instance's last bin
                     const bool empty = !(an > 0);
                     double M = empty ? 0.0 : as / an;  // empty AOS histogram: 0
                     // probes (CRUCIBLE_ZZUC_M): lots = the AOS mean in lots; book / booklots = the resting book's mean order
@@ -125,7 +133,7 @@ struct zzuc : family {
                     if (km == 1) M /= 100.0;
                     else if (km == 2 || km == 3) M = wmean(tp, i) * (km == 2 ? 100.0 : 1.0);
                     else if (km == 4 && i > 0) {
-                        const double xs = tp.book.aos_s[3 - i] - a0s[3 - i], xn = tp.book.aos_n[3 - i] - a0n[3 - i];
+                        const double xs = as_(tp)[3 - i] - a0s[3 - i], xn = an_(tp)[3 - i] - a0n[3 - i];
                         M = xn > 0 ? xs / xn : 0.0;
                     }
                     if (kskip && empty && km != 2 && km != 3) continue;  // CRUCIBLE_ZZUC_EMPTY=skip: no push from an empty bin
@@ -135,7 +143,7 @@ struct zzuc : family {
                 }
                 // slot 5 clears O after the push: the book's counters only grow (share counts, exact in a double), each instance
                 // keeps its own baseline (CRUCIBLE_ZZUC_CUM=1: never moved)
-                if (!kcum) for (int i = 0; i < 3; ++i) a0s[i] = tp.book.aos_s[i], a0n[i] = tp.book.aos_n[i];
+                if (!kcum) for (int i = 0; i < 3; ++i) a0s[i] = as_(tp)[i], a0n[i] = an_(tp)[i];
             }
         }
         if (hx) {

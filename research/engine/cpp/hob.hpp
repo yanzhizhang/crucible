@@ -58,6 +58,14 @@ struct hob {
         const double x = static_cast<double>(static_cast<std::int32_t>(q));
         aos_s[k] += x; aos_n[k] += 1.0; aos_s[0] += x; aos_n[0] += 1.0;
     }
+    // probe views of AOS for ZZUC (CRUCIBLE_ZZUC_AOS): 0 pre = [2] at the size before the match, 1 qty = [2] the matched qty,
+    // 2 nz = [2] only when something is left, 3 side = [1] rested buys / [2] rested sells and nothing from matches
+    mutable double ax_s[4][3] = {}, ax_n[4][3] = {};
+    void aosx(int v, int k, double q) {
+        if (!aos_on) return;
+        const double x = static_cast<double>(static_cast<std::int32_t>(q));
+        ax_s[v][k] += x; ax_n[v][k] += 1.0; ax_s[v][0] += x; ax_n[v][0] += 1.0;
+    }
     struct cx_info {
         bool buy = false;
         double px = 0;  // the cancelled order's price (yuan)
@@ -164,6 +172,9 @@ struct hob {
                 // order node's size field after the book has processed the record, and the engine's means were ~2x PM's with the
                 // size before the match
                 aos(2, r.rem - m);
+                aosx(0, 2, r.rem);
+                aosx(1, 2, m);
+                if (r.rem - m > 1e-9) aosx(2, 2, r.rem - m);
                 h2[rno] += m;
                 h2[no] += m;
                 r.rem -= m;
@@ -177,6 +188,8 @@ struct hob {
         if (slot.px > 0) {
             enter(slot);
             aos(1, slot.rem);
+            for (int v = 0; v < 3; ++v) aosx(v, 1, slot.rem);
+            aosx(3, slot.buy ? 1 : 2, slot.rem);
             aff.push_back({slot.buy, slot.rem, yuan(slot.px)});
         }
     }
