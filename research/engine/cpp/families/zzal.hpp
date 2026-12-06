@@ -76,6 +76,8 @@ struct zzal : family {
         const double v1 = q1 != 0 ? pq1 / q1 : 0.0, v2 = q2 != 0 ? pq2 / q2 : 0.0;
         // the plain average, also when one side is empty: at limit-up (no asks) PM's b sits at ours - ln 2 exactly
         // (603893 1204 10:08:54: -.72223 vs -.02908)
+        // PM quirk, kept for the reproduction (docs/specs/PM_QUIRKS.md #1): a one-sided book halves the average price. A
+        // later improved version would use the non-empty side alone.
         const double vm = (v1 + v2) / 2;
         const double ra = an != 0 ? (pq1 - an) / an : 0.0;
         *o++ = fin(std::log(v1 / pref));

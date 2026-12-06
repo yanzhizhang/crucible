@@ -2,7 +2,7 @@
 // Slots 2 / 3 / 4: a new order, a trade or a cancel at price p finds or creates bucket(p) and marks it touched; a trade also
 // adds its qty (side 1 -> buy, side -1 -> sell). Slot 5 (session windows, once per new blen bin): every TOUCHED bucket pushes
 // its Ema A / B (hl) with the bin's raw buy / sell qty (0 when only orders or cancels touched it), the raws reset and the
-// touched set is cleared; an untouched bucket gets no push and keeps its mean. Slot 7: over all buckets (x = bucket price),
+// touched set is cleared; an untouched bucket gets no push and keeps its mean (PM quirk, PM_QUIRKS.md #3). Slot 7: over all buckets (x = bucket price),
 // a / b = Ema means, V = (sum a + b, sum a, sum b, sum (a + b) x, sum a x, sum b x); out_i = clip((V_i - F_i) / s, -10, 10),
 // F = ZZGW qab qa qb nab na nb at t, s = day mean of ZZGW qab (i < 3) / nab (i >= 3). No open gate (PM: -F / s at 09:30:00).
 // Bucket key = the EXACT price (0xded50, no tick). Open: the price a cancel touches (here the cancelled order's book price).

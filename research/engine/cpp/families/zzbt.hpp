@@ -151,6 +151,7 @@ struct zzbt_term {
             if (found || fb == 0) return hit;
             // no level with positive weight on the asked side -> the LOWEST price in the map (1204 zzbt2.h pearson: lo .9913, last
             // .9893, zero / first / p .9846, the highest price .5973). CRUCIBLE_ZZBT_FB = hi | zero | first | last | p are probes.
+            // PM quirk, kept (docs/specs/PM_QUIRKS.md #2): an unrelated far price; an improved version would return no level.
             return fb == 1 ? 0.0 : fb == 2 ? w.px[0] : fb == 3 ? first : fb == 4 ? lastm : p;
         };
         double r, v;
