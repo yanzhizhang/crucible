@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -97,6 +98,10 @@ struct zzjx : family {
     std::vector<zzjx_term> ts;
     pm_ema sf_c, sf_d;  // ZZSF Ema@0x168 (sell), Ema@0x198 (buy)
     bool sf_on = false;
+    // With x = log of every pushed mid a bin is frozen against its own first value: every history entry is 0 and so is every
+    // output (1204: ours all 0; PM's .a is a log ratio within +-.1, 0 on the first row, drifting with the day, the three
+    // terms' .a alike at .999). Candidate under grading: x is set once, from the day's first valid mid.
+    bool live_x = false;
     zzjx() {
         for (const auto& nm : outs::terms("zzjx", "blen")) {
             zzjx_term z;
@@ -108,6 +113,7 @@ struct zzjx : family {
             z.bins.assign(nbins, qnan);
             ts.push_back(z);
         }
+        if (const char* m = std::getenv("CRUCIBLE_ZZJX")) live_x = std::string(m) == "live";
         const double hl = rc("zzsf.hl");
         sf_on = !std::isnan(hl);
         sf_c.half = sf_d.half = hl;
@@ -120,7 +126,7 @@ struct zzjx : family {
             z.push(t, pm);
             if (zzjx_term::ok(pm)) {
                 z.p = pm;
-                z.lx = std::log(pm);
+                if (live_x || z.lx == 0) z.lx = std::log(pm);  // candidate: x is the day's first valid mid (CRUCIBLE_ZZJX=live: every push)
             }
             if (s >= 34200 && s < 53820 && !(s > 41400 && s < 46800)) z.freeze();
         }
