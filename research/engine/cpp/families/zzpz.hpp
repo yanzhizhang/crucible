@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "variants.hpp"
 #include "outs.hpp"
 
 namespace eng {
@@ -27,12 +28,19 @@ struct zzpz : family {
     static constexpr int ring = 10;
     double bpx[ring][10], apx[ring][10], bq[ring][10], aq[ring][10];
     int c = 0;
+    bool k_skip = false, k_zero = false, k_ceil = false, k_fc = false;  // probe knobs
+    int k_dl = 0;
     static int count() {
         int n = 0;
         while (n < 8 && !std::isnan(rc(("zzpz.lag." + std::to_string(n)).c_str())) && !std::isnan(rc(("zzpz.hl." + std::to_string(n)).c_str()))) ++n;
         return n;
     }
     zzpz() {
+        const char* km = knob("CRUCIBLE_ZZPZ");
+        const std::string kn(km ? km : "");
+        auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
+        k_skip = has("skip"), k_zero = has("zero"), k_ceil = has("ceil"), k_fc = has("fromc");
+        k_dl = has("lagm1") ? -1 : has("lagp1") ? 1 : 0;
         for (int r = 0; r < ring; ++r)
             for (int j = 0; j < 10; ++j) bpx[r][j] = apx[r][j] = bq[r][j] = aq[r][j] = std::nan("");
         for (int i = 0, n = count(); i < n; ++i) {
@@ -56,10 +64,6 @@ struct zzpz : family {
         std::vector<double> v;
         // probes, CRUCIBLE_ZZPZ = any of: skip (a row without the price is skipped, the walk goes on) zero (it counts as 0)
         // ceil (m = (n + 1) >> 1) lagm1 / lagp1 (L - 1 / L + 1 rows) fromc (row_b counted from c, not from the newest row)
-        static const std::string kn = [] { const char* m = std::getenv("CRUCIBLE_ZZPZ"); return std::string(m ? m : ""); }();
-        static const auto has = [](const char* f) { return kn.find(f) != std::string::npos; };
-        static const bool k_skip = has("skip"), k_zero = has("zero"), k_ceil = has("ceil"), k_fc = has("fromc");
-        static const int k_dl = has("lagm1") ? -1 : has("lagp1") ? 1 : 0;
         L = std::max(1, std::min(ring - 1, L + k_dl));
         const int prev = k_fc ? c : (c + 9) % ring, rb = (prev - L + 10) % ring;
         if (px[rb][0] > 0) {
@@ -118,6 +122,11 @@ struct zzpz : family {
         }
         return o;
     }
+};
+
+template <>
+struct variant_name<zzpz> {
+    static constexpr const char* v = "zzpz";
 };
 
 }  // namespace eng

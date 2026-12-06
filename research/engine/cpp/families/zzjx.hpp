@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "variants.hpp"
 #include "outs.hpp"
 
 namespace eng {
@@ -33,10 +34,8 @@ struct zzjx_term {
         bins[static_cast<std::size_t>(k)] = v;
         if (k > last) last = k;
     }
-    static bool done_only() {  // CRUCIBLE_ZZJX_BINS=done: only completed bins count (probe)
-        static const bool v = [] { const char* m = std::getenv("CRUCIBLE_ZZJX_BINS"); return m && std::string(m) == "done"; }();
-        return v;
-    }
+    bool done = false;  // CRUCIBLE_ZZJX_BINS=done: only completed bins count (probe; set by zzjx's constructor)
+    bool done_only() const { return done; }
     void filled_into(std::vector<double>& o) const {  // the valid bins, oldest first, into a reused buffer
         o.clear();
         for (long j = 0; j <= last - (done_only() ? 1 : 0); ++j)
@@ -112,12 +111,14 @@ struct zzjx : family {
             z.name = nm;
             z.w = rc((nm + ".blen").c_str());
             const double q = rc((nm + ".qbt").c_str());
+            const char* db = knob("CRUCIBLE_ZZJX_BINS");
+            z.done = db && std::string(db) == "done";
             z.nb = std::isnan(q) || q < 1 ? 1 : static_cast<int>(q);
             const std::size_t nbins = z.w > 0 ? static_cast<std::size_t>(std::ceil(14400.0 / z.w)) : 0;
             z.bins.assign(nbins, qnan);
             ts.push_back(z);
         }
-        if (const char* m = std::getenv("CRUCIBLE_ZZJX")) x_src = std::string(m) == "bid" ? 1 : std::string(m) == "ask" ? 2 : std::string(m) == "live" ? 3 : std::string(m) == "mid" ? 4 : 0;
+        if (const char* m = knob("CRUCIBLE_ZZJX")) x_src = std::string(m) == "bid" ? 1 : std::string(m) == "ask" ? 2 : std::string(m) == "live" ? 3 : std::string(m) == "mid" ? 4 : 0;
         const double hl = rc("zzsf.hl");
         sf_on = !std::isnan(hl);
         sf_c.half = sf_d.half = hl;
@@ -170,6 +171,11 @@ struct zzjx : family {
         }
         return o;
     }
+};
+
+template <>
+struct variant_name<zzjx> {
+    static constexpr const char* v = "zzjx";
 };
 
 }  // namespace eng

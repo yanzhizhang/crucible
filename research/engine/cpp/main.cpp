@@ -446,6 +446,13 @@ std::vector<std::string> mark_keys(const std::vector<rule>& rules) {
     k.emplace_back("idx.last");  // diagnostic: the latest index level seen (not a model column)
     for (const auto& s : sod_keys) k.push_back(s);  // start-of-day constants (--sod)
     for (const auto& nm : variants<zzlf>::out_names()) k.push_back(nm);  // CRUCIBLE_VARIANTS columns, last (families/variants.hpp)
+    for (const auto& nm : variants<zzso>::out_names()) k.push_back(nm);
+    for (const auto& nm : variants<zzpz>::out_names()) k.push_back(nm);
+    for (const auto& nm : variants<zzwa>::out_names()) k.push_back(nm);
+    for (const auto& nm : variants<zzuc>::out_names()) k.push_back(nm);
+    for (const auto& nm : variants<zzbt>::out_names()) k.push_back(nm);
+    for (const auto& nm : variants<zzjx>::out_names()) k.push_back(nm);
+    for (const auto& nm : variants<zzfq>::out_names()) k.push_back(nm);
     return k;
 }
 
@@ -615,6 +622,13 @@ void mark_values(const stock& st, const double* cnt, double* o, double tm, const
     *o++ = st.idx_last;
     for (std::size_t i = 0; i < sod_keys.size(); ++i) *o++ = !(tm > 0) ? 0.0 : sod ? (*sod)[i] : qnan;
     o = std::get<variants<zzlf>>(st.fams).outputs(o, st, tm);  // CRUCIBLE_VARIANTS, in mark_keys order
+    o = std::get<variants<zzso>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzpz>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzwa>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzuc>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzbt>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzjx>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzfq>>(st.fams).outputs(o, st, tm);
     for (std::size_t i : held_idx) o0[i] = qnan;  // held families: not built until confirmed
 }
 
@@ -740,6 +754,13 @@ int main(int argc, char** argv) {
             cols.push_back(x);
         }
         for (const auto& nm : variants<zzlf>::out_names()) cols.push_back(nm);  // variant columns ride after the model columns
+        for (const auto& nm : variants<zzso>::out_names()) cols.push_back(nm);
+        for (const auto& nm : variants<zzpz>::out_names()) cols.push_back(nm);
+        for (const auto& nm : variants<zzwa>::out_names()) cols.push_back(nm);
+        for (const auto& nm : variants<zzuc>::out_names()) cols.push_back(nm);
+        for (const auto& nm : variants<zzbt>::out_names()) cols.push_back(nm);
+        for (const auto& nm : variants<zzjx>::out_names()) cols.push_back(nm);
+        for (const auto& nm : variants<zzfq>::out_names()) cols.push_back(nm);
         std::unordered_map<std::string, int> at;
         for (std::size_t i = 0; i < nk; ++i) at.emplace(mkeys[i], static_cast<int>(i));
         for (const auto& c : cols) {

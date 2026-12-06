@@ -12,6 +12,7 @@
 #include <map>
 #include <vector>
 
+#include "variants.hpp"
 #include "outs.hpp"
 
 namespace eng {
@@ -90,13 +91,13 @@ struct zzbt_term {
     struct scratch {
         std::vector<double> px, wb, wa;  // ascending price, buy / sell weight decayed to clk
     };
+    int fb = 0;  // probe knob, set by zzbt's constructor
     static int fb_mode() {
-        const char* m = std::getenv("CRUCIBLE_ZZBT_FB");
+        const char* m = knob("CRUCIBLE_ZZBT_FB");
         const std::string v = m ? m : "";
         return v == "zero" ? 1 : v == "lo" ? 2 : v == "first" ? 3 : v == "last" ? 4 : v == "p" ? 5 : 0;
     }
     void outputs8(double*& o, double clk, scratch& w) const {
-        static const int fb = fb_mode();
         const std::size_t n = lv.size();
         w.px.resize(n);
         w.wb.resize(n);
@@ -177,6 +178,7 @@ struct zzbt : family {
             zzbt_term t;
             t.name = n;
             t.cut = c;
+            t.fb = zzbt_term::fb_mode();
             t.tot.half = rc((n + ".hl").c_str());
             const double l = rc((n + ".lhl").c_str());
             t.lhl = std::isnan(l) ? t.tot.half : l;
@@ -213,6 +215,11 @@ struct zzbt : family {
         }
         return o;
     }
+};
+
+template <>
+struct variant_name<zzbt> {
+    static constexpr const char* v = "zzbt";
 };
 
 }  // namespace eng

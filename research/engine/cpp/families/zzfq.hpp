@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "variants.hpp"
 #include "zzzl.hpp"
 
 namespace eng {
@@ -41,7 +42,7 @@ struct zzfq : family {
         on = !std::isnan(h) && !std::isnan(b) && b > 0 && tg;
         if (!on) return;
         hl = h;
-        if (const char* m = std::getenv("CRUCIBLE_ZZFQ")) mode = std::string(m) == "trade" ? 1 : std::string(m) == "nocx" ? 2 : std::string(m) == "rawcx" ? 3 : 0;
+        if (const char* m = knob("CRUCIBLE_ZZFQ")) mode = std::string(m) == "trade" ? 1 : std::string(m) == "nocx" ? 2 : std::string(m) == "rawcx" ? 3 : 0;
         bin.init(b);
         const char* nm[6] = {"qab", "qa", "qb", "nab", "na", "nb"};
         for (int i = 0; i < 6; ++i) f[i] = tg->field(nm[i]);
@@ -124,6 +125,11 @@ struct zzfq : family {
         }
         return o;
     }
+};
+
+template <>
+struct variant_name<zzfq> {
+    static constexpr const char* v = "zzfq";
 };
 
 }  // namespace eng

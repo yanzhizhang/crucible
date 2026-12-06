@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "variants.hpp"
 #include "zzhi.hpp"
 #include "zzzl.hpp"
 
@@ -33,16 +34,17 @@ struct zzuc : family {
     // accumulated since the last bin (ZZUC.md "O = misc::hob::AOS").
     double dday[3] = {std::nan(""), std::nan(""), std::nan("")};
     int km = 0;
+    double a0s[3] = {0, 0, 0}, a0n[3] = {0, 0, 0};
     bool kskip = false, kcum = false;
     zzuc() {
         const double h = rc("zzuc.hl"), b = rc("zzuc.blen");
         uc = !std::isnan(h) && !std::isnan(b) && b > 0;
-        if (const char* m = std::getenv("CRUCIBLE_ZZUC_M")) {
+        if (const char* m = knob("CRUCIBLE_ZZUC_M")) {
             const std::string v(m);
             km = v == "lots" ? 1 : v == "book" ? 2 : v == "booklots" ? 3 : v == "swap" ? 4 : 0;
         }
-        if (const char* m = std::getenv("CRUCIBLE_ZZUC_EMPTY")) kskip = std::string(m) == "skip";
-        if (const char* m = std::getenv("CRUCIBLE_ZZUC_CUM")) kcum = std::string(m) == "1";
+        if (const char* m = knob("CRUCIBLE_ZZUC_EMPTY")) kskip = std::string(m) == "skip";
+        if (const char* m = knob("CRUCIBLE_ZZUC_CUM")) kcum = std::string(m) == "1";
         if (uc) {
             buc.init(b);
             for (int i = 0; i < 3; ++i) r1[i].half = r2[i].half = h;
@@ -115,19 +117,25 @@ struct zzuc : family {
                 }
                 for (int i = 0; i < 3; ++i) {
                     const double F = tug ? tug->at(tp.sid, fF[i], now) : std::nan(""), D = dday[i];
-                    const bool empty = !(tp.book.aos_n[i] > 0);
-                    double M = empty ? 0.0 : tp.book.aos_s[i] / tp.book.aos_n[i];  // empty AOS histogram: 0
+                    const double as = tp.book.aos_s[i] - a0s[i], an = tp.book.aos_n[i] - a0n[i];  // since this instance's last bin
+                    const bool empty = !(an > 0);
+                    double M = empty ? 0.0 : as / an;  // empty AOS histogram: 0
                     // probes (CRUCIBLE_ZZUC_M): lots = the AOS mean in lots; book / booklots = the resting book's mean order
                     // size now (both / asks / bids) in shares / lots; swap = [1] and [2] exchanged
                     if (km == 1) M /= 100.0;
                     else if (km == 2 || km == 3) M = wmean(tp, i) * (km == 2 ? 100.0 : 1.0);
-                    else if (km == 4 && i > 0) M = tp.book.aos_n[3 - i] > 0 ? tp.book.aos_s[3 - i] / tp.book.aos_n[3 - i] : 0.0;
+                    else if (km == 4 && i > 0) {
+                        const double xs = tp.book.aos_s[3 - i] - a0s[3 - i], xn = tp.book.aos_n[3 - i] - a0n[3 - i];
+                        M = xn > 0 ? xs / xn : 0.0;
+                    }
                     if (kskip && empty && km != 2 && km != 3) continue;  // CRUCIBLE_ZZUC_EMPTY=skip: no push from an empty bin
                     const double dev = M - F;
                     r1[i].update(t, dev);
                     if (D != 0 && !std::isnan(D)) r2[i].update(t, std::min(10.0, std::max(-10.0, dev / D)));
                 }
-                if (!kcum) for (int i = 0; i < 3; ++i) tp.book.aos_s[i] = tp.book.aos_n[i] = 0.0;  // slot 5 clears O after the push (CRUCIBLE_ZZUC_CUM=1: never)
+                // slot 5 clears O after the push: the book's counters only grow (share counts, exact in a double), each instance
+                // keeps its own baseline (CRUCIBLE_ZZUC_CUM=1: never moved)
+                if (!kcum) for (int i = 0; i < 3; ++i) a0s[i] = tp.book.aos_s[i], a0n[i] = tp.book.aos_n[i];
             }
         }
         if (hx) {
@@ -167,6 +175,11 @@ struct zzuc : family {
         if (hx) *o++ = (on && hr.w != 0) ? hr.s / hr.w : 0.0;
         return o;
     }
+};
+
+template <>
+struct variant_name<zzuc> {
+    static constexpr const char* v = "zzuc";
 };
 
 }  // namespace eng

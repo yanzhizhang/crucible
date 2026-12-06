@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "variants.hpp"
 #include "outs.hpp"
 
 namespace eng {
@@ -60,9 +61,14 @@ struct zzso : family {
     mutable ac_grid grid;
     pm_ema e;
     int k_vr = -1;
+    bool k_tloc = false, k_ge = false, k_mid = false, k_nob = false, k_qo = false, k_nw = false, k_amt = false;  // probe knobs
     zzso() {
         const double h = rc("zzso.hl"), l = rc("zzso.lsq"), nv = rc("zzso.lvlId");
         tb = find_table("ZZAC");
+        const char* km = knob("CRUCIBLE_ZZSO");
+        const std::string kn(km ? km : "");
+        auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
+        k_tloc = has("tloc"), k_ge = has("ge"), k_mid = has("mid"), k_nob = has("noband"), k_qo = has("qother"), k_nw = has("nowin"), k_amt = has("amt");
         on = !std::isnan(h) && !std::isnan(l) && !std::isnan(nv) && tb;
         if (!on) return;
         e.half = h;
@@ -85,10 +91,6 @@ struct zzso : family {
     void on_order(const tape& tp, double t_loc, double s_ex, double price, double vol, double side) {
         // probes, CRUCIBLE_ZZSO = any of: tloc (local clock) ge (vol >= q) mid (snapshot mid) noband (no price band)
         // qother (the other side's size bound) nowin (no session gate) amt (push the notional sign-weighted by vol / q)
-        static const std::string kn = [] { const char* m = std::getenv("CRUCIBLE_ZZSO"); return std::string(m ? m : ""); }();
-        static const auto has = [](const char* f) { return kn.find(f) != std::string::npos; };
-        static const bool k_tloc = has("tloc"), k_ge = has("ge"), k_mid = has("mid"), k_nob = has("noband"), k_qo = has("qother"),
-                          k_nw = has("nowin"), k_amt = has("amt");
         const double t = k_tloc ? t_loc : outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
         if (!on || tp.order_del || (!k_nw && !outs::in_window(tp.ev_lsod))) return;
         const double vr = tp.sod_at(k_vr);
@@ -118,6 +120,11 @@ struct zzso : family {
         if (on) *o++ = t > 0 ? std::min(5.0, std::max(-5.0, ema_decayed_sum(e, t))) : 0.0;
         return o;
     }
+};
+
+template <>
+struct variant_name<zzso> {
+    static constexpr const char* v = "zzso";
 };
 
 }  // namespace eng

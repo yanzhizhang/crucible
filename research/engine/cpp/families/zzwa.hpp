@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "variants.hpp"
 #include "outs.hpp"
 
 namespace eng {
@@ -46,7 +47,12 @@ struct zzwa : family {
     int f_aq = -1, f_bq = -1, f_bn = -1, f_an = -1, f_n = -1;
     double ta = 0, tq = 0, sa = 0, sq = 0, p = 0;  // [0x120] [0x128] [0x130] [0x138] [0x148]
     mutable lag rf{10, true}, rg{10, true}, rh{10, true}, ri{300}, rj{60}, rk{60};
+    bool k_hbid = false, k_hinv = false, k_hsum = false, k_htq = false, k_kq = false, k_kta = false, k_ksa = false;  // probe knobs
     zzwa() {
+        const char* km = knob("CRUCIBLE_ZZWA");
+        const std::string kn(km ? km : "");
+        auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
+        k_hbid = has("hbid"), k_hinv = has("hinv"), k_hsum = has("hsum"), k_htq = has("htq"), k_kq = has("kq"), k_kta = has("kta"), k_ksa = has("ksa");
         t1 = find_table("ZZWA");
         t2 = find_table("ZZMS");
         on = t1 && t2;
@@ -113,10 +119,6 @@ struct zzwa : family {
         *o++ = clip01((dv(dv(bid_q, fq), bn) - 0.7) / 1.8);
         // probes, CRUCIBLE_ZZWA = any of: hbid (h on Q / bid qty) hinv (h on ask qty / Q) hsum (h on Q / (ask + bid qty))
         // htq (h on trade Q only) kq (k on Q / n) kta (k on the trade amount / n) ksa (k on the snapshot amount / n)
-        static const std::string kn = [] { const char* m = std::getenv("CRUCIBLE_ZZWA"); return std::string(m ? m : ""); }();
-        static const auto has = [](const char* f) { return kn.find(f) != std::string::npos; };
-        static const bool k_hbid = has("hbid"), k_hinv = has("hinv"), k_hsum = has("hsum"), k_htq = has("htq"), k_kq = has("kq"),
-                          k_kta = has("kta"), k_ksa = has("ksa");
         const double x = dv(ask_q, fq), y = dv(bid_q, fq);
         const double z = k_hbid ? dv(Q, bid_q) : k_hinv ? dv(ask_q, Q) : k_hsum ? dv(Q, ask_q + bid_q) : k_htq ? dv(tq, ask_q) : dv(Q, ask_q);
         *o++ = x - rf.push(t, x);
@@ -129,6 +131,11 @@ struct zzwa : family {
         *o++ = u - rk.push(t, u);
         return o;
     }
+};
+
+template <>
+struct variant_name<zzwa> {
+    static constexpr const char* v = "zzwa";
 };
 
 }  // namespace eng
