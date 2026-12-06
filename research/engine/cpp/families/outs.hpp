@@ -135,8 +135,26 @@ inline int decay_out_form() {
     }();
     return f;
 }
+// probe CRUCIBLE_DECAY_T = floor | ceil | round | max: the time the read-out decays to -- PM's slot 7 is handed a whole-second
+// time (clock(x0) == floor of the row's clock) next to the fractional one, and the vote on the factor's form (DECAY_OUT)
+// left the coded form best, so what is decayed TO is the open point. max = never before the Ema's own time (no negative dt).
+inline int decay_t_form() {
+    static const int f = [] {
+        const char* e = std::getenv("CRUCIBLE_DECAY_T");
+        const std::string v(e ? e : "");
+        return v == "floor" ? 1 : v == "ceil" ? 2 : v == "round" ? 3 : v == "floor1" ? 4 : 0;
+    }();
+    return f;
+}
 inline double ema_decayed_sum(const pm_ema& e, double t) {
     if (!e.has_t) return 0.0;
+    switch (decay_t_form()) {
+        case 1: t = std::floor(t); break;
+        case 2: t = std::ceil(t); break;
+        case 3: t = std::round(t); break;
+        case 4: t = std::floor(t) + 1.0; break;
+        default: break;
+    }
     double dt = t - e.t;
     if (dt <= 0) return e.s;
     double r = dt / e.half;
