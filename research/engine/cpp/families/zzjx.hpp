@@ -125,27 +125,14 @@ struct zzjx : family {
             if (s >= 34200 && s < 53820 && !(s > 41400 && s < 46800)) z.freeze();
         }
     }
-    // ZZSF slot 4: a cancel that hit a live order (hob::cancel). The distance is measured from the touch BEFORE the order leaves
-    // (PM's columns never go below 0, the engine's did when the cancelled order was the best one)
+    // ZZSF slot 4: a cancel that hit a live order (hob::cancel). The distance is measured from the OPPOSITE best: a cancelled buy
+    // from the best ask, (ask - px) / ask, a cancelled sell from the best bid, (px - bid) / bid, floored at 0. 1204 pearson:
+    // 1.0000 / 1.0000 (from the mid .996; from the own touch .985).
     void on_cancel_hit(const tape& tp, double t, double lsod) {
         if (!sf_on || !outs::in_window(lsod) || !(t > 0)) return;
         const auto& c = tp.book.last_cx;
-        // probe CRUCIBLE_ZZSF = mid / opp: the distance measured from the mid or from the opposite best instead of the own
-        // touch (PM's level is ~1.2x the engine's at the median and ~1.06x at q95: an added half spread would do that)
-        static const int ref = [] { const char* e = std::getenv("CRUCIBLE_ZZSF"); return !e ? 0 : std::string(e) == "mid" ? 1 : std::string(e) == "opp" ? 2 : 0; }();
-        if (ref) {
-            const double bb = hob::yuan(tp.book.best(hob::bid)), ba = hob::yuan(tp.book.best(hob::ask));
-            const double r = ref == 1 ? ((bb > 0 && ba > 0) ? 0.5 * (bb + ba) : 0.0) : (c.buy ? ba : bb);
-            if (r > 0) (c.buy ? sf_d : sf_c).update(t, std::max(0.0, c.buy ? (r - c.px) / r : (c.px - r) / r));
-            return;
-        }
-        if (c.buy) {
-            const double best = std::max(hob::yuan(tp.book.best(hob::bid)), c.px);  // the touch with the cancelled order still in
-            if (best > 0) sf_d.update(t, (best - c.px) / best);
-        } else {
-            const double now = hob::yuan(tp.book.best(hob::ask)), best = now > 0 ? std::min(now, c.px) : c.px;
-            if (best > 0) sf_c.update(t, (c.px - best) / best);
-        }
+        const double r = hob::yuan(tp.book.best(c.buy ? hob::ask : hob::bid));
+        if (r > 0) (c.buy ? sf_d : sf_c).update(t, std::max(0.0, c.buy ? (r - c.px) / r : (c.px - r) / r));
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
