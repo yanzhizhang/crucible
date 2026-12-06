@@ -128,6 +128,28 @@ struct hob {
     // a new order and for a cancel alike, capped at 10. pre_ko / pre_kw (trace only): the opposite side's levels strictly
     // inside the price / the own side's levels strictly worse.
     int pre_k = 0, pre_ko = 0, pre_kw = 0;
+    // the book as a new order found it (before it is applied), for the families whose slot runs before the book's: the bests
+    // (levels priced exactly at the market-order prices skipped, as ZZSO's mid does) and the 0-based index of the level at the
+    // order's own price on its own side (-1 = no such level yet)
+    double pre_bid = 0, pre_ask = 0;
+    int pre_lvl = -1;
+    void pre_state(bool buy, double p) {
+        pre_bid = pre_ask = 0;
+        for (const auto& [px, l] : bids)
+            if (yuan(px) != 1e-6) { pre_bid = yuan(px); break; }
+        for (const auto& [px, l] : asks)
+            if (yuan(px) != 1e-6) { pre_ask = yuan(px); break; }
+        pre_lvl = -1;
+        int k = 0;
+        auto scan = [&](const auto& m) {
+            for (const auto& [px, l] : m) {
+                if (std::fabs(yuan(px) - p) < 1e-9) { pre_lvl = k; break; }
+                ++k;
+            }
+        };
+        if (buy) scan(bids);
+        else scan(asks);
+    }
     template <class M>
     int count_worse(const M& m, double p, bool above) const {  // from the far end of the side toward the price
         int k = 0;
@@ -150,6 +172,7 @@ struct hob {
         ++n_orders;
         aff.clear();
         pre_k = buy ? count_inside(bids, px_yuan, false) : count_inside(asks, px_yuan, true);
+        pre_state(buy, px_yuan);
         pre_ko = buy ? count_inside(asks, px_yuan, true) : count_inside(bids, px_yuan, false);
         pre_kw = buy ? count_worse(bids, px_yuan, false) : count_worse(asks, px_yuan, true);
         if (no <= 0 || qty <= 0) return;

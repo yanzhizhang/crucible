@@ -100,6 +100,15 @@ struct zzso : family {
         if (!(side > 0) && !(side < 0)) return;
         if (!grid.built) grid.build(tb, tp.sid, fb, fs);
         const double q = grid.q(tp.ev_lsod, k_qo ? !(side > 0) : side > 0);
+        {   // trace, one row per slot-2 call: t tod side px qty bin q mid_post mid_pre lo_post up_post lo_pre up_pre pass_post pass_pre
+            const double pb = tp.book.pre_bid, pa = tp.book.pre_ask;
+            const double mp = (pb > 0 && pa > 0) ? (pa < pb ? std::nan("") : 0.5 * (pa + pb)) : pa > 0 ? pa : pb > 0 ? pb : std::nan("");
+            const bool big = q > 0 && vol > q;
+            const bool p1 = big && (n < 0 || (side > 0 ? price >= lo : price <= up));
+            const bool p2 = big && (n < 0 || (side > 0 ? price >= mp * (1.0 - delta) : price <= mp * (1.0 + delta)));
+            ptrace_().row("zzso", "ord", tp.sid, {t, tp.ev_lsod, side, price, vol, static_cast<double>(grid.cur), q, m, mp, lo, up,
+                                                  mp * (1.0 - delta), mp * (1.0 + delta), p1 ? 1.0 : 0.0, p2 ? 1.0 : 0.0});
+        }
         if (!(q > 0) || !(k_ge ? vol >= q : vol > q)) return;
         const double x = k_amt ? vol / q : 1.0;
         if (side > 0) {

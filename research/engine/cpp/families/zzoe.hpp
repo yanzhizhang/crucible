@@ -40,12 +40,18 @@ struct zzoe : family {
         if (!(side > 0) && !(side < 0)) return;
         if (!grid.built) grid.build(tb, tp.sid, fb, fs);
         const double q = grid.q(tp.ev_lsod, side > 0);
-        if (!(q > 0) || !(vol > q)) return;
         int c = -1, k = 0;  // 0x88230: the 0-based level index of the order's price on its side, -1 when not in the book
         tp.book.levels(side > 0 ? hob::bid : hob::ask, -1, [&](double px, double, int, const hob::level&) {
             if (c < 0 && std::fabs(px - price) < 1e-9) c = k;
             ++k;
         });
+        {   // trace, one row per slot-2 call: t tod side px qty bin q c_post c_pre pass_post pass_pre
+            const bool big = q > 0 && vol > q;
+            const int cp = tp.book.pre_lvl;
+            ptrace_().row("zzoe", "ord", tp.sid, {t, tp.ev_lsod, side, price, vol, static_cast<double>(grid.cur), q, static_cast<double>(c),
+                                                  static_cast<double>(cp), big && (n < 0 || n >= c) ? 1.0 : 0.0, big && (n < 0 || n >= cp) ? 1.0 : 0.0});
+        }
+        if (!(q > 0) || !(vol > q)) return;
         if (!(n < 0 || n >= c)) return;
         e.update(t, side > 0 ? 1.0 : -1.0);
         ptrace_()("zzoe", side > 0 ? "buy" : "sell", tp.sid, t, side > 0 ? 1.0 : -1.0);

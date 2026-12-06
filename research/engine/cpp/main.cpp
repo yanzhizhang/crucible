@@ -982,11 +982,10 @@ int main(int argc, char** argv) {
                 // other snapshot of the break.
                 const bool in_break = e.s > 41400.0 && e.s < 46800.0;
                 bool row_ok = want_rows && e.kind == 0 && e.s >= row_lo && e.s < row_hi && (!in_break || !row_1130);
-                const bool lunch_row = row_ok && e.s >= 41400.0 && !row_1130;  // the row that closes the morning
                 if (row_ok && e.s >= 41400.0) row_1130 = true;
                 // PM does not score a snapshot whose cumulative amount, best-bid size and best-ask size all equal the stock's
-                // previous snapshot's (deeper levels may move); the snapshot is still applied to every family. The row that
-                // closes the morning is scored regardless. PM's runtime, 1204 / 1203, two stocks: this separates the scored
+                // previous snapshot's (deeper levels may move); the snapshot is still applied to every family. No exception for
+                // the stock's first snapshot or for the row that closes the morning. PM's runtime, 1204 / 1203, two stocks: this separates the scored
                 // from the unscored snapshots exactly (CRUCIBLE_ROW_ALL=1 scores every snapshot, the old behaviour).
                 if (e.kind == 0) {
                     // the stock's first snapshot is compared with zeros (one that carries no amount and no best sizes is not
@@ -994,7 +993,7 @@ int main(int argc, char** argv) {
                     auto z = [](double a) { return std::isnan(a) ? 0.0 : a; };
                     const double amt = z(e.f[6]), b1 = z(e.f[7]), a1 = z(e.f[8]);
                     const bool moved = q_amt != amt || q_b1 != b1 || q_a1 != a1;
-                    if (row_ok && !moved && !lunch_row && !row_all) row_ok = false;
+                    if (row_ok && !moved && !row_all) row_ok = false;
                     q_amt = amt, q_b1 = b1, q_a1 = a1;
                 }
                 // probe CRUCIBLE_ROW_DEDUP=1: a snapshot whose price, cumulative volume / amount and ten levels all equal the previous
