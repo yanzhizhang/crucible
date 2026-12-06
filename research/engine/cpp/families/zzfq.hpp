@@ -79,10 +79,15 @@ struct zzfq : family {
         bin.push(t, 0.0);
         if (bin.last <= kl) return;
         kl = bin.last;
+        // slot 5: the Emas are pushed only when the new bin index is > 0; in the day's first bin the touched buckets are just
+        // cleared (PM's first scored row is exactly -F / s: its bucket sums are still 0 there)
+        const bool push = kl > 0;
         for (auto& [x, e] : bk) {
             if (!e.hit) continue;
-            e.a.update(t, e.buy);
-            e.b.update(t, e.sell);
+            if (push) {
+                e.a.update(t, e.buy);
+                e.b.update(t, e.sell);
+            }
             e.buy = e.sell = 0;
             e.hit = false;
         }
