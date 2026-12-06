@@ -39,12 +39,15 @@ struct zzzl : family {
         std::string name;
         double blen;
         zzzl_bins sp, si;
+        double r = 0;        // this term's latest index level
+        bool gated = false;  // cfg forH: index records must be in the session (0x1336f0) before they count
     };
     std::vector<term> terms;
     const day_table* tm = nullptr;
     int f_s[3] = {-1, -1, -1}, f_i[3] = {-1, -1, -1};
     int k_beta = -1, k_x[3], k_u[3], k_y[3], k_v[3];
-    double p = 0, r = 0;
+    double p = 0;
+    mutable double r = 0;  // the level of the term being output (set per term in outputs)
     static std::vector<std::pair<std::string, double>> cfg() {
         std::vector<std::pair<std::string, double>> o;
         for (const char* nm : {"zzzl", "zzzl2"}) {
@@ -56,6 +59,8 @@ struct zzzl : family {
     zzzl() {
         for (const auto& [nm, b] : cfg()) {
             term t{nm, b, {}, {}};
+            const double fh = rc((nm + ".forH").c_str());
+            t.gated = !std::isnan(fh) && fh != 0;
             t.sp.init(b);
             t.si.init(b);
             terms.push_back(std::move(t));
@@ -86,15 +91,15 @@ struct zzzl : family {
         for (auto& x : terms) x.sp.push(t, px);
         p = px;
     }
-    // The latest index level is taken from EVERY index record, the pre-open ones included: on the first scored row
-    // (09:30:00.000) PM has values on all 300 stocks, where a level known only from clock >= 0 is still 0 (no index record has
-    // arrived yet in the session). The binned series still starts at clock 0. CRUCIBLE_ZZZL=gate restores the gated level.
+    // The latest index level per term: with cfg forH set only index records of the session count; without it every record
+    // does, the pre-open ones included. 1204: zzzl2 (no forH) has values on the first scored row of all 300 stocks, where no
+    // session index record has arrived yet; zzzl (forH) is 0 there. The binned series starts at clock 0 either way.
     void on_index(const tape&, double t, double, double level) {
         if (terms.empty() || !(level > 0)) return;
-        static const bool gate = [] { const char* e = std::getenv("CRUCIBLE_ZZZL"); return e && std::string(e) == "gate"; }();
-        if (t >= 0)
-            for (auto& x : terms) x.si.push(t, level);
-        if (t >= 0 || !gate) r = level;
+        for (auto& x : terms) {
+            if (t >= 0) x.si.push(t, level);
+            if (t >= 0 || !x.gated) x.r = level;
+        }
     }
     double f(double beta, double pr, double rr) const {
         if (p == 0 || r == 0 || pr == 0 || rr == 0) return 0.0;
@@ -113,6 +118,7 @@ struct zzzl : family {
         const long m = static_cast<long>(std::floor(t / 60.0)) + 15;
         for (const auto& x : terms) {
             const long k = static_cast<long>(std::floor(t / x.blen));
+            r = x.r;
             if (!(t >= 0) || k < 0 || k >= static_cast<long>(x.sp.v.size())) {
                 for (int i = 0; i < 9; ++i) *o++ = 0.0;
                 continue;
