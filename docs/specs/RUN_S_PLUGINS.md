@@ -79,10 +79,59 @@ on it; offsets are function-relative.
 Consequence: with `prod` at the top level (off), a run has none of these guards -- a clock gap over 5 s, a stale message,
 a book not in trading, or an AlpInfo outside the band all go through to the algorithm.
 
-## 5. Work list
+## 5. Config keys the plugin reads (read, 2026-12-04 build)
 
-1. Every config key the plugin reads, with the section it is read from and whether a default applies -- the same
-   audit as `prod`, since a key at the wrong level fails silently.
-2. The inventory and the build-to-build diff of section 1.
+Every key is read through a virtual getter of `misc::JsonConfig`. Getters with a default: GetInt64WithDefault,
+GetFloat64WithDefault, GetBoolWithDefault, GetStringWithDefault. Without one: GetInt64, GetFloat64, GetBool, GetString,
+GetListOf{Int64,Float64,String,Config}, GetConfig; HasKey exists too. A missing key read without a default presumably
+raises (inferred). Section = the object the getter runs on; "inferred" where it follows from the GetConfig / list reads
+before it and from where the file has the key.
+
+| key | read by | getter | section | in the 20261204 file | in the latest file |
+|---|---|---|---|---|---|
+| trader | qTrader, EE, LiveEs, sTrader constructors | GetConfig | root | yes | yes |
+| univ | qTrader ctor (also testObs) | GetString | root (inferred) | yes | yes |
+| dataPath | qTrader ctor (also testObs) | GetString | root (inferred) | yes | yes |
+| prod | qTrader ctor | GetBoolWithDefault | trader | NO (it is at the root: defaulted) | yes |
+| date | runS::initialize | GetString | root | yes | yes |
+| NumLevels | runS::initialize | GetInt64 | root | yes | yes |
+| streams | SimDs ctor | GetListOfConfig | root | yes | yes |
+| type | SimDs ctor | GetString | streams[i] | yes | yes |
+| src, depthLevel | misc::ds::newES | not resolved | streams[i] (inferred) | yes | yes |
+| output_dir | EE, eSys, PLTr constructors, sTrader::loadCfgs, AlgW::loadCfgs | GetString | trader | yes | yes |
+| depthLevel | EE, PLTr constructors, AlgW::loadCfgs | GetInt64 | trader | yes | yes |
+| sim_et | EE, PLTr constructors (with default); AlgW::loadCfgs (without) | GetInt64[WithDefault] | trader | yes | yes |
+| sim_st | AlgW::loadCfgs | GetInt64 | trader (inferred) | yes | yes |
+| cr | PLTr ctor, AlgW::loadCfgs | GetFloat64 | trader | yes | yes |
+| ttHold | LiveEs ctor | GetFloat64WithDefault | trader | NO (defaulted) | NO (defaulted) |
+| fan | qAlpEngine ctor, sTrader::loadCfgs | GetListOfString | trader | yes | yes |
+| faw | qAlpEngine ctor, sTrader::loadCfgs | GetListOfFloat64 | trader | yes | yes |
+| fac | qAlpEngine ctor, sTrader::loadCfgs | GetListOfConfig | trader | yes | yes |
+| alpha_name | qAlpEngine ctor, pqAlpha ctor | GetString | trader.fac[i] | yes | yes |
+| alpha_dur | qAlpEngine ctor | GetFloat64, no default | trader.fac[i] (inferred) | NO | NO |
+| alg_cfg | AlgW::loadCfgs | GetString, no default | not traced | NO | NO |
+| ahubs | AlgW::loadCfgs | GetListOfConfig | root of sc.p3.json | yes | yes |
+| tqub, rvts | sol::Alg ctor | GetInt64 | ahubs[i] | yes | yes |
+| nmvcst, vpen, adur | sol::Alg ctor | GetFloat64 | ahubs[i] | yes | yes |
+| asf | sol::Alg ctor | GetFloat64WithDefault | ahubs[i] | yes | yes |
+| alpha_alias, epoch_name, alpha_path | pqAlpha ctor | not resolved | not traced | NO | NO |
+
+Not config keys: mb / vr / msr name the loaders `GlobalConfig::Lmb / Lvr / Lmsr` (qTrader ctor, testObs).
+
+Findings:
+- Silently defaulted (read with a default, absent at the read path): `prod` in the 20261204 file; `ttHold` (LiveEs, under
+  `trader`) in BOTH files -- the plugin always runs with LiveEs's built-in ttHold.
+- Present in a file and read by no code (no reference to the literal anywhere in the build): `ahubs[i].tpub` and
+  `ahubs[i].neg_mmvcst` in sc.p3.json. Editing them changes nothing.
+- Absent and read WITHOUT a default: `alpha_dur` (qAlpEngine ctor) and `alg_cfg` (AlgW::loadCfgs); `alpha_alias` /
+  `epoch_name` / `alpha_path` (pqAlpha) unless their getter has a default. Since the run works, either these code paths do
+  not run with these files or the key comes from another config. Open: which of qAlpEngine / AlgW run on a run_s day,
+  and whether a HasKey guard precedes the `alpha_dur` read (none was seen right before it).
+
+## 6. Work list
+
+1. The inventory and the build-to-build diff of section 1 (anchors: the qTrader ctor's prod read and the four readers;
+   whether `setInProd` is still empty in the latest build).
+2. The open point of section 5: which of qAlpEngine / AlgW run, and where `alpha_dur` / `alg_cfg` come from.
 
 Not pursued: tracing the getter's default, and a search for other mode literals.
