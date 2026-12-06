@@ -99,7 +99,8 @@ struct zzso : family {
         return o;
     }
     double* outputs(double* o, double t) const {
-        if (on) *o++ = t > 0 ? ema_decayed_sum(e, t) : 0.0;
+        // clipped to [-5, 5] like ZZOE / ZZWF: PM's column sits at +-5 on 9 % of rows and agrees with the unclipped value inside
+        if (on) *o++ = t > 0 ? std::min(5.0, std::max(-5.0, ema_decayed_sum(e, t))) : 0.0;
         return o;
     }
 };
