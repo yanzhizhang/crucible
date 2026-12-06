@@ -24,7 +24,7 @@ struct zzxt : family {
     std::vector<term> terms;
     double n = 0, sum = 0, ssq = 0, mean = std::nan(""), sd = std::nan("");
     const day_table* tug = nullptr;
-    int fcd = -1;
+    int fcd = -1, fab = -1;  // ZZUGSS cd and ab, row 0: the ctor reads both (PM's start-up trace)
     bool k_pre = false;
     int k0 = 0;
     static std::vector<std::string> names() {
@@ -37,7 +37,7 @@ struct zzxt : family {
     }
     zzxt() {
         if (const char* m = knob("CRUCIBLE_ZZXT")) k_pre = std::string(m) == "pre";
-        if (const char* m = knob("CRUCIBLE_ZZXT0")) k0 = std::string(m) == "sd" ? 1 : std::string(m) == "n1" ? 2 : std::string(m) == "half" ? 3 : 0;
+        if (const char* m = knob("CRUCIBLE_ZZXT0")) k0 = std::string(m) == "sd" ? 1 : std::string(m) == "n1" ? 2 : std::string(m) == "half" ? 3 : std::string(m) == "ab" ? 4 : std::string(m) == "mab" ? 5 : std::string(m) == "dab" ? 6 : 0;
         for (const auto& s : names()) {
             term t;
             t.name = s;
@@ -45,7 +45,7 @@ struct zzxt : family {
             t.e1.half = t.e2.half = rc((s + ".hl").c_str());
             terms.push_back(std::move(t));
         }
-        if ((tug = find_table("ZZUGSS"))) fcd = tug->field("cd");
+        if ((tug = find_table("ZZUGSS"))) fcd = tug->field("cd"), fab = tug->field("ab");
     }
     static double ssqrt(double v) { return std::copysign(std::sqrt(std::fabs(v)), v); }
     void on_order(const tape& tp, double t, double, double, double vol, double) {
@@ -89,7 +89,14 @@ struct zzxt : family {
                 // probes, CRUCIBLE_ZZXT0: sd = over the sd Ema instead of cd; n1 = the running mean as sum / (n + 1); half = half
                 // of the difference
                 const double mu = k0 == 2 ? sum / (n + 1.0) : mean;
-                const double v = k0 == 1 ? (mu - m) / s : (k0 == 3 ? 0.5 : 1.0) * (mu - m) / cd;
+                const double ab = tug && fab >= 0 ? tug->at(tp.sid, fab, 0) : std::nan("");
+                // more CRUCIBLE_ZZXT0 probes, from the ctor reading `ab` next to `cd`: ab = (mean - ab) / cd (today's running mean
+                // order size against yesterday's); mab = (ema(mean) - ab) / cd; abm = (mean - ab) / cd less the ema's own offset
+                const double v = k0 == 1 ? (mu - m) / s
+                                 : k0 == 4 ? (mu - ab) / cd
+                                 : k0 == 5 ? (m - ab) / cd
+                                 : k0 == 6 ? (mu - m) / ab
+                                           : (k0 == 3 ? 0.5 : 1.0) * (mu - m) / cd;
                 ptrace_().row(x.name.c_str(), "out0", tp.sid, {t, mean, m, s, cd, v});  // trace: t mean ema_mean ema_sd cd out
                 *o++ = (cd > 0 && std::isfinite(v)) ? v : 0.0;
             }
