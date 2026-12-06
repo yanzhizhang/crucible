@@ -15,12 +15,13 @@
 #include <vector>
 
 #include "outs.hpp"
+#include "variants.hpp"
 
 namespace eng {
 
 struct zzwf : family {
     struct ent {
-        std::int32_t cum = 0;
+        double cum = 0;  // an int in PM (truncated add); kept as a double here so the dbl probe can skip the truncation
         double last = 0;
         int flag = -1;
     };
@@ -30,6 +31,13 @@ struct zzwf : family {
     mutable bool have = false;
     double thb = 0, ths = 0;
     std::unordered_map<std::int64_t, ent> m;
+    bool k_sw = false, k_nomin = false, k_noev = false, k_evf = false, k_gt = false, k_dbl = false;
+    void sweep(double t) {
+        for (auto it = m.begin(); it != m.end();) {
+            if (t - it->second.last >= 5.0) it = m.erase(it);
+            else ++it;
+        }
+    }
     zzwf() {
         const double h = rc("zzwf.hl"), l = rc("zzwf.lq");
         on = !std::isnan(h) && !std::isnan(l);
@@ -38,9 +46,19 @@ struct zzwf : family {
         const int q = static_cast<int>(l);
         const std::string c = q == 50 ? "q50" : q == 90 ? "q90" : q == 95 ? "q95" : "q98";
         const double pv = rc("zzwf.pair");  // engine-only switch: absent = ps / as (ZZCR read order, 792a9ab), 1 = pb / ps, 2 = ab / as
-        const int pr = std::isnan(pv) ? 0 : static_cast<int>(pv);
+        int pr = std::isnan(pv) ? 0 : static_cast<int>(pv);
+        // probes, CRUCIBLE_ZZWF = any of: pair1 / pair2 (the threshold columns) pairsw (buy / sell thresholds exchanged) nomin
+        // (no min(thrB, thrS) pre-test) noevict (entries never evicted) evfirst (the 5 s sweep before the update) gt (ano > bno
+        // picks the sell key) dbl (cum kept as a double)
+        const char* km = knob("CRUCIBLE_ZZWF");
+        const std::string kn(km ? km : "");
+        auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
+        if (has("pair1")) pr = 1;
+        if (has("pair2")) pr = 2;
+        k_sw = has("pairsw"), k_nomin = has("nomin"), k_noev = has("noevict"), k_evf = has("evfirst"), k_gt = has("gt"), k_dbl = has("dbl");
         colb = (pr == 1 ? "pb." : pr == 2 ? "ab." : "ps.") + c;
         cols = (pr == 1 ? "ps." : "as.") + c;
+        if (k_sw) std::swap(colb, cols);
     }
     void thresholds(const tape& tp) {
         have = true;
@@ -54,12 +72,13 @@ struct zzwf : family {
         if (!on || !outs::in_window(tp.ev_lsod)) return;
         if (!have) thresholds(tp);
         const double bno = tp.tr_bno, ano = tp.tr_ano;
-        const bool sell = ano >= bno;
+        if (k_evf && !k_noev) sweep(t);
+        const bool sell = k_gt ? ano > bno : ano >= bno;
         const std::int64_t key = static_cast<std::int64_t>(sell ? ano : bno);
         ent& x = m[key];
-        x.cum = static_cast<std::int32_t>(static_cast<double>(x.cum) + tp.trade_vol);
+        x.cum = k_dbl ? x.cum + tp.trade_vol : static_cast<double>(static_cast<std::int32_t>(x.cum + tp.trade_vol));
         x.last = t;
-        if (x.cum >= std::min(thb, ths) && x.flag < 0) {
+        if ((k_nomin || x.cum >= std::min(thb, ths)) && x.flag < 0) {
             if (!sell && x.cum >= thb) {
                 x.flag = 0;
                 e.update(t, 1.0);
@@ -68,10 +87,7 @@ struct zzwf : family {
                 e.update(t, -1.0);
             }
         }
-        for (auto it = m.begin(); it != m.end();) {  // the 5 s sweep runs AFTER the update and push (0x1235c8)
-            if (t - it->second.last >= 5.0) it = m.erase(it);
-            else ++it;
-        }
+        if (!k_evf && !k_noev) sweep(t);  // the 5 s sweep runs AFTER the update and push (0x1235c8)
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
@@ -82,6 +98,11 @@ struct zzwf : family {
         if (on) *o++ = t > 0 ? std::min(5.0, std::max(-5.0, ema_decayed_sum(e, t))) : 0.0;
         return o;
     }
+};
+
+template <>
+struct variant_name<zzwf> {
+    static constexpr const char* v = "zzwf";
 };
 
 }  // namespace eng

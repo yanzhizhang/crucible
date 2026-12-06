@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "outs.hpp"
+#include "variants.hpp"
 
 namespace eng {
 
@@ -21,6 +22,7 @@ struct zzho : family {
         mutable double cclk = std::nan(""), cout_ = 0;
     };
     std::vector<term> terms;
+    bool k_nocx = false, k_cxone = false, k_cxopp = false, k_cxhit = false;
     static std::vector<std::string> names() {
         std::vector<std::string> o;
         for (const char* nm : {"zzho", "zzho2"})
@@ -28,6 +30,10 @@ struct zzho : family {
         return o;
     }
     zzho() {
+        const char* km = knob("CRUCIBLE_ZZHO");
+        const std::string kn(km ? km : "");
+        auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
+        k_nocx = has("nocx"), k_cxone = has("cxone"), k_cxopp = has("cxopp"), k_cxhit = has("cxhit");
         for (const auto& n : names()) {
             term t;
             t.name = n;
@@ -52,9 +58,13 @@ struct zzho : family {
     void push(const tape& tp, double clk, double p, double side, bool cancel) {
         if (!(side > 0) && !(side < 0)) return;
         const bool buy = side > 0;
-        const double x = walk(tp, p, buy);
+        // probes, CRUCIBLE_ZZHO = any of: nocx (cancels push nothing) cxone (a cancel pushes 1.0, no walk) cxopp (a cancel
+        // counts on the other side) cxhit (only cancels that found their order push)
+        if (cancel && (k_nocx || (k_cxhit && !tp.book.cx_hit))) return;
+        const double x = cancel && k_cxone ? 1.0 : walk(tp, p, buy);
+        const bool sb = cancel && k_cxopp ? !buy : buy;
         for (auto& t : terms) {
-            pm_ema& e = buy ? (cancel ? t.bc : t.bo) : (cancel ? t.sc : t.so);
+            pm_ema& e = sb ? (cancel ? t.bc : t.bo) : (cancel ? t.sc : t.so);
             e.update(clk, x);
         }
     }
@@ -85,6 +95,11 @@ struct zzho : family {
         }
         return o;
     }
+};
+
+template <>
+struct variant_name<zzho> {
+    static constexpr const char* v = "zzho";
 };
 
 }  // namespace eng
