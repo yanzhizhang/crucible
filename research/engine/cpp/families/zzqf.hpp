@@ -48,34 +48,19 @@ struct denoi_sgraph {
     // Epanechnikov weight of distance u (the "m1" tricube kernel is never configured)
     static double kern(double u) { return u <= 1.0 ? 0.75 * (1.0 - u * u) : 0.0; }
 
-    // probe CRUCIBLE_ZZQF_LUNCH = xgap / wgap: a second clock r with the break left in (s - 34200). xgap: window and weights on
-    // the clamped clock, the local-linear fit's abscissa on r (the first afternoon point is a high-leverage point against the
-    // morning cluster). wgap: window on the clamped clock, weights on r, abscissa clamped.
-    std::deque<double> rwin;
-    int two = 0, minlin = 3;
-    double minspan = 0;
-    void add(double t, double lv, double r = qnan) {
-        if (std::isnan(r)) r = t;
+    void add(double t, double lv) {
         tlast = t;
         win.emplace_back(t, lv);
-        rwin.push_back(r);
         const double cut = t - h;  // 0x107184: t - h first, then the front goes while its time <= that
-        while (!win.empty() && win.front().first <= cut) win.pop_front(), rwin.pop_front();
+        while (!win.empty() && win.front().first <= cut) win.pop_front();
         double s0 = 0, s1 = 0, s2 = 0, t0 = 0, t1 = 0;
-        std::size_t i = 0;
-        for (const auto& [xc, y] : win) {  // 0x1070e0: oldest first, raw x (not centred), w = (1 - u u) 0.75
-            const double xr = rwin[i++];
-            const double x = two == 1 ? xr : xc;
-            double w = kern(std::fabs(two == 2 ? xr - r : xc - t) / h);
+        for (const auto& [x, y] : win) {  // 0x1070e0: oldest first, raw x (not centred), w = (1 - u u) 0.75
+            double w = kern(std::fabs(x - t) / h);
             s0 += w, s1 += w * x, s2 += w * x * x, t0 += w * y, t1 += w * x * y;
         }
-        const double te = two == 1 ? r : t;
         double d = s0 * s2 - s1 * s1;
-        // probes: CRUCIBLE_ZZQF_MINLIN = N (the local-linear fit needs at least N points, else the kernel mean; default 3);
-        // CRUCIBLE_ZZQF_MINSPAN = F (it needs the window's points to span at least F * h seconds)
-        const bool lin_ok = static_cast<int>(win.size()) >= minlin && (minspan <= 0 || win.back().first - win.front().first >= minspan * h);
-        if (deg == 1 && lin_ok && !(std::fabs(d) < 1e-10))
-            yhat = ((s2 - s1 * te) * t0 + (s0 * te - s1) * t1) / d;
+        if (deg == 1 && win.size() > 2 && !(std::fabs(d) < 1e-10))
+            yhat = ((s2 - s1 * t) * t0 + (s0 * t - s1) * t1) / d;
         else
             yhat = s0 != 0 ? t0 / s0 : qnan;
         if (!std::isnan(yhat)) swing(t, yhat);
@@ -194,58 +179,23 @@ struct zzqf : family {
             d.cap = cs ? std::atoi(cs) : 0;
             d.node_win = nw && std::string(nw) == "1";
             d.h *= hm;
-            if (const char* e = std::getenv("CRUCIBLE_ZZQF_MINLIN")) d.minlin = std::atoi(e);
-            if (const char* e = std::getenv("CRUCIBLE_ZZQF_MINSPAN")) d.minspan = std::atof(e);
             g.push_back(d);
         }
     }
     static double tc_of(double s) { return s <= 41400 ? s - 34200 : (s < 46800 ? 7200.0 : s - 46800 + 7200); }
-    // probes for the lunch boundary, CRUCIBLE_ZZQF_LUNCH (2 / 3 / 5 / 8 are 1.000 every morning half hour and break at 13:00):
-    //   unc13 / unc12 = the morning clock is NOT clamped at 11:30 (s - 34200 until 13:00 / 12:00, then the afternoon formula,
-    //   so time steps back at the switch); drop = snapshots stamped inside the break are not fed; dropam = nothing after
-    //   11:30:00 in the morning is fed; reset = the window and the swings restart at the first afternoon point; gap = raw
-    //   seconds across the break (5400 s more)
-    int lunch = [] {
-        const char* s = std::getenv("CRUCIBLE_ZZQF_LUNCH");
-        const std::string v(s ? s : "");
-        return v == "unc13" ? 1 : v == "unc12" ? 2 : v == "drop" ? 3 : v == "dropam" ? 4 : v == "reset" ? 5 : v == "gap" ? 6 : v == "resetw" ? 7 : v == "xgap" ? 8 : v == "wgap" ? 9 : 0;
-    }();
-    bool pm_seen = false;
-    double xgap_g = [] { const char* s = std::getenv("CRUCIBLE_ZZQF_XGAP"); return s ? std::atof(s) : -1.0; }();
-    double tc_probe(double s) const {
-        switch (lunch) {
-            case 1: return s < 46800 ? s - 34200 : s - 46800 + 7200;
-            case 2: return s < 43200 ? s - 34200 : s - 46800 + 7200;
-            case 6: return s - 34200;
-            default: return tc_of(s);
-        }
-    }
     void on_snap(const tape& tp, double t, double s, double lsod, double) {
-        if (g.empty() || !((34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150))) return;
-        // 0x132aa0 is not clamped: the 09:30:00.000 snapshot has clock 0 and earlier exchange stamps are negative; slot 5 has
-        // no clock check (only the local-time session gate), so those points enter the smoother too.
-        if ((lunch == 3 || lunch == 4) && s > 41400 && s < 46800) return;
-        if (lunch == 4 && lsod > 41400 && lsod < 46800) return;
-        if ((lunch == 5 || lunch == 7) && !pm_seen && s >= 46800) {
-            pm_seen = true;
-            for (auto& d : g) {
-                d.win.clear();
-                d.rwin.clear();
-                if (lunch == 5) d.nodes.clear(), d.has_pend = false, d.pos = 0;
-            }
-        }
-        double tt = local ? t : tc_probe(s);
+        // Slot 5 takes every snapshot from 09:30:00 to the end of the afternoon window, the lunch break INCLUDED: the break's
+        // snapshots enter the smoother at the clamped clock 7200 (PM's runtime, 1204: 181 points at t == 7200 on an SH stock,
+        // 91 on an SZ one), stay in the window until t - h passes 7200 and pull the first afternoon estimates toward the lunch
+        // mid -- the longer the window, the longer. No point before 09:30:00 enters (no t < 0 in PM's calls).
+        if (g.empty() || !(34199.99999 <= lsod && lsod <= 54150)) return;
+        double tt = local ? t : tc_of(s);
         double a = tp.ask, b = tp.bid;  // NaN when not > 0
         if (!(a >= 1e-10 && b >= 1e-10 && a >= b)) return;
         double mid = (a + b) * 0.5;
         if (!(mid > 0)) return;
         double lv = std::log(mid);
-        for (auto& d : g) {
-            d.two = lunch == 8 ? 1 : lunch == 9 ? 2 : 0;
-            // CRUCIBLE_ZZQF_XGAP = G (probe, with LUNCH=xgap / wgap): the second clock is the clamped one plus G seconds from
-            // 13:00 on, instead of the full break
-            d.add(tt, lv, xgap_g >= 0 ? tc_of(s) + (s >= 46800 ? xgap_g : 0.0) : s - 34200);
-        }
+        for (auto& d : g) d.add(tt, lv);
     }
     void dump(std::string& o, const tape&) {
         const auto& names = zzqf_terms();
