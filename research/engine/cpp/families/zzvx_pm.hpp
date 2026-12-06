@@ -69,8 +69,11 @@ struct zzvx_pm : family {
     static std::vector<std::string> out_names() { return {"zzvx", "zzvx.a"}; }
     double* outputs(double* out, double t) const {
         const bool on = t > 0;
-        *out++ = on ? mean(o[2]) : 0.0;
+        // The model column zzvx.a is the chain on the CARRIED running range (O): PM's value is exactly 1 on most rows, also in
+        // the first minute -- a range that does not move (yesterday's extremes) gives ratio 1, while the chain on today's own
+        // range starts far from 1 (the engine had .51 there). So the two outputs trade places against the spec's order.
         *out++ = on ? mean(d[2]) : 0.0;
+        *out++ = on ? mean(o[2]) : 0.0;
         return out;
     }
 };
