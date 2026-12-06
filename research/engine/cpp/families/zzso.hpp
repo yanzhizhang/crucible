@@ -6,6 +6,7 @@
 // cfg zzso.lsq / lvlId / hl. Table mapping read (0x7fbb0); mid read (0x1337e0). rec+0x20 = the exchange stamp (outs::rec20_tod).
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
@@ -19,7 +20,8 @@ namespace eng {
 
 // ZZSO / ZZOE quantile grid (ZZSO.md GRID TIME / GRID LOOP / ROW PLACEMENT, read): tod steps from 09:35:00 (300 s bins) /
 // 09:31:00 (60 s) up to 15:00:00 exclusive, lunch steps included; ZZAC rows placed by their HH:MM:SS (unmatched steps stay 0);
-// cursor from 0, advanced while the record's local tod (rec+0x18) > grid[cur + 1]. The bin width is the ZZAC row spacing.
+// cursor from 0, advanced while the record's local tod (rec+0x18) > grid[cur + 1]; the value read is the row of grid[cur + 1].
+// The bin width is the ZZAC row spacing.
 struct ac_grid {
     std::vector<double> g;         // step tods
     std::vector<double> qb, qs;    // the side's quantile per step (0 = no row)
@@ -29,7 +31,7 @@ struct ac_grid {
         built = true;
         const double w = tb->lab.size() >= 2 ? tb->lab[1] - tb->lab[0] : 300.0;
         const double start = w == 60.0 ? 34260.0 : 34500.0;
-        for (double t = start; t < 54000.0; t += w) g.push_back(t);
+        for (double t = start; t <= 54000.0; t += w) g.push_back(t);  // the 15:00:00 label included: it is the last bin's row
         qb.assign(g.size(), 0.0);
         qs.assign(g.size(), 0.0);
         for (std::size_t r = 0; r < tb->lab.size(); ++r)
@@ -43,11 +45,12 @@ struct ac_grid {
     double q(double tod, bool buy) {
         while (cur + 1 < static_cast<long>(g.size()) && tod > g[static_cast<std::size_t>(cur + 1)]) ++cur;
         if (g.empty()) return 0.0;
-        // A step with no ZZAC row (13:00:00: the afternoon rows start at 13:05) takes the next step that has one. With 0 there
-        // no order passed for the first minutes after lunch and the Ema ran out: 98.6 % of the engine's exact-zero rows of
-        // zzso sat in 13:00-13:30 on 1204, where PM still holds a value.
+        // The rows are labelled by the END of their 5-minute bin and the cursor sits on the last label the record is strictly
+        // after, so the bound of the CURRENT bin is the row of the next label, grid[cur + 1] (PM's runtime, 1204: the size test
+        // agrees on .9995 / .99997 of ~90 000 orders with that row, .988 with grid[cur]). Before 09:40 that is the 09:40 row;
+        // after 13:00 it is the 13:05 row, the first of the afternoon. Past the last label the last row stays.
         const std::vector<double>& v = buy ? qb : qs;
-        for (std::size_t k = static_cast<std::size_t>(cur); k < v.size(); ++k)
+        for (std::size_t k = std::min(static_cast<std::size_t>(cur + 1), v.size() - 1); k < v.size(); ++k)
             if (v[k] > 0) return v[k];
         return 0.0;
     }
