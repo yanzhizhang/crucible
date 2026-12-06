@@ -211,6 +211,7 @@ struct zzqf : family {
         return v == "unc13" ? 1 : v == "unc12" ? 2 : v == "drop" ? 3 : v == "dropam" ? 4 : v == "reset" ? 5 : v == "gap" ? 6 : v == "resetw" ? 7 : v == "xgap" ? 8 : v == "wgap" ? 9 : 0;
     }();
     bool pm_seen = false;
+    double xgap_g = [] { const char* s = std::getenv("CRUCIBLE_ZZQF_XGAP"); return s ? std::atof(s) : -1.0; }();
     double tc_probe(double s) const {
         switch (lunch) {
             case 1: return s < 46800 ? s - 34200 : s - 46800 + 7200;
@@ -241,7 +242,9 @@ struct zzqf : family {
         double lv = std::log(mid);
         for (auto& d : g) {
             d.two = lunch == 8 ? 1 : lunch == 9 ? 2 : 0;
-            d.add(tt, lv, s - 34200);
+            // CRUCIBLE_ZZQF_XGAP = G (probe, with LUNCH=xgap / wgap): the second clock is the clamped one plus G seconds from
+            // 13:00 on, instead of the full break
+            d.add(tt, lv, xgap_g >= 0 ? tc_of(s) + (s >= 46800 ? xgap_g : 0.0) : s - 34200);
         }
     }
     void dump(std::string& o, const tape&) {
