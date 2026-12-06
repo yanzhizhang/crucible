@@ -151,15 +151,14 @@ struct zzav_term {
     double out(double t) const { return t > 0 ? ema_decayed_sum(e, t) : 0.0; }
 };
 
-// ZZKP (docs/specs/ZZKP.md): Emas of the cumulative order notional per side; out = (A - B) / (A + B), A / B = cbrt of the
-// decayed sums (the cbrt argument is the spec's open point).
+// ZZKP (docs/specs/ZZKP.md): per side an Ema pushed with each order's own notional px * qty; out = (A - B) / (A + B),
+// A / B = cbrt of the decayed sums. 1204 pearson 1.0000 (the cumulative notional .58, the Ema mean .24).
 struct zzkp_term {
     std::string name;
     pm_ema eb, es;
-    double buy = 0, sell = 0;
     void order(double t, double px, double qty, double side) {
-        if (side > 0) eb.update(t, buy += px * qty);
-        else if (side < 0) es.update(t, sell += px * qty);
+        if (side > 0) eb.update(t, px * qty);
+        else if (side < 0) es.update(t, px * qty);
     }
     double out(double t) const {
         if (!(t > 0)) return 0.0;
