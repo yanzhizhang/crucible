@@ -123,7 +123,12 @@ struct zzfq : family {
             V[4] += a * x;
             V[5] += b * x;
         }
-        const long r = static_cast<long>(tg->row_at(tp.ev_lsod));
+        // probe CRUCIBLE_ZZFQ_SEEK = exch | exchfloor: the table is sought on the EXCHANGE second of the row (slot 7's time
+        // argument is a whole second that is sometimes one below the local stamp's) instead of the local stamp: a snapshot
+        // stamped 09:37:00.000 by the exchange arrives a few ms after the label locally and reads the next bar
+        static const int seek = [] { const char* e = std::getenv("CRUCIBLE_ZZFQ_SEEK"); const std::string v(e ? e : ""); return v == "exch" ? 1 : v == "exchfloor" ? 2 : 0; }();
+        const double st = seek == 1 ? tp.book.now_s : seek == 2 ? std::floor(tp.book.now_s) : tp.ev_lsod;
+        const long r = static_cast<long>(tg->row_at(st));
         for (int i = 0; i < 6; ++i) {
             const double F = tg->at_row(tp.sid, f[i], r), v = (V[i] - F) / (i < 3 ? s0 : s1);
             *o++ = std::isnan(v) ? v : std::min(10.0, std::max(-10.0, v));

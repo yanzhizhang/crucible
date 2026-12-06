@@ -40,7 +40,7 @@ struct day_table {
     bool ahead() const { static const std::string l = env_list("CRUCIBLE_TAB_AHEAD"); return listed(l, name); }
     // Default seek by the table's own label convention (grade U, 1202): a table whose first label is after the 09:30:00 open is
     // END-labelled (ZZQI / ZZVC / ZZHL / ZZGW / ZZUG 09:31.., ZZAC 09:35..) and PM reads the bar containing now = the first
-    // label > now; START-labelled tables (ZZAL / ZZTS / ZZWA / ZZXC / ZZMS, first label 09:30) keep the last label <= now.
+    // label >= now; START-labelled tables (ZZAL / ZZTS / ZZWA / ZZXC / ZZMS, first label 09:30) keep the last label <= now.
     // CRUCIBLE_TAB_CEIL / CRUCIBLE_TAB_FLOOR=<name>[,...] force either seek for a probe.
     bool end_labelled() const { return lab.size() > 1 && lab.front() > 34200.0; }
     bool ceil_() const {
@@ -49,12 +49,11 @@ struct day_table {
     }
     std::size_t row_at(double now) const {
         if (ceil_()) {
-            // the first label STRICTLY after now: a record stamped exactly on a label already reads the next bar (PM's
-            // cursor is the last label <= now and the row read is the one after it). With >= a snapshot at ..:00.000 took
-            // the label's own row and one wrong cell stayed in an Ema for the rest of the day (zzuc 002384 at 09:46:00.000,
-            // zzfq 002422 at 09:37:00.000; exact until that row, wrong after). CRUCIBLE_TAB_GE=<name>[,...] restores >=.
-            static const std::string ge = env_list("CRUCIBLE_TAB_GE");
-            const auto it = listed(ge, name) ? std::lower_bound(lab.begin(), lab.end(), now) : std::upper_bound(lab.begin(), lab.end(), now);
+            // the first label >= now. On the local stamp a strict > gives the same rows (1203 / 1204: no column moved), so the
+            // rule is not what separates the rows stamped exactly on a label; the clock handed in is (see the SEEK probes of
+            // ZZFQ / ZZUC). CRUCIBLE_TAB_GT=<name>[,...] makes it strict for a probe.
+            static const std::string gt = env_list("CRUCIBLE_TAB_GT");
+            const auto it = listed(gt, name) ? std::upper_bound(lab.begin(), lab.end(), now) : std::lower_bound(lab.begin(), lab.end(), now);
             return it == lab.end() ? lab.size() - 1 : static_cast<std::size_t>(it - lab.begin());
         }
         const auto it = std::upper_bound(lab.begin(), lab.end(), now);  // labels ascend (a repeat stays adjacent)
