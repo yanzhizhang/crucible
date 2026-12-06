@@ -3,7 +3,8 @@
 // from the best price while the level lies inside rung lvlId (ask: price < mid + lvlId * s / 10; bid: mirrored); per level sum
 // the sizes of the orders with arrival >= t - lt; out = (S_bid - S_ask) / (S_bid + S_ask), 0 on a zero sum or s <= 0.
 // NOT BUILT: the per-bin order-size bound (cfg low, a quantile code; high is unset) -- its table is not among the hstats
-// cubes, so every order passes. The scale field is a guess (ZZDS 'ms'; CRUCIBLE_ZZLF_S picks another: msr, mb, vr).
+// cubes, so every order passes. The scale field is ZZDS 'mb' by grade (1204 pearson: mb .86, ms .03, msr .00);
+// CRUCIBLE_ZZLF_S picks another.
 #pragma once
 
 #include <cmath>
@@ -25,7 +26,7 @@ struct zzlf : family {
     mutable double sc = std::nan("");
     static const char* scale_field() {
         const char* e = std::getenv("CRUCIBLE_ZZLF_S");
-        return e ? e : "ms";
+        return e ? e : "mb";
     }
     zzlf() {
         const double l = rc("zzlf.lvlId");
