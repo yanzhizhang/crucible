@@ -123,9 +123,23 @@ struct hob {
     std::unordered_map<std::int64_t, double> h2;  // order number -> qty matched at order time, not yet confirmed by trades
     // An order arrives. cross_now = PM's one gate (slot 3 0x898e0 sets it per record, 0x887a0 tests it before the cross): time
     // of day of rec+0x20 (the exchange stamp) >= 09:30:00; before that an order only rests. No lunch / 14:57 gate.
+    // ZZHO's walks, counted on the book as it stands BEFORE the record is applied (PM's slots 2 / 4 run before the book's):
+    // pre_k = for a new order, the opposite side's levels priced strictly inside its price (buy: asks below p, sell: bids
+    // above p); for a cancel, the order's OWN side's levels strictly better than its price. Capped at 10.
+    int pre_k = 0;
+    template <class M>
+    int count_inside(const M& m, double p, bool below) const {
+        int k = 0;
+        for (const auto& [px, l] : m) {
+            if (below ? !(yuan(px) < p) : !(p < yuan(px))) break;
+            if (++k >= 10) break;
+        }
+        return k;
+    }
     void add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cross_now) {
         ++n_orders;
         aff.clear();
+        pre_k = buy ? count_inside(asks, px_yuan, true) : count_inside(bids, px_yuan, false);
         if (no <= 0 || qty <= 0) return;
         if (orders.count(no)) return;
         order o;
@@ -206,6 +220,7 @@ struct hob {
         ++n_cancels;
         aff.clear();
         cx_hit = false;
+        pre_k = 0;
         if (no <= 0) return;
         auto it = orders.find(no);
         if (it != orders.end()) {  // ZZAA's cancel statistics, as cancel()
@@ -217,6 +232,7 @@ struct hob {
             cx_age[sd] += s - o.s;
             last_cx.buy = o.buy;
             last_cx.px = yuan(o.px);
+            pre_k = o.buy ? count_inside(bids, yuan(o.px), false) : count_inside(asks, yuan(o.px), true);
             cx_hit = true;
             ++cx_hits;
         }

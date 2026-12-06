@@ -6,6 +6,7 @@
 // Flag cleared per walk; pushes stamped with the trading clock of rec+0x18 (local) -- all read.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@ struct zzho : family {
         mutable double cclk = std::nan(""), cout_ = 0;
     };
     std::vector<term> terms;
+    bool k_post = false;
     bool k_nocx = false, k_cxone = false, k_cxopp = false, k_cxhit = false;
     static std::vector<std::string> names() {
         std::vector<std::string> o;
@@ -33,7 +35,7 @@ struct zzho : family {
         const char* km = knob("CRUCIBLE_ZZHO");
         const std::string kn(km ? km : "");
         auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
-        k_nocx = has("nocx"), k_cxone = has("cxone"), k_cxopp = has("cxopp"), k_cxhit = has("cxhit");
+        k_nocx = has("nocx"), k_cxone = has("cxone"), k_cxopp = has("cxopp"), k_cxhit = has("cxhit"), k_post = has("post");
         for (const auto& n : names()) {
             term t;
             t.name = n;
@@ -61,7 +63,14 @@ struct zzho : family {
         // probes, CRUCIBLE_ZZHO = any of: nocx (cancels push nothing) cxone (a cancel pushes 1.0, no walk) cxopp (a cancel
         // counts on the other side) cxhit (only cancels that found their order push)
         if (cancel && (k_nocx || (k_cxhit && !tp.book.cx_hit))) return;
-        const double x = cancel && k_cxone ? 1.0 : walk(tp, p, buy);
+        // x = 1.0 less 0.1 per counted level, at most nine (PM never pushes below 0.1), counted on the book BEFORE this record
+        // was applied (hob::pre_k). PM's runtime, 1204: a new order is below 1 on 21-25 % of pushes (ours on the applied book:
+        // 3 %), a cancel on 65-70 % (ours: 0 %) -- the cancel counts its own side's levels better than the order.
+        // CRUCIBLE_ZZHO=post probes the old walk on the applied book.
+        double x = 1.0;
+        if (k_post) x = cancel && k_cxone ? 1.0 : walk(tp, p, buy);
+        else
+            for (int i = 0, k = std::min(tp.book.pre_k, 9); i < k; ++i) x -= 0.1;
         const bool sb = cancel && k_cxopp ? !buy : buy;
         for (auto& t : terms) {
             pm_ema& e = sb ? (cancel ? t.bc : t.bo) : (cancel ? t.sc : t.so);
