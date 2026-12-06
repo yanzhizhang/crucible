@@ -32,6 +32,7 @@ struct zzpz : family {
     // r = the ratio of the halves' MEANS (entry 0's halves are one row each, so only entry 1 tells: 1204 c .856 -> .944, d
     // .571 -> .948). CRUCIBLE_ZZPZ=sum restores the sums.
     bool k_mean = true;
+    int k_f = 0;
     int k_dl = 0, k_l1r = 0, k_l1i = 0;  // CRUCIBLE_ZZPZ_L1R / _L1I: entry 1's lag for the ratio (c) / the indicator (d)
     double k_thr1 = 0;                  // CRUCIBLE_ZZPZ_THR1: entry 1's indicator threshold
     static int count() {
@@ -45,6 +46,10 @@ struct zzpz : family {
         auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
         k_skip = has("skip"), k_zero = has("zero"), k_ceil = has("ceil"), k_fc = has("fromc"), k_mean = !has("sum");
         k_dl = has("lagm1") ? -1 : has("lagp1") ? 1 : 0;
+        if (const char* m = knob("CRUCIBLE_ZZPZ_F")) {
+            const std::string v(m);
+            k_f = v == "touch" ? 1 : v == "refnew" ? 2 : v == "ends" ? 3 : v == "ovl" ? 4 : v == "last2" ? 5 : v == "mid" ? 6 : 0;
+        }
         if (const char* m = knob("CRUCIBLE_ZZPZ_L1R")) k_l1r = std::atoi(m);
         if (const char* m = knob("CRUCIBLE_ZZPZ_L1I")) k_l1i = std::atoi(m);
         if (const char* m = knob("CRUCIBLE_ZZPZ_THR1")) k_thr1 = std::atof(m);
@@ -73,7 +78,34 @@ struct zzpz : family {
         // ceil (m = (n + 1) >> 1) lagm1 / lagp1 (L - 1 / L + 1 rows) fromc (row_b counted from c, not from the newest row)
         L += k_dl;
         const int prev = k_fc ? c : (c + 9) % ring, rb = (prev - L + 10) % ring;
-        if (px[rb][0] > 0) {
+        // probes, CRUCIBLE_ZZPZ_F: touch = every row's own level-0 qty (no price match); refnew = the price is the NEWEST row's
+        // level 0, looked up in the older rows; ends / ovl / last2 / mid = how a 3-row walk makes r (v2 / v0, (v1 + v2) / (v0 +
+        // v1), v2 / v1, v1 / v0)
+        if (k_f == 1) {
+            for (int k = 0; k <= L; ++k) {
+                const int row = (rb + k) % ring;
+                if (!(px[row][0] > 0)) break;
+                v.push_back(q[row][0]);
+            }
+        } else if (k_f == 2) {
+            const int rn = (rb + L) % ring;
+            if (px[rn][0] > 0) {
+                const double p = px[rn][0];
+                std::vector<double> w{q[rn][0]};
+                for (int k = 1; k <= L; ++k) {
+                    const int row = (rn - k + ring) % ring;
+                    int hit = -1;
+                    for (int j = 0; j < 10; ++j)
+                        if (std::fabs(p - px[row][j]) < 1e-5) {
+                            hit = j;
+                            break;
+                        }
+                    if (hit < 0) break;
+                    w.push_back(q[row][hit]);
+                }
+                v.assign(w.rbegin(), w.rend());  // oldest first, as the coded walk
+            }
+        } else if (px[rb][0] > 0) {
             v.push_back(q[rb][0]);
             const double p = px[rb][0];
             for (int k = 1; k <= L; ++k) {
@@ -98,6 +130,12 @@ struct zzpz : family {
         if (n <= 1) {
             r = 1.0;
             ind = 0.0;
+            return;
+        }
+        if (n == 3 && k_f >= 3) {
+            const double a = v[0], b = v[1], c2 = v[2];
+            r = k_f == 3 ? c2 / a : k_f == 4 ? (b + c2) / (a + b) : k_f == 5 ? c2 / b : b / a;
+            ind = r >= thr ? 1.0 : 0.0;
             return;
         }
         const int m = k_ceil ? (n + 1) >> 1 : n >> 1;
