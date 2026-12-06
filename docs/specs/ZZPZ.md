@@ -1,6 +1,7 @@
 # ZZPZ (cte::TermZZPZ)
 
-Status: spec complete for the outputs. One term; the model uses zzpz.a, zzpz.b, zzpz.c, zzpz.d. Related to ZZYG
+Status: matches PM. 1204: zzpz.a / c exact 1.000, zzpz.b pearson .9997, zzpz.d pearson .9986. One term; the model
+uses zzpz.a, zzpz.b, zzpz.c, zzpz.d. Related to ZZYG
 (same touch-level match pattern).
 
 Source: slot 5 0x1052a0, slot 7 0x10aed0 (outputs 0x10b4fb..0x10b7cd, 0x10bdff..0x10bfe3).
@@ -35,8 +36,9 @@ Per entry i of the lag list (L_i):
    ((.. + 10) mod 10): append the qty at the level whose price matches row_b's level-0 price (tol K 176b00). A row with
    no matching level ends that side's walk.
    So V = [qty_lvl0(row_b), qty at the same price in row_b-1, row_b-2, ...] (<= L_i + 1 entries).
-3. Per side (n = len V): if n > 1: m = n >> 1; S1 = sum v[0 .. m), S2 = sum v[m .. n) (odd leftover included,
-   0x10bfbc / 0x10becc); r = S2 / S1; ind = [r >= 2.0] (cmpnlesd, blendvpd). If n <= 1: r = 1.0, ind = 0.
+3. Per side (n = len V): if n > 1: r = V[n-1] / V[0] (the walk's last entry over its first); ind = [r >= 2.0]
+   (K 17af90, cmpnlesd, blendvpd). If n <= 1: r = 1.0, ind = 0. Settled by the grade (1204: zzpz.c exact 1.000,
+   zzpz.d pearson .9986); the halves' sums or means (S2 / S1 over m = n >> 1) differ from it only when n = 3.
    Bid: r_b = xmm5, ind_b = xmm6. Ask: r_a = xmm2, ind_a = xmm8.
 4. bank1[i] ([0x1a8] + 48 i).push(clk, ind_a); bank2[i] ([0x1c0] + 48 i).push(clk, ind_b) (inlined 0x1329d0 copy,
    devirtualised by vtable compare): s' = s*w + x, n' = n*w + 1, t' = max(clk, t), 20-half-life cutoff,
