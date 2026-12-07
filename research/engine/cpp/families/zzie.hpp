@@ -1,9 +1,10 @@
 // ZZIE (docs/specs/ZZIE.md) and ZZXC (docs/specs/ZZXC.md).
 // ZZIE a / b / c: resting orders of the first lvlId levels bucketed by age against yesterday's ZZQI thresholds at the current
 // minute (Lo = [0x118], Hi = [0x11c] = 'm'), (B - A) / (A + B) per bucket, A = bids (+0x10), B = asks; weight 1 per order, or
-// the order's remaining qty when cfg <name>.ptb is 1 (zzie2..zzie5 have ptb). Lo = 's' (asm-confirmed). The age is the row's
-// LOCAL second of day less the order's exchange second (1203 / 1204: zzie.c exact .73 -> .89 against exchange - exchange;
-// the bucket edges < / <= make no difference). Open: the order's own time (CRUCIBLE_ZZIE token "tt").
+// the order's remaining qty when cfg <name>.ptb is 1 (zzie2..zzie5 have ptb). Lo = 's' (asm-confirmed). The age is on the
+// LOCAL clock at both ends, in seconds of day: the row's local second less the order's local-receipt second (1203 / 1204:
+// zzie.c exact .73 exchange - exchange, .89 local - exchange, .972 local - local; on the trading clock an order resting
+// across lunch loses 90 minutes and pearson drops). The bucket edges < / <= make no difference.
 // ZZXC a..f: per-interval trade counts / qty / amount by side since the previous output call, against yesterday's ZZXC q / n
 // (F1 = q, F2 = n). The interval is computed and reset inside the output call, so it runs from scored row to scored row
 // (1203 / 1204: zzxc.a / .b exact .9988 -> 1.0000). Guessed: e = (Ab - As) / F1.
@@ -110,10 +111,6 @@ struct zzie : family {
     }
     double* outputs(double* o, const tape& tp, double t) const {
         if (xc_on) xc_call(tp, t);
-        // CRUCIBLE_ZZIE probe tokens for the age. Both clocks local raises exact (.89 -> .93) but on the trading clock an order
-        // resting across lunch loses 90 minutes of age and pearson drops; so: "ll" = row local second - the order's local-receipt
-        // second of day; "ll0" = the same with a pre-open order's second taken as 09:30:00; "tt0" = both on the trading clock,
-        // pre-open as 0; "pre0" = the base age with a pre-open order's exchange second taken as 09:30:00
         auto lso = [](double tc) { return tc <= 7200 ? 34200 + tc : 46800 + (tc - 7200); };  // trading clock -> second of day
         const double now = tp.ev_lsod, seek = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         const double lo = tqi ? tqi->at(tp.sid, f_lo, seek) : qnan, hi = tqi ? tqi->at(tp.sid, f_hi, seek) : qnan;
@@ -131,11 +128,7 @@ struct zzie : family {
                 const auto& O = F.o[side];
                 for (std::uint32_t i = 0, e = F.end(side, z.nlvl); i < e; ++i) {
                     const auto& q = O[i];
-                    const double age = probe("ll0") ? now - std::max(lso(q.t), 34200.0)
-                                       : probe("ll") ? now - lso(q.t)
-                                       : probe("tt0") ? t - std::max(q.t, 0.0)
-                                       : probe("pre0") ? now - std::max(q.s, 34200.0)
-                                                       : now - q.s;
+                    const double age = now - lso(q.t);  // local second of day at both ends
                     const double wgt = z.by_qty ? q.rem : 1.0;
                     if (age < lo) y[sd] += wgt;
                     else if (age > hi) od[sd] += wgt;

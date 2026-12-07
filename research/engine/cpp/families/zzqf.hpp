@@ -57,20 +57,21 @@ struct denoi_sgraph {
         while (!win.empty() && win.front().first <= cut) win.pop_front();
         double s0 = 0, s1 = 0, s2 = 0, t0 = 0, t1 = 0;
         for (const auto& [x, y] : win) {  // 0x1070e0: oldest first, raw x (not centred), w = (1 - u u) 0.75
-            double w = kern(std::fabs(x - t) / h);
-            s0 += w, s1 += w * x, s2 += w * x * x, t0 += w * y, t1 += w * x * y;
+            const double w = kern(std::fabs(x - t) / h), xw = x * w;
+            s0 += w, s1 += xw, s2 += x * xw, t0 += w * y, t1 += y * xw;
         }
         double d = s0 * s2 - s1 * s1;
-        // probe CRUCIBLE_ZZQF_FIT (PM's first local-linear call differs from ours in the last digit: the evaluation order of
-        // the fit): ab = slope b = (s0 t1 - s1 t0) / d, intercept a = (s2 t0 - s1 t1) / d, a + b t; ab2 = the same slope,
-        // intercept (t0 - b s1) / s0; sep = the two products divided separately
-        static const int fit = [] { const char* e = std::getenv("CRUCIBLE_ZZQF_FIT"); const std::string v(e ? e : ""); return v == "ab" ? 1 : v == "ab2" ? 2 : v == "sep" ? 3 : 0; }();
+        // 0x107571..0x1075e8: each coefficient is divided by d first -- a = s2 / d, b = -s1 / d, c = s0 / d, then
+        // (a + t b) t0 + (c t + b) t1, in that order (no fma). One division of the whole numerator differs in the last digit,
+        // and the swing test downstream turns that into different swings (2074 1204, 3rd call: 1.9894729506507836).
         if (deg == 1 && win.size() > 2 && !(std::fabs(d) < 1e-10)) {
-            const double b = (s0 * t1 - s1 * t0) / d;
-            yhat = fit == 1 ? (s2 * t0 - s1 * t1) / d + b * t
-                   : fit == 2 ? (t0 - b * s1) / s0 + b * t
-                   : fit == 3 ? (s2 - s1 * t) * t0 / d + (s0 * t - s1) * t1 / d
-                              : ((s2 - s1 * t) * t0 + (s0 * t - s1) * t1) / d;
+            const double a = s2 / d, b = (-s1) / d, c = s0 / d;
+            double u = a + t * b;
+            u *= t0;
+            double v = c * t;
+            v += b;
+            v *= t1;
+            yhat = u + v;
         }
         else
             yhat = s0 != 0 ? t0 / s0 : qnan;

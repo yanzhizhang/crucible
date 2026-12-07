@@ -53,6 +53,7 @@ struct hob {
     // session window). Matches push nothing. 1204: zzuc.c / d / f pearson 1.0000, exact .993 (ZZUG's ab / a / b = both / ask / bid).
     double aos_s[3] = {0, 0, 0}, aos_n[3] = {0, 0, 0};
     bool aos_on = false;
+    double rest_no = 0, rest_px = 0, rest_qty = 0, rest_rem = 0, rest_buy = 0;  // the latest order that came to rest (trace)
     void aos(int k, double q) {
         if (!aos_on) return;
         const double x = static_cast<double>(static_cast<std::int32_t>(q));
@@ -222,6 +223,7 @@ struct hob {
         if (slot.px > 0) {
             enter(slot);
             aos(slot.buy ? 2 : 1, slot.rem);
+            rest_no = static_cast<double>(no), rest_px = yuan(slot.px), rest_qty = slot.qty, rest_rem = slot.rem, rest_buy = slot.buy ? 1.0 : 0.0;
             aff.push_back({slot.buy, slot.rem, yuan(slot.px)});
         }
     }

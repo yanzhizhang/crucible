@@ -962,7 +962,11 @@ int main(int argc, char** argv) {
                 } else if (e.kind != 4) {  // index records do not touch the stock's book or its clock
                     const long hits = st.book.cx_hits;
                     st.book.aos_on = (34200 <= e.lsod && e.lsod <= 41400) || (46800 <= e.lsod && e.lsod <= 53820);  // AOS 0x7e210 gate
+                    const double an0 = st.book.aos_n[0];
                     book_event(st.book, e);
+                    // trace, one row per order that came to rest PARTLY (crossed at order time): local exch number buy price qty rested
+                    if (st.book.aos_n[0] != an0 && st.book.rest_rem != st.book.rest_qty)
+                        ptrace_().row("hob", "rest", st.sid, {e.lsod, e.s, st.book.rest_no, st.book.rest_buy, st.book.rest_px, st.book.rest_qty, st.book.rest_rem});
                     if (st.book.cx_hits != hits) std::get<zzjx>(st.fams).on_cancel_hit(st, e.t, e.lsod);  // ZZSF slot 4
                 }  // the book moves first: the family hooks of this event see it after
                 if (e.kind == 0) on_snap(st, cr, e.t, e.s, e.lsod, e.price, e.f[0], e.f[1], e.f[2], e.f[3], e.f[4], e.f[5], e.f[6], e.f[7], e.f[8]);
