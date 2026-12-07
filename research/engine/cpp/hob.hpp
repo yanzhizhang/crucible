@@ -100,7 +100,17 @@ struct hob {
             compact(it->second);
         }
     }
+    // trace of one price level (CRUCIBLE_TRACE_PX=<yuan>): every order entering it and every reduction of an order on it
+    struct lvl_ev {
+        double what, no, qty, rem, buy;  // what: 1 = enters the level, 2 = reduced (rem = what is left)
+    };
+    std::vector<lvl_ev> lvl_log;
+    static std::int64_t watch_px() {
+        static const std::int64_t v = [] { const char* e = std::getenv("CRUCIBLE_TRACE_PX"); return e ? ticks(std::atof(e)) : std::int64_t{0}; }();
+        return v;
+    }
     void reduce(order& o, double qty, bool leaves) {
+        if (o.px == watch_px()) lvl_log.push_back({2.0, static_cast<double>(o.no), qty, o.rem, o.buy ? 1.0 : 0.0});
         total[o.buy ? bid : ask] -= qty;
         if (leaves) o.in_book = false;  // before take(): a compaction there must see it gone
         if (o.buy) take(bids, o.px, qty, leaves);
@@ -222,6 +232,7 @@ struct hob {
         auto& slot = orders.emplace(no, o).first->second;
         if (slot.px > 0) {
             enter(slot);
+            if (slot.px == watch_px()) lvl_log.push_back({1.0, static_cast<double>(no), slot.qty, slot.rem, slot.buy ? 1.0 : 0.0});
             aos(slot.buy ? 2 : 1, slot.rem);
             rest_no = static_cast<double>(no), rest_px = yuan(slot.px), rest_qty = slot.qty, rest_rem = slot.rem, rest_buy = slot.buy ? 1.0 : 0.0;
             aff.push_back({slot.buy, slot.rem, yuan(slot.px)});
