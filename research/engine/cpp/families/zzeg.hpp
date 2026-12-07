@@ -35,7 +35,9 @@ struct zzeg : family {
     void dump(std::string& o, const tape& t) {
         put(o, "zzeg.c.high", chan_high(t));
         put(o, "zzeg.c.low", chan_low(t));
-        put(o, "zzeg.c.span", chan_span(t));
+        // PM's span is the value of the last snapshot's push, not the channel's mid at dump time (300502 1204, the 10:45:00
+        // cut: high / low already hold a trade's new low, span is still the one pushed at the last snapshot)
+        put(o, "zzeg.c.span", std::isnan(t.zzeg_span) ? chan_span(t) : t.zzeg_span);
     }
 };
 

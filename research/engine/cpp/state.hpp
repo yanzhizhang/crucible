@@ -144,6 +144,7 @@ struct tape {
     bool order_del = false;  // the current order event is an SH delete (kind 2, f3 == 2); set before the order hooks
     double idx_last = qnan, idx_s = qnan;  // the latest index snapshot (event kind 4): level, exchange second
     hob book;  // the order-level book from the tick-by-tick streams (empty when the events carry no order numbers)
+    mutable double zzeg_span = qnan;  // the span ZZEG last pushed (its member [0x138]): what the state key zzeg.c.span holds
     mutable book_flat flat;  // book's resting orders for the current scored row (mark_values builds it; valid only inside)
     const double* lv = nullptr;  // the last snapshot's levels.bin row: ask px[10], bid px[10], ask qty[10], bid qty[10]; null = no depth
     double lv_ask_px(int i) const { return lv ? lv[i] : qnan; }

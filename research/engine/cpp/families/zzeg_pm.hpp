@@ -55,6 +55,7 @@ struct zzeg_pm : family {
         const double m = chan_span(tp);
         if (std::isnan(m)) return;
         span = m;
+        tp.zzeg_span = span;
         e.update(t, span);
     }
     double out(double t) const {
