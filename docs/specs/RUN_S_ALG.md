@@ -67,7 +67,93 @@ read in full.
 - The constants of this function are 0.15, 0.85, 60, 30, 1e-6, 1 and a sign mask. No fitted coefficient of the earlier
   research (docs/RUN_S.md section 3) is in it.
 
-## 2. To read
-Alg's constructor (which config key fills [48] [50] [58] [70] [78] [80] [88] [90] [a0]), GVpen, GAlpha, OVld, GTp, cFtp,
-cOrd (671 instructions, the order builder); then the inputs' definitions: Estitp::Calc / SyncP, EMS::Calc / Update,
-MktVolPool::GEeMktVol, MktVs::GetNMV; then who calls onInnerMsg and with what hs, mp, x3.
+Correction to the member list above: W[80][sidIdx] ("A") is a TIME, the time of the stock's latest alpha, not its value.
+[b8] = that time at the last order sent, [c0] = that time at the last refused hand-on. The alpha's value is fa.
+
+## 2. Constructor and small functions -- read in full
+
+Constructor, key -> member: "tqub" -> [68] (int64), "nmvcst" -> [70], "asf" -> [90] (default 0), "vpen" -> [98],
+"adur" -> [60], "rvts" -> [88] through TimeInt2SecSinceOpen (T, seconds since the open), [78] = the literal 0.09 (L).
+Then: registers the market-volume window AEeMktVol(aIdx, 300); [c8] = new EMS({300}); [d8] = new PosClzer(vpen, T, end =
+W[e8]). NOT set by the constructor (zeroed): [48] vr, [50], [58] poscst, [80], [a0], [a1]; their writers are
+AlgW::loadDaily / loadCfgs / setInProd / setPosLimit.
+
+- roundBy(x, n) = floor(x / n) * n.
+- onWins(q, px): q * px > 5000000 -> 5000000 / px, else q (a notional cap per order).
+- oqWins(q): [a0] set: q < 200 -> 0, q > 90000 -> 90000, else q. Else [a1] set: q > 270000 -> 270000. Else q > 900000 ->
+  900000.
+- GVpen(now) = PosClzer([d8])->GVpen(now) (throws if the object is missing).
+- OVld(sidIdx) = not (W[80][sidIdx] - [c0] < 0): the alpha is not older than the one of the last refused hand-on.
+- GAlpha(sid, unused): s = 0; for each registered alpha source k (W[188], weights W[1a0]): (v, t) = source k's value and
+  time for sid; if adur > W[80][sidIdx] - t: s = weight_k * v + s. Returns s: the weighted sum of the alphas still inside
+  adur.
+
+## 3. GTp -- the target position (read in full)
+
+GTp(mp, fa, vpen, vr, poscst, cpos, asq, hs):
+
+    a = hs / 1.5;  b = [80] / 1.5;  c = vr / 3
+    r = 0
+    if vr > 0:
+        den = ((vpen + vpen) * c) * mp
+        s = ((fa - a) - b) / den - cpos
+        u = ((fa + a) + b) / den - cpos
+        r = s if s > 0, else u if u < 0, else 0
+    t = cpos + r;  clamp t to [-poscst, poscst]
+    d = t - cpos
+    m = asq - cpos if d > 0, else asq
+    clamp d to [-m, m]
+    return cpos + d
+
+Reading: a no-trade band. The alpha less a cost (hs / 1.5 + [80] / 1.5) divided by a risk price 2 vpen (vr / 3) mp gives a
+desired position; the position moves only as far as the nearer edge of the band [u, s] asks, never past poscst, and by
+at most asq (buys: asq - cpos).
+
+## 4. cFtp -- the executable target (read in full)
+
+cFtp(tp, cpos, nmv, nmvcst): d = tp - cpos; bp, sp = Estitp's GBp(aIdx), GSp(aIdx); tot = bp + sp.
+If d > 0: nmv > nmvcst -> d = 0; else if tot > nmvcst - nmv -> d = d * (((nmvcst - nmv) - sp) / bp).
+executp = d + cpos. Only buys are scaled: nmvcst caps the book's net market value.
+
+## 5. cOrd -- the order (read in full, 671 instructions)
+
+cOrd(aIdx, sid, fa, pos, pp_, executp, asq, lthr, hs, liid, winsdQty, asf); book = [d0]; ask, bid, their sizes asz, bsz,
+mid from the book.
+
+    fs = fa * asf
+    if 0 > pp_ * fs: no order                      (a pending order against the signal)
+    afs = |fs|;  p = pos + pp_
+    if p > executp: winsdQty = min(winsdQty, asq)
+
+    BUY(q):  q = oqWins(q); q = onWins(q, ask); q = min(q, asz); q = roundBy(q, 100);
+             q > 0 -> order(buy, (long) q, price = ask), else no order
+    SELL(q): the same with bid and bsz, price = bid
+
+    liid 3:  r = mid / book[e8] - 1
+             r < 0 and pos > 0:  pp_ > 0 -> no order;  SELL(min(max(0, p), asq))
+             r > 0 and pos < 0:  pp_ < 0 -> no order;  BUY(max(0, -p))
+             else no order
+    liid 1, 2:
+             p != 0 and 0 > p * fs:                 (the position is against the signal)
+                 fs > 0:  BUY(0 if p * pos < 0 else -pos)
+                 else:    SELL(min(0 if p * pos < 0 else pos, asq))
+             else p != 0 and liid 2:                (flatten into the close)
+                 p < 0:   BUY(-pos if pos < 0 else 0)
+                 else:    SELL(min(pos if pos > 0 else 0, asq))
+             else no order
+    liid 0:  if not (afs >= ([80] + hs) + lthr): no order
+             g = executp - p
+             g = min(g, winsdQty) if g > 0, else -min(-g, winsdQty)
+             fs > 0:  g > 0 -> BUY(g), else no order
+             else:    g < 0 -> SELL(-g), else no order
+
+Every order is at the far touch (buy at the ask, sell at the bid), no tick offset, at most the touch's size, a multiple
+of 100. min / max are the library's (min(a, b) = b if b < a else a), in the argument order written.
+
+asq is NOT a function of winsdQty: it is an int read from the position object (slot 5). It caps a buy move at asq - cpos
+and a sell move at asq in GTp and caps the sells in cOrd -- a sellable / room figure.
+
+## 6. To read
+AlgW::onInnerMsg and OnMsg (what hs, mp and x3 are, the units of now / end), AlgW::loadDaily / loadCfgs / setPosLimit
+(vr, poscst, [50], [80], [a0], [a1]), the class behind W[140] (pos, pp_, asq, the hand-on), PosClzer::GVpen, EMS::Calc /
+Update, MktVolPool::GEeMktVol, Estitp (Calc, SyncP, GBp, GSp), MktVs::GetNMV, book[e8], NewOrder's OS / OT.
