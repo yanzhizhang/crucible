@@ -140,6 +140,7 @@ struct tape {
     double raw_hi = 0, raw_lo = 0, raw_op = 0, raw_px = 0;  // the last snapshot's high / low / open exactly as recorded (0 kept)
     double bid_q = qnan, ask_q = qnan;  // level-1 sizes of the last snapshot (NaN = the source has none)
     std::int32_t sid = 0;  // the stock this tape belongs to (prior-day table lookups)
+    int order_type = 0;      // the current order event's type: 1 market, 2 limit, 3 best-own (SZ); 0 on SH (limit)
     bool order_del = false;  // the current order event is an SH delete (kind 2, f3 == 2); set before the order hooks
     double idx_last = qnan, idx_s = qnan;  // the latest index snapshot (event kind 4): level, exchange second
     hob book;  // the order-level book from the tick-by-tick streams (empty when the events carry no order numbers)

@@ -946,6 +946,7 @@ int main(int argc, char** argv) {
                 for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j], sodv);  // every event at or before the mark is in
                 if (e.t >= 0 && e.kind >= 0 && e.kind < 4) cnt[e.kind] += 1;
                 st.order_del = e.kind == 2 && e.f[3] == 2;
+                st.order_type = e.kind == 2 ? static_cast<int>(e.f[4]) : 0;
                 st.ev_kind = e.kind;
                 st.ev_lsod = e.lsod;
                 if (e.kind == 1) {
