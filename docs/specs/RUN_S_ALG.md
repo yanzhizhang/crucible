@@ -225,3 +225,16 @@ the ramp's slope (one row per stock: msr and the clock's treatment of lunch cann
 - These tables are 22-day medians of the daily values (docs/specs/STATIC_INPUTS.md).
 Open: whether TimeInt2SecSinceOpen removes lunch (T and end are both afternoon times, so the log cannot tell); the
 stocks the strategy logs that are not in the HS300 table (where their vr / msr / mb come from).
+
+## 11. The position object: cts::qlive::LiveEs (W[140])
+
+- slot 5 GAsq(sid, aIdx): the int at the stock's index of the asq array; 0 for a stock not in the universe. aIdx unused.
+- slot 2 GPpp(sid, aIdx): (pos, pp_) from two double arrays, under the object's mutex.
+- The feed: runS::on_position(position_view) -> PosM -> LiveEs::OnPosM. From chrono's position_view: current.qty =
+  yesterday_qty - base_qty, qty.avl = sellable_qty, reserve.qty = frozen_qty, target.qty = 0, open qty = 0.
+- OnPosM (read in full): if reserve > 0, target, current and avl are each reduced by it (set to 0 when smaller). Then, only
+  on the stock's FIRST position message: pos = current - target, pp_ += open, asq += avl. A later message for the same
+  stock changes nothing (it only logs).
+
+So at the start: pos = (yesterday - base) - frozen, pp_ = 0, asq = sellable - frozen. What moves them afterwards (the
+hand-on Po, the fill / order / cancel messages OnFCM / OnFOM / OnECM / OnCMs, autoCxl) is not read yet.
