@@ -137,7 +137,7 @@ def main() -> None:
 
     if a.swap:
         famof = [re.match(r"[a-z]+", n).group(0) for n in names]
-        ex = dict(pl.read_csv(a.grade, separator="\t").select("name", pl.col("exact_share").fill_null(0.0)).iter_rows())
+        ex = dict(pl.read_csv(a.grade, separator="\t", infer_schema_length=None).select("name", pl.col("exact_share").fill_null(0.0)).iter_rows())
         base = np.corrcoef(en_pred[m], alpha[m])[0, 1]
         res = []
         for fm in sorted(set(famof)):
@@ -160,7 +160,7 @@ def main() -> None:
             gi = b.feature_importance("gain")
             for f, g in zip(fn, gi):
                 gain[int(f.split("_")[1])] += g
-    gr = pl.read_csv(a.grade, separator="\t").select("name", pl.col("exact_share").fill_null(0.0), pl.col("pearson").cast(pl.Float64, strict=False))
+    gr = pl.read_csv(a.grade, separator="\t", infer_schema_length=None).select("name", pl.col("exact_share").fill_null(0.0), pl.col("pearson").cast(pl.Float64, strict=False))
     gt = pl.DataFrame({"name": names, "gain": gain}).join(gr, on="name", how="left").with_columns(
         (pl.col("gain") / pl.col("gain").sum()).alias("share"),
         pl.col("name").map_elements(lambda x: re.match(r"[a-z]+", x).group(0), return_dtype=pl.String).alias("fam"))
