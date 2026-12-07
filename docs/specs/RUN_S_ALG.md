@@ -348,5 +348,14 @@ The order's life, complete: send (PlaceExOrd) -> fills (OnEOM) -> aged out (auto
 - TimeInt2SecSinceOpen(HHMMSSmmm): t = seconds since midnight; t <= 34200 -> 0; t <= 41400 -> t - 34200; t <= 54000 ->
   t - 39600 (lunch removed); else 14400. So 11:30:00 and 13:00:00 both give 7200. Inside the lunch break it is not held:
   it returns t - 39600 (1800 .. 7200); the caller drops lunch-time books before using it.
-Open: the book words [e8] (the reference price of x3 and liid 3) and [c0] / [c8] (what feeds the market-volume window),
-set in the book's Update.
+
+sBook::Update(msg) (read in full) returns false for a message that goes backwards (its time below the last one's, or
+its cumulative volume below the last one's). Otherwise it keeps the previous time, cumulative volume, cumulative amount
+and levels, takes the new ones, and:
+- [e8] = the FIRST positive value of the message's pre-close field, set once for the day: the reference price of x3 and
+  of liid 3 is the previous close.
+- [c8] = the cumulative volume's increase since the previous message, [c0] = that interval's VWAP (the cumulative
+  amount's increase over it). Both are 0 before 09:25:00 and when the increase is not above 1e-6.
+- The market-volume window is fed by the caller with (the book's time, [c8]) whenever [c0] != 0: the volume traded
+  between two consecutive snapshots.
+- A level price below 0 is stored as 0; bids first, asks from index `depth`.
