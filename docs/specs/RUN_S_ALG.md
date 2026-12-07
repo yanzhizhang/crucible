@@ -232,9 +232,10 @@ stocks the strategy logs that are not in the HS300 table (where their vr / msr /
 - slot 2 GPpp(sid, aIdx): (pos, pp_) from two double arrays, under the object's mutex.
 - The feed: runS::on_position(position_view) -> PosM -> LiveEs::OnPosM. From chrono's position_view: current.qty =
   yesterday_qty - base_qty, qty.avl = sellable_qty, reserve.qty = frozen_qty, target.qty = 0, open qty = 0.
-- OnPosM (read in full): if reserve > 0, target, current and avl are each reduced by it (set to 0 when smaller). Then, only
-  on the stock's FIRST position message: pos = current - target, pp_ += open, asq += avl. A later message for the same
-  stock changes nothing (it only logs).
+- OnPosM (read in full): if reserve > 0, target, current and avl are each reduced by it (set to 0 when smaller). Then
+  pos = current - target, pp_ += open, asq += avl -- on EVERY call: the branch is guarded by a per-stock bit that is
+  never set (below), so a second position message for a stock would add its sellable quantity to asq again. chrono sends
+  the position once per stock at start-up.
 
 So at the start: pos = (yesterday - base) - frozen, pp_ = 0, asq = sellable - frozen. What moves them afterwards (the
 hand-on Po, the fill / order / cancel messages OnFCM / OnFOM / OnECM / OnCMs, autoCxl) is not read yet.
@@ -246,8 +247,11 @@ hand-on Po, the fill / order / cancel messages OnFCM / OnFOM / OnECM / OnCMs, au
   missing child logs "Po not available"; else it logs the "Po nowTs" line and, if the child's qty is not 0, calls
   PlaceExOrd(i, order, child). Returns true.
 - dOrd(i, order): always ONE child, a copy of the order (sid, qty, price, side, type, alpha time, aIdx, seq) with id =
-  order.id * 100 + 1. If the stock's bit in the vector<bool> at [88] is not set, the child's qty is set to 0.
-- So onInnerMsg's "refused" branch ([c0] = A) happens only for an unknown stock; a zero-qty child still counts as handed
-  on, and onInnerMsg then adds the ORIGINAL order's qty to the own-volume window.
-- The bit at [88] is written by the constructor, PlaceExOrd, OnEOM and OnECM (which value where is not read yet): by its
-  writers it reads as "no order in flight for this stock", i.e. one live order per stock.
+  order.id * 100 + 1. The child's qty would be zeroed if the stock's bit in the vector<bool> at [88] were set.
+- That vector is sized by the constructor with every bit false, and nothing in the library ever writes a bit (no
+  assignment through a bit reference anywhere in PM's code): the bit is a dead switch. So dOrd always passes the qty
+  through, and Po places every order it is given for a known stock.
+- onInnerMsg's "refused" branch ([c0] = A) happens only for an unknown stock.
+- There is therefore NO one-order-per-stock guard at this level: what keeps a second order from going out while one is
+  live is the decision itself (cOrd returns nothing when a pending quantity is against the signal; the target is measured
+  on pos + pp_).
