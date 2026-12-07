@@ -203,3 +203,31 @@ the signal was built on, falling back to its exchange time; PM's own stamp for t
 2. Which of qAlpEngine / AlgW run on a run_s day, and where `alpha_dur` comes from (section 5).
 
 Not pursued: tracing the getter's default, and a search for other mode literals.
+
+## 10. What the plugin reads at start-up (from one day's chrono log on 224; <D> = the run day)
+
+Order of the start-up section, by logging site:
+
+| step | site | what |
+|---|---|---|
+| 1 | chrono (chrono_policy) | chrono's config for the day, `/tmp/o/executor/<D>/cfg/chrono_run_s.json5` |
+| 2 | chrono (book) | premarket price limits per symbol, `/tmp/o/executor/<D>/sod.csv` |
+| 3 | chrono (strategy_manager) | the strategy's own start position, `/tmp/o/executor/<D>/holding/holding_runS_a_<D>_sod.csv` (total / yesterday / sellable per stock) |
+| 4 | catchRun.hpp / catchRun.cpp | "runS constructor", then "runS initialize, waiting for attach" |
+| 5 | trd.cpp:45 | "Loading data from" `<dataPath>/index/index-<D>.xr` |
+| 6 | trd.cpp:50 | `<dataPath>/ex/ex-<D>.xr` |
+| 7 | trd.cpp:54 | `<dataPath>/sid2symbol/<D>.json` |
+| 8 | trd.cpp:59 | `<dataPath>/stats/sod/<D>.xr` -- the per-stock mb / vr / msr |
+| 9 | alpha.cpp, trd.cpp, es.cpp, w.cpp | "alpha adur", "alg to es", "alpha to alg", "Es are ready!", "start:" |
+| 10 | catchRun.cpp:196 | one line per stock: total, yesterday and sellable quantity of the start position |
+
+Steps 5-8 come 2 s after step 4 (the plugin's sleep while it waits for the host to attach). Until the first accepted
+message, Engine::toAlg warns "invalid msg" for every message (tens of thousands of lines before the open).
+
+Daily inputs of the plugin, in all: the four files under dataPath (index, ex, sid2symbol, stats/sod), chrono's premarket
+file, the strategy's holding file, chrono's config, and the plugin's own two config files.
+
+Dates: `stats/sod/<D>.xr` is named by the day it is USED; its vr equals the hstats ZZDS samplerS table dated D-1 bit for
+bit. So the two trees hold the same start-of-day statistics (built from data through D-1), under different date labels.
+Open: which variable each of GlobalConfig::Lmb / Lvr / Lmsr reads from that file, what index / ex hold, and whether the
+position object's asq is the sellable quantity of step 10.
