@@ -238,3 +238,16 @@ stocks the strategy logs that are not in the HS300 table (where their vr / msr /
 
 So at the start: pos = (yesterday - base) - frozen, pp_ = 0, asq = sellable - frozen. What moves them afterwards (the
 hand-on Po, the fill / order / cancel messages OnFCM / OnFOM / OnECM / OnCMs, autoCxl) is not read yet.
+
+## 12. The hand-on: LiveEs::Po and dOrd (read in full)
+
+- Po(order, aIdx) (slot 6), under the mutex: returns false only for a sid that is not in the symbol map or not in the
+  universe. Otherwise order.id = the next value of a per-LiveEs counter; children = dOrd(i, order); for each child: a
+  missing child logs "Po not available"; else it logs the "Po nowTs" line and, if the child's qty is not 0, calls
+  PlaceExOrd(i, order, child). Returns true.
+- dOrd(i, order): always ONE child, a copy of the order (sid, qty, price, side, type, alpha time, aIdx, seq) with id =
+  order.id * 100 + 1. If the stock's bit in the vector<bool> at [88] is not set, the child's qty is set to 0.
+- So onInnerMsg's "refused" branch ([c0] = A) happens only for an unknown stock; a zero-qty child still counts as handed
+  on, and onInnerMsg then adds the ORIGINAL order's qty to the own-volume window.
+- The bit at [88] is written by the constructor, PlaceExOrd, OnEOM and OnECM (which value where is not read yet): by its
+  writers it reads as "no order in flight for this stock", i.e. one live order per stock.

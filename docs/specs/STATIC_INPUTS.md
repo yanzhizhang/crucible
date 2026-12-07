@@ -85,6 +85,24 @@ D-1 / of changed cells whose value recurs:
 ZZQI, ZZUG, ZZVC and ZZWA change file shape (time rows / fields) on some days. ZZAC and ZZCR are parquet (samplerR), not
 covered by this test.
 
+ZZTS q, fitted from the raw trades of 22 days (research/pm_daily/trades_day.py; interior labels 90 % bit-equal):
+
+    daily value of bar (prev label, label] = sum of the notional of the trades whose aggressor is the buyer
+    samplerS[D] = median over D-21 .. D of that daily value (mean of the two middle days)
+
+- The bar is on the RECEIVE time of the trade, closed on the right at second resolution (a trade in the label's own second
+  belongs to the bar that ends there). On the exchange time 80 % of the cells are equal; flooring the stamp to a second
+  12 %.
+- Only trades received in 09:30:00-11:30:00 and 13:00:00-14:57:00. The last bar is (14:50, 14:55].
+- Sells or all trades do not fit. Going through the engine's scored rows (the dump outputs summed per bar) gives 22 %: a
+  row carries about 3 s of trades, so rows smear the bar edges.
+- The cells still off are cells where one of the two middle days' bar sums differs slightly (median 0.1 %), most at the
+  open and near the close: the receive stamp used here is one source's (datayes); the builder's own source is the open
+  point.
+- The first label (09:30:00) is a different quantity: no trade is received in that second, PM's value is of the size of a
+  minute's buying, and neither the auction nor the first seconds fit.
+The same reading is expected for the other median-type tables (ZZXC q / n, ZZMS q / n, ZZQO q, ZZAL).
+
 So the static side has two halves: (i) the daily sampler.nc of each family, expected to be the engine's own terms in
 dump mode; (ii) the over-days step, which has to be inferred from the files unless the builder's code is found.
 
