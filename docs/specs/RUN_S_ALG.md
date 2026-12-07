@@ -379,5 +379,27 @@ and levels, takes the new ones, and:
   SyncP(a, sid, cpos) stores the position (MktVs) and re-bases the gap; HandleSpf re-prices every account's gap.
   GBp / GSp return BP / SP. So in cFtp, bp + sp is the book's NET notional still to trade, and a buy is scaled when it
   would not fit under nmvcst - nmv.
-Open: MktVs::SyncP's body, which price HandleSpf is called with (the caller passes the book's mid), who sets
-ExtraInfo.is_alpha and ExtraInfo[58].
+- MktVs::SyncP(a, sid, cpos): d = cpos - old; d == 0 -> return; GMV[a] += px (|cpos| - |old|); NMV[a] += px d;
+  pos = cpos. HandleSpf is called with the book's mid.
+- The EMS time in Alg::onInnerMsg is the BOOK's time (book[58] = the message's local epoch), the same clock as the
+  market-volume pool and W[80]; ExtraInfo has no such field (an earlier note said info[58]).
+- data::InTrading(msg): exchange time in (09:29:59.999, 11:30:00.000] or (12:59:59.999, 15:00:00.000].
+
+## 21. Engine: when the decision runs (read)
+
+Two event kinds reach the Alg, both through Engine::toAlg(idx, info) on the stock's LAST STORED book message:
+- onMdMsg(msg): store the message as the stock's last book; qAlpEngine notes its time t0 = msg[18]; if Check(idx):
+  toAlg with is_alpha = 0; else if aDur > 0: queue a deferred re-run at msg[18] + aDur (its consumer is not read yet).
+- onAlpEvent(ev): qAlpEngine::OnAlphaMsg stores (value, time) for the alpha's source and stock; if Check(idx): toAlg
+  with is_alpha = 1 (and the alpha's seq / queue stamps). An alpha message carries no book: it re-runs the decision on
+  the last stored book.
+- toAlg: with prod, a book whose time is not above the last one dispatched for the stock (+ 1e-5) is dropped: each book
+  reaches the Alg at most once, by whichever of the two events first passes Check.
+- qAlpEngine::Check(idx): without prod, true. With prod: |wall clock - t0| > 5 s -> false; for every alpha source: its
+  alpha's time must lie in [t0 - 1e-5, t0 + dur + 1e-5], else false. An alpha has to belong to the current book.
+- GAlpha then sums weight x value over the sources whose alpha is younger than adur (seconds) against the book's time.
+So with prod the normal sequence is: book arrives (no alpha for it yet: Check fails, a deferred run is queued), the alpha
+computed on that book arrives (Check passes: the decision runs once, is_alpha = 1). Without prod every book and every
+alpha runs the decision.
+Open: the deferred queue's consumer; runS::signal2alpha and book2msg (which of chrono's times become the alpha's time and
+the message's [18] / [20]); the Estitp / MktVs constructors.
