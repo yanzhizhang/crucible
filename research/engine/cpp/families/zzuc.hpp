@@ -85,10 +85,8 @@ struct zzuc : family {
             buc.push(t, tp.snap_px > 0 ? tp.snap_px : std::nan(""));
             if (buc.last > kuc) {
                 kuc = buc.last;
-                // table seek on the local second (rec+0x18; TABLES.md); probe CRUCIBLE_ZZUC_SEEK = exch | exchfloor: on the
-                // snapshot's exchange second
-                static const int seek = [] { const char* e = std::getenv("CRUCIBLE_ZZUC_SEEK"); const std::string v(e ? e : ""); return v == "exch" ? 1 : v == "exchfloor" ? 2 : 0; }();
-                const double now = seek == 1 ? tp.book.now_s : seek == 2 ? std::floor(tp.book.now_s) : tp.ev_lsod;
+                // table seek on the local second (rec+0x18; TABLES.md). The exchange second is refuted (zzuc exact .997 -> .39)
+                const double now = tp.ev_lsod;
                 // D = whole-day means of yesterday's ZZUG cd / c / d (ctor 0x11f21b / 0x11f26f / 0x11f2c3 -> 0x1367b0 into
                 // [0x170] / [0x178] / [0x180]; slot 5 seeks only F0..F2), as ZZHI's day aggregates
                 static const char* dn[3] = {"cd", "c", "d"};
