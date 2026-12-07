@@ -18,14 +18,23 @@ in git; this file holds the current state only.
   of the session's model (research/pm_capture/alpha_cmp.py).
 
 ## Totals
-Per day, count of the 209 model columns (PM capture vs engine, grade_loop):
-| day | pearson >= .999 | >= .99 | >= .9 | < .9 | negative | NaN | spearman >= .999 | exact >= .999 | exact >= .99 | exact >= .9 | mean exact |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1202 | 141 | 168 | 196 | 12 | - | 1 | - | 103 | - | 154 | .839 |
-| 1203 | 144 | 184 | 198 | 11 | - | 0 | - | 114 | - | 160 | .845 |
-| 1204 | 144 | 176 | 198 | 11 | 0 | 0 | - | 109 | - | 155 | .844 |
-Exact >= .999 counts the unrounded share (grade_loop); the per-column tables below print 3 decimals, so 1.000 there means
->= .9995. '-' = not in the grade_loop summary. 1130 / 1201 have no PM capture (no grade).
+Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro 7c0fb63, grade_loop tag r1b, every probe knob
+at its default):
+| day | pearson >= .99 | < .99 | exact >= .999 | mean exact |
+|---|---|---|---|---|
+| 1203 | 209 | 0 | 175 | .9920 |
+| 1204 | 209 | 0 | 169 | .9909 |
+mean exact = the sum of the columns' exact shares / 209 (207.33 and 207.09). Exact >= .999 counts the unrounded share.
+The grades run on 1203 and 1204 only; 1202's rings are an older source and it is not graded any more.
+Columns below exact .999, by cause (1204):
+- zzxc.d: the divisor steps at the table's bar edges and is flat inside a bar; it is not ZZXC's q / n of that bar.
+- zzuc.c .. and zzfq.b / .e on a few stocks: bit-equal until one bin change, a constant small offset after it (the
+  rested-order mean differs by one lot; a bucket's sell average differs).
+- zzie*.c (.972-.997): the age of some resting orders.
+- zzqf on 1204 (.9993-.9998), zzqo.c and zzaa (one unit on a row), zzyj (the 11:30 row), zzag.c, zzbs, zzoe (.997).
+- carried state: zzui.r, zzxo.r first push; zzhx and zzfb state keys.
+The per-column tables and the alpha lines below are from an older engine (see their own tags) and are regenerated with
+research/pm_daily/scoreboard.py on the next run on 97.
 Alpha on 1204 (engine 2c70fde, before the current tables; alpha_cmp, the engine's matrix through PM's tk5m 202612 models vs PM's captured alpha): pearson .9676,
 per-mark spearman .9633, |d| q50 / q90 / q99 3.4e-5 / 1.3e-4 / 4.0e-4; by session s1 .937, s2 .941, s3 .973, s4 .975; by
 half hour 09:30 .939, the rest .969-.980. Share of the models' gain in columns with exact >= .999: .636.
