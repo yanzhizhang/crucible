@@ -22,9 +22,17 @@ DenoiSGraph.add(t, log mid).
 ## DenoiSGraph
 - Window: points older than t - h are dropped, h = sthspan (s).
 - Estimate at x0 = the newest time. Weights Epanechnikov 0.75(1 - u^2), u = |x - x0| / h <= 1 (kernel name "m1" =
-  tricube (1 - u^3)^3, never configured). sOrder 0: weighted mean. sOrder 1: local linear
-  ((S2 - S1 x0) T0 + (S0 x0 - S1) T1) / D, D = S0 S2 - S1^2, falling back to the mean when n <= 2 or |D| < 1e-10.
-- ZigZag on the estimate v with thr = jumpval (float) or 0.01 / N (int N; 0.005 if N <= 0). Going up: v > extreme
+  tricube (1 - u^3)^3, never configured). sOrder 0: weighted mean. sOrder 1: local linear, falling back to the mean
+  when n <= 2 or |D| < 1e-10.
+- The sums run oldest first on the raw x (not centred): w = (1 - u u) 0.75; S0 += w; S1 += x w; S2 += x (x w);
+  T0 += w y; T1 += y (x w). The combine (0x107571..0x1075e8, no fma) divides each coefficient by D = S0 S2 - S1 S1
+  first: a = S2 / D, b = -S1 / D, c = S0 / D, estimate = (a + x0 b) T0 + (c x0 + b) T1, the two products formed in that
+  order and then added. The mathematically equal ((S2 - S1 x0) T0 + (S0 x0 - S1) T1) / D differs in the last digit, and
+  the ZigZag's threshold test turns that into different swings: the operation order is part of the definition.
+- Every snapshot of the lunch break is added at the clamped clock (11:30); the window grows by one point per break
+  snapshot, all at the same x. Nothing is deduplicated.
+- ZigZag on the estimate v with thr = jumpval (float), or 0.01 / h for a term whose jumpval is an int (h = the stock's
+  ZZDS 'h'; the int's value is not used). Going up: v > extreme
   extends it (t and v); extreme - v >= thr confirms it as a swing and reverses; else position = 1 - 2 (extreme - v) / thr.
   Mirrored going down (position = 2 (v - extreme) / thr - 1). A reversal sets position to -1 (from up) / +1 (from down).
 - Swings are kept all day inside the DG. Slot 7 caps what it reads (below), so its "invalid len" guard (> 6) never fires.

@@ -67,6 +67,21 @@ ZZDS, solved (step 1, file against file, 64 days, bit-exact on every cell of all
   exponential average (no cell equal).
 What is left for ZZDS is the daily value itself: h, l, c are known; ms, msr, mb, vr, o are open.
 
+The other families, from samplerS alone (step 2, 64 days). A 22-day median leaves a mark without the daily values: on
+most days the value entering and the value leaving the window are on the same side of the middle, so a cell is bit-equal
+to the day before; and a changed cell often takes a value it had within the last 22 days. Shares of cells unchanged from
+D-1 / of changed cells whose value recurs:
+
+| Type | Families and fields | Unchanged / recurring |
+|------|---------------------|-----------------------|
+| median over days (as ZZDS) | ZZDS all; ZZAL an bn da db; ZZMS q n; ZZQO q; ZZTS q; ZZXC q n | .28-.42 / .07-.28 |
+| mean, exponential average or another continuous rule | ZZGW all six; ZZHL n; ZZQI all eight; ZZSQ ab a b; ZZWA aq bq bn an; ZZUG ab cd a c b d; ZZVC ab cd a c b d | 0 / 0 |
+| a discrete daily value under a median (to confirm) | ZZUG s m; ZZVC ef e f | .23-.71 / .45-.68 |
+| mixed | ZZMS bs bm bl | .02-.04 |
+
+ZZQI, ZZUG, ZZVC and ZZWA change file shape (time rows / fields) on some days. ZZAC and ZZCR are parquet (samplerR), not
+covered by this test.
+
 So the static side has two halves: (i) the daily sampler.nc of each family, expected to be the engine's own terms in
 dump mode; (ii) the over-days step, which has to be inferred from the files unless the builder's code is found.
 
