@@ -737,7 +737,22 @@ int main(int argc, char** argv) {
     const auto sod = read_sod(sod_path);  // sets sod_keys, which mark_keys appends
     sod_key_list() = sod_keys;  // families look their start-of-day inputs up by name (daytab.hpp)
     read_tables(tab_path);  // before any stock object exists: family constructors may look tables up
-    const auto seeds = read_seed(seed_path);
+    auto seeds = read_seed(seed_path);
+    // probe CRUCIBLE_NOSEED=<sid,sid,...>: these stocks start the day with no carried state at all (seed, rule Emas, the zzhj
+    // reference; with CRUCIBLE_NOSEED_CHAN=1 also the channel and band seeds) -- the ex-rights day hypothesis
+    std::unordered_set<std::int32_t> noseed;
+    if (const char* e = std::getenv("CRUCIBLE_NOSEED")) {
+        std::istringstream is(e);
+        for (std::string x; std::getline(is, x, ',');)
+            if (!x.empty()) noseed.insert(static_cast<std::int32_t>(std::atol(x.c_str())));
+        const bool ch = std::getenv("CRUCIBLE_NOSEED_CHAN") && *std::getenv("CRUCIBLE_NOSEED_CHAN") == '1';
+        for (const std::int32_t x : noseed) {
+            seeds.erase(x);
+            prev.erase(x);
+            if (ch) chan.erase(x), bandseed.erase(x);
+        }
+        std::fprintf(stderr, "CRUCIBLE_NOSEED: %zu stocks start without carried state%s\n", noseed.size(), ch ? " (channel and band too)" : "");
+    }
     const levels_file levels(levels_path);
     mapped m(argv[1]);
     if (m.n < sizeof(file_header) || std::memcmp(m.p, magic, 8) != 0) {
@@ -894,7 +909,7 @@ int main(int argc, char** argv) {
                 st.band_seed[1] = b->second.lower;
                 st.band_seed[2] = b->second.dir;
             }
-            if (auto h = hj_prev_map().find(ev[ranges[r].first].sid); h != hj_prev_map().end())
+            if (auto h = hj_prev_map().find(ev[ranges[r].first].sid); h != hj_prev_map().end() && !noseed.count(st.sid))
                 for (int k = 0; k < 16; ++k) std::get<decoded>(st.fams).hj_cy[k] = h->second[k];
             auto it = prev.find(ev[ranges[r].first].sid);
             if (it != prev.end())
