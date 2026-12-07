@@ -207,7 +207,7 @@ def main() -> None:
         sids, pm_stop = universe_from_state(Path(src))
         stop = stop or pm_stop
     elif kind == "thr":
-        sids = sorted(int(x) for x in pl.read_parquet(src)["sid"].to_list())
+        sids = sorted({int(x) for x in pl.read_parquet(src)["sid"].to_list()})  # one row per (stock, bar) in samplerR: dedupe
     elif a.lake:
         sids = L.universe(int(a.date), a.snap_source, a.lake)
     else:

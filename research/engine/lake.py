@@ -132,6 +132,8 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
     con.execute(f"SET threads={int(os.environ.get('CRUCIBLE_DUCKDB_THREADS', '8'))}")
     if os.environ.get("CRUCIBLE_DUCKDB_TMP"):
         con.execute(f"SET temp_directory='{os.environ['CRUCIBLE_DUCKDB_TMP']}'")
+    if len(set(sids)) != len(sids):  # a repeated sid would repeat every one of its events in the join below
+        raise SystemExit(f"load_events: {len(sids)} sids, {len(set(sids))} distinct")
     con.register("want", pl.DataFrame({"sid": sids}))
     ls_sh, ls_so, ls_st = recv(sh, local_src), recv(so, local_src), recv(st, local_src)
     side_sh = "CASE flag WHEN 'B' THEN 1.0 WHEN 'S' THEN -1.0 ELSE 0.0 END"  # orders keep their own flag
