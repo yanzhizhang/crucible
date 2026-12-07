@@ -330,4 +330,10 @@ No position state changes: a failed cancel only postpones the next try, with a g
 
 The order's life, complete: send (PlaceExOrd) -> fills (OnEOM) -> aged out (autoCxl, once a second) -> cancel confirmed
 (OnECM) or failed (OnFCM, retried later) -> or final without trading (OnFOM).
-Open: where [138] comes from (the config's ttHold and its built-in default), and who calls autoCxl.
+- [138] = the config's `ttHold`, read with the built-in default 6.0 (seconds). The key is in neither of PM's config
+  files, so every order lives 6 s from its alpha time before the first cancel.
+- autoCxl is called by Engine::Manage, the event loop, after EVERY market-data event (event type 0: onMdMsg, then
+  autoCxl; type 2: onAlpEvent). It throttles itself to once a second. With no market data it never runs.
+- nowTs() is the wall clock in epoch seconds (system_clock, as a double). The order's age is therefore wall time less the
+  alpha time, which must be epoch seconds too (to confirm where the alpha message fills it). A rewrite on an event-driven
+  host should take both from the event's own clock.

@@ -101,8 +101,14 @@ ZZTS q, fitted from the raw trades of 22 days (research/pm_daily/trades_day.py; 
 - Whose receive stamp: not the cause. xtp's stamps give 91.4 %, feitu's where the lake has them (to mid November, xtp
   after) 91.4 %, datayes's 90.3 %. xtp and feitu put a trade in a different bar on 0.1-0.2 % of cells, datayes and feitu
   on about 1 %; the cells off are 9 %.
-- Open: where exactly a bar ends. The candidate under test is the arrival of the stock's first snapshot at or after the
-  label (the sampler ticking on snapshots) instead of the label itself.
+- The bar does end at the label: ending it at the arrival of the stock's next snapshot (about 1 s later) leaves 16 % of
+  the cells equal.
+- What the cells off are: 57 % of them are explained, bit for bit, by the buys our stamp puts in the first few
+  milliseconds AFTER an edge (smallest window that explains a cell: 5 / 20 / 50 ms at the 10th / 50th / 90th percentile;
+  none needs 200 ms) belonging to the bar before it in PM's table -- always that direction, at both ends of a bar. So
+  the builder's receive stamp of a trade is 5-50 ms earlier than the stamp used here. The misses sit in the most active
+  stocks (a trade within milliseconds of nearly every edge); 45 of 300 stocks have none. Cells that hit have a buy
+  within 5 ms of an edge 0.6 % of the time, cells that miss 9.7 %.
 - The first label (09:30:00) is a different quantity: no trade is received in that second, PM's value is of the size of a
   minute's buying, and neither the auction nor the first seconds fit.
 The same reading is expected for the other median-type tables (ZZXC q / n, ZZMS q / n, ZZQO q, ZZAL).
