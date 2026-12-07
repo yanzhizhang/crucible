@@ -153,7 +153,48 @@ of 100. min / max are the library's (min(a, b) = b if b < a else a), in the argu
 asq is NOT a function of winsdQty: it is an int read from the position object (slot 5). It caps a buy move at asq - cpos
 and a sell move at asq in GTp and caps the sells in cOrd -- a sellable / room figure.
 
-## 6. To read
-AlgW::onInnerMsg and OnMsg (what hs, mp and x3 are, the units of now / end), AlgW::loadDaily / loadCfgs / setPosLimit
-(vr, poscst, [50], [80], [a0], [a1]), the class behind W[140] (pos, pp_, asq, the hand-on), PosClzer::GVpen, EMS::Calc /
-Update, MktVolPool::GEeMktVol, Estitp (Calc, SyncP, GBp, GSp), MktVs::GetNMV, book[e8], NewOrder's OS / OT.
+## 6. AlgW::onInnerMsg -- the caller (read in full, source w.cpp)
+
+`bool AlgW::onInnerMsg(const FBB<SExt>* msg, ExtraInfo* info)`, once per book message per stock; false on every early exit.
+
+1. exT = EpochToExTimeInt(msg[20]) (an HHMMSSmmm int). Log "seq in message".
+2. Return (warn) if exT <= 92999999, or exT > sim_et, or 113000000 < exT <= 129999999 (lunch), or (sim_st > 0 and
+   sim_st > exT). Return (warn) if the start-up is not complete.
+3. sid = msg[10]; sidIdx from the map; book = the stock's sBook (created on first use).
+4. If not book->Update(msg): return. If prod and not book->IsInTrading(): warn, return.
+5. If book[c0] != 0: MktVolPool(sidIdx)->Update(book[58], book[c8]) (the market-volume window is fed here).
+6. If book[58] - book[50] > 10 (epoch - srcEpoch, seconds): warn "book->epoch - book->srcEpoch > 10", return.
+7. W[f0] = TimeInt2SecSinceMid(exT); W[f8] (now) = TimeInt2SecSinceOpen(exT). W[80][sidIdx] = msg[18] (the time A).
+8. s = book.GS(); mid = book.GMid(); if s == 0 or mid == 0: return.
+   hs = s / mid.  mp = mid.
+   x3 = 0; if book[e8] != 0: x3 = mid / book[e8] - 1; if x3 is NaN, infinite or |x3| > 0.25: x3 = 0.
+9. Estitp->HandleSpf(sid, mid). For each Alg of the stock: alg->onInnerMsg(book, info, hs, mp, x3).
+
+So hs is the book's GS() over the mid (GS is in the book class, not read yet: spread or half spread), mp is the mid, x3 is
+the mid's move from book[e8] (the same expression as liid 3's r in cOrd, with the guard), and the decision runs on every
+book update that passes the gates, not only on a new alpha. is_alpha is set upstream of this function.
+
+Times: sim_st, sim_et are HHMMSSmmm ints; end = TimeInt2SecSinceOpen(sim_et); now = TimeInt2SecSinceOpen(exT); T =
+TimeInt2SecSinceOpen(rvts). The 60 / 30 of onInnerMsg are seconds on that clock. Whether it skips lunch is in the
+function itself (not read yet).
+
+## 7. Who writes the Alg members (read)
+
+| member | value | written by |
+|---|---|---|
+| [48] vr | GlobalConfig sid2vr[sid] | AlgW::loadDaily |
+| [40] | roundBy(GlobalConfig sid2mb[sid], 10) | AlgW::loadDaily |
+| [50] | 0.5 * GlobalConfig sid2msr[sid] | AlgW::loadDaily |
+| [58] poscst | trunc(max(0, min(roundBy(5 * [40], 100), tqub))) when 5 * [40] is finite, else 0 | AlgW::setPosLimit |
+| [80] | the config's `cr`, read once and stored into every Alg after its construction | AlgW::loadCfgs |
+| [a0], [a1] | no writer found in Alg / AlgW: both stay false | - |
+
+Consequences: the cost in GTp is (hs + cr) / 1.5; the state-0 test in cOrd is |fa asf| >= cr + hs + lthr; the threshold
+ramps to -(cr + msr / 2); `tqub` is the cap of poscst (shares), not a daily traded-quantity cap; with [a0] and [a1] false,
+oqWins is the 900000 cap and the 199 / 100000 clamp of onInnerMsg is off (unless another class sets the flags).
+
+## 8. To read
+The class behind W[140] (pos, pp_, asq, the hand-on) and LiveEs (Po, PlaceExOrd, autoCxl, OnFCM, ttHold); PosClzer::GVpen;
+EMS::Calc / Update; MktVolPool::Update / GEeMktVol; Estitp (HandleSpf, Calc, SyncP, GBp, GSp); MktVs::GetNMV; sBook (GS,
+[e8], [c0], [c8], IsInTrading); TimeInt2SecSinceOpen; the loader of sid2mb / sid2vr / sid2msr; NewOrder's OS / OT; who
+sets is_alpha.
