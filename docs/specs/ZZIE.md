@@ -1,6 +1,6 @@
 # ZZIE (cte::TermZZIE)
 
-Status: spec.
+Status: matched. zzie.c .. zzie5.c exact 1.000 on 1203 / 1204 (the model's five columns).
 Source: slot 7 0xeeca0 (K 17c3e0 = 1.0). Stateless (slot 7 only). Five terms; ptdata = hstats ZZQI samplerS.
 
 ## Slot 7 (outputs a, b, c)
@@ -21,6 +21,15 @@ Source: slot 7 0xeeca0 (K 17c3e0 = 1.0). Stateless (slot 7 only). Five terms; pt
 Same order-age bucketing as ZZAG, but with fixed thresholds from yesterday's ZZQI (per bin) instead of today's
 mean +- sd, and with the B - A sign convention. ZZYJ buckets by price, not age.
 
+## The two times
+Slot 7 takes two times, as ZZAG's:
+- the FIRST, the snapshot's own EXCHANGE time, goes at entry into the ZZQI seeks (0x136170, then 0x1362c0 twice: Lo and
+  Hi, stored at +0x120 / +0x128);
+- the SECOND, the row's LOCAL receive time, is read later for the ages.
+An order's arrival time is local. So age = local now - local arrival, against thresholds of the minute the snapshot is
+STAMPED in by the exchange. Settled by the grade: thresholds sought on the local second gave .972-.997 exact (a snapshot
+stamped just before a minute edge and received after it read the next minute's row); ages to the exchange time .70.
+Lo = ZZQI `s`, Hi = ZZQI `m`; side A = asks; the column c is the young bucket.
+
 ## Open
-1. ZZQI field names bound to DWORD [0x118] / [0x11c] (ctor), and the cfg key behind BYTE [0x114] (weight mode).
-2. Which book side A (+0x10) is, hence the sign in bid / ask terms.
+None for the model's columns.

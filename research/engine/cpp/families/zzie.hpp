@@ -4,7 +4,8 @@
 // the order's remaining qty when cfg <name>.ptb is 1 (zzie2..zzie5 have ptb). Lo = 's' (asm-confirmed). The age is on the
 // LOCAL clock at both ends, in seconds of day: the row's local second less the order's local-receipt second (1203 / 1204:
 // zzie.c exact .73 exchange - exchange, .89 local - exchange, .972 local - local; on the trading clock an order resting
-// across lunch loses 90 minutes and pearson drops). The bucket edges < / <= make no difference.
+// across lunch loses 90 minutes and pearson drops). The bucket edges < / <= make no difference. The thresholds are sought
+// on the snapshot's EXCHANGE second (slot 7's first time), which takes the columns to 1.000.
 // ZZXC a..f: per-interval trade counts / qty / amount by side since the previous output call, against yesterday's ZZXC q / n
 // (F1 = q, F2 = n). The interval is computed and reset inside the output call, so it runs from scored row to scored row
 // (1203 / 1204: zzxc.a / .b exact .9988 -> 1.0000). a = count difference, b = qty difference / q, c = amount imbalance,
@@ -109,17 +110,17 @@ struct zzie : family {
     double* outputs(double* o, const tape& tp, double t) const {
         if (xc_on) xc_call(tp, t);
         auto lso = [](double tc) { return tc <= 7200 ? 34200 + tc : 46800 + (tc - 7200); };  // trading clock -> second of day
-        // CRUCIBLE_ZZIE probe tokens, after ZZAG (its count runs on the snapshot's exchange time, against ages of the local
-        // arrival): "t1" = age = exchange now - the order's local arrival; "xs" = the ZZQI thresholds sought on the exchange
-        // second; "xg" = the zero gate on the exchange clock
-        const double now = probe("t1") ? tp.book.now_s : tp.ev_lsod;
-        const double seek = probe("xs") ? tp.book.now_s : tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
+        // Slot 7's two times (as ZZAG): the FIRST, the snapshot's exchange second, goes straight into the ZZQI seeks (Lo, Hi);
+        // the SECOND, the row's local receive second, is what the ages are measured to. Seeking the thresholds on the local
+        // second read the next minute's row for a snapshot that arrives after a minute edge it was stamped before: zzie*.c
+        // exact .972-.997 -> 1.000 on both days. Ages on the exchange second break them (.70).
+        const double now = tp.ev_lsod, seek = tp.book.now_s;
         const double lo = tqi ? tqi->at(tp.sid, f_lo, seek) : qnan, hi = tqi ? tqi->at(tp.sid, f_hi, seek) : qnan;
         thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
         if (!tp.flat.valid && !ts.empty()) own.build(tp.book);
         const book_flat& F = tp.flat.valid ? tp.flat : own;
         for (const auto& z : ts) {
-            if ((!(t > 0) && !probe("nogate")) || (probe("xg") && !(tp.book.now_s > 34200.0)) || std::isnan(lo) || std::isnan(hi)) {
+            if ((!(t > 0) && !probe("nogate")) || std::isnan(lo) || std::isnan(hi)) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;
                 continue;
             }
