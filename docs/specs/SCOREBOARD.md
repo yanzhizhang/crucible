@@ -18,14 +18,14 @@ in git; this file holds the current state only.
   of the session's model (research/pm_capture/alpha_cmp.py).
 
 ## Totals
-Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro 7c0fb63, grade_loop tag r1b, every probe knob
+Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro a410888, grade_loop tag s1b, every probe knob
 at its default):
 | day | pearson >= .99 | < .99 | exact >= .999 | mean exact |
 |---|---|---|---|---|
-| 1203 | 209 | 0 | 175 | .9920 |
-| 1204 | 209 | 0 | 169 | .9909 |
-mean exact = the sum of the columns' exact shares / 209 (207.33 and 207.09). Exact >= .999 counts the unrounded share
-(grade_loop); the per-column tables below print 3 decimals, so the list of exact columns below is the 157 at >= .9995 and
+| 1203 | 209 | 0 | 176 | .9963 |
+| 1204 | 209 | 0 | 170 | .9952 |
+mean exact = the sum of the columns' exact shares / 209 (208.22 and 208.00). Exact >= .999 counts the unrounded share
+(grade_loop); the per-column tables below print 3 decimals, so the list of exact columns below is the 158 at >= .9995 and
 the 12 columns between .999 and .9995 show as 0.999 in the tables. The grades run on 1203 and 1204 only.
 Alpha on 1204 (alpha_cmp, the engine's matrix through PM's tk5m 202612 models vs PM's captured alpha, 139625 rows):
 pearson .9997, per-mark spearman .9998 over 475 marks, decile overlap .997; |d| <= 1e-9 on .8185 of the rows, |d| q50 /
@@ -35,7 +35,7 @@ Gain lost to inexact columns (sum of gain share x (1 - exact)), by family: zzeg 
 zzro .0003, zzow .0002, zzxt .0002; zzbo zzbs zzgh zzuc zzba zzie zzbt .0001 each; the rest < .0001. By column: zzxc.d
 .0007, zzeg .0006, zzag.a .0006, zzeg2 .0005, zzro2.c .0003; zzow2 zzxt3 zzho zzho2 zzag.c .0002 each.
 1204 is the reference day below (engine = feat/pm-repro 7c0fb63 on 97 with every probe knob at its default, grade_loop tag r1b). Per-column tables: research/pm_daily/scoreboard.py (dump on 97, md here).
-Exact >= .9995 on 1204 (157): zzab zzab2 zzag2.a zzag2.c zzag2.f zzal.a zzal.b zzal.c zzal.d zzal.e zzal.f zzal.g zzal.h zzav zzav2 zzbt.a zzbt.b zzbt2.a zzdw zzef zzef2 zzel.a zzel.b zzeu zzeu2 zzfb.b zzfb2.a zzfe zzfe2 zzhi.b zzhi.h zzhi2.b zzhi2.c zzhi2.e zzhi2.f zzhi2.h zzhi2.i zzhi2.l zzhj zzhk.d zzht zzhx.d zzja zzjb.b zzjb2.b zzjx.a zzjx2.a zzjx3.a zzjx3.b zzko zzkp zzlk zzlk2 zzlk3 zzmh zzmo zzop.a zzop.i zzop.j zzop2.b zzor.a zzor2.a zzpe.a zzpe.b zzpe.c zzpe.d zzpe.e zzpk zzpp.a zzpp.b zzpp.e zzpp2.d zzpp2.e zzpz.a zzpz.c zzqf.q.a zzqf.q.c1 zzqf.q.c2 zzqf.q.c3 zzqf10.c3 zzqf3.q.c1 zzqf4.q.c1 zzqf4.q.c2 zzqf6.q.a zzqf6.q.c1 zzqf7.q.b zzqf7.q.c1 zzqf7.q.c2 zzqf8.q.c1 zzqf9.a zzqf9.c1 zzqo.a zzqo.b zzqo.d zzqo.e zzqo.f zzrb zzrg zzri.f zzri2.a zzri2.f zzro.a zzro.b zzro2.a zzro2.b zzsa.a zzsa.b zzsa2.a zzsa2.b zzsf.d zzso zzts zzup zzvm zzvm2 zzvx.a zzwa.a zzwa.b zzwa.c zzwa.d zzwa.e zzwa.f zzwa.g zzwa.h zzwa.i zzwa.j zzwa.k zzwf zzwj.a zzwj.b zzwj.c zzwj.d zzxc.a zzxc.b zzxc.c zzxo zzxt zzxt2 zzxt5 zzxt6 zzxu.a zzxu.b zzyg.0.a zzyg.1.a zzyg2.0.b zzyj.d zzyj3.c zzzl.d zzzl.f zzzl2.b zzzl2.c zzzl2.d zzzl2.e zzzl2.f zzzl2.g zzzl2.i zzzs.a
+Exact >= .9995 on 1204 (158): zzab zzab2 zzag2.a zzag2.c zzag2.f zzal.a zzal.b zzal.c zzal.d zzal.e zzal.f zzal.g zzal.h zzav zzav2 zzbt.a zzbt.b zzbt2.a zzdw zzef zzef2 zzel.a zzel.b zzeu zzeu2 zzfb.b zzfb2.a zzfe zzfe2 zzhi.b zzhi.h zzhi2.b zzhi2.c zzhi2.e zzhi2.f zzhi2.h zzhi2.i zzhi2.l zzhj zzhk.d zzht zzhx.d zzja zzjb.b zzjb2.b zzjx.a zzjx2.a zzjx3.a zzjx3.b zzko zzkp zzlk zzlk2 zzlk3 zzmh zzmo zzop.a zzop.i zzop.j zzop2.b zzor.a zzor2.a zzpe.a zzpe.b zzpe.c zzpe.d zzpe.e zzpk zzpp.a zzpp.b zzpp.e zzpp2.d zzpp2.e zzpz.a zzpz.c zzqf.q.a zzqf.q.c1 zzqf.q.c2 zzqf.q.c3 zzqf10.c3 zzqf3.q.c1 zzqf4.q.c1 zzqf4.q.c2 zzqf6.q.a zzqf6.q.c1 zzqf7.q.b zzqf7.q.c1 zzqf7.q.c2 zzqf8.q.c1 zzqf9.a zzqf9.c1 zzqo.a zzqo.b zzqo.d zzqo.e zzqo.f zzrb zzrg zzri.f zzri2.a zzri2.f zzro.a zzro.b zzro2.a zzro2.b zzsa.a zzsa.b zzsa2.a zzsa2.b zzsf.d zzso zzts zzup zzvm zzvm2 zzvx.a zzwa.a zzwa.b zzwa.c zzwa.d zzwa.e zzwa.f zzwa.g zzwa.h zzwa.i zzwa.j zzwa.k zzwf zzwj.a zzwj.b zzwj.c zzwj.d zzxc.a zzxc.b zzxc.c zzxc.d zzxo zzxt zzxt2 zzxt5 zzxt6 zzxu.a zzxu.b zzyg.0.a zzyg.1.a zzyg2.0.b zzyj.d zzyj3.c zzzl.d zzzl.f zzzl2.b zzzl2.c zzzl2.d zzzl2.e zzzl2.f zzzl2.g zzzl2.i zzzs.a
 
 ## State grade (engine day-end state vs PM's end-of-D .jz)
 Engine seeded with sod/<D>.jz, same rings; its day-end state against the end dump of a PM replay of D started from the
@@ -47,8 +47,6 @@ The answer file matters: the end dump of the capture run itself is a different s
 34 key families are absent) and must not be used.
 
 ## Open causes (current)
-- zzxc.d (.082, close .986): the divisor steps at the ZZXC table's bar edges and is flat inside a bar; it is not q / n of
-  that bar, of a neighbouring bar, or their day mean / median.
 - zzuc.c / .d / .f (.994) and zzfq.b / .e (.998): on a few stocks bit-equal until one bin change, a constant small offset
   after it. zzuc: the rested-order mean has the same count and one lot more (002384 1204). zzfq: the sell averages pushed
   at that bin sum higher in PM; no set of untouched buckets accounts for it.
@@ -114,10 +112,9 @@ The answer file matters: the end dump of the capture run itself is a different s
 |---|---|---|---|---|---|
 
 
-## Partly right (pearson 0-.9995) -- 11 columns (1204)
+## Partly right (pearson 0-.9995) -- 10 columns (1204)
 | column | family | exact | close | pearson | spearman |
 |---|---|---|---|---|---|
-| zzxc.d | zzxc | 0.082 | 0.986 | 0.999 | 1.000 |
 | zzag.a | zzag | 0.905 | 0.905 | 0.999 | 0.999 |
 | zzxt3 | zzxt | 0.916 | 0.936 | 0.999 | 1.000 |
 | zzeg | zzeg | 0.966 | 0.966 | 0.999 | 0.998 |
