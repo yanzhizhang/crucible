@@ -34,8 +34,9 @@ def main() -> None:
     ap.add_argument("--lake", type=Path, default=L.LAKE)
     ap.add_argument("--local-source", default="datayes")
     ap.add_argument("--mem", default="32GB")
+    ap.add_argument("--snaps", action="store_true", help="also write snaps_<date>.parquet: sid, lsod, s of every snapshot")
     a = ap.parse_args()
-    sh, _so, st, _qs, _qz = L.check(a.date, "datayes", a.lake)
+    sh, _so, st, qs, qz = L.check(a.date, "datayes", a.lake)
     con = duckdb.connect()
     con.execute(f"SET memory_limit='{a.mem}'")
     con.execute("SET threads=8")
@@ -57,6 +58,14 @@ def main() -> None:
     df = con.sql(f"SELECT * FROM ({q}) ORDER BY sid, lsod").pl()
     df.write_parquet(dst)
     print(f"{a.date}: {df.height} trades, {df['sid'].n_unique()} stocks, amount {df['amt'].sum():.6g} -> {dst}", flush=True)
+    if a.snaps:  # the snapshots' two clocks: a sampler that ticks on the stock's snapshots closes a bar at their arrival
+        loc = "CASE WHEN localNs > 0 THEN localNs ELSE timeNs END"
+        sq = " UNION ALL ".join(
+            f"SELECT securityId::INT AS sid, {L.sod(loc)}::DOUBLE AS lsod, {L.sod('timeNs')}::DOUBLE AS s FROM read_parquet('{src}') x "
+            f"JOIN want w ON w.sid = x.securityId WHERE stream LIKE '%_stock'" for src in (qs, qz))
+        sn = con.sql(f"SELECT * FROM ({sq}) ORDER BY sid, lsod").pl()
+        sn.write_parquet(a.out / f"snaps_{a.date}.parquet")
+        print(f"{a.date}: {sn.height} snapshots -> {a.out / f'snaps_{a.date}.parquet'}", flush=True)
 
 
 if __name__ == "__main__":
