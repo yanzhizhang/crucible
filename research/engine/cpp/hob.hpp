@@ -203,7 +203,15 @@ struct hob {
         // tick, the smallest price the tick grid holds); type 2 (best own) = the own side's best, or the market price when
         // the own side is empty
         const std::int64_t mkt = buy ? ticks(1e6) : 1;
-        o.px = type == market ? mkt : type == best_own ? (best(buy ? bid : ask) > 0 ? best(buy ? bid : ask) : mkt) : ticks(px_yuan);
+        // A market order (SZ ordType 1) is COUNTERPARTY-BEST in PM's book: its price is the best price of the OPPOSITE side, so
+        // it takes that one level and rests what is left at that price on its own side; with no opposite side it falls back
+        // to the fixed market price. 002384 1204, order 532897 (sell 10000): PM crosses 600 + 200 = the whole best bid level,
+        // as the exchange's trades do, and the other 9200 rest as a sell there; sweeping every level (the fixed price) emptied
+        // the bid side and shifted every later cross. CRUCIBLE_MKT=sweep restores the fixed price.
+        static const bool mkt_sweep = [] { const char* e = std::getenv("CRUCIBLE_MKT"); return e && std::string(e) == "sweep"; }();
+        const std::int64_t opp = best(buy ? ask : bid);
+        const std::int64_t mpx = (!mkt_sweep && opp > 0) ? opp : mkt;
+        o.px = type == market ? mpx : type == best_own ? (best(buy ? bid : ask) > 0 ? best(buy ? bid : ask) : mkt) : ticks(px_yuan);
         if (o.px > 0 && cross_now) {  // the cross: opposite best level first, its orders in queue order
             for (;;) {
                 if (o.rem <= 1e-9) break;
