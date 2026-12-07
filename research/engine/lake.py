@@ -18,6 +18,7 @@ the row; ``--local-source first`` uses first_local_ns throughout. Only ``*_stock
 
 from __future__ import annotations
 
+import os
 import json
 import sys
 from pathlib import Path
@@ -124,6 +125,13 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
     every stock's stream as kind 4 (price = last index level), if the lake has them; None = none."""
     sh, so, st, qs, qz = check(date, snap_src, lake)
     con = duckdb.connect()
+    # duckdb's default memory limit is 80 % of the machine's RAM, and on a 1.5 TB host one day's load grew to ~640 GB before
+    # the sort. Cap it (CRUCIBLE_DUCKDB_MEM, default 48GB) and let the sort spill to CRUCIBLE_DUCKDB_TMP (default: duckdb's
+    # own .tmp in the cwd); CRUCIBLE_DUCKDB_THREADS (default 8) bounds the row groups held decoded at once.
+    con.execute(f"SET memory_limit='{os.environ.get('CRUCIBLE_DUCKDB_MEM', '48GB')}'")
+    con.execute(f"SET threads={int(os.environ.get('CRUCIBLE_DUCKDB_THREADS', '8'))}")
+    if os.environ.get("CRUCIBLE_DUCKDB_TMP"):
+        con.execute(f"SET temp_directory='{os.environ['CRUCIBLE_DUCKDB_TMP']}'")
     con.register("want", pl.DataFrame({"sid": sids}))
     ls_sh, ls_so, ls_st = recv(sh, local_src), recv(so, local_src), recv(st, local_src)
     side_sh = "CASE flag WHEN 'B' THEN 1.0 WHEN 'S' THEN -1.0 ELSE 0.0 END"  # orders keep their own flag
