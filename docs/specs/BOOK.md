@@ -19,9 +19,22 @@ Entry points as a runtime probe counts them (one SZ stock, one day; counts equal
 - 0x87310 (reduce) is entered for every cancel and for the trades that are not absorbed by H2.
 - The order-time cross is in line in 0x887a0 and passes through none of these: no probe on them shows which resting
   orders an arriving order consumed.
-With the engine's book, every reduce call of the day (220,694) has the same order number, quantity before and quantity
-taken as the engine's -- except one (002384 1204, 09:45:02: an order that rests 200 in PM and 100 in the engine). The
-two books differ only in what some order-time cross consumed.
+Checked against a probe on the in-line cross itself (the two take sites in 0x887a0: full take = level total -= node
+qty and unlink; partial take = node qty and level total -= x): the engine's order-time crosses equal PM's for all
+306,008 aggressors of the day (609,677 takes), and every reduce call (220,694) has the same order number, quantity
+before and quantity taken.
+
+## The purge on a trade record
+When a trade record's reduction empties a level at price P and the level is erased, every BETTER level of that side
+(asks below P, bids above P) is erased with it. The orders in those levels stay in the hash but are in no level: no
+cross reaches them, and later records for them change nothing in the book. An order-time cross and a cancel record do
+not do this (with cancels purging, 97,410 aggressors of the day differ).
+It fires when the model's own cross and the exchange disagree about WHICH resting order traded: the model consumes the
+best level, the trade record then names an order one level further away, that level empties, and the better level --
+still holding orders the model had not consumed -- is dropped. 002384 1204: once in the day, one level, two orders, 200
+shares that the exchange filled 20 ms later. Not separable so far from "on every trade-record reduction, the level
+emptied or not" (the two give the same book on the days seen).
+The best-level cache (map+0x38) is never stale: at the start of every cross it is the map's first level.
 
 ## Layout
 - book+0x10: sell order hash, order no -> node. book+0x48: buy order hash.
@@ -87,7 +100,8 @@ two books differ only in what some order-time cross consumed.
 2. Not modelled in the engine:
    - the cancel skip gate (rec+0x30, st+3)
    - the min(.., level qty, ..) clamp
-   - the out-of-order H3 deferral
+   - the out-of-order H3 deferral (in the SZ stream the engine reads no trade or cancel precedes its order, so it would
+     never fire there; applied to SH without the per-record flag it is wrong)
    - the 1e-6 sell market price (stored as one 0.0001 tick)
 3. Leftovers in the book columns, 1204 exact SH / SZ:
    - zzow2 .959 / .936, worst in 14:30-15:00 at .925 / .901

@@ -87,16 +87,18 @@ struct hob {
         if (o.buy) put(bids, o);
         else put(asks, o);
     }
-    // probe CRUCIBLE_BOOK_PURGE: when a TRADE record (not an order-time cross) reduces a resting order at price P, PM's book
-    // also loses the levels of that side that are BETTER than P, with the orders in them: they stay known by number but no
-    // cross can reach them again (002384 1204 09:38:39: a trade at 92.24 empties that level and the 92.23 level, holding two
-    // orders, is gone; a buy at 92.30 then starts at 92.26). Variants: lvl = when the trade empties and erases P's level;
-    // lvlc = the same for a cancel record too; trade = on every trade-record reduction, the level emptied or not.
+    // When a TRADE record (not an order-time cross) empties and erases the level of a resting order at price P, PM's book
+    // also erases the levels of that side that are BETTER than P, with the orders in them: they stay known by number but no
+    // cross can reach them again. 002384 1204 09:38:39: a trade at 92.24 empties that level and the 92.23 level, holding two
+    // live orders (200 shares the exchange fills 20 ms later), is gone; the next crossing buy starts at 92.26. With it the
+    // order-time crosses of the day equal PM's for all 306,008 aggressors (33 differed). A cancel record does not purge.
+    // PM quirk (PM_QUIRKS.md #22). CRUCIBLE_BOOK_PURGE = off: no purge; = trade: on every trade-record reduction, the level
+    // emptied or not (no day seen so far separates it from the default).
     static int purge_mode() {
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_PURGE");
             const std::string x(e ? e : "");
-            return x == "lvl" ? 1 : x == "lvlc" ? 2 : x == "trade" ? 3 : 0;
+            return x == "off" ? 0 : x == "trade" ? 3 : 1;
         }();
         return v;
     }
@@ -126,7 +128,7 @@ struct hob {
         if (!leaves) return;
         ++it->second.stale;
         if (--it->second.cnt <= 0) {
-            if ((pm == 1 && rec_ctx == 1) || (pm == 2 && rec_ctx != 0)) purge_better(m, it);
+            if (pm == 1 && rec_ctx == 1) purge_better(m, it);
             m.erase(it);
         } else if (it->second.stale * 2 > it->second.q.size()) {
             it->second.stale = 0;
