@@ -265,3 +265,19 @@ record's open quantity ([18], int), k = its stock index, side = the child order'
 So the final message returns what is still open on the order: the pending quantity is unwound, and a sell gives its unsold
 shares back to asq. pos is not touched here; the message contributes only the id. Fills are handled elsewhere (OnECM, not
 read yet), which must keep the record's open quantity current.
+
+## 14. LiveEs::OnECM -- the exchange confirms a cancel (read in full)
+
+Message: sid, exchange order id, cq (cancelled quantity). The order's record: k (stock index), the child order, exSoQ
+(quantity sent), exFq (quantity filled so far).
+1. Under the mutex; a missing record logs and returns.
+2. If exSoQ - exFq != cq (the cancel leaves a different remainder than our fills imply):
+   - exSoQ - cq > exFq: an implied fill d = (exSoQ - cq) - exFq: the order's filled quantity += d; buy: pos += d,
+     pp_ -= d; sell: pos -= d, pp_ += d (asq untouched); exFq = exSoQ - cq.
+   - exSoQ - cq < exFq: log "OnECM exSoQ - Cq < exFq" and set cq = exSoQ - exFq.
+3. The order's cancelled quantity += cq. buy: pp_ -= cq. sell: pp_ += cq and asq += cq.
+4. Log and erase the record.
+No time or state gate. A sell's shares come back to asq only for what was cancelled; filled shares do not (asq was
+taken when the order was sent). The fill path itself (the message that normally moves pos and exFq) is not this
+function: it is still to read (OnEOM), with PlaceExOrd page 2 (what a new order takes from pp_ and asq), OnFCM and
+autoCxl.
