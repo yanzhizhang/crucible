@@ -54,6 +54,19 @@ How the over-days rule is fitted. Three sources, strongest first:
 3. The engine's daily values from the lake (dump mode) put through the rule, against samplerS bit for bit: this closes
    both halves, the daily definition and the over-days step.
 
+ZZDS, solved (step 1, file against file, 64 days, bit-exact on every cell of all eight fields ms msr mb vr o h l c):
+
+    samplerS[D] = median over the 22 trading days D-21 .. D of the daily sampler.nc's LAST time row (15:00)
+
+- Day D itself is inside the window: the table made after D's close, read on D+1 through the sod link, already holds D.
+- An even count gives the mean of the two middle values (22 days: always, unless a day is missing).
+- A stock missing from a day's sampler.nc is skipped: the median of the days present.
+- The daily file may carry one earlier time row (a half-hour mark that varies by day); only the 15:00 row is used.
+- A stock in samplerS but not in that day's sampler.nc mostly keeps the previous day's samplerS value.
+- Refuted on the same data: lag 1 (window D-22 .. D-1) and N = 20 (about half the cells equal), any mean over N days, any
+  exponential average (no cell equal).
+What is left for ZZDS is the daily value itself: h, l, c are known; ms, msr, mb, vr, o are open.
+
 So the static side has two halves: (i) the daily sampler.nc of each family, expected to be the engine's own terms in
 dump mode; (ii) the over-days step, which has to be inferred from the files unless the builder's code is found.
 
