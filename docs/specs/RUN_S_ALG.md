@@ -294,3 +294,18 @@ PlaceExOrd(k, o1 = the Alg order, o2 = its child):
 No log line, no gate. With sections 13 and 14 the bookkeeping closes: pp_ is the signed open quantity (+ buys, - sells);
 asq is taken when a sell is sent and returned for what is cancelled or left at the end, never for what is filled; pos
 moves on fills only.
+
+## 16. LiveEs::OnEOM -- a fill (read in full)
+
+Message: sid, exchange order id, cumQty (CUMULATIVE filled quantity), fPrc (fill price), status.
+1. Under the mutex; a missing record logs "is missing" and returns.
+2. cumQty > exSoQ: log, and cumQty = exSoQ.
+3. d = cumQty - exFq; exFq = cumQty. d <= 0: return (nothing else, not even the erase test).
+4. The order's filled quantity += d, its last fill price = fPrc. Two more per-stock totals: filled quantity += d, filled
+   notional += d * fPrc. buy: pos += d, pp_ -= d. sell: pos -= d, pp_ += d. asq untouched.
+5. Erase the record when status is 3 ("F", filled) or 4 ("PTPC", partly traded and partly cancelled), or when
+   exFq + exCq >= exSoQ; otherwise keep it.
+The fill is taken from the CUMULATIVE quantity, so a repeated or late message adds nothing and a missed one is caught up
+by the next. A status 3 / 4 message that brings no new quantity returns at step 3 and leaves the record in the map.
+The message legs are now complete: PlaceExOrd (send), OnEOM (fill), OnECM (cancel confirmed, with the implied fill),
+OnFOM (final / failed). Left: OnFCM (a cancel that failed) and autoCxl / cancelExOrd (when a cancel is sent).
