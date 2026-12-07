@@ -942,7 +942,21 @@ int main(int argc, char** argv) {
             }
             const std::int64_t stock_t0 = g_prof ? now_ns() : 0;
             for (std::uint64_t i = ranges[r].first; i < ranges[r].second; ++i) {
-                const event& e = ev[i];
+                // probe CRUCIBLE_LOCAL_Q=1: the local receive time on an EPOCH double's grid. PM's rec+0x18 is epoch seconds as a
+                // double (ns / 1e9, about 1.8e9), whose spacing is 2^-22 s = 2.4e-7 s; every clock and age PM derives from it is
+                // a difference of two such values. The export keeps the second of day to ~1e-11. The day's midnight is a whole
+                // number of seconds, so rounding the second of day to 2^-22 is the same grid.
+                static const bool loc_q = [] { const char* v = std::getenv("CRUCIBLE_LOCAL_Q"); return v && *v == '1'; }();
+                event eq;
+                const event* ep = &ev[i];
+                if (loc_q) {
+                    eq = ev[i];
+                    const double ql = std::nearbyint(eq.lsod * 4194304.0) / 4194304.0;
+                    eq.t += ql - eq.lsod;
+                    eq.lsod = ql;
+                    ep = &eq;
+                }
+                const event& e = *ep;
                 for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j], sodv);  // every event at or before the mark is in
                 if (e.t >= 0 && e.kind >= 0 && e.kind < 4) cnt[e.kind] += 1;
                 st.order_del = e.kind == 2 && e.f[3] == 2;
