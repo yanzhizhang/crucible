@@ -59,12 +59,6 @@ struct hob {
         const double x = static_cast<double>(static_cast<std::int32_t>(q));
         aos_s[k] += x; aos_n[k] += 1.0; aos_s[0] += x; aos_n[0] += 1.0;
     }
-    // probe CRUCIBLE_AOS_MKT for market / best-own orders (limits untouched): full = push the order's whole quantity whether
-    // or not it rests; skip = never push; zero = as base, and a fully taken one pushes 0 (the count still grows)
-    static int aos_mkt() {
-        static const int m = [] { const char* e = std::getenv("CRUCIBLE_AOS_MKT"); const std::string x(e ? e : ""); return x == "full" ? 1 : x == "skip" ? 2 : x == "zero" ? 3 : 0; }();
-        return m;
-    }
     struct cx_info {
         bool buy = false;
         double px = 0;  // the cancelled order's price (yuan)
@@ -273,18 +267,13 @@ struct hob {
                 reduce(r, m, r.rem <= 1e-9);
                 if (r.rem <= 1e-9) orders.erase(rit);
             }
-            if (o.rem <= 1e-9) {
-                if (type != limit && aos_mkt() == 1) aos(buy ? 2 : 1, qty);
-                if (type != limit && aos_mkt() == 3) aos(buy ? 2 : 1, 0.0);
-                return;
-            }
+            if (o.rem <= 1e-9) return;
         }
         auto& slot = orders.emplace(no, o).first->second;
         if (slot.px > 0) {
             enter(slot);
             if (watched(slot.px)) lvl_log.push_back({1.0, static_cast<double>(no), slot.qty, slot.rem, slot.buy ? 1.0 : 0.0, yuan(slot.px)});
-            if (type == limit || aos_mkt() == 0 || aos_mkt() == 3) aos(slot.buy ? 2 : 1, slot.rem);
-            else if (aos_mkt() == 1) aos(slot.buy ? 2 : 1, slot.qty);
+            aos(slot.buy ? 2 : 1, slot.rem);
             rest_no = static_cast<double>(no), rest_px = yuan(slot.px), rest_qty = slot.qty, rest_rem = slot.rem, rest_buy = slot.buy ? 1.0 : 0.0;
             aff.push_back({slot.buy, slot.rem, yuan(slot.px)});
         }
