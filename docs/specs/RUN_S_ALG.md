@@ -200,3 +200,16 @@ The class behind W[140] (pos, pp_, asq, the hand-on) and LiveEs (Po, PlaceExOrd,
 EMS::Calc / Update; MktVolPool::Update / GEeMktVol; Estitp (HandleSpf, Calc, SyncP, GBp, GSp); MktVs::GetNMV; sBook (GS,
 [e8], [c0], [c8], IsInTrading); TimeInt2SecSinceOpen; the loader of sid2mb / sid2vr / sid2msr; NewOrder's OS / OT; who
 sets is_alpha.
+
+## 9. Checked against PM's own decision log (224, one day, values kept on 97)
+
+The log's lines 3 and 4 give a decision's inputs and results; the config's `cr` is not logged and is solved for.
+- GTp, buy branch: 12 rows of one stock; the implied `cr` is the same on every row to 4e-16.
+- GTp, sell branch: 10 rows; GTp with that `cr` equals the logged executp bit for bit. cFtp does not touch sells.
+- Send or not: 20 rows (10 sells, 10 after the ramp time); the rule of sections 1 and 5 agrees with the logged
+  "order is nullptr" on all 20 (3 sent, 17 not).
+- cOrd end to end, the 3 orders sent: the side is the sign of executp - p; the price is the bid of the order's own book
+  line; the quantity equals roundBy(onWins(oqWins(|g|), px), 100) with g = executp - p cut by min(winsdQty, asq), exactly.
+- The first rows with lthr != 0 are at 13:00:03: the ramp starts at the afternoon open.
+Not exercised by these rows: the clamps at +-poscst and by asq, cFtp's scaling, the touch-size cap, liid 1 / 2 / 3, and
+the ramp's slope (one row per stock: msr and the clock's treatment of lunch cannot be solved from them).
