@@ -1,6 +1,6 @@
 # ZZAG (cte::TermZZAG)
 
-Status: spec. Latest grade J (532d56c, 1202, before the side / clock fix below): zzag2.a exact .393, zzag.a .416.
+Status: matched. zzag.a 1.000, zzag.c .9998, zzag2.a / .c / .e / .f .9995-.9999 exact on 1203 / 1204.
 Source: slot 7 0xc3c70..0xc44e9, lambda invokers 0xc2a40 / 0xc2c00 (managers 0xc2bc0 / 0xc2d80).
 Stateless across records: only slot 7 has own code.
 
@@ -27,9 +27,18 @@ Path select (0xc3ec1): ebx = lvlId; == 0 -> 0xc41c9; < 0 -> INT_MAX.
   out[0] = (old_bids - old_asks) / (old_asks + old_bids), out[1] = the same for mid, out[2] = for young; 0 when both
   counts are 0. out[3..5] are not written on this path (stay 0).
 
+## The two times
+Slot 7's two double arguments are two different clocks:
+- the SECOND (captured by the two lambdas: the moments) is the row's LOCAL receive time;
+- the FIRST (the 0x132aa0 gate, and the band loop's ages) is the snapshot's own EXCHANGE time.
+An order's arrival time is local in both. So the band (mean +- sd) is built from local-now ages, and the orders are
+counted against it with exchange-now ages, shorter by the snapshot's receive lag; the zero gate is on the exchange clock
+(0 on the 09:30:00 row). Settled by the grade: with one clock for both, zzag.a / .c were .91 / .79 exact; PM's counts had
+fewer old and more young orders than ours on every row that missed.
+
 ## Engine
-Walk asks first; (mean, sd) order = all, asks, bids; band imbalance = (bids - asks) / (...); age on the wall clock
-recovered from the lunch-free clock (x <= 7200 -> x, else x + 5400).
+Walk asks first; (mean, sd) order = all, asks, bids; band imbalance = (bids - asks) / (...). Moments: age = the row's local
+second - the order's local arrival. Band counts: age = the row's exchange second - the order's local arrival.
 
 ## Open
-1. The engine fix above (asks first, wall-clock age) has no grade recorded here.
+1. zzag.c: 2 rows in 10,000.

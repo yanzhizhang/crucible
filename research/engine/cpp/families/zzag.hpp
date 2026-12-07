@@ -37,14 +37,14 @@ struct zzag_term {
     static double imb(double a, double b) { return (a == 0 && b == 0) ? 0.0 : (a - b) / (a + b); }
     // sign-preserving sqrt (0xc4326: andpd abs, sqrtsd, xorpd sign)
     static double ssq(double v) { return v < 0 ? -std::sqrt(-v) : std::sqrt(v); }
-    // probe CRUCIBLE_ZZAG=t1: slot 7 takes TWO times (ZZAG.md: the first goes to the clock gate and to the band loop's ages,
-    // the second is captured by the two moment lambdas). Read here as: second = the row's local receive time (the moments,
-    // which are exact that way), first = the snapshot's own EXCHANGE time. Then on the band path (lvlId != 0) the zero gate
-    // is on the exchange clock (PM is 0 on the 09:30:00 row) and the ages counted against the band are exchange-now less the
-    // order's local arrival, shorter than the moments' ages by the snapshot's receive lag: fewer old, more young, as PM's
-    // counts are (000002 1204 at 09:34:4x: old -52 / -33, young +9 / +10).
+    // Slot 7 takes TWO times: the second, captured by the two moment lambdas, is the row's local receive time; the first,
+    // which goes to the clock gate and to the band loop's ages, is the snapshot's own EXCHANGE time. So on the band path
+    // (lvlId != 0) the zero gate is on the exchange clock (0 on the 09:30:00 row) and the ages counted against the band are
+    // exchange-now less the order's local arrival: shorter than the moments' ages by the snapshot's receive lag, against a
+    // band built from the longer ones. zzag.a / .c exact .91 / .79 -> 1.000 on both days. PM quirk (PM_QUIRKS.md #23).
+    // CRUCIBLE_ZZAG=one puts both on the local time (the earlier reading).
     static bool t1() {
-        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZAG"); return e && std::string(e) == "t1"; }();
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZAG"); return !(e && std::string(e) == "one"); }();
         return v;
     }
     void out(double*& o, const hob& b, const book_flat& fl, double t, double lsod, std::int32_t sid) const {
@@ -87,7 +87,7 @@ struct zzag_term {
         double yb = 0, mb = 0, ob = 0, ya = 0, ma = 0, oa = 0;
         auto count = [&](hob::side_t s_, double& y, double& m, double& old) {
             const auto& O = F.o[s_];
-            const double now1 = b.now_s - 34200.0;  // the first time: the snapshot's exchange second (probe t1)
+            const double now1 = b.now_s - 34200.0;  // the first time: the snapshot's exchange second
             for (std::uint32_t i = 0, e = F.end(s_, lvl < 0 ? -1 : lvl); i < e; ++i) {
                 const double x = t1() ? now1 - wall(O[i].t) : age(O[i]);
                 if (x > hi) old += 1.0;

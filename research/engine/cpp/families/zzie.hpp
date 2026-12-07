@@ -109,13 +109,17 @@ struct zzie : family {
     double* outputs(double* o, const tape& tp, double t) const {
         if (xc_on) xc_call(tp, t);
         auto lso = [](double tc) { return tc <= 7200 ? 34200 + tc : 46800 + (tc - 7200); };  // trading clock -> second of day
-        const double now = tp.ev_lsod, seek = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
+        // CRUCIBLE_ZZIE probe tokens, after ZZAG (its count runs on the snapshot's exchange time, against ages of the local
+        // arrival): "t1" = age = exchange now - the order's local arrival; "xs" = the ZZQI thresholds sought on the exchange
+        // second; "xg" = the zero gate on the exchange clock
+        const double now = probe("t1") ? tp.book.now_s : tp.ev_lsod;
+        const double seek = probe("xs") ? tp.book.now_s : tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         const double lo = tqi ? tqi->at(tp.sid, f_lo, seek) : qnan, hi = tqi ? tqi->at(tp.sid, f_hi, seek) : qnan;
         thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
         if (!tp.flat.valid && !ts.empty()) own.build(tp.book);
         const book_flat& F = tp.flat.valid ? tp.flat : own;
         for (const auto& z : ts) {
-            if ((!(t > 0) && !probe("nogate")) || std::isnan(lo) || std::isnan(hi)) {
+            if ((!(t > 0) && !probe("nogate")) || (probe("xg") && !(tp.book.now_s > 34200.0)) || std::isnan(lo) || std::isnan(hi)) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;
                 continue;
             }
