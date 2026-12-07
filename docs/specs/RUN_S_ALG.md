@@ -281,3 +281,16 @@ No time or state gate. A sell's shares come back to asq only for what was cancel
 taken when the order was sent). The fill path itself (the message that normally moves pos and exFq) is not this
 function: it is still to read (OnEOM), with PlaceExOrd page 2 (what a new order takes from pp_ and asq), OnFCM and
 autoCxl.
+
+## 15. LiveEs::PlaceExOrd -- the order goes out (read in full)
+
+PlaceExOrd(k, o1 = the Alg order, o2 = its child):
+1. qty = (int) child qty, px = child price, side = child side byte (1 = buy).
+2. exOid = runS::place_order(wind symbol of the stock, qty, px, side type 1 buy / 2 sell, the Alg order's seq): the
+   plugin's own order call into chrono; the return value is the order's id.
+3. At send: buy: pp_ += qty. sell: pp_ -= qty and asq -= qty.
+4. A record is stored under exOid: k, the Alg order's id and pointer, exSoQ = qty, exFq = 0, a time, the child's alpha
+   time.
+No log line, no gate. With sections 13 and 14 the bookkeeping closes: pp_ is the signed open quantity (+ buys, - sells);
+asq is taken when a sell is sent and returned for what is cancelled or left at the end, never for what is filled; pos
+moves on fills only.
