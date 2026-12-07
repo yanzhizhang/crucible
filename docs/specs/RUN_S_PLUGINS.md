@@ -231,3 +231,17 @@ Dates: `stats/sod/<D>.xr` is named by the day it is USED; its vr equals the hsta
 bit. So the two trees hold the same start-of-day statistics (built from data through D-1), under different date labels.
 Open: which variable each of GlobalConfig::Lmb / Lvr / Lmsr reads from that file, what index / ex hold, and whether the
 position object's asq is the sellable quantity of step 10.
+
+## 11. Which build the decode follows
+
+- 224's run of 2026-12-04 used the 2026-12-04 source: its decision-log lines carry the source sites alg.cpp:157, :216,
+  :260 and :261, exactly that build's; no "exit 1 / 2 / 3" line and no recvTs field appears. The rewrite (sht-demo
+  run_s, `size_mode: "pm"`) copies that build, read function by function (docs/specs/RUN_S_ALG.md) and checked against
+  that day's log.
+- The latest build (stripped, optimized, PM's classes inlined) differs at least in logging: the three early returns of
+  Alg::onInnerMsg (participation, asq < 0, the stale-alpha test) now log "exit 1 / 2 / 3" with those branches' fields,
+  the last timing line gains recvTs, and "prod: {}" is printed at start-up.
+- Possibly more: the doubles 0.25 (the clamp of the move from the previous close), 90000 / 270000 / 900000 (the per-order
+  quantity caps) and 5000000 (the per-order notional cap) are not found as constants in the latest build, and -200 is new.
+  Not proven: an optimizing compiler can fold or rewrite constants. To read when PM runs that build; its three exit lines
+  will make the check against a log easier.
