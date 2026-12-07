@@ -31,7 +31,6 @@ struct zzfq : family {
     zzzl_bins bin;
     long kl = -1;
     bool imp_decay = false;  // improvement zzfq_decay: at a bin change an untouched bucket is pushed 0 instead of keeping its mean
-    int nl = 0;    // CRUCIBLE_ZZFQ_NL probe: 1 = non-limit orders touch too, 2 = only best-own does not
     int mode = 0;  // CRUCIBLE_ZZFQ probe: trade = only trades touch, nocx = orders + trades, rawcx = cancels at the record price
     std::map<double, bucket> bk;
     const day_table* tg = nullptr;
@@ -45,7 +44,6 @@ struct zzfq : family {
         if (!on) return;
         hl = h;
         imp_decay = improve("zzfq_decay");
-        if (const char* m = knob("CRUCIBLE_ZZFQ_NL")) nl = std::string(m) == "touch" ? 1 : std::string(m) == "mkt" ? 2 : 0;
         if (const char* m = knob("CRUCIBLE_ZZFQ")) mode = std::string(m) == "trade" ? 1 : std::string(m) == "nocx" ? 2 : std::string(m) == "rawcx" ? 3 : 0;
         bin.init(b);
         const char* nm[6] = {"qab", "qa", "qb", "nab", "na", "nb"};
@@ -70,10 +68,9 @@ struct zzfq : family {
         if (tp.order_del) return cancel(tp, price);
         // only a LIMIT order touches its bucket. A market or best-own order's record price is not its limit (002422 1204: a
         // best-own sell recorded at 44.11 traded at 44.18 five seconds later), and PM pushes nothing for that bucket at the
-        // next bin: with it untouched PM's zzfq.b at 09:37:00 is reproduced (dV1 +363.4157 against +363.41 needed).
-        // CRUCIBLE_ZZFQ_NL=touch restores the touch; =mkt lets a market order touch and only best-own not.
-        const bool nonlimit = tp.order_type == 3 || (tp.order_type == 1 && nl != 2);
-        if (nonlimit && nl != 1) return;
+        // next bin: with it untouched PM's zzfq.b at 09:37:00 is reproduced (dV1 +363.4157 against +363.41 needed), and
+        // zzfq.b / .e are exact on both days (.998 with either kind touching).
+        if (tp.order_type == 1 || tp.order_type == 3) return;
         if (std::isfinite(price)) touch(price);
     }
     void on_cancel(const tape& tp, double t, double, double, double) {

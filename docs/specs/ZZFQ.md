@@ -13,6 +13,9 @@ Buckets: 0xded50(map, price, hl) = unordered_map<double, bucket>::find-or-insert
 Bucket entry: +0x00 raw BUY qty sum, Ema A @+0x08 (w +0x18, s +0x20), dirty flag A BYTE +0x38, cached mean a @+0x40;
 +0x48 raw SELL qty sum, Ema B @+0x50 (w +0x60, s +0x68), dirty flag B BYTE +0x80, cached mean b @+0x88.
 - slot 2 (new order, WORD rec+0x40 = 0x0100 or 0xff00: side codes): the bucket of the order price rec+0x30 gets flag = 1.
+  Only a LIMIT order does: a market or best-own order leaves its bucket untouched (its record price is not its limit).
+  Settled by the grade (zzfq.b / .e exact on two days; .998 with either kind touching) and by one bucket on one stock
+  whose only touch in a bin was a best-own order; the type test in slot 2 is not read in the asm yet.
 - slot 3 (trade, side BYTE rec+0x50, qty rec+0x40, price rec+0x38 > 0):
   side 0xff: [0x158] (total) += qty; bucket(price) +0x48 (sell) += qty
   side 1: [0x150] (total) += qty; bucket(price) +0x00 (buy) += qty
