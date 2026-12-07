@@ -24,7 +24,7 @@ struct zzho : family {
         mutable double cclk = std::nan(""), cout_ = 0;
     };
     std::vector<term> terms;
-    bool k_post = false, k_ten = false;
+    bool k_post = false;
     bool k_nocx = false, k_cxone = false, k_cxopp = false, k_cxhit = false;
     static std::vector<std::string> names() {
         std::vector<std::string> o;
@@ -36,7 +36,7 @@ struct zzho : family {
         const char* km = knob("CRUCIBLE_ZZHO");
         const std::string kn(km ? km : "");
         auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
-        k_nocx = has("nocx"), k_cxone = has("cxone"), k_cxopp = has("cxopp"), k_cxhit = has("cxhit"), k_post = has("post"), k_ten = has("ten");
+        k_nocx = has("nocx"), k_cxone = has("cxone"), k_cxopp = has("cxopp"), k_cxhit = has("cxhit"), k_post = has("post");
         for (const auto& n : names()) {
             term t;
             t.name = n;
@@ -66,18 +66,12 @@ struct zzho : family {
         if (cancel && (k_nocx || (k_cxhit && !tp.book.cx_hit))) return;
         // x = 1.0 less 0.1 per level of the record's OWN side priced strictly better than it, at most nine (never below 0.1),
         // counted on the book BEFORE the record is applied (hob::pre_k): 1.0 = at or through the best, 0.1 = nine or more
-        // levels deep. PM's runtime, 1204 / 1203: cancels equal push for push; new orders under grade (the opposite-side count
+        // levels deep (taking a tenth level, as "subtract, then test x < 0.1" reads on paper, sets both columns to 0 exact:
+        // PM stops at nine). PM's runtime, 1204 / 1203: cancels equal push for push; new orders under grade (the opposite-side count
         // was the complement: every 0.1 of ours was a 1.0 of PM's). CRUCIBLE_ZZHO=post probes the old walk on the applied book.
         double x = 1.0;
         if (k_post) x = cancel && k_cxone ? 1.0 : walk(tp, p, buy);
-        else if (k_ten) {
-            // probe CRUCIBLE_ZZHO=ten: the walk as the asm has it -- subtract, THEN test x < 0.1. Nine subtractions leave
-            // 0.10000000000000014, which is not below 0.1, so a tenth level is taken and x ends at about 1.4e-16
-            for (int i = 0; i < tp.book.pre_k; ++i) {
-                x -= 0.1;
-                if (x < 0.1) break;
-            }
-        } else
+        else
             for (int i = 0, k = std::min(tp.book.pre_k, 9); i < k; ++i) x -= 0.1;
         const bool sb = cancel && k_cxopp ? !buy : buy;
         for (auto& t : terms) {

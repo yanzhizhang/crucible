@@ -6,6 +6,9 @@
 // Guessed: ZZAA's outputs are the all-day sums with buy as the "other" side.
 #pragma once
 
+#include <cstdlib>
+#include <string>
+
 #include <cmath>
 #include <limits>
 #include <string>
@@ -33,8 +36,16 @@ struct zzag_term {
     static double imb(double a, double b) { return (a == 0 && b == 0) ? 0.0 : (a - b) / (a + b); }
     // sign-preserving sqrt (0xc4326: andpd abs, sqrtsd, xorpd sign)
     static double ssq(double v) { return v < 0 ? -std::sqrt(-v) : std::sqrt(v); }
-    void out(double*& o, const hob& b, const book_flat& fl, double t) const {
-        if (!(t > 0)) {  // slot 7: 0x132aa0(first arg) <= 0 -> memset 0 (unless BYTE [0x194])
+    // CRUCIBLE_ZZAG probe tokens: "lsod" = now is the row's own local second (the lunch-free clock holds 11:30:00 for a row
+    // stamped a little after it: ages 0.2 s short on that row); "exch" = ages on the exchange clock at both ends; "mix" =
+    // local now less the order's exchange second; "xgate" = the zero gate on the row's EXCHANGE clock (PM is 0 on the
+    // 09:30:00 row, which the local clock puts after the open)
+    static bool probe(const char* tok) {
+        static const std::string v = [] { const char* e = std::getenv("CRUCIBLE_ZZAG"); return std::string(e ? e : ""); }();
+        return v.find(tok) != std::string::npos;
+    }
+    void out(double*& o, const hob& b, const book_flat& fl, double t, double lsod) const {
+        if (!(t > 0) || (probe("xgate") && !(b.now_s > 34200.0))) {  // slot 7: 0x132aa0(first arg) <= 0 -> memset 0 (unless BYTE [0x194])
             for (int i = 0; i < 6; ++i) *o++ = 0.0;
             return;
         }
@@ -45,8 +56,9 @@ struct zzag_term {
         // age = now - arrival on the local wall clock: the slot's raw time minus the order's raw time (o+0x10); 0x132aa0 only
         // gates. Both ends come back from the lunch-free clock (exact except arrivals inside the lunch break: none sent)
         auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
-        const double now = wall(t);
-        auto age = [&](const book_flat::ord& od) { return now - wall(od.t); };
+        const double now = probe("lsod") || probe("mix") ? lsod - 34200.0 : wall(t);
+        const bool ex = probe("exch"), mix = probe("mix");
+        auto age = [&](const book_flat::ord& od) { return ex ? b.now_s - od.s : mix ? lsod - od.s : now - wall(od.t); };
         // book+0x10 = ASKS (walked first), book+0x28 = BIDS: block 0x100 = both sides, 0x130 = asks, 0x160 = bids
         mom all, ak, bd;
         for (const auto& od : F.o[hob::ask]) {
@@ -109,7 +121,7 @@ struct zzag : family {
         return o;
     }
     double* outputs(double* o, const tape& tp, double t) const {
-        for (const auto& z : ts) z.out(o, tp.book, tp.flat, t);
+        for (const auto& z : ts) z.out(o, tp.book, tp.flat, t, tp.ev_lsod);
         const bool on = t > 0;
         *o++ = on ? tp.book.cx_age[0] - tp.book.cx_age[1] : 0.0;
         *o++ = on ? tp.book.cx_cnt[0] - tp.book.cx_cnt[1] : 0.0;
