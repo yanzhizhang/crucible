@@ -259,7 +259,8 @@ hand-on Po, the fill / order / cancel messages OnFCM / OnFOM / OnECM / OnCMs, au
 ## 13. LiveEs::OnFOM -- an order is final (read in full)
 
 Under the mutex: find the order's record by the exchange order id of the message (missing: a log line, return). q = the
-record's open quantity ([18], int), k = its stock index, side = the child order's side byte.
+record's quantity word ([18], int: the quantity SENT, which the fill handler does not reduce), k = its stock index, side
+= the child order's side byte.
 - buy: pp_[k] -= q.  sell: pp_[k] += q and asq[k] += q.
 - erase the record.
 So the final message returns what is still open on the order: the pending quantity is unwound, and a sell gives its unsold
@@ -317,3 +318,16 @@ cancel-in-flight byte ([40]) and a cancel fail count ([48]).
 Under the mutex; a missing record logs and returns. Otherwise: in-flight = 0; fail count n += 1; ttl += 2 while n <= 9,
 += 10 while n <= 19, += 20 after; log "cxl failed {} times, ttl: {}".
 No position state changes: a failed cancel only postpones the next try, with a growing step.
+
+## 18. LiveEs::autoCxl and cancelExOrd -- when a cancel is sent (read in full)
+
+- autoCxl(), under the mutex: at most once a second (now - the last sweep >= 1). For every order record with no cancel in
+  flight: if (now - the order's time [38]) > its ttl [30]: log "cxl ords" and cancelExOrd.
+- cancelExOrd(record, k, exOid): runS::cancel_order(exOid); in flight = 1; log "cancelExOrd, sid, exOid, prc, exSoQ". No
+  position state moves until the answer (OnECM erases, OnFCM clears the flag and lengthens the ttl).
+- The order's time [38] is the child order's [20], the ALPHA time the order was decided on, not the time it was sent: an
+  order's age counts from its signal. The ttl starts at the LiveEs member [138].
+
+The order's life, complete: send (PlaceExOrd) -> fills (OnEOM) -> aged out (autoCxl, once a second) -> cancel confirmed
+(OnECM) or failed (OnFCM, retried later) -> or final without trading (OnFOM).
+Open: where [138] comes from (the config's ttHold and its built-in default), and who calls autoCxl.
