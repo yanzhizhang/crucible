@@ -877,6 +877,54 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "CRUCIBLE_SEED_SCALE: sid %d x %.9g on %zu keys\n", sid, ratio, hit);
         }
     }
+    // Ex-rights day (docs/specs/EX_RIGHTS.md): a stock whose first snapshot pre_close differs from the close its state
+    // carries (seed zzxu.last) has its carried price levels, price Emas and range Emas moved to the new price base,
+    // x r = pre_close / carried close. Returns, volumes and amounts are not touched. CRUCIBLE_EXR=1 switches it on;
+    // CRUCIBLE_EXR_KEYS="<pat>|<pat>" adds patterns to the list (probe).
+    if (const char* e = std::getenv("CRUCIBLE_EXR"); e && *e == '1') {
+        std::vector<std::string> pats = {"zzxu.last", "zzxu.high", "zzxu.low", "zzxu.upper", "zzxu.lower",
+                                         "zzpk.open", "zzpk.high", "zzpk.low", "zzpk.p.sum",
+                                         "zzvx.high", "zzvx.low", "zzvx.trEmaO.sum", "zzvx.trDEmaO.sum", "zzvx.trEmaD.sum", "zzvx.trDEmaD.sum",
+                                         "zzmh.hm", "zzeg.c.low", "zzup.pf.sum", "zzup.ps.sum", "zzhj.c.*", "zzxo.last", "zzxo.r.*"};
+        if (const char* x = std::getenv("CRUCIBLE_EXR_KEYS")) {
+            std::istringstream ps(x);
+            for (std::string pat; std::getline(ps, pat, '|');)
+                if (!pat.empty()) pats.push_back(pat);
+        }
+        std::vector<std::size_t> cols;  // the seed columns the patterns name
+        std::size_t k_last = seed_keys().size();
+        for (std::size_t k = 0; k < seed_keys().size(); ++k) {
+            const std::string& key = seed_keys()[k];
+            if (key == "zzxu.last") k_last = k;
+            for (const std::string& pat : pats) {
+                const bool pre = pat.back() == '*';
+                if (pre ? key.compare(0, pat.size() - 1, pat, 0, pat.size() - 1) == 0 : key == pat) {
+                    cols.push_back(k);
+                    break;
+                }
+            }
+        }
+        std::size_t n_exr = 0;
+        for (const auto& rg : ranges) {
+            const std::int32_t sid = ev[rg.first].sid;
+            auto it = seeds.find(sid);
+            if (it == seeds.end() || k_last >= it->second.size()) continue;
+            const double last = it->second[k_last];
+            double pc = 0;
+            for (std::size_t i = rg.first; i < rg.second; ++i)
+                if (ev[i].kind == 0 && ev[i].f[5] > 0) {
+                    pc = ev[i].f[5];
+                    break;
+                }
+            if (!(last > 0) || !(pc > 0) || std::fabs(pc / last - 1.0) <= 1e-6) continue;
+            const double ratio = pc / last;
+            for (const std::size_t k : cols)
+                if (k < it->second.size()) it->second[k] *= ratio;
+            ++n_exr;
+            std::fprintf(stderr, "ex-rights: sid %d pre_close / carried close = %.17g, %zu seed keys rescaled\n", sid, ratio, cols.size());
+        }
+        std::fprintf(stderr, "ex-rights: %zu of %zu stocks\n", n_exr, ranges.size());
+    }
     std::mutex prof_mu;
     prof_acc prof_tot;
     std::vector<std::size_t> order(ranges.size());  // largest stocks first: the last thread to finish is not stuck on a big one

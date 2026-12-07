@@ -1,0 +1,54 @@
+# Ex-rights days: the carried state moves to the new price base
+
+Status: fitted from PM's replay output on one stock-day (601816 on 20261203, ratio 65/66), not yet read in the binary.
+In the engine behind `CRUCIBLE_EXR=1` (main.cpp); not the default until graded with the automatic detection.
+
+## What happens
+
+On the day a stock goes ex-rights the exchange's pre_close is below the previous day's close. PM's start state (the .jz)
+was written at that previous close, and it is byte-identical to the file we seed from, yet PM's terms start the day from
+values on the NEW price base: every carried number that is a price, an average of prices or an average of price ranges is
+multiplied by
+
+    r = pre_close of the day's first snapshot / the close the state carries
+
+Returns, volumes, amounts and counts are not touched. No term's own code does this (ZZXU has no load slot and never reads
+pre_close), so it sits in the state loader; where exactly is the open asm question.
+
+## Detection
+
+The carried close is the seed key `zzxu.last` (`zzxo.last` holds the same number): on a normal day it equals the first
+snapshot's pre_close for every stock (299 of 299 on 1203), on the ex-rights stock it equals pre_close / r. The engine
+compares the two with a relative tolerance of 1e-6. PM's own test and tolerance are not read yet.
+
+PM's daily CED file does NOT mark this stock on this day (its ret_adj is 1), so the ratio cannot come from there.
+
+## Keys
+
+Rescaled (x r), each confirmed by the columns it closes on the ex-rights stock, with no other stock moving:
+
+| keys | closes |
+| --- | --- |
+| zzxu.last, .high, .low, .upper, .lower | zzxu.b |
+| zzpk.open, .high, .low, zzpk.p.sum | zzpk |
+| zzvx.high, .low, zzvx.trEmaO / trDEmaO / trEmaD / trDEmaD .sum | zzvx.a |
+| zzmh.hm | zzmh |
+| zzeg.c.low | zzeg (most rows) |
+| zzup.pf.sum, zzup.ps.sum | zzup |
+| zzhj.c.0..15 (the reference prices) | zzhj |
+| zzxo.last, zzxo.r.* | included, effect not isolated |
+
+Not rescaled (doing so costs rows): zzmh.r.* (the drawdown average is a ratio), zzxu.p.sum, zzba.p.sum, zzeg.c.high.
+Not involved: zzvm / zzqj volume and amount sums.
+
+Open: zzxu.a (about 1,800 rows left; zzxu.a.sum is the candidate), zzeg (a residue of 1e-6 that heals by 11:03;
+zzeg.c.rEma.sum and zzeg.c.span are the candidates), zzeg2, zzab2, zzba.
+
+The ratio must be the double pre_close / carried close: a 9-digit decimal of it costs rows in zzpk and zzhj.
+
+## Probes
+
+- `CRUCIBLE_EXR_KEYS="<pat>|<pat>"` adds key patterns to the list (exact name, or a prefix ending in `*`).
+- `CRUCIBLE_SEED_SCALE="<sid>:<ratio>:<pat>|..."` rescales chosen keys of one stock by hand (ratio 0 = not carried).
+- `CRUCIBLE_NOSEED=<sid,...>` starts a stock without any carried state. Refuted as PM's behaviour: ZZFB, ZZGH, ZZBA and
+  ZZVM clearly use their carried state on the ex-rights stock.
