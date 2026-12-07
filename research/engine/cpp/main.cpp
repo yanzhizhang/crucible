@@ -962,11 +962,6 @@ int main(int argc, char** argv) {
                     st.book.now_s = e.s;
                 } else if (e.kind != 4) {  // index records do not touch the stock's book or its clock
                     const long hits = st.book.cx_hits;
-                    // probe CRUCIBLE_H3 = sz | all: the book keeps trades / cancels that precede their order's own record and nets
-                    // the late order against them (PM's H3). sz = SZ stocks only: on SH an aggressor's trades normally come
-                    // before its add record, which carries the remainder already, so netting there would count them twice.
-                    static const int h3_mode = [] { const char* v = std::getenv("CRUCIBLE_H3"); const std::string x(v ? v : ""); return x == "sz" ? 1 : x == "all" ? 2 : 0; }();
-                    st.book.h3_on = h3_mode == 2 || (h3_mode == 1 && e.mkt == 3554);
                     st.book.aos_on = (34200 <= e.lsod && e.lsod <= 41400) || (46800 <= e.lsod && e.lsod <= 53820);  // AOS 0x7e210 gate
                     const double an0 = st.book.aos_n[0];
                     book_event(st.book, e);

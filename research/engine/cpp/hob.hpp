@@ -137,13 +137,6 @@ struct hob {
     };
     std::vector<touched> aff;
     std::unordered_map<std::int64_t, double> h2;  // order number -> qty matched at order time, not yet confirmed by trades
-    // PM's H3 (book+0x80, docs/specs/BOOK.md): quantity of trades / cancels that arrived BEFORE their order's own record (a
-    // late order record: 002384 1204, order 870566 received 16 s after its exchange time, 100 of its 400 already traded).
-    // The late order is netted against it when it comes and rests only what is left. PM keys this on a per-record
-    // out-of-order flag (seq below the high-water mark); here it is on per stock (h3_on) and applied to any trade or cancel
-    // whose order is not in the book and has no order-time match pending.
-    std::unordered_map<std::int64_t, double> h3;
-    bool h3_on = false;
     // An order arrives. cross_now = PM's one gate (slot 3 0x898e0 sets it per record, 0x887a0 tests it before the cross): time
     // of day of rec+0x20 (the exchange stamp) >= 09:30:00; before that an order only rests. No lunch / 14:57 gate.
     // ZZHO's count, taken on the book as it stands BEFORE the record is applied (PM's slots run before the book's): pre_k =
@@ -209,14 +202,6 @@ struct hob {
         // type 1 (market) rides the limit path at a fixed price: buy 1e6 (0x176488), sell 1e-6 (0x176490; kept here as one
         // tick, the smallest price the tick grid holds); type 2 (best own) = the own side's best, or the market price when
         // the own side is empty
-        if (h3_on)
-            if (auto d = h3.find(no); d != h3.end()) {  // a late order: what its earlier trades / cancels took never enters
-                const double m = std::min(d->second, o.rem);
-                o.rem -= m;
-                d->second -= m;
-                if (d->second <= 1e-9) h3.erase(d);
-                if (o.rem <= 1e-9) return;
-            }
         const std::int64_t mkt = buy ? ticks(1e6) : 1;
         o.px = type == market ? mkt : type == best_own ? (best(buy ? bid : ask) > 0 ? best(buy ? bid : ask) : mkt) : ticks(px_yuan);
         if (o.px > 0 && cross_now) {  // the cross: opposite best level first, its orders in queue order
@@ -266,8 +251,6 @@ struct hob {
             if (h != h2.end()) {
                 h->second -= qty;
                 if (h->second <= 1e-9) h2.erase(h);
-            } else if (h3_on) {
-                h3[no] += qty;
             }
             return;
         }
@@ -316,10 +299,7 @@ struct hob {
             left -= h->second;
             h2.erase(h);
         }
-        if (it == orders.end()) {  // unknown number: dropped, or kept as a debt against the order's late record
-            if (h3_on && left > 1e-9) h3[no] += left;
-            return;
-        }
+        if (it == orders.end()) return;  // unknown number: dropped
         order& o = it->second;
         const double q = std::min(left, o.rem);
         o.rem -= q;
