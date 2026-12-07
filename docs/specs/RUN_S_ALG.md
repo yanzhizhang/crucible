@@ -187,11 +187,13 @@ function itself (not read yet).
 | [50] | 0.5 * GlobalConfig sid2msr[sid] | AlgW::loadDaily |
 | [58] poscst | trunc(max(0, min(roundBy(5 * [40], 100), tqub))) when 5 * [40] is finite, else 0 | AlgW::setPosLimit |
 | [80] | the config's `cr`, read once and stored into every Alg after its construction | AlgW::loadCfgs |
-| [a0], [a1] | no writer found in Alg / AlgW: both stay false | - |
+| [a0] | true for a stock whose code starts with 688 or 689 (STAR) | AlgW::describeSid |
+| [a1] | true for a stock whose code starts with 30 (ChiNext), when [a0] is not set | AlgW::describeSid |
 
 Consequences: the cost in GTp is (hs + cr) / 1.5; the state-0 test in cOrd is |fa asf| >= cr + hs + lthr; the threshold
-ramps to -(cr + msr / 2); `tqub` is the cap of poscst (shares), not a daily traded-quantity cap; with [a0] and [a1] false,
-oqWins is the 900000 cap and the 199 / 100000 clamp of onInnerMsg is off (unless another class sets the flags).
+ramps to -(cr + msr / 2); `tqub` is the cap of poscst (shares), not a daily traded-quantity cap. The two flags are the board: on STAR stocks
+oqWins drops an order under 200 shares and caps it at 90000, and onInnerMsg's 199 / 100000 clamp applies; on ChiNext the
+cap is 270000; elsewhere 900000 and no clamp. These are the only writers of the two bytes in the library.
 
 ## 8. To read
 The class behind W[140] (pos, pp_, asq, the hand-on) and LiveEs (Po, PlaceExOrd, autoCxl, OnFCM, ttHold); PosClzer::GVpen;
