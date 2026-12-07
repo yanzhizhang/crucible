@@ -69,6 +69,9 @@ What is left for ZZDS is the daily value itself: h, l, c are known; ms, msr, mb,
 The same table feeds the STRATEGY (run_s): its per-stock vr, msr and mb are ZZDS samplerS vr / msr / mb of the table dated
 D-1 (vr bit-equal on 11 stocks; msr within the log's time jitter; docs/specs/RUN_S_ALG.md section 10). vr prices the
 risk of a position, msr / 2 is the end of the afternoon threshold ramp, 5 x mb is the position cap.
+`research/pm_daily/run_s_daily.py --date D` writes that table as the strategy's `daily_csv` (symbol,mb,vr,msr): by
+default it builds the 22-day median from the daily sampler.nc files before D, `--check` compares it with PM's table of D
+cell by cell. It needs PM's daily files until the daily value itself is solved.
 
 The other families, from samplerS alone (step 2, 64 days). A 22-day median leaves a mark without the daily values: on
 most days the value entering and the value leaving the window are on the same side of the middle, so a cell is bit-equal
