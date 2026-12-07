@@ -80,7 +80,7 @@ struct zzeg2_pm : family {
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!outs::in_window(lsod) || !(t > 0)) return;
-        const double h = nmax(tp.ch0_h, tp.hi_f), l = nmin(tp.ch0_l, tp.lo_f);
+        const double h = nmax(tp.ch0_h, day_high(tp)), l = nmin(tp.ch0_l, day_low(tp));
         if (std::isnan(h) || std::isnan(l)) return;
         span = (h + l) / 2;
         e.update(t, span);
