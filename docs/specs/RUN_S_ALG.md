@@ -325,8 +325,9 @@ No position state changes: a failed cancel only postpones the next try, with a g
   flight: if (now - the order's time [38]) > its ttl [30]: log "cxl ords" and cancelExOrd.
 - cancelExOrd(record, k, exOid): runS::cancel_order(exOid); in flight = 1; log "cancelExOrd, sid, exOid, prc, exSoQ". No
   position state moves until the answer (OnECM erases, OnFCM clears the flag and lengthens the ttl).
-- The order's time [38] is the child order's [20], the ALPHA time the order was decided on, not the time it was sent: an
-  order's age counts from its signal. The ttl starts at the LiveEs member [138].
+- The order's time [38] is the child order's [20] = A = W[80][sidIdx], which AlgW::onInnerMsg sets from the market-data
+  message's own time (msg[18], epoch seconds) -- the time of the book the order was decided on. The ttl starts at the
+  LiveEs member [138].
 
 The order's life, complete: send (PlaceExOrd) -> fills (OnEOM) -> aged out (autoCxl, once a second) -> cancel confirmed
 (OnECM) or failed (OnFCM, retried later) -> or final without trading (OnFOM).
@@ -359,3 +360,24 @@ and levels, takes the new ones, and:
 - The market-volume window is fed by the caller with (the book's time, [c8]) whenever [c0] != 0: the volume traded
   between two consecutive snapshots.
 - A level price below 0 is stored as 0; bids first, asks from index `depth`.
+
+## 20. PosClzer::GVpen, the volume windows, the net-value figures (read)
+
+- GVpen(now): s = 0; if now > T: s = sqrt(min((now - T) / (end - T), 1)). Returns (1 - s) * vpen + s * 0.001. The
+  config's vpen until T, then on the square root of time to 0.001 at the end.
+- ct::EMA / EMS (one span of 300 here): a DECAYED SUM with a half-life of `span` seconds, never divided by a weight.
+  Add(v, t): t is not allowed to go back; g = exp(-(dt / span) ln 2), or 0 when dt / span > 20; S = S g + v, flushed to 0
+  when |S| < 1e-10 (a squared-sum and a weight are kept the same way and not used here). Calc(t) = S decayed to t.
+- Our own window: EMS({300}); onInnerMsg reads Calc(message time)[0] and adds each handed-on order's quantity.
+- MktVolPool: one EMS per window; Update(t, v) feeds every EMS and caches Calc(t)[0]; GEeMktVol(aIdx) returns the CACHED
+  value of the last Update, not decayed to now. So the participation test compares our sum decayed to now with the
+  market's sum as of the last book that traded.
+- MktVs (per account a, stock j): price px[j], position pos[a][j], NMV[a], GMV[a], kept incrementally. HandleSpf(sid, px):
+  NMV[a] += pos[a][j] (px - old px), GMV[a] += |pos[a][j]| (px - old px). GetNMV(a) = NMV[a].
+- Estitp: tgt[a][i] (the last target), BP[a] / SP[a] = the sums of the positive / non-positive notional gaps
+  (tgt - pos) px over the stocks (SP is a negative number). Calc(a, sid, tp) replaces the stock's gap with (tp - pos) px;
+  SyncP(a, sid, cpos) stores the position (MktVs) and re-bases the gap; HandleSpf re-prices every account's gap.
+  GBp / GSp return BP / SP. So in cFtp, bp + sp is the book's NET notional still to trade, and a buy is scaled when it
+  would not fit under nmvcst - nmv.
+Open: MktVs::SyncP's body, which price HandleSpf is called with (the caller passes the book's mid), who sets
+ExtraInfo.is_alpha and ExtraInfo[58].
