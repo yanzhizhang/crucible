@@ -97,8 +97,12 @@ ZZTS q, fitted from the raw trades of 22 days (research/pm_daily/trades_day.py; 
 - Sells or all trades do not fit. Going through the engine's scored rows (the dump outputs summed per bar) gives 22 %: a
   row carries about 3 s of trades, so rows smear the bar edges.
 - The cells still off are cells where one of the two middle days' bar sums differs slightly (median 0.1 %), most at the
-  open and near the close: the receive stamp used here is one source's (datayes); the builder's own source is the open
-  point.
+  open and near the close.
+- Whose receive stamp: not the cause. xtp's stamps give 91.4 %, feitu's where the lake has them (to mid November, xtp
+  after) 91.4 %, datayes's 90.3 %. xtp and feitu put a trade in a different bar on 0.1-0.2 % of cells, datayes and feitu
+  on about 1 %; the cells off are 9 %.
+- Open: where exactly a bar ends. The candidate under test is the arrival of the stock's first snapshot at or after the
+  label (the sampler ticking on snapshots) instead of the label itself.
 - The first label (09:30:00) is a different quantity: no trade is received in that second, PM's value is of the size of a
   minute's buying, and neither the auction nor the first seconds fit.
 The same reading is expected for the other median-type tables (ZZXC q / n, ZZMS q / n, ZZQO q, ZZAL).

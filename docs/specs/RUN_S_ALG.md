@@ -255,3 +255,13 @@ hand-on Po, the fill / order / cancel messages OnFCM / OnFOM / OnECM / OnCMs, au
 - There is therefore NO one-order-per-stock guard at this level: what keeps a second order from going out while one is
   live is the decision itself (cOrd returns nothing when a pending quantity is against the signal; the target is measured
   on pos + pp_).
+
+## 13. LiveEs::OnFOM -- an order is final (read in full)
+
+Under the mutex: find the order's record by the exchange order id of the message (missing: a log line, return). q = the
+record's open quantity ([18], int), k = its stock index, side = the child order's side byte.
+- buy: pp_[k] -= q.  sell: pp_[k] += q and asq[k] += q.
+- erase the record.
+So the final message returns what is still open on the order: the pending quantity is unwound, and a sell gives its unsold
+shares back to asq. pos is not touched here; the message contributes only the id. Fills are handled elsewhere (OnECM, not
+read yet), which must keep the record's open quantity current.
