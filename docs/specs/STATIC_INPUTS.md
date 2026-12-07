@@ -109,11 +109,22 @@ ZZTS q, fitted from the raw trades of 22 days (research/pm_daily/trades_day.py; 
   the builder's receive stamp of a trade is 5-50 ms earlier than the stamp used here. The misses sit in the most active
   stocks (a trade within milliseconds of nearly every edge); 45 of 300 stocks have none. Cells that hit have a buy
   within 5 ms of an edge 0.6 % of the time, cells that miss 9.7 %.
-- It is one fixed offset: binning on our receive stamp LESS 20 ms gives 95.8 % of the interior cells bit-equal (0 ms 91.4,
-  10 ms 93.6, 20 ms 95.8, 25 ms 95.7, 30 ms 94.3, 50 ms 88.6, 100 ms 76.4). The builder's clock is about 20 ms ahead of
-  the stamp used here; what is left is the scatter of single trades around that offset. To check on another table.
-- The first label (09:30:00) is a different quantity: no trade is received in that second, PM's value is of the size of a
-  minute's buying, and neither the auction nor the first seconds fit.
+- It is one fixed offset. Binning on the receive stamp LESS 22 ms gives the most cells bit-equal, and the same value on
+  two tables built from different windows and different feeds:
+
+  | offset | table 1113 (feitu stamps) | table 1203 (xtp stamps) |
+  |---|---|---|
+  | 0 ms | .900 | .914 |
+  | 10 ms | .921 | .936 |
+  | 20 ms | .947 | .958 |
+  | 22 ms | .951 | .962 |
+  | 25 ms | .948 | .957 |
+  | 30 ms | .936 | .943 |
+  | 40 ms | .907 | .915 |
+
+  So the builder's clock is 22 ms ahead of the lake's receive stamps (a clock offset, not a feed's latency: feitu and
+  xtp give the same number). What is left, 4-5 % of the cells, is the scatter of single trades around the offset: the
+  builder's own receive instants, which no data here holds.
 The same reading is expected for the other median-type tables (ZZXC q / n, ZZMS q / n, ZZQO q, ZZAL).
 
 So the static side has two halves: (i) the daily sampler.nc of each family, expected to be the engine's own terms in
