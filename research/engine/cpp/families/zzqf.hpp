@@ -61,8 +61,17 @@ struct denoi_sgraph {
             s0 += w, s1 += w * x, s2 += w * x * x, t0 += w * y, t1 += w * x * y;
         }
         double d = s0 * s2 - s1 * s1;
-        if (deg == 1 && win.size() > 2 && !(std::fabs(d) < 1e-10))
-            yhat = ((s2 - s1 * t) * t0 + (s0 * t - s1) * t1) / d;
+        // probe CRUCIBLE_ZZQF_FIT (PM's first local-linear call differs from ours in the last digit: the evaluation order of
+        // the fit): ab = slope b = (s0 t1 - s1 t0) / d, intercept a = (s2 t0 - s1 t1) / d, a + b t; ab2 = the same slope,
+        // intercept (t0 - b s1) / s0; sep = the two products divided separately
+        static const int fit = [] { const char* e = std::getenv("CRUCIBLE_ZZQF_FIT"); const std::string v(e ? e : ""); return v == "ab" ? 1 : v == "ab2" ? 2 : v == "sep" ? 3 : 0; }();
+        if (deg == 1 && win.size() > 2 && !(std::fabs(d) < 1e-10)) {
+            const double b = (s0 * t1 - s1 * t0) / d;
+            yhat = fit == 1 ? (s2 * t0 - s1 * t1) / d + b * t
+                   : fit == 2 ? (t0 - b * s1) / s0 + b * t
+                   : fit == 3 ? (s2 - s1 * t) * t0 / d + (s0 * t - s1) * t1 / d
+                              : ((s2 - s1 * t) * t0 + (s0 * t - s1) * t1) / d;
+        }
         else
             yhat = s0 != 0 ? t0 / s0 : qnan;
         if (!std::isnan(yhat)) swing(t, yhat);

@@ -92,6 +92,8 @@ struct zzfq : family {
             ptrace_().row("zzfq", "bin", tp.sid, {t, lsod, tp.book.now_s, static_cast<double>(kl), push ? 1.0 : 0.0, nh, static_cast<double>(bk.size()), sb, ss});
         }
         for (auto& [x, e] : bk) {
+            // trace, one row per touched bucket at a bin change: t bin price buy sell, then the buy / sell Ema sum, wgt before
+            if (e.hit) ptrace_().row("zzfq", "bk", tp.sid, {t, static_cast<double>(kl), x, e.buy, e.sell, e.a.s, e.a.w, e.b.s, e.b.w});
             if (!e.hit && !(imp_decay && push)) continue;
             if (push) {
                 e.a.update(t, e.buy);

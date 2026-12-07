@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "outs.hpp"
+#include "variants.hpp"
 
 namespace eng {
 
@@ -33,15 +34,13 @@ struct zzie : family {
     int f_q = -1, f_n = -1;
     mutable double cb = 0, cs = 0, qb = 0, qs = 0, ab = 0, as = 0;  // per-interval
     mutable double xc_out[6] = {0, 0, 0, 0, 0, 0};
-    // CRUCIBLE_ZZXC probe tokens. c is PM's value to within one float ulp on most rows (a single-precision step somewhere):
-    // "camt" = c from the amounts; "camtf" = from amounts summed as floats; "cf1" = float(qb / tot) - float(qs / tot);
-    // "cf2" = 2 float(qb / tot) - 1; "cf3" = 1 - 2 float(qs / tot). d differs per row by about 2 %: "dprev" / "dnext" = F2
-    // from the row before / after the seek's; "d1prev" / "d1next" = the same for F1 inside d; "dday" = F2's day mean
+    // CRUCIBLE_ZZXC probe tokens for d (PM / engine differs per row by about 2 %, per-stock sd .02, as a price ratio would):
+    // "damt2" = d = (Ab - As) / F2; "damt12" = d = (Ab - As) / F1 / F2; "dvw" = d = b / F2 with b's qty difference taken as
+    // (Ab - As) / the interval's average price
     static bool xprobe(const char* tok) {
         static const std::string v = [] { const char* e = std::getenv("CRUCIBLE_ZZXC"); return std::string(e ? e : ""); }();
         return v.find(tok) != std::string::npos;
     }
-    mutable float fab = 0, fas = 0;  // the interval's buy / sell amount summed in single precision
     zzie() {
         if ((tqi = find_table("ZZQI"))) {
             f_lo = tqi->field("s");
@@ -68,7 +67,6 @@ struct zzie : family {
     void on_trade(const tape& tp, double, double, double amt, double side) {
         if (!xc_on || !(tp.trade_px > 0) || !std::isfinite(amt)) return;  // slot 3 has no time gate: the 09:25 auction match counts (relay, 0x128ef0)
         const double q = tp.trade_vol;  // rec+0x40 itself
-        (side > 0 ? fab : fas) += static_cast<float>(amt);
         if (side > 0) {
             cb += 1;
             qb += q;
@@ -88,35 +86,20 @@ struct zzie : family {
         const double f1 = txc->at(tp.sid, f_q, tp.ev_lsod), f2 = txc->at(tp.sid, f_n, tp.ev_lsod);  // table seek on the local second (rec+0x18; TABLES.md)
         auto dv = [](double a, double b) { return b == 0 ? 0.0 : a / b; };
         xc_out[0] = cb - cs;
-        // output order from the fingerprint of PM's columns (1204): PM's b has the quantiles, memory and event response of
-        // (qb - qs) / F1 to four digits; PM's c is a bounded qty ratio (not small counts); PM's d = b / F2 up to one
-        // universal constant: (PM d / PM b) x F2 has a cross-stock sd of log of .05 and a within-day cv of .02
+        // b = the qty difference over F1 (exact). c = the AMOUNT imbalance (Ab - As) / (Ab + As): 1204 exact .47 -> .9999
+        // against the qty imbalance, which is the same number to a float ulp while the interval trades at one price.
         xc_out[1] = dv(qb - qs, f1);
-        const double tot = qb + qs;
-        const float fb = tot != 0 ? static_cast<float>(qb / tot) : 0.0f, fs = tot != 0 ? static_cast<float>(qs / tot) : 0.0f;
-        xc_out[2] = xprobe("camtf") ? static_cast<double>((fab + fas) != 0 ? (fab - fas) / (fab + fas) : 0.0f)
-                    : xprobe("camt") ? dv(ab - as, ab + as)
-                    : xprobe("cf1") ? static_cast<double>(fb - fs)
-                    : xprobe("cf2") ? (tot != 0 ? static_cast<double>(2.0f * fb - 1.0f) : 0.0)
-                    : xprobe("cf3") ? (tot != 0 ? static_cast<double>(1.0f - 2.0f * fs) : 0.0)
-                                    : dv(qb - qs, tot);
-        const long rr = static_cast<long>(txc->row_at(tp.ev_lsod)), nr = static_cast<long>(txc->lab.size());
-        auto rowv = [&](int fld, long r) { return txc->at_row(tp.sid, fld, std::min(std::max(r, 0L), nr - 1)); };
-        double g1 = f1, g2 = f2;
-        if (xprobe("dprev")) g2 = rowv(f_n, rr - 1);
-        if (xprobe("dnext")) g2 = rowv(f_n, rr + 1);
-        if (xprobe("d1prev")) g1 = rowv(f_q, rr - 1);
-        if (xprobe("d1next")) g1 = rowv(f_q, rr + 1);
-        if (xprobe("dday")) {
-            double sm = 0;
-            for (long r = 0; r < nr; ++r) sm += txc->at_row(tp.sid, f_n, r);
-            g2 = nr ? sm / static_cast<double>(nr) : qnan;
-        }
-        xc_out[3] = dv(dv(qb - qs, g1), g2);
+        xc_out[2] = dv(ab - as, ab + as);
+        const double vw = dv(ab + as, qb + qs);  // the interval's average traded price
+        xc_out[3] = xprobe("damt2") ? dv(ab - as, f2)
+                    : xprobe("damt12") ? dv(dv(ab - as, f1), f2)
+                    : xprobe("dvw") ? dv(dv(dv(ab - as, vw), f1), f2)
+                                    : dv(dv(qb - qs, f1), f2);
+        // trace: local row, the interval's counts / qty / amounts by side, F1 F2, outputs b c d
+        ptrace_().row("zzxc", "out", tp.sid, {tp.ev_lsod, static_cast<double>(txc->row_at(tp.ev_lsod)), cb, cs, qb, qs, ab, as, f1, f2, xc_out[1], xc_out[2], xc_out[3]});
         xc_out[4] = dv(ab - as, f1);
         xc_out[5] = dv(ab - as, ab + as);
         cb = cs = qb = qs = ab = as = 0;
-        fab = fas = 0;
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
@@ -127,12 +110,11 @@ struct zzie : family {
     }
     double* outputs(double* o, const tape& tp, double t) const {
         if (xc_on) xc_call(tp, t);
-        // CRUCIBLE_ZZIE probe tokens for the age (rows still off thin out through the morning: orders resting since before the
-        // open). "tt" = row trading clock - the order's local-receipt trading clock (exact up, pearson down: right for some
-        // orders only); "tt0" = the same with a pre-open order's clock taken as 0; "tx" = row trading clock - the trading clock
-        // of the order's exchange second; "tx0" = the same, pre-open as 0; "pre0" = the base age with a pre-open order's
-        // exchange second taken as 09:30:00
-        auto tcx = [](double s) { return s <= 41400 ? s - 34200 : (s < 46800 ? 7200.0 : s - 46800 + 7200); };
+        // CRUCIBLE_ZZIE probe tokens for the age. Both clocks local raises exact (.89 -> .93) but on the trading clock an order
+        // resting across lunch loses 90 minutes of age and pearson drops; so: "ll" = row local second - the order's local-receipt
+        // second of day; "ll0" = the same with a pre-open order's second taken as 09:30:00; "tt0" = both on the trading clock,
+        // pre-open as 0; "pre0" = the base age with a pre-open order's exchange second taken as 09:30:00
+        auto lso = [](double tc) { return tc <= 7200 ? 34200 + tc : 46800 + (tc - 7200); };  // trading clock -> second of day
         const double now = tp.ev_lsod, seek = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         const double lo = tqi ? tqi->at(tp.sid, f_lo, seek) : qnan, hi = tqi ? tqi->at(tp.sid, f_hi, seek) : qnan;
         thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
@@ -149,10 +131,9 @@ struct zzie : family {
                 const auto& O = F.o[side];
                 for (std::uint32_t i = 0, e = F.end(side, z.nlvl); i < e; ++i) {
                     const auto& q = O[i];
-                    const double age = probe("tt0") ? t - std::max(q.t, 0.0)
-                                       : probe("tx0") ? t - std::max(tcx(q.s), 0.0)
-                                       : probe("tx") ? t - tcx(q.s)
-                                       : probe("tt") ? t - q.t
+                    const double age = probe("ll0") ? now - std::max(lso(q.t), 34200.0)
+                                       : probe("ll") ? now - lso(q.t)
+                                       : probe("tt0") ? t - std::max(q.t, 0.0)
                                        : probe("pre0") ? now - std::max(q.s, 34200.0)
                                                        : now - q.s;
                     const double wgt = z.by_qty ? q.rem : 1.0;
