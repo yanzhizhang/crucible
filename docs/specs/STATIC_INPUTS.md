@@ -109,6 +109,9 @@ ZZTS q, fitted from the raw trades of 22 days (research/pm_daily/trades_day.py; 
   the builder's receive stamp of a trade is 5-50 ms earlier than the stamp used here. The misses sit in the most active
   stocks (a trade within milliseconds of nearly every edge); 45 of 300 stocks have none. Cells that hit have a buy
   within 5 ms of an edge 0.6 % of the time, cells that miss 9.7 %.
+- It is one fixed offset: binning on our receive stamp LESS 20 ms gives 95.8 % of the interior cells bit-equal (0 ms 91.4,
+  10 ms 93.6, 20 ms 95.8, 25 ms 95.7, 30 ms 94.3, 50 ms 88.6, 100 ms 76.4). The builder's clock is about 20 ms ahead of
+  the stamp used here; what is left is the scatter of single trades around that offset. To check on another table.
 - The first label (09:30:00) is a different quantity: no trade is received in that second, PM's value is of the size of a
   minute's buying, and neither the auction nor the first seconds fit.
 The same reading is expected for the other median-type tables (ZZXC q / n, ZZMS q / n, ZZQO q, ZZAL).

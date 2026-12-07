@@ -337,3 +337,16 @@ The order's life, complete: send (PlaceExOrd) -> fills (OnEOM) -> aged out (auto
 - nowTs() is the wall clock in epoch seconds (system_clock, as a double). The order's age is therefore wall time less the
   alpha time, which must be epoch seconds too (to confirm where the alpha message fills it). A rewrite on an event-driven
   host should take both from the event's own clock.
+
+## 19. sBook getters and the clock (read)
+
+- Levels: a vector of (price, size) pairs; the bids start at index 0, the asks at a stored index. GBid / GBSize and GAsk /
+  GASize are level 1.
+- GS() = (ask - bid) / 2 when both are > 0, else 0: the HALF spread. So hs = half spread / mid.
+- GMid() = (ask + bid) / 2 when both are > 0, else the one side that is > 0, else 0.
+- IsInTrading() = a byte of the book (0 at construction).
+- TimeInt2SecSinceOpen(HHMMSSmmm): t = seconds since midnight; t <= 34200 -> 0; t <= 41400 -> t - 34200; t <= 54000 ->
+  t - 39600 (lunch removed); else 14400. So 11:30:00 and 13:00:00 both give 7200. Inside the lunch break it is not held:
+  it returns t - 39600 (1800 .. 7200); the caller drops lunch-time books before using it.
+Open: the book words [e8] (the reference price of x3 and liid 3) and [c0] / [c8] (what feeds the market-volume window),
+set in the book's Update.
