@@ -401,5 +401,20 @@ Two event kinds reach the Alg, both through Engine::toAlg(idx, info) on the stoc
 So with prod the normal sequence is: book arrives (no alpha for it yet: Check fails, a deferred run is queued), the alpha
 computed on that book arrives (Check passes: the decision runs once, is_alpha = 1). Without prod every book and every
 alpha runs the decision.
-Open: the deferred queue's consumer; runS::signal2alpha and book2msg (which of chrono's times become the alpha's time and
-the message's [18] / [20]); the Estitp / MktVs constructors.
+
+The plugin's two converters (read; chrono's own structs give the field names):
+- runS::signal2alpha: value = signal.prediction; the two times = signal.md_ts_ns / 1e9 and signal.md_recv_ts_ns / 1e9;
+  the stock from the symbol; the source name; the seq. The time Check uses is md_recv_ts_ns: the emitter's receive time
+  of the book the alpha was built on.
+- runS::book2msg: msg[18] = lv2.local_ts / 1e9 (our receive time: t0, W[80], the clock of both volume windows);
+  msg[20] = lv2.exchange_ts / 1e9 (the hours test, InTrading, the 09:25 cut); cumulative volume and amount; [58] =
+  pre_close; [60] = last_price; [70] = open; level i of the bids and asks (price, quantity). A book with fewer levels
+  than the configured depth is not sent at all.
+So Check's window, in chrono's stamps: signal.md_recv_ts_ns in [lv2.local_ts, lv2.local_ts + dur]. An alpha built on
+the book just stored carries that book's own receive stamp when the emitter stamps as the host does.
+
+The deferred run (read): a book that fails Check is queued with due = its time + aDur. Engine::TimerLoop (its own
+thread) waits on the WALL clock and, when due, posts a timer event to the main queue. Engine::Manage, on that event:
+if the queued book's time is above the last dispatched one for the stock, toAlg(is_alpha = 0) on the stock's CURRENT
+stored book; else nothing. autoCxl runs only after a market-data event.
+Open: the config keys behind dur (per source) and aDur against the Alg's adur; the Estitp / MktVs constructors.
