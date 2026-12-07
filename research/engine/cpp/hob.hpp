@@ -87,15 +87,46 @@ struct hob {
         if (o.buy) put(bids, o);
         else put(asks, o);
     }
+    // probe CRUCIBLE_BOOK_PURGE: when a TRADE record (not an order-time cross) reduces a resting order at price P, PM's book
+    // also loses the levels of that side that are BETTER than P, with the orders in them: they stay known by number but no
+    // cross can reach them again (002384 1204 09:38:39: a trade at 92.24 empties that level and the 92.23 level, holding two
+    // orders, is gone; a buy at 92.30 then starts at 92.26). Variants: lvl = when the trade empties and erases P's level;
+    // lvlc = the same for a cancel record too; trade = on every trade-record reduction, the level emptied or not.
+    static int purge_mode() {
+        static const int v = [] {
+            const char* e = std::getenv("CRUCIBLE_BOOK_PURGE");
+            const std::string x(e ? e : "");
+            return x == "lvl" ? 1 : x == "lvlc" ? 2 : x == "trade" ? 3 : 0;
+        }();
+        return v;
+    }
+    int rec_ctx = 0;  // what is reducing right now: 0 an order-time cross, 1 a trade record, 2 a cancel record
+    long n_purged = 0;
+    template <class M>
+    void purge_better(M& m, typename M::iterator it) {
+        for (auto j = m.begin(); j != it;) {
+            for (std::int64_t no : j->second.q)
+                if (auto o = orders.find(no); o != orders.end() && o->second.in_book) {
+                    total[o->second.buy ? bid : ask] -= o->second.rem;
+                    o->second.in_book = false;
+                    ++n_purged;
+                }
+            j = m.erase(j);
+        }
+    }
     template <class M>
     void take(M& m, std::int64_t px, double qty, bool leaves) {
         auto it = m.find(px);
         if (it == m.end()) return;
         it->second.qty -= qty;
+        const int pm = purge_mode();
+        if (pm == 3 && rec_ctx == 1) purge_better(m, it);
         if (!leaves) return;
         ++it->second.stale;
-        if (--it->second.cnt <= 0) m.erase(it);
-        else if (it->second.stale * 2 > it->second.q.size()) {
+        if (--it->second.cnt <= 0) {
+            if ((pm == 1 && rec_ctx == 1) || (pm == 2 && rec_ctx != 0)) purge_better(m, it);
+            m.erase(it);
+        } else if (it->second.stale * 2 > it->second.q.size()) {
             it->second.stale = 0;
             compact(it->second);
         }
@@ -265,7 +296,11 @@ struct hob {
         order& o = it->second;
         const double q = std::min(qty, o.rem);
         o.rem -= q;
-        if (o.in_book) reduce(o, q, o.rem <= 1e-9);
+        if (o.in_book) {
+            rec_ctx = 1;
+            reduce(o, q, o.rem <= 1e-9);
+            rec_ctx = 0;
+        }
         if (o.rem <= 1e-9) orders.erase(it);
     }
     // A cancel is a trade without a counterparty (slot 5 0x871d0 -> 0x15ab70): drain h2 first, then the same reduce.
@@ -303,7 +338,11 @@ struct hob {
         order& o = it->second;
         const double q = std::min(left, o.rem);
         o.rem -= q;
-        if (o.in_book) reduce(o, q, o.rem <= 1e-9);
+        if (o.in_book) {
+            rec_ctx = 2;
+            reduce(o, q, o.rem <= 1e-9);
+            rec_ctx = 0;
+        }
         if (o.rem <= 1e-9) orders.erase(it);
     }
     void trade(std::int64_t buy_no, std::int64_t sell_no, double px_yuan, double qty) {
