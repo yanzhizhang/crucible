@@ -64,11 +64,12 @@ def data_days(prod: Path, before: int) -> list[int]:
     return sorted(days)
 
 
-def build(prod: Path, date: int) -> tuple[dict[str, np.ndarray], list[int]]:
+def build(prod: Path, date: int, short: bool = False) -> tuple[dict[str, np.ndarray], list[int]]:
     """The 22-day median table for trading day `date`, and the days it used."""
     days = data_days(prod, date)[-WINDOW:]
-    if len(days) < WINDOW:
-        print(f"WARNING: only {len(days)} daily files before {date}, the median runs over those", file=sys.stderr)
+    if len(days) < WINDOW and not short:
+        raise SystemExit(f"only {len(days)} daily files before {date} under {prod}, {WINDOW} needed: the result would not be PM's "
+                         "table. Use --mode table, or --allow-short to build from what is there.")
     if not days:
         raise SystemExit(f"no daily ZZDS file before {date} under {prod}")
     per: dict[str, list[np.ndarray]] = {}
@@ -91,6 +92,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--mode", choices=("build", "table"), default="build")
     ap.add_argument("--check", action="store_true", help="build and compare with PM's table of the day")
+    ap.add_argument("--allow-short", action="store_true", help="build from fewer than 22 daily files (NOT PM's table)")
     a = ap.parse_args()
 
     tab = None
@@ -103,7 +105,7 @@ def main() -> None:
         else:
             print(f"--check: no table {tp}, nothing to compare with", file=sys.stderr)
     if a.mode == "build" or a.check:
-        out, days = build(a.prod, a.date)
+        out, days = build(a.prod, a.date, a.allow_short)
         print(f"built from {len(days)} days {days[0]} .. {days[-1]}: {len(out)} stocks")
     if a.mode == "table":
         out = tab

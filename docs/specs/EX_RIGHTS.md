@@ -29,7 +29,7 @@ Rescaled (x r), each confirmed by the columns it closes on the ex-rights stock, 
 
 | keys | closes |
 | --- | --- |
-| zzxu.last, .high, .low, .upper, .lower | zzxu.b |
+| zzxu.last, .high, .low, .upper, .lower, zzxu.a.sum, zzxu.p.sum | zzxu.a, zzxu.b |
 | zzpk.open, .high, .low, zzpk.p.sum | zzpk |
 | zzvx.high, .low, zzvx.trEmaO / trDEmaO / trEmaD / trDEmaD .sum | zzvx.a |
 | zzmh.hm | zzmh |
@@ -38,11 +38,11 @@ Rescaled (x r), each confirmed by the columns it closes on the ex-rights stock, 
 | zzhj.c.0..15 (the reference prices) | zzhj |
 | zzxo.last, zzxo.r.* | included, effect not isolated |
 
-Not rescaled (doing so costs rows): zzmh.r.* (the drawdown average is a ratio), zzxu.p.sum, zzba.p.sum, zzeg.c.high.
+Not rescaled (doing so costs rows): zzmh.r.* (the drawdown average is a ratio), zzba.p.sum, zzeg.c.high, zzeg.c.rEma.sum.
+No effect either way: zzeg.c.span. zzxu.p.sum must go together with zzxu.a.sum: alone it costs zzxu.a about 200 rows.
 Not involved: zzvm / zzqj volume and amount sums.
 
-Open: zzxu.a (about 1,800 rows left; zzxu.a.sum is the candidate), zzeg (a residue of 1e-6 that heals by 11:03;
-zzeg.c.rEma.sum and zzeg.c.span are the candidates), zzeg2, zzab2, zzba.
+Open: zzeg (1,772 rows with a residue of 1e-6 that heals by 11:03), zzeg2 (about 1e-5 all day), zzab2, zzba.
 
 The ratio must be the double pre_close / carried close: a 9-digit decimal of it costs rows in zzpk and zzhj.
 

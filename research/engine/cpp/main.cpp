@@ -882,7 +882,7 @@ int main(int argc, char** argv) {
     // x r = pre_close / carried close. Returns, volumes and amounts are not touched. CRUCIBLE_EXR=1 switches it on;
     // CRUCIBLE_EXR_KEYS="<pat>|<pat>" adds patterns to the list (probe).
     if (const char* e = std::getenv("CRUCIBLE_EXR"); e && *e == '1') {
-        std::vector<std::string> pats = {"zzxu.last", "zzxu.high", "zzxu.low", "zzxu.upper", "zzxu.lower",
+        std::vector<std::string> pats = {"zzxu.last", "zzxu.high", "zzxu.low", "zzxu.upper", "zzxu.lower", "zzxu.a.sum", "zzxu.p.sum",
                                          "zzpk.open", "zzpk.high", "zzpk.low", "zzpk.p.sum",
                                          "zzvx.high", "zzvx.low", "zzvx.trEmaO.sum", "zzvx.trDEmaO.sum", "zzvx.trEmaD.sum", "zzvx.trDEmaD.sum",
                                          "zzmh.hm", "zzeg.c.low", "zzup.pf.sum", "zzup.ps.sum", "zzhj.c.*", "zzxo.last", "zzxo.r.*"};
