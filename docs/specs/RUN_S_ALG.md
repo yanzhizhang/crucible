@@ -213,3 +213,15 @@ The log's lines 3 and 4 give a decision's inputs and results; the config's `cr` 
 - The first rows with lthr != 0 are at 13:00:03: the ramp starts at the afternoon open.
 Not exercised by these rows: the clamps at +-poscst and by asq, cFtp's scaling, the touch-size cap, liid 1 / 2 / 3, and
 the ramp's slope (one row per stock: msr and the clock's treatment of lunch cannot be solved from them).
+
+## 10. The strategy's daily inputs are the factor side's ZZDS table (checked)
+
+- vr: for every logged stock that is in the HS300 ZZDS table (11 stocks), the logged vr equals samplerS `vr` of the table
+  dated D-1, bit for bit (the table dated D differs on 7 of them). So sid2vr = ZZDS samplerS vr of D-1.
+- msr: [50] solved from 20 afternoon rows of one stock as -lthr (end - T) / (now - T) - cr gives 0.998 x (0.5 x ZZDS
+  samplerS `msr` of D-1), within the jitter of the log's time stamp; no other ZZDS field is within orders of magnitude.
+  So sid2msr = ZZDS samplerS msr of D-1.
+- The ramp: lthr / (now - 13:00:00) is constant over the afternoon; T = rvts = the afternoon open, end = sim_et.
+- These tables are 22-day medians of the daily values (docs/specs/STATIC_INPUTS.md).
+Open: whether TimeInt2SecSinceOpen removes lunch (T and end are both afternoon times, so the log cannot tell); the
+stocks the strategy logs that are not in the HS300 table (where their vr / msr / mb come from).
