@@ -25,19 +25,34 @@ for ZZAC, ZZCR; the daily sampler.nc for ZZDS.
   samplers to write. The aggregation over days (the per-bar statistic of samplerS, the one-row daily cube samplerSS, the
   random sample and quantiles of samplerR) is done by a separate job whose code is not on 97.
 
-- One table per day: `sod/HS300/<FAM>/<D>/samplerS.nc` is byte-identical to `HS300/<FAM>/<D-1>/samplerS.nc` (13 families
-  and ZZUG's samplerSS, md5). The sod file read on day D is a plain copy of the file made after D-1's close.
-- On 97 a DAILY sampler.nc exists only for ZZDS (2 data days); every other family has only its samplerS / SS / R, for
-  at most four consecutive days. The daily values of those families are in no file there: they have to come from the
-  engine's own terms.
-- Decision (2026-12-07): the tables are reproduced by fitting -- daily values from the engine in dump mode, the
-  over-days rule inferred from the files -- not by looking for the builder.
+- One table per day, and the sod tree is links: on the production data tree every `sod/HS300/<FAM>/<D>` is a symbolic
+  link to `HS300/<FAM>/<D-1>` (all families, all days; no files under sod). The sod file read on day D is the file made
+  after D-1's close; on 97 the copies are byte-identical for the same reason (13 families and ZZUG's samplerSS, md5).
+- What the production tree holds under hstats/HS300, 64 trading days per family, no two days' files identical:
+  - samplerS.nc only: ZZAL, ZZGW, ZZHL, ZZMS, ZZQI, ZZQO, ZZSQ, ZZTS, ZZVC, ZZWA, ZZXC;
+  - ZZDS: the DAILY sampler.nc and samplerS.nc; ZZUG: samplerS.nc and samplerSS.nc;
+  - ZZAC, ZZCR: samplerR.parquet;
+  - ZZUG2: day folders, all empty.
+  So a DAILY sampler.nc exists only for ZZDS. The daily values of every other family are in no file: they come from the
+  engine's own terms in dump mode. No ZZ directory exists outside hstats.
+- Other daily inputs on the same tree: CEDxr4d/daily (D_SOD.nc, D_EOD.nc, D_idx_EOD.nc, D_EOD_R.nc), index/1min_src
+  (D.nc), 1min_src (p1 .. p10), h (the carried state and the prior-day channel).
+- Decision: the tables are reproduced by fitting -- daily values from the engine in dump mode, the over-days rule
+  inferred from the files -- not by looking for the builder.
 
-How the over-days rule is fitted, per (stock, bar): (1) membership -- is the samplerS cell bit-equal to one of the daily
-values of the days before (an order statistic: which rank among the last N), or to the mean of two of them (a median of
-an even count, an interpolated quantile); (2) otherwise least squares on the last K daily values across stocks, the
-weights showing a mean, an exponential average or a quantile; (3) whether D-1 is inside the window and how a missing day
-counts. The engine supplies 22+ days of daily values from the lake; PM's samplerS files are the target.
+How the over-days rule is fitted. Three sources, strongest first:
+1. ZZDS, file against file: 64 days of both the daily sampler.nc and samplerS.nc. Per (stock, bar, field): is the
+   samplerS cell of day D bit-equal to one daily value of the days up to D (an order statistic: which rank among the last
+   N) or to the mean of two (a median of an even count, an interpolated quantile); otherwise least squares on the last K
+   daily values, the weights showing a plain mean (equal weights, a sharp cut at N) or an exponential average (geometric
+   weights, no cut). This needs no engine and gives the rule's family, N, and whether day D itself is inside.
+2. Any family, samplerS against itself over 64 days: a rule with memory leaves a recursion. An exponential average gives
+   S[D] = a S[D-1] + (1 - a) x[D] with one a for every cell, so (S[D] - a S[D-1]) / (1 - a) must be a plausible daily
+   value (non-negative where the quantity is, a whole number where it is a count); a mean over N days gives
+   S[D] - S[D-1] = (x[D] - x[D-N]) / N, so the day-to-day differences of S repeat N days later with the opposite sign.
+   This tests whether the other families follow ZZDS's rule without their daily values.
+3. The engine's daily values from the lake (dump mode) put through the rule, against samplerS bit for bit: this closes
+   both halves, the daily definition and the over-days step.
 
 So the static side has two halves: (i) the daily sampler.nc of each family, expected to be the engine's own terms in
 dump mode; (ii) the over-days step, which has to be inferred from the files unless the builder's code is found.
