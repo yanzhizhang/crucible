@@ -964,8 +964,8 @@ int main(int argc, char** argv) {
                     st.book.aos_on = (34200 <= e.lsod && e.lsod <= 41400) || (46800 <= e.lsod && e.lsod <= 53820);  // AOS 0x7e210 gate
                     const double an0 = st.book.aos_n[0];
                     book_event(st.book, e);
-                    // trace, one row per order that came to rest PARTLY (crossed at order time): local exch number buy price qty rested
-                    if (st.book.aos_n[0] != an0 && st.book.rest_rem != st.book.rest_qty)
+                    // trace, one row per order that came to rest (AOS push): local exch number buy price qty rested
+                    if (st.book.aos_n[0] != an0)
                         ptrace_().row("hob", "rest", st.sid, {e.lsod, e.s, st.book.rest_no, st.book.rest_buy, st.book.rest_px, st.book.rest_qty, st.book.rest_rem});
                     if (st.book.cx_hits != hits) std::get<zzjx>(st.fams).on_cancel_hit(st, e.t, e.lsod);  // ZZSF slot 4
                 }  // the book moves first: the family hooks of this event see it after
