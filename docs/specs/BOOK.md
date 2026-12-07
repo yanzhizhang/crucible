@@ -11,6 +11,18 @@ Source: libCtePolicyBTE.so (stripped). Class N4misc2ob9OrderbookE, typeinfo 0x1b
 - reduce 0x87310
 - cancel body 0x15ab70
 
+Entry points as a runtime probe counts them (one SZ stock, one day; counts equal the stream's exactly):
+- 0x887a0 is entered once per ORDER record.
+- 0x88020 is entered once per CANCEL record, and never for a trade.
+- 0x15ab70 is entered TWICE per TRADE record (the bid number, the offer number), right behind the aggressor's order
+  record on SZ; it is not the order-time cross.
+- 0x87310 (reduce) is entered for every cancel and for the trades that are not absorbed by H2.
+- The order-time cross is in line in 0x887a0 and passes through none of these: no probe on them shows which resting
+  orders an arriving order consumed.
+With the engine's book, every reduce call of the day (220,694) has the same order number, quantity before and quantity
+taken as the engine's -- except one (002384 1204, 09:45:02: an order that rests 200 in PM and 100 in the engine). The
+two books differ only in what some order-time cross consumed.
+
 ## Layout
 - book+0x10: sell order hash, order no -> node. book+0x48: buy order hash.
 - book+0x80: H3, debt (order no -> qty). Used only on the out-of-order path.
