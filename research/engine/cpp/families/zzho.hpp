@@ -1,7 +1,8 @@
 // ZZHO (docs/specs/ZZHO.md: slots 2 / 4 / 7 read). Per side object R (buy [0x120], sell [0x108]): Emas at +0x30 (new
 // orders), +0x60 (cancels), +0x90 (trades, 1.0 each; not read by slot 7), hl = cfg zzho.hl.
-// Slots 2 / 4: x = 1.0; buy -> walk the ASK side from the best while ask_px < p (stop when the flag is set): x -= 0.1, x <
-// 0.1 -> flag; sell -> the BID side while bid_px > p; R.push(rec+0x18, x). Slot 7 (session windows): S_side = dec(orders)
+// Slots 2 / 4 (read instruction by instruction): x = 1.0; the record walks its OWN side from the best -- a buy the BIDS
+// while bid_px > p, a sell the ASKS while ask_px < p -- and per level x -= 0.1, x < 0.1 -> flag, which ends the walk;
+// R.push(rec+0x18, x). Slot 7 (session windows): S_side = dec(orders)
 // + dec(cancels) at clk = the trading clock (cached while clk is unchanged); out = (S_buy - S_sell) / (S_buy + S_sell).
 // Flag cleared per walk; pushes stamped with the trading clock of rec+0x18 (local) -- all read.
 #pragma once
@@ -23,7 +24,7 @@ struct zzho : family {
         mutable double cclk = std::nan(""), cout_ = 0;
     };
     std::vector<term> terms;
-    bool k_post = false;
+    bool k_post = false, k_ten = false;
     bool k_nocx = false, k_cxone = false, k_cxopp = false, k_cxhit = false;
     static std::vector<std::string> names() {
         std::vector<std::string> o;
@@ -35,7 +36,7 @@ struct zzho : family {
         const char* km = knob("CRUCIBLE_ZZHO");
         const std::string kn(km ? km : "");
         auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
-        k_nocx = has("nocx"), k_cxone = has("cxone"), k_cxopp = has("cxopp"), k_cxhit = has("cxhit"), k_post = has("post");
+        k_nocx = has("nocx"), k_cxone = has("cxone"), k_cxopp = has("cxopp"), k_cxhit = has("cxhit"), k_post = has("post"), k_ten = has("ten");
         for (const auto& n : names()) {
             term t;
             t.name = n;
@@ -69,7 +70,14 @@ struct zzho : family {
         // was the complement: every 0.1 of ours was a 1.0 of PM's). CRUCIBLE_ZZHO=post probes the old walk on the applied book.
         double x = 1.0;
         if (k_post) x = cancel && k_cxone ? 1.0 : walk(tp, p, buy);
-        else
+        else if (k_ten) {
+            // probe CRUCIBLE_ZZHO=ten: the walk as the asm has it -- subtract, THEN test x < 0.1. Nine subtractions leave
+            // 0.10000000000000014, which is not below 0.1, so a tenth level is taken and x ends at about 1.4e-16
+            for (int i = 0; i < tp.book.pre_k; ++i) {
+                x -= 0.1;
+                if (x < 0.1) break;
+            }
+        } else
             for (int i = 0, k = std::min(tp.book.pre_k, 9); i < k; ++i) x -= 0.1;
         const bool sb = cancel && k_cxopp ? !buy : buy;
         for (auto& t : terms) {
