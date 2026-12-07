@@ -101,13 +101,15 @@ struct zzuc : family {
                     const double as = tp.book.aos_s[i], an = tp.book.aos_n[i];
                     const double M = an > 0 ? as / an : 0.0;  // no order rested yet: 0
                     const double dev = M - F;
-                    if (i == 0 && tug) {
-                        // trace: t local exch bin row F(row-1) F(row) F(row+1) M D aos_sum aos_n ema_sum ema_wgt (before the push)
+                    if (tug) {
+                        // trace, tags bin0 / bin1 / bin2 (both sides / asks / bids): t local exch bin row F(row-1) F(row) F(row+1) M D
+                        // aos_sum aos_n, then the R1 and R2 Emas' sum / wgt BEFORE this push
+                        static const char* tg3[3] = {"bin0", "bin1", "bin2"};
                         const long r = static_cast<long>(tug->row_at(now));
-                        ptrace_().row("zzuc", "bin", tp.sid, {t, tp.ev_lsod, tp.book.now_s, static_cast<double>(kuc), static_cast<double>(r),
-                                                              r > 0 ? tug->at_row(tp.sid, fF[0], r - 1) : std::nan(""), F,
-                                                              r + 1 < static_cast<long>(tug->lab.size()) ? tug->at_row(tp.sid, fF[0], r + 1) : std::nan(""), M, D, as, an,
-                                                              r1[0].s, r1[0].w});
+                        ptrace_().row("zzuc", tg3[i], tp.sid, {t, tp.ev_lsod, tp.book.now_s, static_cast<double>(kuc), static_cast<double>(r),
+                                                               r > 0 ? tug->at_row(tp.sid, fF[i], r - 1) : std::nan(""), F,
+                                                               r + 1 < static_cast<long>(tug->lab.size()) ? tug->at_row(tp.sid, fF[i], r + 1) : std::nan(""), M, D, as, an,
+                                                               r1[i].s, r1[i].w, r2[i].s, r2[i].w});
                     }
                     r1[i].update(t, dev);
                     if (D != 0 && !std::isnan(D)) r2[i].update(t, std::min(10.0, std::max(-10.0, dev / D)));

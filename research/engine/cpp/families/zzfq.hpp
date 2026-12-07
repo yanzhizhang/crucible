@@ -138,10 +138,12 @@ struct zzfq : family {
         static const int seek = [] { const char* e = std::getenv("CRUCIBLE_ZZFQ_SEEK"); const std::string v(e ? e : ""); return v == "exch" ? 1 : v == "exchfloor" ? 2 : 0; }();
         const double st = seek == 1 ? tp.book.now_s : seek == 2 ? std::floor(tp.book.now_s) : tp.ev_lsod;
         const long r = static_cast<long>(tg->row_at(st));
-        // trace: local exch row F(row-1) F(row) F(row+1) V0 s0 buckets
-        ptrace_().row("zzfq", "out", tp.sid, {tp.ev_lsod, tp.book.now_s, static_cast<double>(r), r > 0 ? tg->at_row(tp.sid, f[0], r - 1) : std::nan(""),
-                                              tg->at_row(tp.sid, f[0], r), r + 1 < static_cast<long>(tg->lab.size()) ? tg->at_row(tp.sid, f[0], r + 1) : std::nan(""),
-                                              V[0], s0, static_cast<double>(bk.size())});
+        // trace, tags out0..out5 (the six outputs): local exch row F(row-1) F(row) F(row+1) V divisor buckets
+        static const char* tg6[6] = {"out0", "out1", "out2", "out3", "out4", "out5"};
+        for (int i = 0; i < 6; ++i)
+            ptrace_().row("zzfq", tg6[i], tp.sid, {tp.ev_lsod, tp.book.now_s, static_cast<double>(r), r > 0 ? tg->at_row(tp.sid, f[i], r - 1) : std::nan(""),
+                                                   tg->at_row(tp.sid, f[i], r), r + 1 < static_cast<long>(tg->lab.size()) ? tg->at_row(tp.sid, f[i], r + 1) : std::nan(""),
+                                                   V[i], i < 3 ? s0 : s1, static_cast<double>(bk.size())});
         for (int i = 0; i < 6; ++i) {
             const double F = tg->at_row(tp.sid, f[i], r), v = (V[i] - F) / (i < 3 ? s0 : s1);
             *o++ = std::isnan(v) ? v : std::min(10.0, std::max(-10.0, v));
