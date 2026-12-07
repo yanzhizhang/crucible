@@ -850,6 +850,33 @@ int main(int argc, char** argv) {
     }
     const std::size_t nc = cols.size(), rec_len = 4 + nc;
     g_prof = std::getenv("CRUCIBLE_PROFILE") && *std::getenv("CRUCIBLE_PROFILE") == '1';
+    // probe CRUCIBLE_SEED_SCALE="<sid>:<ratio>:<pat>|<pat>|..." (several, ';'-separated): multiply that stock's seed values
+    // whose key matches a pattern (exact name, or a prefix ending in '*') by the ratio; ratio 0 writes NaN = key not carried
+    if (const char* e = std::getenv("CRUCIBLE_SEED_SCALE")) {
+        std::istringstream all(e);
+        for (std::string one; std::getline(all, one, ';');) {
+            const auto a = one.find(':'), b = one.find(':', a + 1);
+            if (a == std::string::npos || b == std::string::npos) continue;
+            const std::int32_t sid = static_cast<std::int32_t>(std::atol(one.substr(0, a).c_str()));
+            const double ratio = std::atof(one.substr(a + 1, b - a - 1).c_str());
+            auto it = seeds.find(sid);
+            if (it == seeds.end()) continue;
+            std::istringstream ps(one.substr(b + 1));
+            std::size_t hit = 0;
+            for (std::string pat; std::getline(ps, pat, '|');) {
+                if (pat.empty()) continue;
+                const bool pre = pat.back() == '*';
+                if (pre) pat.pop_back();
+                for (std::size_t k = 0; k < seed_keys().size() && k < it->second.size(); ++k) {
+                    const std::string& key = seed_keys()[k];
+                    if (pre ? key.compare(0, pat.size(), pat) != 0 : key != pat) continue;
+                    it->second[k] = ratio == 0.0 ? std::nan("") : it->second[k] * ratio;
+                    ++hit;
+                }
+            }
+            std::fprintf(stderr, "CRUCIBLE_SEED_SCALE: sid %d x %.9g on %zu keys\n", sid, ratio, hit);
+        }
+    }
     std::mutex prof_mu;
     prof_acc prof_tot;
     std::vector<std::size_t> order(ranges.size());  // largest stocks first: the last thread to finish is not stuck on a big one
