@@ -309,3 +309,11 @@ The fill is taken from the CUMULATIVE quantity, so a repeated or late message ad
 by the next. A status 3 / 4 message that brings no new quantity returns at step 3 and leaves the record in the map.
 The message legs are now complete: PlaceExOrd (send), OnEOM (fill), OnECM (cancel confirmed, with the implied fill),
 OnFOM (final / failed). Left: OnFCM (a cancel that failed) and autoCxl / cancelExOrd (when a cancel is sent).
+
+## 17. LiveEs::OnFCM -- a cancel failed (read in full)
+
+The order's record also holds: ttl ([30], a double set from the LiveEs member [138] when the order is sent), a
+cancel-in-flight byte ([40]) and a cancel fail count ([48]).
+Under the mutex; a missing record logs and returns. Otherwise: in-flight = 0; fail count n += 1; ttl += 2 while n <= 9,
++= 10 while n <= 19, += 20 after; log "cxl failed {} times, ttl: {}".
+No position state changes: a failed cancel only postpones the next try, with a growing step.
