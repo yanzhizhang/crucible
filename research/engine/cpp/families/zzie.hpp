@@ -7,7 +7,8 @@
 // across lunch loses 90 minutes and pearson drops). The bucket edges < / <= make no difference.
 // ZZXC a..f: per-interval trade counts / qty / amount by side since the previous output call, against yesterday's ZZXC q / n
 // (F1 = q, F2 = n). The interval is computed and reset inside the output call, so it runs from scored row to scored row
-// (1203 / 1204: zzxc.a / .b exact .9988 -> 1.0000). Guessed: e = (Ab - As) / F1.
+// (1203 / 1204: zzxc.a / .b exact .9988 -> 1.0000). a = count difference, b = qty difference / q, c = amount imbalance,
+// d = amount difference / n^2. Guessed (not model columns): e = (Ab - As) / F1, f = c.
 #pragma once
 
 #include <cmath>
@@ -35,9 +36,7 @@ struct zzie : family {
     int f_q = -1, f_n = -1;
     mutable double cb = 0, cs = 0, qb = 0, qs = 0, ab = 0, as = 0;  // per-interval
     mutable double xc_out[6] = {0, 0, 0, 0, 0, 0};
-    // CRUCIBLE_ZZXC probe tokens for d (PM / engine differs per row by about 2 %, per-stock sd .02, as a price ratio would):
-    // "damt2" = d = (Ab - As) / F2; "damt12" = d = (Ab - As) / F1 / F2; "dvw" = d = b / F2 with b's qty difference taken as
-    // (Ab - As) / the interval's average price
+    // CRUCIBLE_ZZXC probe token "dseq": d divides by n twice instead of by n * n (the last digit)
     static bool xprobe(const char* tok) {
         static const std::string v = [] { const char* e = std::getenv("CRUCIBLE_ZZXC"); return std::string(e ? e : ""); }();
         return v.find(tok) != std::string::npos;
@@ -91,11 +90,9 @@ struct zzie : family {
         // against the qty imbalance, which is the same number to a float ulp while the interval trades at one price.
         xc_out[1] = dv(qb - qs, f1);
         xc_out[2] = dv(ab - as, ab + as);
-        const double vw = dv(ab + as, qb + qs);  // the interval's average traded price
-        xc_out[3] = xprobe("damt2") ? dv(ab - as, f2)
-                    : xprobe("damt12") ? dv(dv(ab - as, f1), f2)
-                    : xprobe("dvw") ? dv(dv(dv(ab - as, vw), f1), f2)
-                                    : dv(dv(qb - qs, f1), f2);
+        // d = the AMOUNT difference over n squared, n = F2 of the bar: PM's (Ab - As) / d is constant inside a table bar to
+        // 2.5e-8 and equals n * n on every bar (three stocks, two days); the qty form's divisor moved 2-5 % from bar to bar.
+        xc_out[3] = xprobe("dseq") ? dv(dv(ab - as, f2), f2) : dv(ab - as, f2 * f2);
         // trace: local row, the interval's counts / qty / amounts by side, F1 F2, outputs b c d
         ptrace_().row("zzxc", "out", tp.sid, {tp.ev_lsod, static_cast<double>(txc->row_at(tp.ev_lsod)), cb, cs, qb, qs, ab, as, f1, f2, xc_out[1], xc_out[2], xc_out[3]});
         xc_out[4] = dv(ab - as, f1);
