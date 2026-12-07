@@ -966,10 +966,14 @@ int main(int argc, char** argv) {
                     const double an0 = st.book.aos_n[0];
                     book_event(st.book, e);
                     // trace, one row per order that came to rest (AOS push): local exch number buy price qty rested
-                    // trace, the watched price level (CRUCIBLE_TRACE_PX): local exch kind f2 f3 (the event's numbers), then what no qty
-                    // rem buy -- 1 = an order enters the level, 2 = an order on it is reduced (order-time cross, fill or cancel)
-                    for (const auto& x : st.book.lvl_log)
-                        ptrace_().row("hob", "lvl", st.sid, {e.lsod, e.s, static_cast<double>(e.kind), e.f[2], e.f[3], x.what, x.no, x.qty, x.rem, x.buy});
+                    // trace, the watched price level(s) (CRUCIBLE_TRACE_PX = <yuan> | all, inside CRUCIBLE_TRACE_T0 .. _T1 local
+                    // seconds of day when set): local exch kind f2 f3 (the event's numbers), then what no qty rem buy px -- 1 = an
+                    // order enters a level, 2 = an order on it is reduced (order-time cross, fill or cancel)
+                    static const double lt0 = [] { const char* v = std::getenv("CRUCIBLE_TRACE_T0"); return v ? std::atof(v) : -1e300; }();
+                    static const double lt1 = [] { const char* v = std::getenv("CRUCIBLE_TRACE_T1"); return v ? std::atof(v) : 1e300; }();
+                    if (e.lsod >= lt0 && e.lsod <= lt1)
+                        for (const auto& x : st.book.lvl_log)
+                            ptrace_().row("hob", "lvl", st.sid, {e.lsod, e.s, static_cast<double>(e.kind), e.f[2], e.f[3], x.what, x.no, x.qty, x.rem, x.buy, x.px});
                     st.book.lvl_log.clear();
                     if (st.book.aos_n[0] != an0)
                         ptrace_().row("hob", "rest", st.sid, {e.lsod, e.s, st.book.rest_no, st.book.rest_buy, st.book.rest_px, st.book.rest_qty, st.book.rest_rem});
