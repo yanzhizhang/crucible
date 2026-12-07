@@ -110,6 +110,8 @@ struct hob {
                     total[o->second.buy ? bid : ask] -= o->second.rem;
                     o->second.in_book = false;
                     ++n_purged;
+                    // trace what = 3: this order leaves the book with its level (qty = what it still held)
+                    if (watch_px() != 0) lvl_log.push_back({3.0, static_cast<double>(no), o->second.rem, 0.0, o->second.buy ? 1.0 : 0.0, yuan(o->second.px)});
                 }
             j = m.erase(j);
         }
