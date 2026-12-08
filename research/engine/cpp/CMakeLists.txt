@@ -11,3 +11,7 @@ add_executable(engine main.cpp)
 add_executable(ring_export ring_export.cpp)  # the MDGateway shm rings -> events.bin + levels.bin (run_cpp --rings)
 find_package(Threads REQUIRED)
 target_link_libraries(engine PRIVATE Threads::Threads)
+# The same engine as a shared library with a C ABI (capi.cpp -> libengine.so), loaded by research/engine/pyengine.py.
+add_library(engine_capi SHARED capi.cpp)
+set_target_properties(engine_capi PROPERTIES OUTPUT_NAME engine POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(engine_capi PRIVATE Threads::Threads)
