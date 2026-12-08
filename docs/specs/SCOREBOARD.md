@@ -30,6 +30,8 @@ Truth = a PM replay WITHOUT dumpCp (a dumpCp run zeroes zzhj, floors zzxo and sh
 | 1207 | lake | 203 | 195 |
 | 1208 | verbatim | 203 | 181 |
 (1204 on lake-built rings, a control: 203 / 189.)
+Since then (graded on 1204 / 1207 / 1208): zzbt2.h .975-.981 -> .998 on each day (the level at the price counts on both
+sides of ZZBT's lookup), so 204 columns are >= .99 and five stay below: zzxt3, zzho2, zzbs2.b, zzho, zzlf.
 Below .99 on every day, the same six: zzxt3 .915-.918, zzho2 .921-.945, zzbs2.b .941-.965, zzho .946-.963, zzlf .974-.981,
 zzbt2.h .975-.981. Below .999 on at least four of the six days, the work list: those six and zzbs.b .990-.994, zzgh2.b
 .995-.998, zzoe .997-.999, zzeg2 .996-1.000 (five days), zzgh.b .998-.999 (four days).

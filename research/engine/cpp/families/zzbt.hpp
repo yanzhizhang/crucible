@@ -84,13 +84,13 @@ struct zzbt_term {
         }
         return hit;
     }
-    // Candidate CRUCIBLE_ZZBT_EQ=1: the level AT the price is on both asked sides (px >= P above, px <= P below). PM's
-    // lookup returns exactly P on 2.2 % of ordinary calls and on every call of a limit lock, buy and sell weights alike
-    // (probe, 001280 1208) -- as it would when P lands on a traded level that holds the largest weight; the strict test
-    // skips that level and returns a neighbour (h = -.0023 where PM has 0). Returning P only when nothing qualifies
-    // (CRUCIBLE_ZZBT_FB=p) was graded and loses rows on every day.
+    // The level AT the price is on both asked sides (px >= P above, px <= P below): PM's lookup returns exactly P on 2 % of
+    // ordinary calls and on every call of a limit lock (probe, 001280 1208), where a strict test returned a neighbour.
+    // Graded 2026-12-09: zzbt2.h .9793 -> .9979 (1204), .9767 -> .9981 (1208), .9786 -> .9977 (1207), the lock rows of
+    // three limit stocks and the 22 ordinary PM-zero rows of 001280 all exact, nothing down. CRUCIBLE_ZZBT_EQ=0 = strict.
+    // Returning P only when nothing qualifies (CRUCIBLE_ZZBT_FB=p) was graded too and loses rows on every day.
     static bool eq_mode() {
-        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZBT_EQ"); return e && *e == '1'; }();
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZBT_EQ"); return !(e && *e == '0'); }();
         return v;
     }
     double lg(double q) const { return (q == 0 || std::isnan(q) || p == 0 || std::isnan(p)) ? 0.0 : std::log(p / q); }
