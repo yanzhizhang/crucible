@@ -3,7 +3,7 @@
 # (one grade_loop.sh per tag, each with its own env). 97 has 384 cores; one grade uses 16 threads for ~5 min, so a
 # sweep of N variants takes ~5 min instead of N x 5. Variants must differ only by env: never install files while
 # this runs (every grade reads the same binary). Prints GP_DONE when all are graded; tab with tools of your choice.
-set -u; PY=/opt/anaconda3/envs/crucible/bin/python; G=/work/gradeloop; D=$1; shift; cd /work/crucible
+set -u; PY=/opt/anaconda3/envs/crucible/bin/python; G=/work/gradeloop; D=$1; shift; cd ${GL_ROOT:-/work/crucible}
 (cd research/engine && $PY -c "import run_cpp as r; r.ensure_binary(); r.ensure_ring_export()") || exit 1
 for spec in "$@"; do
   # pairs split at a comma that starts a new NAME=, so a value may hold commas (CRUCIBLE_ZZSO=ge,mid)
