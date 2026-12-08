@@ -75,7 +75,7 @@ struct zzbt_term {
         if (lv.empty()) return 0.0;
         double bw = 0, hit = lv.rbegin()->first;
         for (auto it = lv.rbegin(); it != lv.rend(); ++it) {
-            if (!(above ? it->first > p : p > it->first)) continue;
+            if (!(eq_mode() ? (above ? it->first >= p : p >= it->first) : (above ? it->first > p : p > it->first))) continue;
             const double w = decayed(buy ? it->second.b : it->second.a, clk);
             if (w > bw) {
                 bw = w;
@@ -83,6 +83,15 @@ struct zzbt_term {
             }
         }
         return hit;
+    }
+    // Candidate CRUCIBLE_ZZBT_EQ=1: the level AT the price is on both asked sides (px >= P above, px <= P below). PM's
+    // lookup returns exactly P on 2.2 % of ordinary calls and on every call of a limit lock, buy and sell weights alike
+    // (probe, 001280 1208) -- as it would when P lands on a traded level that holds the largest weight; the strict test
+    // skips that level and returns a neighbour (h = -.0023 where PM has 0). Returning P only when nothing qualifies
+    // (CRUCIBLE_ZZBT_FB=p) was graded and loses rows on every day.
+    static bool eq_mode() {
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZBT_EQ"); return e && *e == '1'; }();
+        return v;
     }
     double lg(double q) const { return (q == 0 || std::isnan(q) || p == 0 || std::isnan(p)) ? 0.0 : std::log(p / q); }
 
@@ -140,7 +149,7 @@ struct zzbt_term {
             bool found = false;
             double first = 0, lastm = 0;  // the first / last level on the asked side in walk order (high -> low)
             for (std::size_t k = n; k-- > 0;) {
-                if (!(above ? w.px[k] > p : p > w.px[k])) continue;
+                if (!(eq_mode() ? (above ? w.px[k] >= p : p >= w.px[k]) : (above ? w.px[k] > p : p > w.px[k]))) continue;
                 if (first == 0) first = w.px[k];
                 lastm = w.px[k];
                 if (wt[k] > bw) {
