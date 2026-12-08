@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -47,6 +48,10 @@ struct zzbs : family {
         }
     }
     static bool ok(double v) { return std::isfinite(v) && v > 0 && v < 1e20; }
+    static int end_mode() {
+        static const int v = [] { const char* e = std::getenv("CRUCIBLE_ZZBS_END"); return e && *e >= '1' && *e <= '3' ? *e - '0' : 0; }();
+        return v;
+    }
     void on_trade(const tape& tp, double t, double, double amt, double) {
         if (terms.empty() || !(t > 0)) return;
         sid_ = tp.sid;
@@ -86,9 +91,20 @@ struct zzbs : family {
                 s0 = i;
                 break;
             }
-        if (s0 < 0 || !(s0 < m - 2)) return;
+        // The window's end (exclusive). Default: m - 1. Probe CRUCIBLE_ZZBS_END (000001 1204: on a missing row PM's pair
+        // equals the engine's pair of the NEXT bin, i.e. PM's window reaches one or two bins further): 1 = k (every bin
+        // before the current one), 2 = min(k, last1 + 1, last2 + 1) (the bins both samplers have filled, short of the
+        // current one), 3 = min(k, last1, last2).
+        long end = m - 1;
+        switch (end_mode()) {
+            case 1: end = k; break;
+            case 2: end = std::min({k, x.b1.last + 1, x.b2.last + 1}); break;
+            case 3: end = m; break;
+            default: break;
+        }
+        if (s0 < 0 || !(s0 < end - 1)) return;
         std::vector<double> X, Y;
-        for (long i = s0; i < m - 1; ++i) {
+        for (long i = s0; i < end; ++i) {
             X.push_back(x.b1.v[static_cast<std::size_t>(i)]);
             Y.push_back(x.b2.v[static_cast<std::size_t>(i)]);
         }
