@@ -538,11 +538,22 @@ struct book_flat {
                 lag_dq[sd] += j.qty;
             };
             std::size_t p = 0;
+            const std::size_t np = jl.size();
+            double jy = np ? B::yuan(jn.L[jl[0]].px) : 0;  // the price of the journal's next level
+            auto step = [&] { jy = ++p < np ? B::yuan(jn.L[jl[p]].px) : 0; };
             bk.levels(static_cast<typename B::side_t>(sd), -1, [&](double px, double qty, int cnt, const typename B::level& lv) {
-                while (p < jl.size() && (sd == 0 ? B::yuan(jn.L[jl[p]].px) > px : B::yuan(jn.L[jl[p]].px) < px)) gone(jn.L[jl[p++]]);
                 lvl x{px, qty, cnt, static_cast<std::uint32_t>(O.size()), 0};
-                if (p < jl.size() && B::yuan(jn.L[jl[p]].px) == px) {
-                    const lag_journal::lvl& j = jn.L[jl[p++]];
+                if (p == np && !slow) {  // past the journal's last level: as build()
+                    bk.queue(lv, [&](const typename B::order& od) { O.push_back({od.t, od.s, od.rem}); });
+                    x.e = static_cast<std::uint32_t>(O.size());
+                    L.push_back(x);
+                    return;
+                }
+                while (p < np && (sd == 0 ? jy > px : jy < px)) gone(jn.L[jl[p]]), step();
+                x.b = static_cast<std::uint32_t>(O.size());
+                if (p < np && jy == px) {
+                    const lag_journal::lvl& j = jn.L[jl[p]];
+                    step();
                     x.qty = j.qty;
                     x.cnt = j.cnt;
                     if (j.has_q)
@@ -555,7 +566,7 @@ struct book_flat {
                 x.e = static_cast<std::uint32_t>(O.size());
                 L.push_back(x);
             });
-            while (p < jl.size()) gone(jn.L[jl[p++]]);
+            while (p < np) gone(jn.L[jl[p++]]);
         }
         valid = true;
     }

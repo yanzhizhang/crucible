@@ -3,6 +3,7 @@
 //   hob_diff diff <first seed> <seeds> <events per seed>
 //   hob_diff time <events>
 //   hob_diff lag <first seed> <seeds> <events per seed>
+//   hob_diff lagtime <events> [orders] [ticks per side]
 // lag: the level view (hob_lag.hpp; book_flat::build_lag from the live book and its journal, for both books) against the
 // flat copy of a full COPY of the reference book taken right after the latest order record, after every event.
 // The purge and trace modes are read once per process from the environment (CRUCIBLE_BOOK_PURGE, CRUCIBLE_TRACE_PX), so
@@ -692,11 +693,77 @@ static int run_time(long events, std::size_t target, int width) {
     return 0;
 }
 
+// ---- what the level view costs on the flat book: the journal per event, and build_lag against build per call ----
+static int run_lagtime(long events, std::size_t target, int width) {
+    using clk = std::chrono::steady_clock;
+    auto ns = [](clk::time_point a, clk::time_point b) { return static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(b - a).count()); };
+    prof p;
+    p.kind = 0;
+    p.target = target;
+    p.width = width;
+    p.confirm = 1.0;
+    p.p_rand_trade = 0.01;
+    std::vector<ev> evs;
+    evs.reserve(static_cast<std::size_t>(events));
+    std::size_t max_known = 0;
+    {
+        gen g(12345, p, events);
+        hob a;
+        for (long i = 0; i < events; ++i) {
+            evs.push_back(g.next(a));
+            apply(a, evs.back());
+            max_known = std::max(max_known, a.orders.size());
+        }
+    }
+    const double mid = static_cast<double>(p.mid0) / p.div;
+    for (int rep = 0; rep < 3; ++rep) {
+        double t_ev[2];
+        for (int on = 0; on < 2; ++on) {  // the events alone: journal off / on (cleared after every order)
+            hob_flat f;
+            f.init(mid * 0.8, mid * 1.2, 100, max_known * 2 + 1024);
+            f.jn.on = on != 0;
+            const auto t0 = clk::now();
+            for (const ev& e : evs) {
+                apply(f, e);
+                if (e.kind == 0) f.jn.clear();
+            }
+            t_ev[on] = ns(t0, clk::now()) / static_cast<double>(evs.size());
+        }
+        hob_flat f;
+        f.init(mid * 0.8, mid * 1.2, 100, max_known * 2 + 1024);
+        f.jn.on = true;
+        eng::book_flat C, A;
+        double t_b = 0, t_l = 0, n_o = 0, n_j = 0;
+        long n = 0, k = 0;
+        for (const ev& e : evs) {
+            apply(f, e);
+            if (e.kind == 0) f.jn.clear();
+            if (!f.jn.pending() || ++k % 8) continue;  // a "row": every 8th event that leaves something pending
+            const auto t0 = clk::now();
+            C.build(f);
+            const auto t1 = clk::now();
+            A.build_lag(f);
+            const auto t2 = clk::now();
+            t_b += ns(t0, t1);
+            t_l += ns(t1, t2);
+            n_o += static_cast<double>(C.o[0].size() + C.o[1].size());
+            n_j += static_cast<double>(f.jn.O.size());
+            ++n;
+        }
+        const double dn = static_cast<double>(n ? n : 1);
+        std::printf("run %d: events %.1f ns each with the journal off, %.1f on; %ld rows with a journal pending (mean %.0f resting orders, %.1f journaled): "
+                    "build %.0f ns, build_lag %.0f ns per row\n", rep, t_ev[0], t_ev[1], n, n_o / dn, n_j / dn, t_b / dn, t_l / dn);
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc >= 5 && std::strcmp(argv[1], "diff") == 0) return run_diff(std::strtoull(argv[2], nullptr, 10), std::atoi(argv[3]), std::atol(argv[4]));
     if (argc >= 5 && std::strcmp(argv[1], "lag") == 0) return run_lag(std::strtoull(argv[2], nullptr, 10), std::atoi(argv[3]), std::atol(argv[4]));
+    if (argc >= 3 && std::strcmp(argv[1], "lagtime") == 0)
+        return run_lagtime(std::atol(argv[2]), argc >= 4 ? static_cast<std::size_t>(std::atol(argv[3])) : 5000, argc >= 5 ? std::atoi(argv[4]) : 150);
     if (argc >= 3 && std::strcmp(argv[1], "time") == 0)
         return run_time(std::atol(argv[2]), argc >= 4 ? static_cast<std::size_t>(std::atol(argv[3])) : 5000, argc >= 5 ? std::atoi(argv[4]) : 150);
-    std::printf("usage: hob_diff diff | lag <first seed> <seeds> <events per seed> | hob_diff time <events> [orders] [ticks per side]\n");
+    std::printf("usage: hob_diff diff | lag <first seed> <seeds> <events per seed> | hob_diff time | lagtime <events> [orders] [ticks per side]\n");
     return 2;
 }
