@@ -6,6 +6,7 @@
 
 #include <cstdlib>
 
+#include "variants.hpp"
 #include "base.hpp"
 
 namespace eng {
@@ -23,7 +24,9 @@ struct zzgh_t : family {
     mutable double nbv = 0.0;
     // (PM's four cuts match to the last bit; the code's offset stays yesterday's value all day)
     static double imb(double b, double s) { return b + s ? (b - s) / (b + s) : qnan; }
-    void on_trade(const tape&, double t, double s, double amt, double side) {
+    mutable std::int32_t sid_ = 0;  // for the trace row (out has no tape)
+    void on_trade(const tape& tp, double t, double s, double amt, double side) {
+        sid_ = tp.sid;
         if (34200 <= s && s < 53820 && 0 <= t && t < session) {
             std::size_t k = static_cast<std::size_t>(std::floor(t / (session / N)));
             buy[k] += side > 0 ? amt : 0.0;
@@ -76,6 +79,9 @@ struct zzgh_t : family {
         nbv = x;
         const int c = y > 0.6 ? 4 : y > 0.2 ? 3 : y > -0.2 ? 2 : y > -0.6 ? 1 : 0;
         const double tm = static_cast<std::size_t>(m) < tab.size() ? tab[static_cast<std::size_t>(m)] : 0.0;
+        // trace: t m last_trade_bin mean_buy mean_sell bins x offset y code T[m] b
+        ptrace_().row(N == 948 ? "zzgh" : "zzgh2", "out", sid_, {t, static_cast<double>(m), static_cast<double>(last_k), a, b, n, x, off, y, static_cast<double>(c), tm,
+                                                              25.0 * static_cast<double>(m) + 5.0 * c + tm});
         *o++ = x;
         *o++ = 25.0 * static_cast<double>(m) + 5.0 * c + tm;
     }

@@ -85,6 +85,8 @@ struct zzeg2_pm : family {
         if (std::isnan(h) || std::isnan(l)) return;
         span = (h + l) / 2;
         e.update(t, span);
+        // trace: t local channel_high(prev days) channel_low day_high day_low span ema_mean
+        ptrace_().row("zzeg2", "snap", tp.sid, {t, lsod, tp.ch0_h, tp.ch0_l, day_high(tp), day_low(tp), span, e.w == 0 ? 0.0 : e.s / e.w});
     }
     static std::vector<std::string> out_names() { return {"zzeg2"}; }
     double* outputs(double* o, double t) const {
