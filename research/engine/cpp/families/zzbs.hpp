@@ -49,7 +49,7 @@ struct zzbs : family {
     }
     static bool ok(double v) { return std::isfinite(v) && v > 0 && v < 1e20; }
     static bool k_mode() {
-        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZBS_K"); return e && *e == '1'; }();
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZBS_K"); return !(e && *e == '0'); }();
         return v;
     }
     void on_trade(const tape& tp, double t, double, double amt, double) {
@@ -83,10 +83,11 @@ struct zzbs : family {
     void compute(term& x, long k) const {
         x.a = x.b = 0;
         if (x.b1.last < 0 || x.b2.last < 0) return;
-        // Candidate CRUCIBLE_ZZBS_K=1 (probe, 000001 1204: both window extracts end at k - 1 on 4,737 of 4,737 recomputes of
-        // zzbs2 and 471 of 471 of zzbs, whatever the samplers' last bins are): m = k. The engine's min(k, last1, last2)
-        // equals it only when a trade has already landed in the current bin (last2 == k: 1,562 of 4,737). A bin the trade
-        // sampler has not reached yet reads as its gap fill would leave it: the last pushed value.
+        // m = k: the window is [s, k - 1) whatever the samplers' last bins are (probe, 000001 1204: both window extracts end at
+        // k - 1 on 4,737 of 4,737 recomputes of zzbs2 and 471 of 471 of zzbs). Taking min(k, last1, last2) cut it one bin short
+        // whenever no trade had landed in the current bin yet. A bin the trade sampler has not reached reads as its gap fill
+        // would leave it, the last pushed value. Graded 2026-12-09: zzbs2.b .9645 -> .9999, zzbs.b .9942 -> 1.0000 (1204), the
+        // same on 1208 / 1207, nothing down. CRUCIBLE_ZZBS_K=0 = the min form.
         const bool kend = k_mode();
         const long m = kend ? k : std::min({k, x.b1.last, x.b2.last});
         if (m <= 0) return;

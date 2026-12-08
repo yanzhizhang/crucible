@@ -32,7 +32,9 @@ Truth = a PM replay WITHOUT dumpCp (a dumpCp run zeroes zzhj, floors zzxo and sh
 (1204 on lake-built rings, a control: 203 / 189.)
 Since then (graded on 1204 / 1207 / 1208): zzbt2.h .975-.981 -> .998 on each day (the level at the price counts on both
 sides of ZZBT's lookup) and zzho / zzho2 .92-.96 -> 1.0000 / .9997+ (a cancel that does not find its order pushes 0.9),
-so 206 columns are >= .99 (1204: 206 / 195, 1207: 206 / 197, 1208: 206 / 183) and three stay below: zzxt3, zzbs2.b, zzlf.
+and zzbs.b / zzbs2.b .94-.99 -> .9998+ (the window is [s, k - 1) whatever the samplers have filled), so 207 columns are
+>= .99 (1204: 207 / 197, 1207: 207 / 199, 1208: 207 / 185) and two stay below: zzxt3 and zzlf (zzlf's cause is known: the
+mid must be the book's, not the snapshot quote's; coded, to be graded).
 Below .99 on every day, the same six: zzxt3 .915-.918, zzho2 .921-.945, zzbs2.b .941-.965, zzho .946-.963, zzlf .974-.981,
 zzbt2.h .975-.981. Below .999 on at least four of the six days, the work list: those six and zzbs.b .990-.994, zzgh2.b
 .995-.998, zzoe .997-.999, zzeg2 .996-1.000 (five days), zzgh.b .998-.999 (four days).

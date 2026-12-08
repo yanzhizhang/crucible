@@ -105,6 +105,7 @@ struct zzxt : family {
                     for (const book_flat::ord* const pe = p + F.end(sd3, nl); p != pe; ++p)
                         if (p->rem > hi) c[sd2] += 1;
                 }
+                ptrace_().row(x.name.c_str(), "outl", tp.sid, {t, tp.ev_lsod, mean, sd, m, s, hi, c[0], c[1], n});  // trace: t local mean sd ema_mean ema_sd bound count_bid count_ask n_orders
                 *o++ = (c[0] + c[1]) == 0 ? 0.0 : (c[0] - c[1]) / (c[0] + c[1]);
             } else {
                 const double cd = tug ? tug->at(tp.sid, fcd, 0) : std::nan("");

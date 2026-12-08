@@ -38,7 +38,11 @@ struct zzlf : family {
     std::string sfield = "vr30";
     double mult = 1.0;
     bool absolute = false;
-    bool k_bmid = false, k_best = false, k_tex = false;  // CRUCIBLE_ZZLF flags: bmid (the book's own mid) best (reach from each side's best) tex (order age on exchange seconds)
+    // the mid is the BOOK's (best bid + best ask) / 2 at the row (probe, 600183 1204: PM's 0x1337e0 returns the average of the
+    // live book's best levels; the snapshot quote's mid moved the reach and with it which levels are summed -- the sums of
+    // the levels both walked were equal). CRUCIBLE_ZZLF flags: smid (the snapshot's mid, the old default) best (reach from each
+    // side's best) tex (order age on exchange seconds)
+    bool k_bmid = true, k_best = false, k_tex = false;
     int k30 = -1;  // sod key index of the 30-minute-sampler scale (probe)
     int k_nlv = 0;                                      // CRUCIBLE_ZZLF_NLV: the first N levels per side, no price reach
     double k_tick = 0;                                  // CRUCIBLE_ZZLF_TICK: reach = lvlId * K * 0.01 yuan
@@ -57,7 +61,7 @@ struct zzlf : family {
             const std::string kn(e);
             auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
             k_noq = has("noq"), k_gt = has("gt"), k_swapq = has("swapq"), k_cnt = has("cnt");
-            k_bmid = has("bmid"), k_best = has("best"), k_tex = has("tex");
+            k_bmid = !has("smid"), k_best = has("best"), k_tex = has("tex");
         }
         const double l = rc("zzlf.lvlId");
         lt = rc("zzlf.lt");
