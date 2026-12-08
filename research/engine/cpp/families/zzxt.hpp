@@ -73,7 +73,11 @@ struct zzxt : family {
         n += 1;
         sum += vol;
         ssq += vol * vol;
-        mean = sum / n;
+        // PM keeps no sum: its running mean is m = m * (1 - a) + x * a with a = 1 / n, in doubles, in this order (probe, 000001
+        // 1204: bit-equal on 167,102 of 167,102 updates; sum / n, m + (x - m) / n and five other forms miss by update 4). The
+        // last-ulp drift against sum / n was 8 % of zzxt3's rows on every stock.
+        const double a = 1.0 / n;
+        mean = mean * (1.0 - a) + vol * a;
         const double var = ssq / n - mean * mean;
         sd = ssqrt(var);
         ptrace_().row("zzxt", "ord", tp.sid, {t, vol, n, sum, ssq, mean, sd});  // trace: t qty n sum ssq mean sd
