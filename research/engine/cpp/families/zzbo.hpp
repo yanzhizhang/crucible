@@ -67,7 +67,7 @@ struct zzbo : family {
     }
     static double depth(const tape& tp, hob::side_t sd, int n) {
         double d = 0;
-        tp.book.levels(sd, n, [&](double, double q, int, const hob::level&) { d += q; });
+        tp.levels(sd, n, [&](double, double q, int, const hob::level&) { d += q; });
         return d;
     }
     void on_snap(const tape& tp, double t, double, double, double) {

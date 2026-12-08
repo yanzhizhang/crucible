@@ -90,8 +90,7 @@ struct zzhi_term {
             return;
         }
         thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
-        if (!tp.flat.valid) own.build(tp.book);
-        const book_flat& F = tp.flat.valid ? tp.flat : own;
+        const book_flat& F = tp.row_flat(own, true);
         thread_local sorted_hist s1, s2, s3;  // asks, bids, both; reused per thread
         // order size in shares, not lots (grade F samples: lots gave engine = PM / 100)
         auto take = [&](hob::side_t sd, sorted_hist& h) {
@@ -138,8 +137,8 @@ struct zzpp_term {
             return;
         }
         double da = 0, db = 0;
-        tp.book.levels(hob::ask, nlvl, [&](double, double, int cnt, const hob::level&) { da += cnt; });
-        tp.book.levels(hob::bid, nlvl, [&](double, double, int cnt, const hob::level&) { db += cnt; });
+        tp.levels(hob::ask, nlvl, [&](double, double, int cnt, const hob::level&) { da += cnt; });
+        tp.levels(hob::bid, nlvl, [&](double, double, int cnt, const hob::level&) { db += cnt; });
         const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         double F[6];
         const char* nm[6] = {"ab", "a", "b", "cd", "c", "d"};
@@ -156,10 +155,10 @@ struct zzpp_term {
         static const long dbg = [] { const char* e = std::getenv("CRUCIBLE_ZZPP_DBG"); return e ? std::atol(e) : -1L; }();
         if (dbg == tp.sid) {
             int nl[2] = {0, 0}, na[2] = {0, 0};
-            tp.book.levels(hob::ask, nlvl, [&](double, double, int, const hob::level&) { ++nl[0]; });
-            tp.book.levels(hob::bid, nlvl, [&](double, double, int, const hob::level&) { ++nl[1]; });
-            tp.book.levels(hob::ask, -1, [&](double, double, int, const hob::level&) { ++na[0]; });
-            tp.book.levels(hob::bid, -1, [&](double, double, int, const hob::level&) { ++na[1]; });
+            tp.levels(hob::ask, nlvl, [&](double, double, int, const hob::level&) { ++nl[0]; });
+            tp.levels(hob::bid, nlvl, [&](double, double, int, const hob::level&) { ++nl[1]; });
+            tp.levels(hob::ask, -1, [&](double, double, int, const hob::level&) { ++na[0]; });
+            tp.levels(hob::bid, -1, [&](double, double, int, const hob::level&) { ++na[1]; });
             std::fprintf(stderr, "ZZPPDBG %s t=%.3f lsod=%.3f capA=%d capB=%d DA=%.0f DB=%.0f F=%g,%g,%g,%g,%g,%g\n", name.c_str(), t, now,
                          nl[0] < na[0], nl[1] < na[1],
                          da, db, F[0], F[1], F[2], F[3], F[4], F[5]);

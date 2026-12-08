@@ -120,6 +120,11 @@ inline void put(std::string& o, const char* key, double v) {
 }
 inline void put(std::string& o, const std::string& key, double v) { put(o, key.c_str(), v); }
 
+// CRUCIBLE_LVL_LAG=1 (candidate, default off): the families read the book at snapshot and row time through PM's level view,
+// which is refreshed only by ORDER records (hob_lag.hpp): after a run of trades / cancels with no order record it still
+// holds the orders they took. CRUCIBLE_LVL_LAG_NOT=<family stems> keeps the live book for those families (runner.hpp).
+inline const bool lvl_lag = [] { const char* e = std::getenv("CRUCIBLE_LVL_LAG"); return e && *e == '1'; }();
+
 struct tape {
     std::vector<ema> emas;  // one per rule, table order
     double high = qnan, low = qnan, open = qnan, last = qnan;
@@ -146,6 +151,37 @@ struct tape {
     hob book;  // the order-level book from the tick-by-tick streams (empty when the events carry no order numbers)
     mutable double zzeg_span = qnan;  // the span ZZEG last pushed (its member [0x138]): what the state key zzeg.c.span holds
     mutable book_flat flat;  // book's resting orders for the current scored row (mark_values builds it; valid only inside)
+    // The level view (CRUCIBLE_LVL_LAG). lagf = the book as the latest order record left it, built at most once per event
+    // (lag_built) and only while the journal holds something; lag_use = the family running now reads it (set per family
+    // around its snapshot hook and its row block; false in every order / trade / cancel hook: those read the live book).
+    mutable book_flat lagf;
+    mutable bool lag_built = false, lag_use = false;
+    void lag_build() const {
+        if (lag_built) return;
+        lagf.build_lag(book);
+        lag_built = true;
+    }
+    // hob::levels for a family: the first nlvl levels (nlvl < 0 = all) of one side, best first, f(price, qty, count, level);
+    // no caller reads the level argument (the level view passes an empty one)
+    template <class F>
+    void levels(hob::side_t sd, int nlvl, F&& f) const {
+        if (!lag_use) {
+            book.levels(sd, nlvl, f);
+            return;
+        }
+        static const hob::level none{};
+        const auto& L = lagf.l[sd];
+        for (std::size_t i = 0, n = lagf.nlev(sd, nlvl); i < n; ++i) f(L[i].px, L[i].qty, L[i].cnt, none);
+    }
+    bool side_empty(hob::side_t sd) const { return lag_use ? lagf.l[sd].empty() : (sd == hob::bid ? book.bids.empty() : book.asks.empty()); }
+    // the flat copy a family reads: the level view, the row's copy (inside mark_values), or own, built here when need
+    const book_flat& row_flat() const { return lag_use ? lagf : flat; }
+    const book_flat& row_flat(book_flat& own, bool need) const {
+        if (lag_use) return lagf;
+        if (flat.valid) return flat;
+        if (need) own.build(book);
+        return own;
+    }
     const double* lv = nullptr;  // the last snapshot's levels.bin row: ask px[10], bid px[10], ask qty[10], bid qty[10]; null = no depth
     double lv_ask_px(int i) const { return lv ? lv[i] : qnan; }
     double lv_bid_px(int i) const { return lv ? lv[10 + i] : qnan; }

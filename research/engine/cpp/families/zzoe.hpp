@@ -41,7 +41,7 @@ struct zzoe : family {
         if (!grid.built) grid.build(tb, tp.sid, fb, fs);
         const double q = grid.q(tp.ev_lsod, side > 0);
         int c = -1, k = 0;  // 0x88230: the 0-based level index of the order's price on its side, -1 when not in the book
-        tp.book.levels(side > 0 ? hob::bid : hob::ask, -1, [&](double px, double, int, const hob::level&) {
+        tp.levels(side > 0 ? hob::bid : hob::ask, -1, [&](double px, double, int, const hob::level&) {
             if (c < 0 && std::fabs(px - price) < 1e-9) c = k;
             ++k;
         });

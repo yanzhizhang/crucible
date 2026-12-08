@@ -86,8 +86,7 @@ struct zzyj : family {
         auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
         const double now = wall(t);
         thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
-        if (!tp.flat.valid && band && (!yj.empty() || !lk.empty())) own.build(tp.book);
-        const book_flat& F = tp.flat.valid ? tp.flat : own;
+        const book_flat& F = tp.row_flat(own, band && (!yj.empty() || !lk.empty()));
         for (const auto& z : yj) {
             if (!band) {
                 for (int i = 0; i < 4; ++i) *o++ = 0.0;

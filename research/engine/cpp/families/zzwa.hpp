@@ -93,10 +93,10 @@ struct zzwa : family {
     }
     double* step(double* o, const tape& tp, double t) const {
         double ask_n = 0, ask_q = 0, bid_n = 0, bid_q = 0;
-        tp.book.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
+        tp.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
             if (px > 1e-6 && px < 1e6) ask_n += px * q, ask_q += q;
         });
-        tp.book.levels(hob::bid, -1, [&](double px, double q, int, const hob::level&) {
+        tp.levels(hob::bid, -1, [&](double px, double q, int, const hob::level&) {
             if (px > 1e-6 && px < 1e6) bid_n += px * q, bid_q += q;
         });
         double A = sa, Q = sq;

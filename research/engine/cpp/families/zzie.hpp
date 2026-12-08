@@ -117,8 +117,7 @@ struct zzie : family {
         const double now = tp.ev_lsod, seek = tp.book.now_s;
         const double lo = tqi ? tqi->at(tp.sid, f_lo, seek) : qnan, hi = tqi ? tqi->at(tp.sid, f_hi, seek) : qnan;
         thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
-        if (!tp.flat.valid && !ts.empty()) own.build(tp.book);
-        const book_flat& F = tp.flat.valid ? tp.flat : own;
+        const book_flat& F = tp.row_flat(own, !ts.empty());
         for (const auto& z : ts) {
             if ((!(t > 0) && !probe("nogate")) || std::isnan(lo) || std::isnan(hi)) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;
@@ -139,7 +138,7 @@ struct zzie : family {
                     else m[sd] += wgt;
                 }
             }
-            const bool a_empty = tp.book.bids.empty();  // an empty side-A vector: a = b = 0, c computed
+            const bool a_empty = tp.side_empty(hob::bid);  // an empty side-A vector: a = b = 0, c computed
             // the model column c is the YOUNG bucket (age < Lo), bid minus ask, and a the old one: PM's c follows the recent
             // order flow (1204: zzie.c pearson -.21 -> .998, zzie3.c .05 -> .999 against the old-bucket reading)
             *o++ = imb(od[0], od[1]);

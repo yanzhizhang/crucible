@@ -95,8 +95,7 @@ struct zzlf : family {
             return o;
         }
         thread_local book_flat own;
-        if (!tp.flat.valid) own.build(tp.book);
-        const book_flat& F = tp.flat.valid ? tp.flat : own;
+        const book_flat& F = tp.row_flat(own, true);
         // CRUCIBLE_ZZLF_MULT scales the reach (probe): 'ms' is ~half a spread, so lvlId * ms / 10 holds no level at all, while
         // 'mb' is a size and makes the reach the whole book (the .86 is the whole-book form)
         const double reach = k_tick > 0 ? lvl * k_tick * 0.01 : (absolute ? 1.0 : m) * static_cast<double>(lvl) * sc / 10.0 * mult, eps = 1e-5;

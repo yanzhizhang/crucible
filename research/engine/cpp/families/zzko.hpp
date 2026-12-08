@@ -58,7 +58,7 @@ struct zzko : family {
     static double side_sum(const tape& tp, hob::side_t sd, bool lq) {
         double S = 0;
         int i = 0;
-        tp.book.levels(sd, -1, [&](double, double q, int cnt, const hob::level&) {
+        tp.levels(sd, -1, [&](double, double q, int cnt, const hob::level&) {
             ++i;
             S += (lq ? std::log1p(q) : static_cast<double>(cnt)) / static_cast<double>(i);
         });

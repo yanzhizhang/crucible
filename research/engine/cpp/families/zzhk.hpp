@@ -29,7 +29,7 @@ struct zzhk : family {
     static void walk(const tape& tp, hob::side_t sd, double& cnt, std::vector<double>& q) {  // 0x89dc0: the whole side
         cnt = 0;
         q.clear();
-        tp.book.levels(sd, -1, [&](double, double qty, int, const hob::level&) {
+        tp.levels(sd, -1, [&](double, double qty, int, const hob::level&) {
             cnt += 1;
             q.push_back(qty);
         });
@@ -72,11 +72,11 @@ struct zzhk : family {
         *o++ = std::nan("");  // out[1], out[2]: not read (unused by the model)
         *o++ = std::nan("");
         double best_ask = std::nan("");  // 0x89970: levels priced exactly 1e-6 or with qty 0 skipped
-        tp.book.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
+        tp.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
             if (std::isnan(best_ask) && px != 1e-6 && q != 0) best_ask = px;
         });
         double pb = std::nan(""), qmax = -1;  // j_b = argmax of the walked bid levels' qty, first max wins
-        tp.book.levels(hob::bid, -1, [&](double px, double q, int, const hob::level&) {
+        tp.levels(hob::bid, -1, [&](double px, double q, int, const hob::level&) {
             if (q > qmax) {
                 qmax = q;
                 pb = px;
