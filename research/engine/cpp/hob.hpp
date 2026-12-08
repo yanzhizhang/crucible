@@ -104,6 +104,39 @@ struct hob_node {
     }
     int rec_ctx = 0;  // what is reducing right now: 0 an order-time cross, 1 a trade record, 2 a cancel record
     long n_purged = 0;
+    // Candidate (PM's replay, 000988 1203 09:45:32.5): when a TRADE record reduces a resting order X, PM's book drops every
+    // order queued AHEAD of X in X's own level, with its quantity -- the fill implies they are gone. They stay known by
+    // number, as in purge_better. CRUCIBLE_BOOK_AHEAD = all: on every trade-record reduction; = px: only when the trade's
+    // price differs from X's book price (the one case seen: a best-own order priced at 80.42, filled at 80.39). Default off.
+    // Not in hob_flat yet.
+    static int ahead_mode() {
+        static const int v = [] {
+            const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
+            const std::string x(e ? e : "");
+            return x == "all" ? 1 : x == "px" ? 2 : 0;
+        }();
+        return v;
+    }
+    void drop_ahead(const order& x) {
+        level* l = nullptr;
+        if (x.buy) {
+            if (auto it = bids.find(x.px); it != bids.end()) l = &it->second;
+        } else if (auto it = asks.find(x.px); it != asks.end()) l = &it->second;
+        if (!l) return;
+        for (std::int64_t no : l->q) {
+            if (no == x.no) break;
+            auto o = orders.find(no);
+            if (o == orders.end() || !o->second.in_book) continue;  // a stale entry
+            order& y = o->second;
+            total[y.buy ? bid : ask] -= y.rem;
+            l->qty -= y.rem;
+            --l->cnt;
+            ++l->stale;
+            y.in_book = false;
+            ++n_purged;
+            if (watch_px() != 0) lvl_log.push_back({3.0, static_cast<double>(no), y.rem, 0.0, y.buy ? 1.0 : 0.0, yuan(y.px)});
+        }
+    }
     template <class M>
     void purge_better(M& m, typename M::iterator it) {
         for (auto j = m.begin(); j != it;) {
@@ -301,6 +334,7 @@ struct hob_node {
         const double q = std::min(qty, o.rem);
         o.rem -= q;
         if (o.in_book) {
+            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px)) drop_ahead(o);
             rec_ctx = 1;
             reduce(o, q, o.rem <= 1e-9);
             rec_ctx = 0;
