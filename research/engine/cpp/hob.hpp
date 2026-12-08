@@ -21,7 +21,7 @@
 
 namespace eng {
 
-struct hob {
+struct hob_node {
     enum side_t { bid = 0, ask = 1 };
     enum ord_t { limit = 0, market = 1, best_own = 2 };
     struct order {
@@ -380,6 +380,23 @@ struct hob {
         }
     }
 };
+
+}  // namespace eng
+
+// Build with -DCRUCIBLE_HOB_FLAT to run the engine on hob_flat (flat arrays, no intraday allocation; checked equal to
+// hob_node event by event in tests/hob_diff.cpp). Default: hob_node.
+#ifdef CRUCIBLE_HOB_FLAT
+#include "hob_flat.hpp"
+namespace eng {
+using hob = hob_flat;
+}
+#else
+namespace eng {
+using hob = hob_node;
+}
+#endif
+
+namespace eng {
 
 // The book's resting orders copied once per scored row into flat arrays, in exactly the order hob::levels + hob::queue walk
 // them (levels best first, each level's queue in arrival order). ZZAG / ZZIE / ZZYJ / ZZHI read this instead of walking the
