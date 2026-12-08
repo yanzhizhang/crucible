@@ -217,8 +217,12 @@ struct zzqf : family {
             }
         double tt = local ? t : tc_of(s);
         double a = tp.ask, b = tp.bid;  // NaN when not > 0
-        if (!(a >= 1e-10 && b >= 1e-10 && a >= b)) return;
-        double mid = (a + b) * 0.5;
+        // candidate CRUCIBLE_ONE_SIDE (zzro.hpp): PM keeps adding points on a one-sided quote (603893 1208 from 11:01:39:
+        // zzqf.q.a climbs .0286 -> .0300 -> .0312 -> .0323 while the engine's stayed) -- the estimate drifts toward the
+        // log of the side that is there. Which value PM adds is not read; the present side fits the direction.
+        const bool one = one_side_pm() && (a >= 1e-10) != (b >= 1e-10);
+        if (!one && !(a >= 1e-10 && b >= 1e-10 && a >= b)) return;
+        double mid = one ? (a >= 1e-10 ? a : b) : (a + b) * 0.5;
         if (!(mid > 0)) return;
         double lv = std::log(mid);
         const auto& names = zzqf_terms();
