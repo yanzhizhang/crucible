@@ -526,6 +526,64 @@ inline std::int64_t now_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+// CRUCIBLE_LAT=1: how long ONE event and ONE scored row take, as a distribution (the live question: the tail, not the sum).
+// Three histograms per thread, merged at the end: "event" = applying one event to the book and the families, "row" = one
+// mark_values call, "tick" = a snapshot that is scored, from its arrival to the finished row. Buckets are 8 per power of
+// two (12 % wide), so a quantile is its bucket's upper edge; the maximum is exact and keeps where it happened.
+bool g_lat = false;
+struct lat_hist {
+    std::array<std::uint64_t, 360> n{};
+    std::uint64_t cnt = 0, max_ns = 0;
+    std::int64_t max_sid = 0;
+    double max_lsod = 0;
+    static std::size_t bucket(std::uint64_t ns) {
+        if (ns < 8) return static_cast<std::size_t>(ns);
+        const int e = 63 - __builtin_clzll(ns);  // floor(log2 ns), >= 3
+        const std::size_t b = 8 + static_cast<std::size_t>(e - 3) * 8 + static_cast<std::size_t>((ns >> (e - 3)) & 7);
+        return b < 360 ? b : 359;
+    }
+    static double upper(std::size_t b) {  // the bucket's upper edge, ns
+        if (b < 8) return static_cast<double>(b);
+        const std::size_t e = (b - 8) / 8, sub = (b - 8) % 8;
+        return static_cast<double>((8 + sub + 1) << e);
+    }
+    void add(std::int64_t ns, std::int64_t sid, double lsod) {
+        const std::uint64_t u = ns > 0 ? static_cast<std::uint64_t>(ns) : 0;
+        ++n[bucket(u)];
+        ++cnt;
+        if (u > max_ns) max_ns = u, max_sid = sid, max_lsod = lsod;
+    }
+    void merge(const lat_hist& o) {
+        for (std::size_t i = 0; i < n.size(); ++i) n[i] += o.n[i];
+        cnt += o.cnt;
+        if (o.max_ns > max_ns) max_ns = o.max_ns, max_sid = o.max_sid, max_lsod = o.max_lsod;
+    }
+    double quantile(double q) const {
+        if (!cnt) return 0;
+        const double want = q * static_cast<double>(cnt);
+        std::uint64_t acc = 0;
+        for (std::size_t i = 0; i < n.size(); ++i) {
+            acc += n[i];
+            if (static_cast<double>(acc) >= want) return upper(i);
+        }
+        return static_cast<double>(max_ns);
+    }
+    void print(const char* name) const {
+        const int h = static_cast<int>(max_lsod) / 3600, m = static_cast<int>(max_lsod) / 60 % 60;
+        std::printf("latency: %-5s n %11llu  p50 %9.1f us  p90 %9.1f  p99 %9.1f  p99.9 %9.1f  max %10.1f us (sid %lld at local %02d:%02d:%06.3f)\n",
+                    name, static_cast<unsigned long long>(cnt), quantile(.5) * 1e-3, quantile(.9) * 1e-3, quantile(.99) * 1e-3,
+                    quantile(.999) * 1e-3, static_cast<double>(max_ns) * 1e-3, static_cast<long long>(max_sid), h, m,
+                    max_lsod - h * 3600 - m * 60);
+    }
+};
+struct lat_acc {
+    lat_hist ev, row, tick;
+};
+lat_acc& lat_local() {
+    thread_local lat_acc a;
+    return a;
+}
+
 void mark_values(const stock& st, const double* cnt, double* o, double tm, const std::vector<double>* sod, seg_plan* pl = nullptr) {
     double* const o0 = o;
     st.flat.build(st.book);  // one walk of the book for this row, shared by the book families (hob.hpp book_flat)
@@ -927,6 +985,11 @@ int main(int argc, char** argv) {
     }
     std::mutex prof_mu;
     prof_acc prof_tot;
+    lat_acc lat_tot;
+    g_lat = std::getenv("CRUCIBLE_LAT") && *std::getenv("CRUCIBLE_LAT") == '1';
+    const auto env_sec = [](const char* k) { const char* v = std::getenv(k); return v && *v ? std::atof(v) : 1e300; };
+    const double end_sh = env_sec("CRUCIBLE_END_SH"), end_sz = env_sec("CRUCIBLE_END_SZ");
+    const bool end_snap = std::getenv("CRUCIBLE_END_SNAP") && *std::getenv("CRUCIBLE_END_SNAP") == '1';
     std::vector<std::size_t> order(ranges.size());  // largest stocks first: the last thread to finish is not stuck on a big one
     for (std::size_t r = 0; r < order.size(); ++r) order[r] = r;
     std::stable_sort(order.begin(), order.end(), [&](std::size_t x, std::size_t y) {
@@ -1030,10 +1093,17 @@ int main(int argc, char** argv) {
                     nsnap += ev[i].kind == 0 && ev[i].s >= row_lo && ev[i].s < row_hi;
                 rbuf.reserve((rows_out ? nsnap : 1) * rec_len);  // grade only: one record at a time
             }
+            const double end_cut = st.sid >= 600000 && st.sid < 700000 ? end_sh : end_sz;  // 6xxxxx = Shanghai
             const std::int64_t stock_t0 = g_prof ? now_ns() : 0;
             for (std::uint64_t i = ranges[r].first; i < ranges[r].second; ++i) {
                 const event& e = ev[i];
                 for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j], sodv);  // every event at or before the mark is in
+                // probe CRUCIBLE_END_SH / CRUCIBLE_END_SZ = <local second of day>: order, trade and cancel records that arrive
+                // after it are not handled (PM's probes: no SH record after about 14:57:00 local, no SZ record after about
+                // 15:00:00; docs/specs/BOOK.md). Snapshots and index records still are; CRUCIBLE_END_SNAP=1 drops snapshots too.
+                if (e.lsod > end_cut && ((e.kind >= 1 && e.kind <= 3) || (end_snap && e.kind == 0))) continue;
+                const std::int64_t lat_t0 = g_lat ? now_ns() : 0;
+                std::int64_t lat_row = 0;
                 if (e.t >= 0 && e.kind >= 0 && e.kind < 4) cnt[e.kind] += 1;
                 st.order_del = e.kind == 2 && e.f[3] == 2;
                 st.order_type = e.kind == 2 ? static_cast<int>(e.f[4]) : 0;
@@ -1145,8 +1215,9 @@ int main(int argc, char** argv) {
                     else row_bin = bin;
                 }
                 if (row_ok) {
-                    const std::int64_t row_t0 = g_prof ? now_ns() : 0;
+                    const std::int64_t row_t0 = g_prof || g_lat ? now_ns() : 0;
                     mark_values(st, cnt, all.data(), e.t, sodv, &plan);
+                    if (g_lat) lat_row = now_ns() - row_t0;
                     const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
                     rbuf.push_back(0.0);
                     std::memcpy(&rbuf.back(), &sid64, 8);
@@ -1157,6 +1228,15 @@ int main(int argc, char** argv) {
                     if (grade_path) grader.row(sid64, e.s, rbuf.data() + rbuf.size() - nc, col_at);
                     if (!rows_out) rbuf.clear();  // grade only: nothing kept
                     if (g_prof) prof_local().row_ns += now_ns() - row_t0;
+                }
+                if (g_lat) {  // the row's own bookkeeping (copying into the output) counts with the event: it is not factor work
+                    const std::int64_t tot = now_ns() - lat_t0;
+                    auto& a = lat_local();
+                    a.ev.add(tot - lat_row, e.sid, e.lsod);
+                    if (row_ok) {
+                        a.row.add(lat_row, e.sid, e.lsod);
+                        a.tick.add(tot, e.sid, e.lsod);
+                    }
                 }
             }
             if (g_prof) prof_local().all_ns += now_ns() - stock_t0;
@@ -1176,6 +1256,13 @@ int main(int argc, char** argv) {
             prof_tot.row_ns += a.row_ns;
             prof_tot.all_ns += a.all_ns;
         }
+        if (g_lat) {
+            std::lock_guard<std::mutex> g(prof_mu);
+            const auto& a = lat_local();
+            lat_tot.ev.merge(a.ev);
+            lat_tot.row.merge(a.row);
+            lat_tot.tick.merge(a.tick);
+        }
     };
     if (threads < 1) threads = 1;
     std::vector<std::thread> pool;
@@ -1183,6 +1270,11 @@ int main(int argc, char** argv) {
     work();
     for (auto& t : pool) t.join();
     std::fprintf(stderr, "rule Emas seeded: %zu over %zu stocks (%zu rules, %zu seed keys)\n", n_rule_seeded.load(), n_rule_stocks.load(), rules.size(), seed_keys().size());
+    if (g_lat) {
+        lat_tot.ev.print("event");
+        lat_tot.row.print("row");
+        lat_tot.tick.print("tick");
+    }
     if (g_prof) {  // summed over threads: CPU seconds, not wall
         std::printf("profile: stocks %.2fs cpu, of which scored rows %.2fs, events %.2fs\n", prof_tot.all_ns * 1e-9,
                     prof_tot.row_ns * 1e-9, (prof_tot.all_ns - prof_tot.row_ns) * 1e-9);
