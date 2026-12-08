@@ -20,7 +20,11 @@ chown $(id -u):$(id -g) $R/exec
 C=$R/exec/cfg.json
 sed -i "s#/tmp/data/prodfiles#$P#g; s#\"date\" *: *\"\?[0-9]\{8\}\"\?#\"date\": \"$D\"#; s#\"dumpCpFile\" *: *\"[^\"]*\"#\"dumpCpFile\": \"$R/dump_end.jz\"#" $C
 # dumpCp: true beside every loadCp (the getter reads a missing key as false): PM writes its end-of-day state to dumpCpFile
-grep -q '"dumpCp"' $C || sed -i 's/"loadCp" *: *\(true\|false\)/&, "dumpCp": true/g' $C
+# DUMPCP=0 leaves the cfg without dumpCp. A run WITH dumpCp is not a clean capture: bisected 2026-12-09 on 1204 (same
+# rings, same hour, one stock), dumpCp on -> ZZHJ's accumulator stays 0 all day, ZZXO sits on its floor for its first
+# window and zzfb.b is off; dumpCp off -> all three as in the 12-04 capture. So: the capture that is graded comes from a
+# DUMPCP=0 run, the end-of-day state from a second run with dumpCp.
+[ "${DUMPCP:-1}" = 0 ] || grep -q '"dumpCp"' $C || sed -i 's/"loadCp" *: *\(true\|false\)/&, "dumpCp": true/g' $C
 echo "dumpCp: $(grep -o '"dumpCp"' $C | wc -l) of $(grep -o '"loadCp"' $C | wc -l) loadCp"
 echo "cfg: $(grep -o '"date"[^,]*' $C | head -1) | $(grep -o '"dumpCpFile"[^,]*' $C | head -1) | tmp/data left $(grep -c /tmp/data $C)"
 sed -i "s#/mnt/huge/#$R/rings/#g" $R/exec/config/BTE_MD.xml; echo "BTE rings: $(grep -o "$R/rings/[A-Za-z_]*" $R/exec/config/BTE_MD.xml | sort -u | tr '\n' ' ')"
