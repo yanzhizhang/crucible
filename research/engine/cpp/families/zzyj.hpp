@@ -86,7 +86,7 @@ struct zzyj : family {
         auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
         const double now = wall(t);
         thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
-        if (!tp.flat.valid && band && !yj.empty()) own.build(tp.book);
+        if (!tp.flat.valid && band && (!yj.empty() || !lk.empty())) own.build(tp.book);
         const book_flat& F = tp.flat.valid ? tp.flat : own;
         for (const auto& z : yj) {
             if (!band) {
@@ -129,12 +129,12 @@ struct zzyj : family {
             // ZZLK: resting orders whose remaining shares exceed ZZUG's m (a size threshold, not a price bound), counted per
             // side over the first lvlId levels; s takes no part
             double c[2] = {0, 0};  // [0] bids (side A), [1] asks
-            for (int sd = 0; sd < 2; ++sd)
-                tp.book.levels(sd == 0 ? hob::bid : hob::ask, z.nlvl, [&](double, double, int, const hob::level& L) {
-                    tp.book.queue(L, [&](const hob::order& od) {
-                        if (od.rem > hi) c[sd] += 1;
-                    });
-                });
+            for (int sd = 0; sd < 2; ++sd) {  // the flat book: the same orders hob::levels + hob::queue walk
+                const hob::side_t side = sd == 0 ? hob::bid : hob::ask;
+                const book_flat::ord* p = F.o[side].data();
+                for (const book_flat::ord* const pe = p + F.end(side, z.nlvl); p != pe; ++p)
+                    if (p->rem > hi) c[sd] += 1;
+            }
             *o++ = imb(c[0], c[1]);
         }
         return o;

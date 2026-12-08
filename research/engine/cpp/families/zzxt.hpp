@@ -95,12 +95,16 @@ struct zzxt : family {
                 const int nl = x.lvl < 0 ? -1 : x.lvl;
                 const double hi = m + s;
                 double c[2] = {0, 0};
-                for (int sd2 = 0; sd2 < 2; ++sd2)
-                    tp.book.levels(sd2 == 0 ? hob::bid : hob::ask, nl, [&](double, double, int, const hob::level& L) {
-                        tp.book.queue(L, [&](const hob::order& od) {
-                            if (od.rem > hi) c[sd2] += 1;
-                        });
-                    });
+                // the row's flat book (hob.hpp book_flat): the same orders hob::levels + hob::queue walk, without a hash lookup each
+                thread_local book_flat own;
+                if (!tp.flat.valid) own.build(tp.book);  // called outside mark_values: build it here (once per term, as before)
+                const book_flat& F = tp.flat.valid ? tp.flat : own;
+                for (int sd2 = 0; sd2 < 2; ++sd2) {
+                    const hob::side_t sd3 = sd2 == 0 ? hob::bid : hob::ask;
+                    const book_flat::ord* p = F.o[sd3].data();
+                    for (const book_flat::ord* const pe = p + F.end(sd3, nl); p != pe; ++p)
+                        if (p->rem > hi) c[sd2] += 1;
+                }
                 *o++ = (c[0] + c[1]) == 0 ? 0.0 : (c[0] - c[1]) / (c[0] + c[1]);
             } else {
                 const double cd = tug ? tug->at(tp.sid, fcd, 0) : std::nan("");

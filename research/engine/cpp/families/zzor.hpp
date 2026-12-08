@@ -46,20 +46,25 @@ struct zzor : family {
         const double var = ssq / n - mean * mean;  // n == 0 -> 0 / 0 = NaN, as PM's empty running stats
         const double sd = std::copysign(std::sqrt(std::fabs(var)), var);
         const double lo = mean - sd, hi = mean + sd;
+        // the row's flat book (hob.hpp book_flat): the same orders hob::levels + hob::queue walk, without a hash lookup each
+        thread_local book_flat own;
+        if (!tp.flat.valid && !ts.empty() && t >= 0) own.build(tp.book);  // called outside mark_values
+        const book_flat& F = tp.flat.valid ? tp.flat : own;
         for (const auto& z : ts) {
             if (!(t >= 0)) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;
                 continue;
             }
             double above[2] = {0, 0}, in[2] = {0, 0}, below[2] = {0, 0};  // [0] A = bids, [1] B = asks
-            for (int sd2 = 0; sd2 < 2; ++sd2)
-                tp.book.levels(sd2 == 0 ? hob::bid : hob::ask, z.nlvl, [&](double, double, int, const hob::level& L) {
-                    tp.book.queue(L, [&](const hob::order& od) {
-                        if (od.rem < lo) below[sd2] += 1;           // false when unordered (NaN band)
-                        else if (!(od.rem > hi)) in[sd2] += 1;      // "x <= hi" with x86's unordered -> true
-                        else above[sd2] += 1;
-                    });
-                });
+            for (int sd2 = 0; sd2 < 2; ++sd2) {
+                const hob::side_t sd3 = sd2 == 0 ? hob::bid : hob::ask;
+                const book_flat::ord* p = F.o[sd3].data();
+                for (const book_flat::ord* const pe = p + F.end(sd3, z.nlvl); p != pe; ++p) {
+                    if (p->rem < lo) below[sd2] += 1;           // false when unordered (NaN band)
+                    else if (!(p->rem > hi)) in[sd2] += 1;      // "x <= hi" with x86's unordered -> true
+                    else above[sd2] += 1;
+                }
+            }
             *o++ = imb(above[1], above[0]);  // (bids - asks) / (bids + asks)
             *o++ = imb(in[1], in[0]);
             *o++ = imb(below[1], below[0]);
