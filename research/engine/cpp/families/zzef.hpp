@@ -45,7 +45,12 @@ struct zzef : family {
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (terms.empty() || !outs::in_window(lsod) || !tp.lv) return;
         const double a0 = tp.ask, b0 = tp.bid;
-        const double mid = (a0 >= 1e-10 && b0 >= 1e-10 && a0 >= b0) ? 0.5 * (a0 + b0) : std::nan("");
+        double mid = (a0 >= 1e-10 && b0 >= 1e-10 && a0 >= b0) ? 0.5 * (a0 + b0) : std::nan("");
+        // candidate CRUCIBLE_ONE_SIDE (zzro.hpp): with one side of the quote empty PM's mid is still a number, so the touch
+        // "stands still" and every snapshot pushes -- 603893 1208 at limit-up: PM adds exactly +1 per snapshot while the bid
+        // queue grows (dA = 0, dB > 0) and -1 when it shrinks; the engine pushed nothing. Which number PM uses is not read:
+        // the side that is there (any constant gives the same pushes while the side stays empty).
+        if (one_side_pm() && std::isnan(mid) && (a0 >= 1e-10) != (b0 >= 1e-10)) mid = a0 >= 1e-10 ? a0 : b0;
         if (pmid > 0 && std::fabs(pmid - mid) < 1e-5) {
             for (auto& x : terms) {
                 double dB = 0, dA = 0;

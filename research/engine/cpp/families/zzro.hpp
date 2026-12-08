@@ -45,10 +45,12 @@ struct zzro_term {
         return (s[1] * m0 + s[0] * m1) / (s[0] + s[1]);
     }
     void snap(const tape& tp, double t) {
+        const double d = depth(tp.book);
+        // one side empty: no push at all, P's Ema included, and P itself stays the last two-sided mid (603893 1208: with P
+        // moved to the bid alone, a and c sat log(mid / bid) = -.00218 below PM's frozen values)
+        if (one_side_pm() && std::isnan(d)) return;
         double np = outs::mid_of(tp);
         if (!std::isnan(np)) p = np;  // kept when invalid
-        const double d = depth(tp.book);
-        if (one_side_pm() && std::isnan(d)) return;  // one side empty: no push at all, P's Ema included
         ep.update(t, p);
         ed.update(t, d);
         if (std::isnan(d)) return;  // nothing is pushed and the previous D is kept
