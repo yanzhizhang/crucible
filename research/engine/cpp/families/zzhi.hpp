@@ -57,29 +57,26 @@ struct int_hist {
     }
 };
 
-// int_hist's mean / median from the values sorted once: the same (value, count) runs in ascending order as the map, so the
-// same arithmetic; integer counts do not depend on the order the values were added.
+// The mean and the weighted median of a set of int sizes, as int_hist gives them, without sorting. Mean: int_hist adds
+// value x count per distinct value in doubles; every product and partial sum is an integer below 2^53, so the sum is the
+// exact integer total in any order -- an int64 sum converted once is the same double. Median: the two middle values of the
+// sorted order, found by selection (nth_element, linear) instead of a full sort; it reorders v.
 struct sorted_hist {
     std::vector<std::int32_t> v;
-    void done() { std::sort(v.begin(), v.end()); }
     double mean() const {
-        double s = 0, w = 0;
-        for (std::size_t i = 0; i < v.size();) {
-            std::size_t j = i;
-            while (j < v.size() && v[j] == v[i]) ++j;
-            const auto n = static_cast<std::int32_t>(j - i);
-            s += static_cast<double>(v[i]) * n;
-            w += n;
-            i = j;
-        }
-        return w > 0 ? s / w : 0.0;
+        std::int64_t s = 0;
+        for (const std::int32_t x : v) s += x;
+        return v.empty() ? 0.0 : static_cast<double>(s) / static_cast<double>(v.size());
     }
-    double median() const {
-        const auto w = static_cast<std::int64_t>(v.size());
-        if (w <= 0) return 0.0;
+    double median() {
+        const std::size_t w = v.size();
+        if (w == 0) return 0.0;
         // the two middle sizes are averaged as doubles: an odd sum gives .5 (688183 1204: PM's median 257.5, an int division
         // 257). Only sizes that are not multiples of 2 show it, i.e. the STAR board's single-share orders.
-        const std::int32_t v1 = v[static_cast<std::size_t>((w - 1) / 2)], v2 = v[static_cast<std::size_t>(w / 2)];
+        const std::size_t k2 = w / 2;  // the upper middle; the lower one is k2 itself (odd w) or the largest below it (even w)
+        std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(k2), v.end());
+        const std::int32_t v2 = v[k2];
+        const std::int32_t v1 = (w & 1) ? v2 : *std::max_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(k2));
         return (static_cast<double>(v1) + static_cast<double>(v2)) / 2.0;
     }
 };
@@ -106,9 +103,6 @@ struct zzhi_term {
         take(hob::bid, s2);
         s3.v.assign(s1.v.begin(), s1.v.end());
         s3.v.insert(s3.v.end(), s2.v.begin(), s2.v.end());
-        s1.done();
-        s2.done();
-        s3.done();
         const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         int k = 0;  // fi: the six field indices, looked up once per stock (zzhi::fields)
         auto f = [&](const char*) { const int fx = fi[k++]; return tv ? tv->at(tp.sid, fx, now) : qnan; };
