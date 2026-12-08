@@ -51,6 +51,7 @@ struct zzro_term {
         if (one_side_pm() && std::isnan(d)) return;
         double np = outs::mid_of(tp);
         if (!std::isnan(np)) p = np;  // kept when invalid
+        ptrace_().row(name.c_str(), "snap", tp.sid, {t, tp.ev_lsod, p, d, prev_d});  // trace: t local P D previous-D, per snapshot
         ep.update(t, p);
         ed.update(t, d);
         if (std::isnan(d)) return;  // nothing is pushed and the previous D is kept
