@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,7 @@ struct zzbs : family {
     };
     mutable std::vector<term> terms;
     double p = 0;  // [0x1f8]
+    std::int32_t sid_ = 0;  // for the trace rows (outputs has no tape)
     static std::vector<std::string> names() {
         std::vector<std::string> o;
         for (const char* nm : {"zzbs", "zzbs2"}) {
@@ -47,8 +49,11 @@ struct zzbs : family {
     static bool ok(double v) { return std::isfinite(v) && v > 0 && v < 1e20; }
     void on_trade(const tape& tp, double t, double, double amt, double) {
         if (terms.empty() || !(t > 0)) return;
-        for (auto& x : terms) x.b2.push(t, amt);
-        (void)tp;
+        sid_ = tp.sid;
+        for (auto& x : terms) {
+            x.b2.push(t, amt);
+            ptrace_().row(x.name.c_str(), "trd", tp.sid, {t, tp.ev_lsod, amt, static_cast<double>(x.b2.last)});  // trace: t local notional B2-last-bin
+        }
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (terms.empty() || !outs::in_window(lsod) || !(t > 0)) return;
@@ -61,7 +66,12 @@ struct zzbs : family {
             else P = hb ? tp.bid : (ha ? tp.ask : std::nan(""));
         }
         if (ok(P)) p = P;
-        for (auto& x : terms) x.b1.push(t, v > 0 ? v : 0.0);
+        sid_ = tp.sid;
+        for (auto& x : terms) {
+            x.b1.push(t, v > 0 ? v : 0.0);
+            // trace: t local last(rec+0x60) pre-close(rec+0x58 reading) bid ask P-stored B1-last-bin
+            ptrace_().row(x.name.c_str(), "snap", tp.sid, {t, lsod, v, tp.pc, tp.bid, tp.ask, p, static_cast<double>(x.b1.last)});
+        }
     }
     // slot 7 recompute (ZZBS.md a / b read): m = min(k, last1, last2); s = the first B1 bin (from 0) with a finite 0 < x <
     // 1e20, s < m - 2 required; X = B1[s, m - 1), Y = B2[s, m - 1) copied as they are; ZZJX's grid / sums / means
@@ -108,11 +118,14 @@ struct zzbs : family {
                 imax = c;
             }
         }
-        if (imin < 0) return;
-        const double dmin = C[imin] ? S[imin] / C[imin] : 0.0, dmax = C[imax] ? S[imax] / C[imax] : 0.0;
-        if (dmin == 0) return;
-        x.a = std::log(p / dmin);
-        x.b = dmax == 0 ? 0.0 : std::log(p / dmax);
+        const double dmin = imin >= 0 && C[imin] ? S[imin] / C[imin] : 0.0, dmax = C[imax] ? S[imax] / C[imax] : 0.0;
+        if (imin >= 0 && dmin != 0) {
+            x.a = std::log(p / dmin);
+            x.b = dmax == 0 ? 0.0 : std::log(p / dmax);
+        }
+        // trace: k m s window-length lo hi i_min i_max V[i_min] V[i_max] D[i_min] D[i_max] P a b
+        ptrace_().row(x.name.c_str(), "out", sid_, {static_cast<double>(k), static_cast<double>(m), static_cast<double>(s0), static_cast<double>(X.size()), lo, hi,
+                                                  static_cast<double>(imin), static_cast<double>(imax), imin >= 0 ? V[imin] : 0.0, V[imax], dmin, dmax, p, x.a, x.b});
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
