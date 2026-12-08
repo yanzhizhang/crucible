@@ -87,8 +87,8 @@ def src_hash(srcs: list[Path], root: Path = CPP) -> str:
     return hashlib.md5("\n".join(lines).encode()).hexdigest()
 
 
-def ensure_library(cpp: Path = CPP, build: Path | None = None, flat: bool = False) -> Path:
-    """Build libengine.so (libengine_flat.so with the flat book) unless its stamp holds the source hash; return its path."""
+def ensure_library(cpp: Path = CPP, build: Path | None = None, flat: bool = True) -> Path:
+    """Build libengine_flat.so (the default flat book; libengine.so = the node book, -DCRUCIBLE_HOB_NODE) unless its stamp holds the source hash; return its path."""
     build = Path(build or os.environ.get("CRUCIBLE_ENGINE_BUILD") or cpp / "build")
     lib = build / ("libengine_flat.so" if flat else "libengine.so")
     stamp = lib.with_name(lib.name + ".srcmd5")
@@ -98,7 +98,7 @@ def ensure_library(cpp: Path = CPP, build: Path | None = None, flat: bool = Fals
     print(f"building {lib} (src md5 {h[:12]}) ...", file=sys.stderr, flush=True)
     build.mkdir(parents=True, exist_ok=True)
     tmp = lib.with_name(f"{lib.name}.{os.getpid()}.tmp")  # another process may be building the same file
-    subprocess.run(["g++", *CXXFLAGS, *(["-DCRUCIBLE_HOB_FLAT"] if flat else []), str(cpp / "capi.cpp"), "-o", str(tmp)], check=True)
+    subprocess.run(["g++", *CXXFLAGS, *([] if flat else ["-DCRUCIBLE_HOB_NODE"]), str(cpp / "capi.cpp"), "-o", str(tmp)], check=True)
     os.replace(tmp, lib)
     stamp.write_text(h + "\n")
     return lib
@@ -152,7 +152,7 @@ class Engine:
                  chan: str | Path | None = None, band: str | Path | None = None, levels: str | Path | None = None,
                  sod: str | Path | None = None, tab: str | Path | None = None, seed: str | Path | None = None,
                  marks: Iterable[float] | None = None, cols: str | Path | Sequence[str] | None = None,
-                 rows_window: tuple[float, float] | None = None, no_state: bool = False, flat: bool = False,
+                 rows_window: tuple[float, float] | None = None, no_state: bool = False, flat: bool = True,
                  build: Path | None = None, lib: Path | None = None) -> None:
         self._h = None
         self._lib = _load(Path(lib) if lib else ensure_library(build=build, flat=flat))
@@ -356,7 +356,7 @@ def run_day(events: str | Path, rules: str | Path, out: str | Path, *, threads: 
     ``out`` / ``marks_out`` / ``rows`` are byte-identical to the binary's (rows.bin holds the stocks in the order they
     finish, as the binary's: the same order with one thread). Returns counts and the seconds spent.
     """
-    lib = inputs.pop("lib", None) or ensure_library(build=inputs.pop("build", None), flat=inputs.pop("flat", False))
+    lib = inputs.pop("lib", None) or ensure_library(build=inputs.pop("build", None), flat=inputs.pop("flat", True))
     t0 = time.perf_counter()  # after the build check (it hashes every source): the seconds below are the run's own
     marks = None if marks is None else [float(x) for x in marks]
     eng = Engine(events, rules, marks=marks, cols=cols if rows is not None else None, lib=lib, **inputs)
@@ -430,7 +430,7 @@ def main() -> None:
     ap.add_argument("--no-state", action="store_true")
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--batch", type=int, help="events per feed call (default: a stock's day in one call; 1 = event by event)")
-    ap.add_argument("--flat", action="store_true", help="the flat book (-DCRUCIBLE_HOB_FLAT)")
+    ap.add_argument("--node", dest="flat", action="store_false", help="the node book (-DCRUCIBLE_HOB_NODE) instead of the default flat one")
     ap.add_argument("--build", type=Path, help="where the library is built (default cpp/build or $CRUCIBLE_ENGINE_BUILD)")
     a = ap.parse_args()
     if (a.marks is None) != (a.marks_out is None):

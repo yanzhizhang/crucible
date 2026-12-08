@@ -75,7 +75,7 @@ CE_API const char* ce_last_error(void) { return g_err.c_str(); }
 
 CE_API std::int64_t ce_event_size(void) { return static_cast<std::int64_t>(sizeof(event)); }
 
-// 1 = built with -DCRUCIBLE_HOB_FLAT (the flat book), 0 = the node book.
+// 1 = the flat book (the default), 0 = the node book (-DCRUCIBLE_HOB_NODE).
 CE_API int ce_flat_book(void) {
 #ifdef CRUCIBLE_HOB_FLAT
     return 1;

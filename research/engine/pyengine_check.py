@@ -1,7 +1,7 @@
 r"""Check of the C++ engine's front doors on synthetic days: the binary, ``pyengine.run_day`` and an event-by-event feed.
 
     python research/engine/pyengine_check.py --work /work/build/pyengine_check [--ref <engine built at an older commit>]
-                                             [--ref-flat <the same with -DCRUCIBLE_HOB_FLAT>] [--seeds 1,2,3,4] [--time]
+                                             [--ref-flat <the same with the flat book>] [--seeds 1,2,3,4] [--time]
 
 Per seed a random day is written as the engine's input files: ``selftest.synth`` snapshots / trades / orders / cancels
 (zero prices, auction / lunch / after-close stamps, stamp ties), given consistent order numbers so the book works (adds
@@ -218,7 +218,7 @@ def build_binary(build: Path, flat: bool) -> Path:
     if not (exe.exists() and stamp.exists() and stamp.read_text().strip() == h):
         print(f"building {exe} ...", flush=True)
         build.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["g++", *BIN_FLAGS, *(["-DCRUCIBLE_HOB_FLAT"] if flat else []), str(CPP / "main.cpp"), "-o", str(exe)], check=True)
+        subprocess.run(["g++", *BIN_FLAGS, *([] if flat else ["-DCRUCIBLE_HOB_NODE"]), str(CPP / "main.cpp"), "-o", str(exe)], check=True)
         stamp.write_text(h + "\n")
     return exe
 
@@ -359,7 +359,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--work", type=Path, required=True, help="build outputs, inputs and run outputs go here (not in the repo)")
     ap.add_argument("--ref", type=Path, help="an older engine binary: the working tree's must write the same bytes")
-    ap.add_argument("--ref-flat", type=Path, help="the same, built with -DCRUCIBLE_HOB_FLAT")
+    ap.add_argument("--ref-flat", type=Path, help="the same for the flat book (-DCRUCIBLE_HOB_FLAT on a commit before it became the default)")
     ap.add_argument("--seeds", default="1,2,3,4")
     ap.add_argument("--stocks", type=int, default=40)
     ap.add_argument("--events", type=int, default=13000, help="mean events per stock")
@@ -410,7 +410,7 @@ def main() -> None:
                     bad.append(f"seed {seed} case {name}: stdout / stderr differ from the ref binary's:\n{so}\n{se}\n--- ref\n{ro}\n{re_}")
                 if "CRUCIBLE_TRACE_OUT" in env and (runs / "bin" / "trace.txt").read_bytes() != (runs / "ref" / "trace.txt").read_bytes():
                     bad.append(f"seed {seed} case {name}: trace files differ")
-            pargs = [*targs, "--build", str(build)] + (["--flat"] if flat else [])
+            pargs = [*targs, "--build", str(build)] + ([] if flat else ["--node"])
             penv = {k: v for k, v in env.items() if k != "CRUCIBLE_TRACE_OUT"}  # one trace file per process
             run([*py, *engine_args(inp, runs / "py"), *pargs], runs / "py", penv)
             cmp("run_day vs binary", runs / "py")
