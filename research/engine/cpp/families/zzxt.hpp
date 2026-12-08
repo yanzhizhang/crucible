@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -64,6 +65,18 @@ struct zzxt : family {
         ssq = ab * ab;
         mean = sum / n;
         sd = ssqrt(ssq / n - mean * mean);
+        // The two Emas start with the prior as ONE push of weight 1 at session time 0: the prior mean (ab) into the mean's
+        // Ema, the prior sd (ZZUGSS cd) into the sd's -- not the 0 the one-point statistics give (probe, 000001 1204: PM's
+        // weight and weighted sums reproduced to 1e-8 over the first 40 calls; without the push m is off by 1.5 % at the
+        // first call and converges only by about 09:47, which was zzxt3's whole miss block). CRUCIBLE_ZZXT_EMA0=0: no push.
+        static const bool ema0 = [] { const char* e = std::getenv("CRUCIBLE_ZZXT_EMA0"); return !(e && *e == '0'); }();
+        if (ema0) {
+            const double cd = fcd >= 0 ? tug->at(tp.sid, fcd, 0) : std::nan("");
+            for (auto& x : terms) {
+                x.e1.update(0.0, ab);
+                if (cd == cd) x.e2.update(0.0, cd);
+            }
+        }
     }
     void on_order(const tape& tp, double t, double, double, double vol, double) {
         if (terms.empty() || tp.order_del || !(vol > 0)) return;
