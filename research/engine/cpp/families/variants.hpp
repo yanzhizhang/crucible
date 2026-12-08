@@ -87,18 +87,15 @@ struct push_trace {
         std::fwrite(s.data(), 1, s.size(), f);
     }
 };
-// Candidate CRUCIBLE_ONE_SIDE=1 (603893 1208, PM's rows across the moment the ask side empties at limit-up): PM keeps
-// a..d at the values of the last row that had both sides -- nothing is pushed and the depth price stays. The engine
-// pushed P and wrote 0. Shared by zzhk.d (same freeze) and zzal.f (PM's inf is not zeroed).
-// = 1: zzro pushes nothing while one side is empty and keeps P and D of the last two-sided snapshot (equal to PM on every
-// row of the 603893 locks of 1204 and 1208, but zzro.b / zzro2.b lose rows AFTER the 1204 lock ends). = 2: zzro's pushes
-// go on as without the knob and only its six OUTPUTS are held at the last two-sided row's values. The other families'
-// treatment is the same under both.
-inline int one_side_mode() {
-    static const int v = [] { const char* e = std::getenv("CRUCIBLE_ONE_SIDE"); return e && *e == '1' ? 1 : e && *e == '2' ? 2 : 0; }();
+// A one-sided book or quote (a stock locked at its price limit), as PM handles it (603893 on 1204 and 1208, PM's rows
+// through the lock and the reopening; graded 2026-12-09: 1208 exact >= .999 144 -> 173, 1204 30 columns up, none down):
+// zzro's pushes go on and its six outputs are held at the last two-sided row's values; zzhk.d keeps its previous finite
+// value; zzal.f is inf (no guard on log(q2 / 0)); zzef and zzqf take the side that is there as the mid and keep pushing.
+// CRUCIBLE_ONE_SIDE=0 restores the engine's earlier handling (0 / no push). PM quirks, docs/specs/PM_QUIRKS.md #28.
+inline bool one_side_pm() {
+    static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ONE_SIDE"); return !(e && *e == '0'); }();
     return v;
 }
-inline bool one_side_pm() { return one_side_mode() != 0; }
 
 inline const push_trace& ptrace_() {
     static const push_trace p;

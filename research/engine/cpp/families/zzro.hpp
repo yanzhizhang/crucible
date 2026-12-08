@@ -12,14 +12,14 @@
 
 namespace eng {
 
-// CRUCIBLE_ONE_SIDE (variants.hpp one_side_mode): what the term does on a one-sided book.
+// One-sided book: variants.hpp one_side_pm (PM quirk #28).
 struct zzro_term {
     std::string name;
     int nlvl = -1;
     pm_ema ep, ed, er;  // Ema@0x110 (P), @0x140 (D), @0x170 (log-change of D)
     double p = qnan, prev_d = 0;
     double n = 0, mean = 0, ssq = 0;  // running stats S@0x1b8 of the log-changes (population variance)
-    mutable double held[6] = {0, 0, 0, 0, 0, 0};  // CRUCIBLE_ONE_SIDE=2: the outputs of the last two-sided row
+    mutable double held[6] = {0, 0, 0, 0, 0, 0};  // the outputs of the last two-sided row
 
     // D = (SA * MB + SB * MA) / (SA + SB): each side's size-weighted price, weighted by the other side's size.
     double depth(const hob& b) const {
@@ -40,9 +40,6 @@ struct zzro_term {
     }
     void snap(const tape& tp, double t) {
         const double d = depth(tp.book);
-        // one side empty: no push at all, P's Ema included, and P itself stays the last two-sided mid (603893 1208: with P
-        // moved to the bid alone, a and c sat log(mid / bid) = -.00218 below PM's frozen values)
-        if (one_side_mode() == 1 && std::isnan(d)) return;
         double np = outs::mid_of(tp);
         if (!std::isnan(np)) p = np;  // kept when invalid
         ptrace_().row(name.c_str(), "snap", tp.sid, {t, tp.ev_lsod, p, d, prev_d});  // trace: t local P D previous-D, per snapshot
@@ -66,13 +63,12 @@ struct zzro_term {
             return;
         }
         double d = depth(tp.book);
-        if (one_side_mode() == 2 && std::isnan(d)) {
+        if (one_side_pm() && std::isnan(d)) {  // one side empty: the last two-sided row's outputs stand (PM quirk #28)
             for (double x : held) *o++ = x;
             return;
         }
         double* const o0 = o;
         const bool two_sided = !std::isnan(d);
-        if (one_side_mode() == 1 && std::isnan(d) && prev_d != 0) d = prev_d;  // the depth price of the last two-sided snapshot
         const double ea = ep.w != 0 ? ep.s / ep.w : 0.0, eb = ed.w != 0 ? ed.s / ed.w : 0.0;
         *o++ = lg(d, p);
         *o++ = lg(d, ea);
