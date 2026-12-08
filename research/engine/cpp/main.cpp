@@ -879,9 +879,9 @@ int main(int argc, char** argv) {
     }
     // Ex-rights day (docs/specs/EX_RIGHTS.md): a stock whose first snapshot pre_close differs from the close its state
     // carries (seed zzxu.last) has its carried price levels, price Emas and range Emas moved to the new price base,
-    // x r = pre_close / carried close. Returns, volumes and amounts are not touched. CRUCIBLE_EXR=1 switches it on;
+    // x r = pre_close / carried close. Returns, volumes and amounts are not touched. On by default (CRUCIBLE_EXR=0 = off);
     // CRUCIBLE_EXR_KEYS="<pat>|<pat>" adds patterns to the list (probe).
-    if (const char* e = std::getenv("CRUCIBLE_EXR"); e && *e == '1') {
+    if (const char* e = std::getenv("CRUCIBLE_EXR"); !(e && *e == '0')) {
         std::vector<std::string> pats = {"zzxu.last", "zzxu.high", "zzxu.low", "zzxu.upper", "zzxu.lower", "zzxu.a.sum", "zzxu.p.sum",
                                          "zzpk.open", "zzpk.high", "zzpk.low", "zzpk.p.sum",
                                          "zzvx.high", "zzvx.low", "zzvx.trEmaO.sum", "zzvx.trDEmaO.sum", "zzvx.trEmaD.sum", "zzvx.trDEmaD.sum",

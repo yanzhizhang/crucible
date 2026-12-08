@@ -1,7 +1,9 @@
 # Ex-rights days: the carried state moves to the new price base
 
 Status: fitted from PM's replay output on one stock-day (601816 on 20261203, ratio 65/66), not yet read in the binary.
-In the engine behind `CRUCIBLE_EXR=1` (main.cpp); not the default until graded with the automatic detection.
+In the engine by default (main.cpp; `CRUCIBLE_EXR=0` switches it off). Graded with the automatic detection on both days:
+1203 finds one stock of 300 (601816, ratio 65/66) and exact >= .999 goes 185 -> 192 with no column down; 1204 finds none
+and every column is unchanged.
 
 ## What happens
 

@@ -18,13 +18,15 @@ in git; this file holds the current state only.
   of the session's model (research/pm_capture/alpha_cmp.py).
 
 ## Totals
-Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro 21f43fd with ZZIE's threshold seek on the exchange second, grade_loop tag qe, every probe knob
+Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro 3a0c83e with the ex-rights rescale on, grade_loop tag qx2, every probe knob
 at its default):
 | day | pearson >= .99 | < .99 | exact >= .999 | mean exact |
 |---|---|---|---|---|
-| 1203 | 209 | 0 | 185 | .9984 |
+| 1203 | 209 | 0 | 192 | .9985 |
 | 1204 | 209 | 0 | 181 | .9977 |
-mean exact = the sum of the columns' exact shares / 209 (208.23 and 208.12). Exact >= .999 counts the unrounded share
+1203's ex-rights stock (601816, docs/specs/EX_RIGHTS.md) accounts for the step from 185: zzmh, zzxu.a, zzxu.b, zzpk, zzhj, zzup,
+zzeg, zzvx.a. 1204 has no ex-rights stock and is unchanged.
+mean exact = the sum of the columns' exact shares / 209 (208.68 and 208.12). Exact >= .999 counts the unrounded share
 (grade_loop); the per-column tables below print 3 decimals, so the list of exact columns below is the 170 at >= .9995 and
 the 11 columns between .999 and .9995 show as 0.999 in the tables. The grades run on 1203 and 1204 only.
 Alpha on 1204 (alpha_cmp, the engine's matrix through PM's tk5m 202612 models vs PM's captured alpha, 139625 rows):
