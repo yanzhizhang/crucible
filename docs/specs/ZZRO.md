@@ -2,7 +2,7 @@
 
 Status: spec (outputs decoded; open points below).
 
-Source: slot 5 0x12ce0, member 0x1127b0, slot 7 0x12fe0 (addresses as recorded).
+Source: slot 5 0x112ce0, member 0x1127b0, slot 7 0x112fe0 (vtable relocations at 0x1b4248 / 0x1b4258).
 
 ## Config
 Two terms (cfg keys as in the dossier: hl / lvlId; no ptdata). Own slots: 5 (snapshot), 7 (outputs).
