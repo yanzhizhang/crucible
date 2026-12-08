@@ -35,7 +35,7 @@ void* operator new(std::size_t n) {
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 
-using eng::hob;
+using hob = eng::hob_node;  // the reference; eng::hob itself is the engine's choice (hob_flat by default)
 using eng::hob_flat;
 
 struct rng {  // splitmix64

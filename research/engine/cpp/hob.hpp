@@ -419,16 +419,18 @@ struct hob_node {
 
 }  // namespace eng
 
-// Build with -DCRUCIBLE_HOB_FLAT to run the engine on hob_flat (flat arrays, no intraday allocation; checked equal to
-// hob_node event by event in tests/hob_diff.cpp). Default: hob_node.
-#ifdef CRUCIBLE_HOB_FLAT
+// The engine runs on hob_flat (flat arrays, no allocation per event): checked equal to hob_node event by event in
+// tests/hob_diff.cpp, and the whole graded matrix bit-identical on 1203 and 1204 (300 stocks). hob_node stays as the
+// readable reference; -DCRUCIBLE_HOB_NODE builds the engine on it.
+#ifdef CRUCIBLE_HOB_NODE
+namespace eng {
+using hob = hob_node;
+}
+#else
+#define CRUCIBLE_HOB_FLAT 1
 #include "hob_flat.hpp"
 namespace eng {
 using hob = hob_flat;
-}
-#else
-namespace eng {
-using hob = hob_node;
 }
 #endif
 

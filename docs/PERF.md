@@ -147,9 +147,25 @@ The live question is the tail, not the sum. 47cb83b, 300 stocks, 97:
 CPU at 47cb83b, 1203: 1132 s (rows 827 s, events 305 s); zzhi 137 s, zzie 100 s, zzyj 90 s, zzag 74 s, zzbs 44 s, zzor 40 s,
 zzri 21 s, zzxt 20 s. zzxt / zzor / zzlk fell from 431 / 265 s when they stopped walking the book per term (03c3c9b).
 
-Knobs that only cut jitter, never a result: CRUCIBLE_PIN=1 (worker i on the i-th allowed CPU; give two runs on one box
-different `taskset` lists), CRUCIBLE_PREFAULT=1 (no malloc trim / mmap; with -DCRUCIBLE_HOB_FLAT the book is sized for
-the day and its pages written before the first event).
+After f87b628 (zzhi without sorts), 8ffd89d, 1203: 1017 s (rows 713 s); zzhi 137 -> 46 s; row p50 360 us, p99 2359, max 7.3 ms.
+
+The flat book (hob_flat, the default since it graded bit-identical over the whole matrix on both days), 1204, each
+run alone on the box:
+
+| run | wall | event p50 / p99 / p99.9 / max | row p50 / p90 / p99 / p99.9 / max | peak RSS |
+|---|---|---|---|---|
+| node book, 16 threads (two days at once) | - | 1.2 / 45.1 / 90.1 us / 5.0 ms | 360 / 1049 / 2359 / 3408 us / 6.0 ms | - |
+| flat, 16 threads | 53.0 s | 1.0 / 22.5 / 49.2 us / 6.4 ms | 295 / 852 / 1835 / 2884 us / 5.3 ms | 9.8 GB |
+| flat, 64 threads on one NUMA node (taskset) | 24.4 s | 1.0 / 22.5 / 49.2 / 4.9 ms | 295 / 852 / 1835 / 2884 / 5.7 ms | 10.4 GB |
+| + CRUCIBLE_PIN=1 | 24.9 s | 1.0 / 22.5 / 49.2 / 4.5 ms | 295 / 852 / 1966 / 3146 / 5.6 ms | 10.4 GB |
+| + CRUCIBLE_PREFAULT=1 | 24.8 s | 1.2 / 22.5 / 49.2 / 5.6 ms | 295 / 852 / 1966 / 3146 / 8.4 ms | 15.2 GB |
+
+The flat book halves the event tail (p99 45 -> 22.5 us) and takes a fifth off the row. Pinning and prefault move
+nothing beyond one histogram bucket in this batch run, and prefault costs 4.9 GB and a worse row maximum: both stay
+off. They are knobs that only cut jitter, never a result: CRUCIBLE_PIN=1 (worker i on the i-th allowed CPU; give two
+runs on one box different `taskset` lists), CRUCIBLE_PREFAULT=1 (no malloc trim / mmap; the flat book sized for the
+day and its pages written before the first event). Their case is a live process with idle gaps between events, which
+a batch replay at full speed does not show.
 
 ### Left on the table: faster, but the last bits change
 
@@ -160,8 +176,8 @@ with a tolerance (relative 1e-6), not by exact equality, and kept behind a knob 
 - zzie (by_qty terms): age buckets by two binary searches per level over prefix sums.
 - zzag: the age moments from count, sum(t), sum(t^2).
 Exact, and still to do: zzor / zzlk / zzyj terms in one pass (a shorter term's sum is a prefix of the same additions);
-a size-indexed count tree per side for the all-level count terms; the flat book as the default (the per-row flat copy
-then needs no hash lookup).
+a size-indexed count tree per side for the all-level count terms. The row is now zzie 99 s, zzyj 85 s, zzag 74 s (the
+three age-sum families above), zzhi 46 s, zzbs 43 s, zzor 40 s of 713 s.
 
 ### Fixed costs and how they are skipped
 

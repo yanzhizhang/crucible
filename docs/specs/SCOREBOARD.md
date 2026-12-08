@@ -28,6 +28,10 @@ b47a / c47a, every other probe knob at its default):
 zzeg, zzvx.a. 1204 has no ex-rights stock and is unchanged.
 The book's queue-ahead drop (docs/specs/BOOK.md) accounts for the step from 192 / 181: zzuc.c, zzuc.d, zzuc.f on both
 days and zzqo.c on 1204, no column down.
+Exact >= .99 (8ffd89d, tags a8c / a8d): 203 on 1203, 198 on 1204. Below .99 on 1203: zzxt3 .915, zzho2 .945, zzbs2.b .950,
+zzho .963, zzlf .976, zzbt2.h .981. On 1204: zzxt3 .916, zzho2 .921, zzho .946, zzow2 .952, zzbs2.b .965, zzlf .974,
+zzbt2.h .979, zzro.e .983, zzbo.c .984, zzro2.c .988, zzbo.a .990. These are the work list; a column between .99 and
+.999 waits.
 mean exact = the sum of the columns' exact shares / 209 (208.68 and 208.12). Exact >= .999 counts the unrounded share
 (grade_loop); the per-column tables below print 3 decimals, so the list of exact columns below is the 170 at >= .9995 and
 the 11 columns between .999 and .9995 show as 0.999 in the tables. The grades run on 1203 and 1204 only.
