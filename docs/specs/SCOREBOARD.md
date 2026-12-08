@@ -18,14 +18,16 @@ in git; this file holds the current state only.
   of the session's model (research/pm_capture/alpha_cmp.py).
 
 ## Totals
-Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro 3a0c83e with the ex-rights rescale on, grade_loop tag qx2, every probe knob
-at its default):
+Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro 47cb83b with CRUCIBLE_BOOK_AHEAD=all, the default from the next commit on, grade_loop tags
+b47a / c47a, every other probe knob at its default):
 | day | pearson >= .99 | < .99 | exact >= .999 | mean exact |
 |---|---|---|---|---|
-| 1203 | 209 | 0 | 192 | .9985 |
-| 1204 | 209 | 0 | 181 | .9977 |
+| 1203 | 209 | 0 | 195 | .9985 |
+| 1204 | 209 | 0 | 185 | .9978 |
 1203's ex-rights stock (601816, docs/specs/EX_RIGHTS.md) accounts for the step from 185: zzmh, zzxu.a, zzxu.b, zzpk, zzhj, zzup,
 zzeg, zzvx.a. 1204 has no ex-rights stock and is unchanged.
+The book's queue-ahead drop (docs/specs/BOOK.md) accounts for the step from 192 / 181: zzuc.c, zzuc.d, zzuc.f on both
+days and zzqo.c on 1204, no column down.
 mean exact = the sum of the columns' exact shares / 209 (208.68 and 208.12). Exact >= .999 counts the unrounded share
 (grade_loop); the per-column tables below print 3 decimals, so the list of exact columns below is the 170 at >= .9995 and
 the 11 columns between .999 and .9995 show as 0.999 in the tables. The grades run on 1203 and 1204 only.

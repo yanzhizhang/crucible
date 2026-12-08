@@ -115,14 +115,25 @@ threads) joined with the engine's, per (aggressor number, resting number, quanti
 - Refuted for the mean rested size (AOS): counting a market or best-own order in full, never, or as a zero when fully
   taken -- each takes zzuc from .997 to .63-.79. The base (only what comes to rest, its remainder) stands.
 
-Open from the join -- quantity leaves the OLDER orders of a level with no record naming them:
-- 1203, 000988: ask 80.42 goes from 6,619 / 8 orders to 500 / 1 order between two order entries 7 ms apart; the seven
-  older orders go, the newest stays. The ring holds, in between, 21 fills of one sell order at 80.39 and one new ask at
-  80.40. The exchange later fills the next buy against exactly those seven orders, so they were really resting.
-- 1204, 000988: at the cross start PM's ask 79.08 shows 1,100 / 7 orders, yet the aggressor takes only the last order
-  (100); the five older ones are skipped. The exchange filled it against all six.
-Which call drains them (a trade record reducing the wrong node, a purge in another direction, or the rest of a new better
-level) is the next probe read.
+## A trade record drops the orders queued ahead of the one it names
+When a trade record (slot 5) reduces a resting node X, every node queued ahead of X in X's level is erased with its
+quantity; no record names them. Read from single-stock replays of 000988 (order, cross, take, trade-entry, reduce and rest
+probes):
+- 1203 09:45:32.5: X = 7572740, a best-own sell that PM priced at its side's best, 80.42; the exchange fills it at 80.39.
+  The trade's reduce is the only call that touches 80.42 between two cross starts, yet the level goes from 6,619 / 8
+  orders to 500 / 1: the six nodes ahead of X are gone, the one behind it stays.
+- 1204 09:46:44.3: X = 7926017, a best-own sell at book 79.78, filled at 79.72; ask 79.78 goes from 5,800 / 6 to 3,100 / 1.
+Both cases have a book price that differs from the trade price. On every trade (engine default) or only on such a price
+mismatch (CRUCIBLE_BOOK_AHEAD=px) grades the same on 1203 and 1204: with an ordinary resting order the named node is at
+the head. With the rule 000988 equals PM take for take all day on both days (1203: 184,770 aggressors, 347,372 takes;
+1204: 151,488 / 272,245; 0 differ) and exact >= .999 goes 192 -> 195 and 181 -> 185.
+No order number of 000988 appears on two order records on either day: a re-used number waking an old queue entry is
+ruled out there.
+
+A probe note: pmtrace's single-step probes miss a hit when another thread passes the site at that moment, so a replay
+of several stocks under-counts PM's takes. Per-take joins are reliable only from single-stock replays; the 46 differing
+aggressors once listed for 000988 on 1204 were that artifact (7 real ones, all from the case above), and the counts above
+for 002028 and 300750 are to be redone single-stock.
 
 ## Open
 1. Whether the stream decoder hands the book one trade record per exchange trade or one per order number. The engine

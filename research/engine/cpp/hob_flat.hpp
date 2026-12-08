@@ -490,6 +490,33 @@ struct hob_flat {
     }
     int rec_ctx = 0;
     long n_purged = 0;
+    static int ahead_mode() {  // as hob.hpp
+        static const int v = [] {
+            const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
+            const std::string x(e ? e : "");
+            return x == "off" ? 0 : x == "px" ? 2 : 1;
+        }();
+        return v;
+    }
+    void drop_ahead(const order& x) {  // as hob.hpp: the live orders queued ahead of x in its level leave the book
+        const side_t sd = x.buy ? bid : ask;
+        const std::int32_t li = find_level(sd, x.px);
+        if (li < 0) return;
+        level& l = lv[li];
+        for (std::int32_t i = l.head; i >= 0; i = nd[i].next) {
+            slot& s = orders.pool[nd[i].slot];
+            if (s.first == x.no) break;
+            if (!s.present || !s.second.in_book) continue;
+            order& y = s.second;
+            total[y.buy ? bid : ask] -= y.rem;
+            l.qty -= y.rem;
+            --l.cnt;
+            ++l.stale;
+            y.in_book = false;
+            ++n_purged;
+            if (watch_px() != 0) lvl_log.push_back({3.0, static_cast<double>(s.first), y.rem, 0.0, y.buy ? 1.0 : 0.0, yuan(y.px)});
+        }
+    }
     void purge_better(side_t sd, std::int32_t keep) {  // drop every level better than `keep`, with its orders
         for (;;) {
             const std::int32_t j = first(sd);
@@ -688,7 +715,7 @@ struct hob_flat {
             aff.push_back({slot_.buy, slot_.rem, yuan(slot_.px)});
         }
     }
-    void fill(std::int64_t no, std::int64_t /*px*/, double qty) {
+    void fill(std::int64_t no, std::int64_t px, double qty) {
         if (no <= 0) return;
         slot* it = orders.find(no);
         auto* h = h2.find(no);
@@ -711,6 +738,7 @@ struct hob_flat {
         const double q = std::min(qty, o.rem);
         o.rem -= q;
         if (o.in_book) {
+            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px)) drop_ahead(o);
             rec_ctx = 1;
             reduce(o, q, o.rem <= 1e-9);
             rec_ctx = 0;

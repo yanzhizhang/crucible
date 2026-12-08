@@ -104,16 +104,18 @@ struct hob_node {
     }
     int rec_ctx = 0;  // what is reducing right now: 0 an order-time cross, 1 a trade record, 2 a cancel record
     long n_purged = 0;
-    // Candidate (PM's replay, 000988 1203 09:45:32.5): when a TRADE record reduces a resting order X, PM's book drops every
-    // order queued AHEAD of X in X's own level, with its quantity -- the fill implies they are gone. They stay known by
-    // number, as in purge_better. CRUCIBLE_BOOK_AHEAD = all: on every trade-record reduction; = px: only when the trade's
-    // price differs from X's book price (the one case seen: a best-own order priced at 80.42, filled at 80.39). Default off.
-    // Not in hob_flat yet.
+    // When a TRADE record reduces a resting order X, PM's book drops every order queued AHEAD of X in X's own level, with
+    // its quantity: the fill implies they are gone. They stay known by number, as in purge_better. It bites only when X is
+    // not at the head, which the days seen show for one case: X is a best-own order that PM priced at its side's best while
+    // the exchange fills it at another price (000988 1203 09:45:32.5: book 80.42, fills at 80.39; 1204 09:46:44.3: 79.78 /
+    // 79.72). With it 000988 equals PM take for take on both days and zzuc.c / d / f, zzqo.c reach 1.000 (PM_QUIRKS-style
+    // behaviour: reproduced, not corrected). CRUCIBLE_BOOK_AHEAD = off: none; = px: only when the trade's price differs from
+    // X's book price (grades the same as the default on 1203 / 1204).
     static int ahead_mode() {
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
             const std::string x(e ? e : "");
-            return x == "all" ? 1 : x == "px" ? 2 : 0;
+            return x == "off" ? 0 : x == "px" ? 2 : 1;
         }();
         return v;
     }
