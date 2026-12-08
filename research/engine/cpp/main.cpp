@@ -519,7 +519,7 @@ struct seg_plan {
 bool g_prof = false;
 struct prof_acc {
     std::vector<std::int64_t> seg_ns;
-    std::int64_t row_ns = 0, all_ns = 0;
+    std::int64_t row_ns = 0, all_ns = 0, flat_ns = 0;  // flat_ns: the per-row flat copy of the book, inside row_ns
 };
 prof_acc& prof_local() {
     thread_local prof_acc a;
@@ -589,7 +589,12 @@ lat_acc& lat_local() {
 
 void mark_values(const stock& st, const double* cnt, double* o, double tm, const std::vector<double>* sod, seg_plan* pl = nullptr) {
     double* const o0 = o;
-    st.flat.build(st.book);  // one walk of the book for this row, shared by the book families (hob.hpp book_flat)
+    if (g_prof && pl && !pl->calibrating) {
+        const auto t0 = now_ns();
+        st.flat.build(st.book);
+        prof_local().flat_ns += now_ns() - t0;
+    } else
+        st.flat.build(st.book);  // one walk of the book for this row, shared by the book families (hob.hpp book_flat)
     struct flat_off {  // invalid again once the row is done: outside mark_values the families walk the book themselves
         const stock& s;
         ~flat_off() { s.flat.valid = false; }
@@ -1300,6 +1305,7 @@ int main(int argc, char** argv) {
             for (std::size_t s = 0; s < a.seg_ns.size(); ++s) prof_tot.seg_ns[s] += a.seg_ns[s];
             prof_tot.row_ns += a.row_ns;
             prof_tot.all_ns += a.all_ns;
+            prof_tot.flat_ns += a.flat_ns;
         }
         if (g_lat) {
             std::lock_guard<std::mutex> g(prof_mu);
@@ -1323,6 +1329,7 @@ int main(int argc, char** argv) {
     if (g_prof) {  // summed over threads: CPU seconds, not wall
         std::printf("profile: stocks %.2fs cpu, of which scored rows %.2fs, events %.2fs\n", prof_tot.all_ns * 1e-9,
                     prof_tot.row_ns * 1e-9, (prof_tot.all_ns - prof_tot.row_ns) * 1e-9);
+        std::printf("profile: flat book copy %.2fs (inside scored rows, in no block)\n", prof_tot.flat_ns * 1e-9);
         std::vector<std::pair<std::int64_t, std::size_t>> by;
         for (std::size_t s = 0; s < prof_tot.seg_ns.size(); ++s) by.emplace_back(prof_tot.seg_ns[s], s);
         std::sort(by.rbegin(), by.rend());
