@@ -1224,6 +1224,17 @@ struct stock_runner {
             const long hits = st.book.cx_hits;
             st.book.aos_on = (34200 <= e.lsod && e.lsod <= 41400) || (46800 <= e.lsod && e.lsod <= 53820);  // AOS 0x7e210 gate
             const double an0 = st.book.aos_n[0];
+            if (lvl_lag) {
+                // probes: CRUCIBLE_LVL_LAG_FROM=<exchange second of day, default 34200>: before it nothing is held back (the
+                // 09:25 auction's trades come with no order record until 09:30; PM's level view has them at once).
+                // CRUCIBLE_LVL_LAG_KIND=cancel | trade: only that kind of record is held back (an order touched by both
+                // kinds is then put back to its state before the first held one: a probe, not exact).
+                static const double lag_from = [] { const char* v = std::getenv("CRUCIBLE_LVL_LAG_FROM"); return v && *v ? std::atof(v) : 34200.0; }();
+                static const int lag_kind = [] { const char* v = std::getenv("CRUCIBLE_LVL_LAG_KIND"); const std::string x(v ? v : ""); return x == "cancel" ? 3 : x == "trade" ? 1 : 0; }();
+                const bool hold = e.s >= lag_from && (lag_kind == 0 || e.kind == lag_kind || e.kind == 2);
+                if (e.s < lag_from && st.book.jn.pending()) st.book.jn.clear();
+                st.book.jn.on = hold;
+            }
             book_event(st.book, e);
             if (e.kind == 2) st.book.jn.clear();  // an order record (SH deletes too) refreshes the level view: nothing pending
             // trace, one row per order that came to rest (AOS push): local exch number buy price qty rested
