@@ -94,6 +94,35 @@ The best-level cache (map+0x38) is never stale: at the start of every cross it i
   - A level is removed by order count, never by qty. A level with qty 0 stays while it holds a node.
 - Cancel only: when 0 < rec+0x30 < order no and flag st+3 is set, the reduce is skipped.
 
+## Checked against PM's probes on the capture's own rings (2026-12-08)
+PM's takes (0x88c07 full, 0x88d87 partial, credited to the last order entry on the same thread: PM runs stocks on several
+threads) joined with the engine's, per (aggressor number, resting number, quantity), over the whole day:
+- 000975 on 1204: 38,700 aggressors, 72,328 takes, identical.
+- 002028 on 1204: 2 aggressors differ (first 14:08:19); 300750: 4 (first 09:53:38); 000988: 46 on 1204 (first
+  09:30:16), 1 on 1203 (09:45:32.520).
+- A market order (type 1, price 0) is taken in full on arrival, level after level in queue order, and rests nothing; a
+  remainder never reaches the rest sites. Counterparty-best (take one level, rest there) is the exchange's rule, not PM's.
+  Probe-checked on two market sells of 000988 (18,300 over two bid levels; 5,300 over two): PM's takes equal the engine's.
+- SH: no order crosses at arrival during the session, in PM or in the engine. The gate passes (141,404 of 146,086 order
+  entries of 601166 reach the cross start) but the cached opposite level never crosses the order's price; every order
+  rests. The engine's SH rows that name the order as its own counterparty are the order record netting against its own
+  earlier trades, not a cross.
+- End of day: PM handles no SH record after about 14:57:00 local and no SZ record after about 15:00:00 local (one SZ
+  record at 15:00:00.020 is still handled). The SH closing batch (exchange 14:57:00-14:57:01) reaches the ring at local
+  15:00:07 and PM never sees it; the engine applies it. This cannot reach a scored row (they end 14:56:57); it changes
+  the day-end state. The exact cutoff and what sets it are not read.
+- Refuted for the mean rested size (AOS): counting a market or best-own order in full, never, or as a zero when fully
+  taken -- each takes zzuc from .997 to .63-.79. The base (only what comes to rest, its remainder) stands.
+
+Open from the join -- quantity leaves the OLDER orders of a level with no record naming them:
+- 1203, 000988: ask 80.42 goes from 6,619 / 8 orders to 500 / 1 order between two order entries 7 ms apart; the seven
+  older orders go, the newest stays. The ring holds, in between, 21 fills of one sell order at 80.39 and one new ask at
+  80.40. The exchange later fills the next buy against exactly those seven orders, so they were really resting.
+- 1204, 000988: at the cross start PM's ask 79.08 shows 1,100 / 7 orders, yet the aggressor takes only the last order
+  (100); the five older ones are skipped. The exchange filled it against all six.
+Which call drains them (a trade record reducing the wrong node, a purge in another direction, or the rest of a new better
+level) is the next probe read.
+
 ## Open
 1. Whether the stream decoder hands the book one trade record per exchange trade or one per order number. The engine
    applies each trade to both numbers; the H2 drain makes both readings equal on the graded days.
