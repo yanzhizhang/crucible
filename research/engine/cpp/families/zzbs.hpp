@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -47,6 +48,10 @@ struct zzbs : family {
         }
     }
     static bool ok(double v) { return std::isfinite(v) && v > 0 && v < 1e20; }
+    static bool k_mode() {
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZBS_K"); return e && *e == '1'; }();
+        return v;
+    }
     void on_trade(const tape& tp, double t, double, double amt, double) {
         if (terms.empty() || !(t > 0)) return;
         sid_ = tp.sid;
@@ -78,7 +83,12 @@ struct zzbs : family {
     void compute(term& x, long k) const {
         x.a = x.b = 0;
         if (x.b1.last < 0 || x.b2.last < 0) return;
-        const long m = std::min({k, x.b1.last, x.b2.last});
+        // Candidate CRUCIBLE_ZZBS_K=1 (probe, 000001 1204: both window extracts end at k - 1 on 4,737 of 4,737 recomputes of
+        // zzbs2 and 471 of 471 of zzbs, whatever the samplers' last bins are): m = k. The engine's min(k, last1, last2)
+        // equals it only when a trade has already landed in the current bin (last2 == k: 1,562 of 4,737). A bin the trade
+        // sampler has not reached yet reads as its gap fill would leave it: the last pushed value.
+        const bool kend = k_mode();
+        const long m = kend ? k : std::min({k, x.b1.last, x.b2.last});
         if (m <= 0) return;
         long s0 = -1;
         for (long i = 0; i < static_cast<long>(x.b1.v.size()); ++i)
@@ -89,8 +99,8 @@ struct zzbs : family {
         if (s0 < 0 || !(s0 < m - 2)) return;
         std::vector<double> X, Y;
         for (long i = s0; i < m - 1; ++i) {
-            X.push_back(x.b1.v[static_cast<std::size_t>(i)]);
-            Y.push_back(x.b2.v[static_cast<std::size_t>(i)]);
+            X.push_back(i <= x.b1.last ? x.b1.v[static_cast<std::size_t>(i)] : x.b1.lastx);
+            Y.push_back(i <= x.b2.last ? x.b2.v[static_cast<std::size_t>(i)] : x.b2.lastx);
         }
         double lo = X[0], hi = X[0];
         for (double xi : X) {
