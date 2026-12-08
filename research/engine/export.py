@@ -23,6 +23,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pm_factors"))
 import dcp_build as B  # clocks
 from state import seed_of
 
+# A snapshot and a tick record with the same receive ns: CRUCIBLE_TIE=tick sorts the snapshot after the tick records
+# (PM's reader, ring_export.cpp); unset keeps kind order, the snapshot first.
+TIE_KIND = "CASE WHEN kind = 0 THEN 3.5 ELSE kind END" if __import__("os").environ.get("CRUCIBLE_TIE") == "tick" else "kind"
+
 EVENT_DTYPE = np.dtype([("sid", "<i4"), ("mkt", "<i2"), ("kind", "<i2"), ("t", "<f8"), ("s", "<f8"), ("lsod", "<f8"),
                         ("price", "<f8"), ("f", "<f8", (10,))])
 assert EVENT_DTYPE.itemsize == 120
@@ -119,7 +123,7 @@ def load_events(con: duckdb.DuckDBPyConnection, date: int, sids: list[int], stop
           SELECT symbol_id, market_id, 3::SMALLINT, {B.tc(L)}::DOUBLE, {S}::DOUBLE, {L}::DOUBLE, spider_ts, 0.0,
                  volume::DOUBLE, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, {sq_t}
           FROM raw_transaction r JOIN want w ON w.sid = r.symbol_id WHERE r.date = {date} AND r.trade_type = 2 AND {L} <= {stop}
-        ) ORDER BY sid, ls, kind, sq, s""").pl()
+        ) ORDER BY sid, ls, {TIE_KIND}, sq, s""").pl()
     con.unregister("want")
     n = df.height
     out = np.empty(n, dtype=EVENT_DTYPE)

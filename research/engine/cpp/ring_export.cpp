@@ -434,11 +434,20 @@ int main(int argc, char** argv) {
             k.ls = a.ls;
             evs.push_back(k);
         }
-    // Ties on local ns between a snapshot and L3 records are rare (1204: SH 61 of 973,853 snapshots, SZ 73 of 549,023), so
-    // their order is immaterial: kind order puts the snapshot first.
+    // A snapshot and an L3 record with the SAME receive ns (1204: SH 61 of 973,853 snapshots, SZ 73 of 549,023). PM's
+    // reader hands the L3 record over first (probe, 000988 1204 10:11:39.326486765: order 13366304 entered the book before
+    // the snapshot's slot 5; of 13 snapshot / tick pairs within 20 us that day the order is the stamp order, and the one
+    // exact tie goes to the tick). One such tie leaves the families with memory off for the rest of the stock's day.
+    // Candidate CRUCIBLE_TIE=tick: the snapshot sorts after the L3 records of its ns (still before an index record).
+    // Unset: kind order, the snapshot first (the behaviour graded so far).
+    static const bool tick_first = [] { const char* e = std::getenv("CRUCIBLE_TIE"); return e && std::string(e) == "tick"; }();
     std::stable_sort(evs.begin(), evs.end(), [](const ev_key& a, const ev_key& b) {
         if (a.e.sid != b.e.sid) return a.e.sid < b.e.sid;
         if (a.ls != b.ls) return a.ls < b.ls;
+        if (tick_first) {  // rank: trade 1, order 2, cancel 3, snapshot 3.5, index 4
+            const int ra = a.e.kind == 0 ? 7 : a.e.kind * 2, rb = b.e.kind == 0 ? 7 : b.e.kind * 2;
+            if (ra != rb) return ra < rb;
+        }
         if (a.e.kind != b.e.kind) return a.e.kind < b.e.kind;
         if (a.sq != b.sq) return a.sq < b.sq;
         return a.e.s < b.e.s;

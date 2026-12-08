@@ -33,6 +33,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pm_factors"))
 import dcp_build as B  # trading clock
 from export import EVENT_DTYPE, LEVEL_N, LEVEL_W
 
+# A snapshot and a tick record with the same receive ns: CRUCIBLE_TIE=tick sorts the snapshot after the tick records
+# (PM's reader, ring_export.cpp); unset keeps kind order, the snapshot first.
+TIE_KIND = "CASE WHEN kind = 0 THEN 3.5 ELSE kind END" if __import__("os").environ.get("CRUCIBLE_TIE") == "tick" else "kind"
+
 LAKE = Path("/work/tickaudit_lake")
 SSE, SZSE = 3553, 3554
 ABSENT = -(2**63)
@@ -200,7 +204,7 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
         part(so, SZSE, 2, ls_so, "transactTimeNs", f("price", 1e4), [f("orderQty", 1e2), side_sz, "applSeqNum", "1", ot_sz], "applSeqNum::DOUBLE", "TRUE"),
         part(st, SZSE, 3, ls_st, "transactTimeNs", "0.0::DOUBLE", [f("lastQty", 1e2), "0.0", no_cx], "applSeqNum::DOUBLE", "execType = '4'"),
     ])
-    df = con.sql(f"SELECT sid, mkt, kind, t, s, lsod, price, f0, f1, f2, f3, f4, f5, f6, f7, f8 FROM ({sql}) ORDER BY sid, ls, kind, sq, s").pl()
+    df = con.sql(f"SELECT sid, mkt, kind, t, s, lsod, price, f0, f1, f2, f3, f4, f5, f6, f7, f8 FROM ({sql}) ORDER BY sid, ls, {TIE_KIND}, sq, s").pl()
     dep = None
     if levels is not None:
         lcols = ", ".join(f"l{i}" for i in range(nlv))
