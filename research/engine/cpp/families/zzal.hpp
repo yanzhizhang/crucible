@@ -87,7 +87,7 @@ struct zzal : family {
         *o++ = fin(pq2 - pq1);
         *o++ = fin(ra);
         *o++ = fin((bn != 0 ? (pq2 - bn) / bn : 0.0) - ra);
-        *o++ = fin(lr - da);
+        *o++ = one_side_pm() && std::isinf(lr) ? lr - da : fin(lr - da);  // candidate: PM's f is inf on an empty side (zzro.hpp)
         *o++ = fin(im - db);
         *o++ = fin(mb != 0 ? (q2 - q1) / mb : 0.0);  // elr / eim ([0x118] / [0x120]) only feed the dump branch
         return o;

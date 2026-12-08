@@ -4,12 +4,21 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
 #include "outs.hpp"
 
 namespace eng {
+
+// Candidate CRUCIBLE_ONE_SIDE=1 (603893 1208, PM's rows across the moment the ask side empties at limit-up): PM keeps
+// a..d at the values of the last row that had both sides -- nothing is pushed and the depth price stays. The engine
+// pushed P and wrote 0. Shared by zzhk.d (same freeze) and zzal.f (PM's inf is not zeroed).
+inline bool one_side_pm() {
+    static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ONE_SIDE"); return e && *e == '1'; }();
+    return v;
+}
 
 struct zzro_term {
     std::string name;
@@ -38,8 +47,9 @@ struct zzro_term {
     void snap(const tape& tp, double t) {
         double np = outs::mid_of(tp);
         if (!std::isnan(np)) p = np;  // kept when invalid
-        ep.update(t, p);
         const double d = depth(tp.book);
+        if (one_side_pm() && std::isnan(d)) return;  // one side empty: no push at all, P's Ema included
+        ep.update(t, p);
         ed.update(t, d);
         if (std::isnan(d)) return;  // nothing is pushed and the previous D is kept
         if (prev_d != 0) {
@@ -58,7 +68,8 @@ struct zzro_term {
             for (int i = 0; i < 6; ++i) *o++ = 0.0;
             return;
         }
-        const double d = depth(tp.book);
+        double d = depth(tp.book);
+        if (one_side_pm() && std::isnan(d) && prev_d != 0) d = prev_d;  // the depth price of the last two-sided snapshot
         const double ea = ep.w != 0 ? ep.s / ep.w : 0.0, eb = ed.w != 0 ? ed.s / ed.w : 0.0;
         *o++ = lg(d, p);
         *o++ = lg(d, ea);

@@ -18,6 +18,7 @@ struct zzhk : family {
     double d100 = 0;  // double [0x100] (> 0 -> the EMA path)
     int clip = 0;     // DWORD [0x168] (> 0 -> counts clipped)
     mutable pm_ema eb, ea;
+    mutable double last_d = 0.0;  // CRUCIBLE_ONE_SIDE: the latest finite out[3]
     zzhk() {
         const double h = rc("zzhk.hl"), l = rc("zzhk.lvlId");
         on = !std::isnan(h) && !std::isnan(l);
@@ -83,7 +84,8 @@ struct zzhk : family {
             }
         });
         const double d = std::log(pb / best_ask);  // out[3] = the model's zzhk.d (0xed152..0xed193)
-        *o++ = std::isfinite(d) ? d : 0.0;
+        if (std::isfinite(d)) last_d = d;
+        *o++ = std::isfinite(d) ? d : (one_side_pm() ? last_d : 0.0);  // candidate: PM keeps the previous value (zzro.hpp)
         *o++ = std::nan("");  // out[4], out[5]: not read (unused by the model)
         *o++ = std::nan("");
         return o;
