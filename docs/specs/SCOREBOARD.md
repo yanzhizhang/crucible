@@ -17,39 +17,36 @@ in git; this file holds the current state only.
 - Session map (from PM's rows): s1 09:30-09:40, s2 09:40-10:00, s3 10:00-14:30, s4 14:30-close; alpha = mean of 3 fits
   of the session's model (research/pm_capture/alpha_cmp.py).
 
-## Six days at d22c083 (2026-12-09)
+## Six days at 3a85418 (2026-12-09)
 The engine with every knob at its default against PM's replay, per trading day. "source" = the rings both sides read:
 verbatim = the day's rings cut from 97's shm; lake = rings rebuilt from the tick lake (no snapshot / tick stamp ties).
 Truth = a PM replay WITHOUT dumpCp (a dumpCp run zeroes zzhj, floors zzxo and shifts zzfb.b; research/pm_daily/dc_day.sh).
-| day | source | exact >= .99 | exact >= .999 |
-|---|---|---|---|
-| 1201 | lake | 203 | 184 |
-| 1202 | lake | 203 | 198 |
-| 1203 | lake | 203 | 195 |
-| 1204 | verbatim | 203 | 193 |
-| 1207 | lake | 203 | 195 |
-| 1208 | verbatim | 203 | 181 |
-(1204 on lake-built rings, a control: 203 / 189.)
-Since then (graded on 1204 / 1207 / 1208): zzbt2.h .975-.981 -> .998 on each day (the level at the price counts on both
-sides of ZZBT's lookup) and zzho / zzho2 .92-.96 -> 1.0000 / .9997+ (a cancel that does not find its order pushes 0.9),
-and zzbs.b / zzbs2.b .94-.99 -> .9998+ (the window is [s, k - 1) whatever the samplers have filled), so 207 columns are
->= .99 (1204: 207 / 197, 1207: 207 / 199, 1208: 207 / 185) and two stay below: zzxt3 and zzlf (zzlf's cause is known: the
-mid must be the book's, not the snapshot quote's; coded, to be graded).
-Below .99 on every day, the same six: zzxt3 .915-.918, zzho2 .921-.945, zzbs2.b .941-.965, zzho .946-.963, zzlf .974-.981,
-zzbt2.h .975-.981. Below .999 on at least four of the six days, the work list: those six and zzbs.b .990-.994, zzgh2.b
-.995-.998, zzoe .997-.999, zzeg2 .996-1.000 (five days), zzgh.b .998-.999 (four days).
-What moved the new days up to the old ones' level on 12-09: the one-sided book handling (PM_QUIRKS 28: about thirty columns
-per locked stock), the tie order of a snapshot and a tick with one receive stamp (ring_export.cpp: zzow2, zzbo, zzba, zzcb,
-zzro.e, zzro2.c on verbatim days), and truth from replays without dumpCp. The tables further down are older (1204, before
-these changes).
+| day | source | exact >= .99 | exact >= .999 | mean exact |
+|---|---|---|---|---|
+| 1201 | lake | 208 | 189 | .9993 |
+| 1202 | lake | 208 | 202 | .9995 |
+| 1203 | lake | 208 | 200 | .9994 |
+| 1204 | verbatim | 208 | 198 | .9994 |
+| 1207 | lake | 208 | 200 | .9994 |
+| 1208 | verbatim | 208 | 186 | .9993 |
+Below .99 on every day, one column: zzxt3 .915-.918.
+What was found on 12-09, in the order it moved the counts (each graded on at least three days, no column down):
+- the one-sided book of a stock locked at its limit (PM_QUIRKS 28): about thirty columns per locked stock;
+- a snapshot and a tick record with one receive stamp: the tick first (ring_export.cpp): zzow2, zzbo, zzba, zzcb, zzro.e, zzro2.c;
+- truth from replays without dumpCp: zzhj, zzxo, zzfb.b on every new day;
+- ZZBT: the level at the price counts on both sides of the lookup: zzbt2.h .98 -> .998;
+- ZZHO: a cancel that does not find its order pushes 0.9 (PM_QUIRKS 29): zzho, zzho2 .92-.96 -> 1.000;
+- ZZBS: the window is [s, k - 1) whatever the samplers have filled: zzbs.b, zzbs2.b .94-.99 -> 1.000;
+- ZZLF: the mid is the book's, not the snapshot quote's: zzlf .974-.981 -> 1.0000.
+The tables further down are older (1204, before these changes).
 
 ## Totals
-Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro d22c083, grade_loop tags d3 / c2, every knob
+Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro 3a85418, every knob
 at its default):
 | day | pearson >= .99 | < .99 | exact >= .999 | mean exact |
 |---|---|---|---|---|
-| 1203 | 209 | 0 | 195 | .9985 |
-| 1204 | 209 | 0 | 193 | .9984 |
+| 1203 | 209 | 0 | 200 | .9994 |
+| 1204 | 209 | 0 | 198 | .9994 |
 1203's ex-rights stock (601816, docs/specs/EX_RIGHTS.md) accounts for the step from 185: zzmh, zzxu.a, zzxu.b, zzpk, zzhj, zzup,
 zzeg, zzvx.a. 1204 has no ex-rights stock and is unchanged.
 The book's queue-ahead drop (docs/specs/BOOK.md) accounts for the step from 192 / 181: zzuc.c, zzuc.d, zzuc.f on both
