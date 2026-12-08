@@ -39,12 +39,12 @@ zzro.e, zzro2.c on verbatim days), and truth from replays without dumpCp. The ta
 these changes).
 
 ## Totals
-Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro 47cb83b with CRUCIBLE_BOOK_AHEAD=all, the default from the next commit on, grade_loop tags
-b47a / c47a, every other probe knob at its default):
+Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro d22c083, grade_loop tags d3 / c2, every knob
+at its default):
 | day | pearson >= .99 | < .99 | exact >= .999 | mean exact |
 |---|---|---|---|---|
 | 1203 | 209 | 0 | 195 | .9985 |
-| 1204 | 209 | 0 | 185 | .9978 |
+| 1204 | 209 | 0 | 193 | .9984 |
 1203's ex-rights stock (601816, docs/specs/EX_RIGHTS.md) accounts for the step from 185: zzmh, zzxu.a, zzxu.b, zzpk, zzhj, zzup,
 zzeg, zzvx.a. 1204 has no ex-rights stock and is unchanged.
 The book's queue-ahead drop (docs/specs/BOOK.md) accounts for the step from 192 / 181: zzuc.c, zzuc.d, zzuc.f on both
