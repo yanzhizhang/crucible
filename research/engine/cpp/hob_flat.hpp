@@ -236,6 +236,16 @@ struct hob_flat {
         asks.out.reserve(64);
         aff.reserve(4);
     }
+    // Write every page init() reserved, so no event takes a page fault. Only on an empty book, right after init().
+    void prefault() {
+        auto touch = [](auto& v) {
+            v.resize(v.capacity());
+            v.clear();
+        };
+        touch(orders.pool);
+        touch(nd);
+        touch(lv);
+    }
 
     side_book& side(side_t sd) { return sd == bid ? bids : asks; }
     const side_book& side(side_t sd) const { return sd == bid ? bids : asks; }

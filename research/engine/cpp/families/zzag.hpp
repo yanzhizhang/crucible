@@ -65,6 +65,8 @@ struct zzag_term {
         const double now = lsod - 34200.0;
         auto age = [&](const book_flat::ord& od) { return now - wall(od.t); };
         // book+0x10 = ASKS (walked first), book+0x28 = BIDS: block 0x100 = both sides, 0x130 = asks, 0x160 = bids
+        // PERF, changes the last bits (docs/PERF.md "Left on the table"): the age moments follow from count, sum(t) and
+        // sum(t^2) kept as the book moves -- O(1) per row instead of one pass over every resting order.
         mom all, ak, bd;
         for (const auto& od : F.o[hob::ask]) {
             const double x = age(od);

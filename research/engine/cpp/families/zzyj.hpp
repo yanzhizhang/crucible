@@ -100,6 +100,8 @@ struct zzyj : family {
                 bhi = m1 + m2;
                 blo = m1 - m2;
             }
+            // PERF, changes the last bits (docs/PERF.md "Left on the table"): all = count x now - sum(wall(t)), kept as the
+            // book moves, makes this O(1) per row; the three buckets need size-sorted prefix sums. Today: one add per order.
             for (int sd = 0; sd < 2; ++sd) {
                 const hob::side_t side = sd == 0 ? hob::ask : hob::bid;
                 const auto& O = F.o[side];

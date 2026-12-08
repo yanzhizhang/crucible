@@ -12,6 +12,9 @@
 #include <cstdlib>
 #include <array>
 #include <fcntl.h>
+#include <malloc.h>
+#include <pthread.h>
+#include <sched.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -990,6 +993,28 @@ int main(int argc, char** argv) {
     const auto env_sec = [](const char* k) { const char* v = std::getenv(k); return v && *v ? std::atof(v) : 1e300; };
     const double end_sh = env_sec("CRUCIBLE_END_SH"), end_sz = env_sec("CRUCIBLE_END_SZ");
     const bool end_snap = std::getenv("CRUCIBLE_END_SNAP") && *std::getenv("CRUCIBLE_END_SNAP") == '1';
+    // Jitter knobs, no effect on any output. CRUCIBLE_PIN=1: worker i stays on the i-th CPU this process may run on (so
+    // `taskset -c <list>` picks the cores, and two runs on one box must be given different lists). A stock's state is
+    // allocated and first written by the worker that runs it, so with pinning it also lives on that worker's NUMA node.
+    // CRUCIBLE_PREFAULT=1: freed memory stays in the process (no trim, no per-vector mmap) so big buffers are not faulted
+    // in again per stock; with the flat book (-DCRUCIBLE_HOB_FLAT) the book is also sized for the stock's whole day and
+    // its pages written before the first event. The event file is already mapped with MAP_POPULATE.
+    const bool pin = std::getenv("CRUCIBLE_PIN") && *std::getenv("CRUCIBLE_PIN") == '1';
+    const bool prefault = std::getenv("CRUCIBLE_PREFAULT") && *std::getenv("CRUCIBLE_PREFAULT") == '1';
+    std::vector<int> cpus;
+    if (pin) {
+        cpu_set_t cs;
+        CPU_ZERO(&cs);
+        if (sched_getaffinity(0, sizeof cs, &cs) == 0)
+            for (int c = 0; c < CPU_SETSIZE; ++c)
+                if (CPU_ISSET(c, &cs)) cpus.push_back(c);
+        std::fprintf(stderr, "pin: %zu CPUs allowed, %d workers%s\n", cpus.size(), threads,
+                     static_cast<std::size_t>(threads) > cpus.size() ? " (more workers than CPUs: the rest share)" : "");
+    }
+    if (prefault) {
+        mallopt(M_TRIM_THRESHOLD, -1);
+        mallopt(M_MMAP_MAX, 0);
+    }
     std::vector<std::size_t> order(ranges.size());  // largest stocks first: the last thread to finish is not stuck on a big one
     for (std::size_t r = 0; r < order.size(); ++r) order[r] = r;
     std::stable_sort(order.begin(), order.end(), [&](std::size_t x, std::size_t y) {
@@ -998,11 +1023,31 @@ int main(int argc, char** argv) {
     std::atomic<std::size_t> next{0};
     const bool day_reset = std::getenv("CRUCIBLE_DAY_RESET") && *std::getenv("CRUCIBLE_DAY_RESET") == '1';  // only for grading against 224's .jz
     std::atomic<std::size_t> n_rule_seeded{0}, n_rule_stocks{0};  // rule Emas loaded from seed.bin (logged once at the end)
-    auto work = [&] {
+    auto work = [&](int ti) {
+        if (pin && !cpus.empty()) {
+            cpu_set_t one;
+            CPU_ZERO(&one);
+            CPU_SET(cpus[static_cast<std::size_t>(ti) % cpus.size()], &one);
+            pthread_setaffinity_np(pthread_self(), sizeof one, &one);
+        }
         for (std::size_t q; (q = next.fetch_add(1)) < ranges.size();) {
             const std::size_t r = order[q];
             stock st(rules);
             st.sid = ev[ranges[r].first].sid;
+#ifdef CRUCIBLE_HOB_FLAT
+            if (prefault) {  // the book sized for the day: every order record, the price band around the pre-close
+                std::size_t n_ord = 0;
+                double pc = 0;
+                for (std::uint64_t i = ranges[r].first; i < ranges[r].second; ++i) {
+                    n_ord += ev[i].kind == 2;
+                    if (pc <= 0 && ev[i].kind == 0 && ev[i].f[5] > 0) pc = ev[i].f[5];
+                }
+                if (pc > 0) {
+                    st.book.init(pc * 0.69, pc * 1.31, 100, n_ord + 16);  // the widest daily band is 30 %
+                    st.book.prefault();
+                }
+            }
+#endif
             {
                 const auto sd = seeds.find(st.sid);
                 const std::vector<double>* row = sd == seeds.end() ? nullptr : &sd->second;
@@ -1266,8 +1311,8 @@ int main(int argc, char** argv) {
     };
     if (threads < 1) threads = 1;
     std::vector<std::thread> pool;
-    for (int i = 1; i < threads; ++i) pool.emplace_back(work);
-    work();
+    for (int i = 1; i < threads; ++i) pool.emplace_back(work, i);
+    work(0);
     for (auto& t : pool) t.join();
     std::fprintf(stderr, "rule Emas seeded: %zu over %zu stocks (%zu rules, %zu seed keys)\n", n_rule_seeded.load(), n_rule_stocks.load(), rules.size(), seed_keys().size());
     if (g_lat) {

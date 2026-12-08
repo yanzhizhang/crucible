@@ -133,6 +133,36 @@ Scored rows 1773 s, event handling 387 s. The hot family blocks: zzxt 431 s, zzy
 zzor 265 s (together 52 %), zzhi 120 s, zzie 86 s, zzag 55 s, zzbs 45 s. Engine speed work
 starts with those three.
 
+### Latency of one event and one row (CRUCIBLE_LAT=1)
+
+The live question is the tail, not the sum. 47cb83b, 300 stocks, 97:
+
+| day | what | n | p50 | p90 | p99 | p99.9 | max |
+|---|---|---|---|---|---|---|---|
+| 1203 | one event | 59.7e6 | 1.2 us | 14.3 | 49.2 | 90.1 | 4.4 ms |
+| 1203 | one scored row (209 columns) | 1.37e6 | 426 us | 1442 | 2884 | 5767 | 18.2 ms |
+| 1204 | one event | 77.3e6 | 1.0 us | 14.3 | 45.1 | 90.1 | 5.0 ms |
+| 1204 | one scored row | 1.39e6 | 426 us | 1311 | 2621 | 4194 | 8.6 ms |
+
+CPU at 47cb83b, 1203: 1132 s (rows 827 s, events 305 s); zzhi 137 s, zzie 100 s, zzyj 90 s, zzag 74 s, zzbs 44 s, zzor 40 s,
+zzri 21 s, zzxt 20 s. zzxt / zzor / zzlk fell from 431 / 265 s when they stopped walking the book per term (03c3c9b).
+
+Knobs that only cut jitter, never a result: CRUCIBLE_PIN=1 (worker i on the i-th allowed CPU; give two runs on one box
+different `taskset` lists), CRUCIBLE_PREFAULT=1 (no malloc trim / mmap; with -DCRUCIBLE_HOB_FLAT the book is sized for
+the day and its pages written before the first event).
+
+### Left on the table: faster, but the last bits change
+
+Marked `PERF, changes the last bits` at the site. Each replaces a per-row pass over every resting order by state kept as
+the book moves; the sums are then added in another order, so a float32 output can differ in its last place. To be judged
+with a tolerance (relative 1e-6), not by exact equality, and kept behind a knob until then.
+- zzyj: all = count x now - sum(arrival); the size buckets from size-sorted prefix sums.
+- zzie (by_qty terms): age buckets by two binary searches per level over prefix sums.
+- zzag: the age moments from count, sum(t), sum(t^2).
+Exact, and still to do: zzor / zzlk / zzyj terms in one pass (a shorter term's sum is a prefix of the same additions);
+a size-indexed count tree per side for the all-level count terms; the flat book as the default (the per-row flat copy
+then needs no hash lookup).
+
 ### Fixed costs and how they are skipped
 
 - Ring export: 64 s per run regardless of threads. `GL_SAVE_EVENTS=<dir>` makes grade_loop

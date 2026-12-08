@@ -124,6 +124,8 @@ struct zzie : family {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;
                 continue;
             }
+            // PERF, changes the last bits when by_qty (docs/PERF.md "Left on the table"): orders of a level arrive in time
+            // order, so the age buckets are two binary searches per level over prefix sums instead of a walk of every order.
             double y[2] = {0, 0}, m[2] = {0, 0}, od[2] = {0, 0};  // [0] A = bids, [1] B = asks
             for (int sd = 0; sd < 2; ++sd) {
                 const hob::side_t side = (sd == 0) != probe("swap") ? hob::ask : hob::bid;
