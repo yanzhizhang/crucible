@@ -1,4 +1,4 @@
-// hob: one stock's order-level book as PM keeps it (misc::ob: order entry 0x887a0, trade entry 0x88020, cancel 0x15ab70,
+// hob: one stock's order-level book as PM keeps it (misc::ob: order entry 0x887a0, trade entry 0x871d0, cancel 0x88020,
 // reduce 0x87310), full depth, with every resting order's arrival time and its place in its level's queue.
 // The rule (docs/specs/BOOK.md): no price cage. An order whose exchange time of day is >= 09:30:00 and whose price crosses
 // the opposite best is matched AT ORDER TIME against the opposite book (best level first, queue order); both order numbers
@@ -341,7 +341,7 @@ struct hob_node {
         }
         if (o.rem <= 1e-9) orders.erase(it);
     }
-    // A cancel is a trade without a counterparty (slot 5 0x871d0 -> 0x15ab70): drain h2 first, then the same reduce.
+    // A cancel (slot 4 0x88020) is a trade without a counterparty: drain h2 first, then the same reduce.
     void cancel(std::int64_t no, double qty, double s) {
         ++n_cancels;
         aff.clear();

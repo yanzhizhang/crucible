@@ -5,15 +5,16 @@ Status: matched. The engine's default book (research/engine/cpp/hob.hpp) is this
 book columns reach 1.0000 / .9997 exact SH / SZ (zzal.a, zzlk, zzor.a, zzhi.b, zzmo).
 Source: libCtePolicyBTE.so (stripped). Class N4misc2ob9OrderbookE, typeinfo 0x1b69a8, vtable 0x1b4e10 (15 slots).
 - slot 3 0x898e0: order entry
-- slot 4 0x88020: trade entry
-- slot 5 0x871d0: cancel entry
+- slot 4 0x88020: cancel entry
+- slot 5 0x871d0: trade entry (once per trade record: +0x28 ask no, +0x30 bid no, +0x38 price, +0x40 qty)
 - order handler 0x887a0
 - reduce 0x87310
-- cancel body 0x15ab70
+- trade body 0x15ab70 (once per order number of a trade record)
 
 Entry points as a runtime probe counts them (one SZ stock, one day; counts equal the stream's exactly):
 - 0x887a0 is entered once per ORDER record.
-- 0x88020 is entered once per CANCEL record, and never for a trade.
+- 0x88020 is entered once per CANCEL record, and never for a trade; 0x871d0 once per TRADE record (000988 on 1203:
+  111,237 and 348,805 hits = the ring's cancel and trade records).
 - 0x15ab70 is entered TWICE per TRADE record (the bid number, the offer number), right behind the aggressor's order
   record on SZ; it is not the order-time cross.
 - 0x87310 (reduce) is entered for every cancel and for the trades that are not absorbed by H2.
@@ -78,7 +79,7 @@ The best-level cache (map+0x38) is never stale: at the start of every cross it i
 5. Rest: the remainder goes into its own side's map. The level is found by lower_bound on price, or inserted. Then
    count += 1, level qty += remaining, the node goes to the queue tail, and hash[no] = node.
 
-## Trade (slot 4 0x88020) and cancel (slot 5 -> 0x15ab70)
+## Trade (slot 5 0x871d0 -> 0x15ab70) and cancel (slot 4 0x88020)
 - The side byte picks the hash. Order no <= 0 is ignored (cancel).
 - If H2[no] exists, it is drained first. If qty < H2, then H2 -= qty and the book is untouched. Otherwise H2 is erased
   and the rest carries on.
