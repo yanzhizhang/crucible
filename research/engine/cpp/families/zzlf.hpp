@@ -124,15 +124,20 @@ struct zzlf : family {
                                         : sd == hob::ask ? L.px + eps < ref + reach : L.px - eps > ref - reach;
                 if (!in) break;
                 ++nl;
-                double lv = 0;
+                double lv = 0, nc = 0;
                 for (std::uint32_t i = L.b; i < L.e; ++i)
-                    if ((k_tex ? O[i].s >= tp.book.now_s - lt : O[i].t >= t - lt) && (k_gt ? O[i].rem > qlow[sd] : O[i].rem >= qlow[sd])) lv += k_cnt ? 1.0 : O[i].rem;
+                    if ((k_tex ? O[i].s >= tp.book.now_s - lt : O[i].t >= t - lt) && (k_gt ? O[i].rem > qlow[sd] : O[i].rem >= qlow[sd])) {
+                        lv += k_cnt ? 1.0 : O[i].rem;
+                        nc += 1;
+                    }
                 s[sd] += lv;
+                // trace: t side(0 bid, 1 ask) level_px level_sum orders_counted orders_on_level edge
+                ptrace_().row("zzlf", "lvl", tp.sid, {t, static_cast<double>(sd), L.px, lv, nc, static_cast<double>(L.e - L.b), edge});
             }
         }
         const double sum = s[hob::ask] + s[hob::bid], x = sum == 0 ? 0.0 : (s[hob::bid] - s[hob::ask]) / sum;
-        // trace: t mid scale reach qlow_bid qlow_ask sum_bid sum_ask out
-        ptrace_().row("zzlf", "out", tp.sid, {t, m, sc, reach, qlow[hob::bid], qlow[hob::ask], s[hob::bid], s[hob::ask], x});
+        // trace: t mid scale reach qlow_bid qlow_ask sum_bid sum_ask out local lvlId lt
+        ptrace_().row("zzlf", "out", tp.sid, {t, m, sc, reach, qlow[hob::bid], qlow[hob::ask], s[hob::bid], s[hob::ask], x, tp.ev_lsod, static_cast<double>(lvl), lt});
         *o++ = std::isfinite(x) ? x : 0.0;
         return o;
     }
