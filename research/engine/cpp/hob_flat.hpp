@@ -18,6 +18,8 @@
 #include <string>
 #include <vector>
 
+#include "hob_lag.hpp"
+
 namespace eng {
 
 struct hob_flat {
@@ -500,6 +502,21 @@ struct hob_flat {
     }
     int rec_ctx = 0;
     long n_purged = 0;
+    lag_journal jn;  // as hob.hpp
+    // Once a re-used number has made old queue nodes live again, an order can be queued outside its own level (and its
+    // own level can go while it is still in the book): from then on build_lag looks every queue entry up.
+    bool lag_slow() const { return revive != 0; }
+    void jn_queue(side_t sd, const level& l) {  // the level's queue is about to lose nodes
+        jn.level_queue(sd, l.px, l.qty, l.cnt, [&](auto&& f) { for (std::int32_t i = l.head; i >= 0; i = nd[i].next) f(orders.pool[nd[i].slot].first); });
+    }
+    const order* live(std::int64_t no) const {
+        const slot* s = orders.find(no);
+        return s && s->second.in_book ? &s->second : nullptr;
+    }
+    template <class G>
+    void queue_raw(const level& l, G&& g) const {
+        for (std::int32_t i = l.head; i >= 0; i = nd[i].next) g(orders.pool[nd[i].slot].first);
+    }
     static int ahead_mode() {  // as hob.hpp
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
@@ -513,11 +530,13 @@ struct hob_flat {
         const std::int32_t li = find_level(sd, x.px);
         if (li < 0) return;
         level& l = lv[li];
+        if (jn.on) jn.level(sd, l.px, l.qty, l.cnt);
         for (std::int32_t i = l.head; i >= 0; i = nd[i].next) {
             slot& s = orders.pool[nd[i].slot];
             if (s.first == x.no) break;
             if (!s.present || !s.second.in_book) continue;
             order& y = s.second;
+            if (jn.on) jn.order(s.first, y.rem, y.t, y.s);
             total[y.buy ? bid : ask] -= y.rem;
             l.qty -= y.rem;
             --l.cnt;
@@ -531,9 +550,11 @@ struct hob_flat {
         for (;;) {
             const std::int32_t j = first(sd);
             if (j < 0 || j == keep) break;
+            if (jn.on) jn_queue(sd, lv[j]);
             for (std::int32_t i = lv[j].head; i >= 0; i = nd[i].next) {
                 slot& s = orders.pool[nd[i].slot];
                 if (s.present && s.second.in_book) {
+                    if (jn.on) jn.order(s.first, s.second.rem, s.second.t, s.second.s);
                     total[s.second.buy ? bid : ask] -= s.second.rem;
                     s.second.in_book = false;
                     ++n_purged;
@@ -547,6 +568,8 @@ struct hob_flat {
         const std::int32_t li = find_level(sd, px);
         if (li < 0) return;
         level& l = lv[li];
+        const bool jr = jn.on && rec_ctx != 0;  // as hob.hpp
+        if (jr) jn.level(sd, px, l.qty, l.cnt);
         l.qty -= qty;
         const int pm = purge_mode();
         if (pm == 3 && rec_ctx == 1) purge_better(sd, li);
@@ -554,8 +577,10 @@ struct hob_flat {
         ++l.stale;
         if (--l.cnt <= 0) {
             if (pm == 1 && rec_ctx == 1) purge_better(sd, li);
+            if (jr) jn_queue(sd, l);
             erase_level(sd, li);
         } else if (static_cast<std::size_t>(l.stale) * 2 > l.qn) {
+            if (jr) jn_queue(sd, l);
             l.stale = 0;
             compact(l);
         }
@@ -746,6 +771,7 @@ struct hob_flat {
         }
         order& o = it->second;
         const double q = std::min(qty, o.rem);
+        if (jn.on && o.in_book) jn.order(no, o.rem, o.t, o.s);
         o.rem -= q;
         if (o.in_book) {
             if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px)) drop_ahead(o);
@@ -788,6 +814,7 @@ struct hob_flat {
         if (!it) return;
         order& o = it->second;
         const double q = std::min(left, o.rem);
+        if (jn.on && o.in_book) jn.order(no, o.rem, o.t, o.s);
         o.rem -= q;
         if (o.in_book) {
             rec_ctx = 2;

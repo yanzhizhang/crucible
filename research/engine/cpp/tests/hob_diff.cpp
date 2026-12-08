@@ -2,6 +2,9 @@
 // everything observable after every event; stops with the seed and event index at the first difference.
 //   hob_diff diff <first seed> <seeds> <events per seed>
 //   hob_diff time <events>
+//   hob_diff lag <first seed> <seeds> <events per seed>
+// lag: the level view (hob_lag.hpp; book_flat::build_lag from the live book and its journal, for both books) against the
+// flat copy of a full COPY of the reference book taken right after the latest order record, after every event.
 // The purge and trace modes are read once per process from the environment (CRUCIBLE_BOOK_PURGE, CRUCIBLE_TRACE_PX), so
 // run it once per mode.
 // Build: g++ -std=c++17 -O2 -ffp-contract=off -Wall -Wextra hob_diff.cpp -o hob_diff
@@ -491,6 +494,117 @@ static int run_diff(std::uint64_t seed0, int nseeds, long events) {
     return 0;
 }
 
+// ---- the level view: build_lag of the live books against a copy of the book taken at the latest order record ----
+static const char* flat_diff(const eng::book_flat& a, const eng::book_flat& b) {
+    for (int sd = 0; sd < 2; ++sd) {
+        if (a.l[sd].size() != b.l[sd].size()) return sd ? "ask level count" : "bid level count";
+        for (std::size_t i = 0; i < a.l[sd].size(); ++i) {
+            const auto& x = a.l[sd][i];
+            const auto& y = b.l[sd][i];
+            if (!same(x.px, y.px)) return "level px";
+            if (!same(x.qty, y.qty)) return "level qty";
+            if (x.cnt != y.cnt) return "level cnt";
+            if (x.b != y.b || x.e != y.e) return "level order range";
+        }
+        if (a.o[sd].size() != b.o[sd].size()) return "order count";
+        for (std::size_t i = 0; i < a.o[sd].size(); ++i) {
+            const auto& x = a.o[sd][i];
+            const auto& y = b.o[sd][i];
+            if (!same(x.t, y.t) || !same(x.s, y.s)) return "order t / s";
+            if (!same(x.rem, y.rem)) return "order rem";
+        }
+    }
+    return nullptr;
+}
+
+static int run_lag(std::uint64_t seed0, int nseeds, long events) {
+    bitv va, vf;
+    long total = 0, n_ord = 0, n_pend = 0, n_bite = 0, n_gone = 0, n_savedq = 0, n_ghost = 0, n_jord = 0, purged = 0, revived = 0, max_j = 0;
+    eng::book_flat R, A, F, C;
+    for (int k = 0; k < nseeds; ++k) {
+        const std::uint64_t seed = seed0 + static_cast<std::uint64_t>(k);
+        const prof p = make_prof(seed, events);
+        gen g(seed * 0x2545F4914F6CDD1Dull + 1, p, events);
+        hob a;
+        hob_flat f;
+        setup_flat(f, seed, p);
+        a.jn.on = f.jn.on = true;
+        hob ref = a;  // the reference book as the latest order record left it
+        R.build(ref);
+        rng dr{seed * 77 + 5};
+        // how often an order record comes: every order (0), also some cancels as SH delete records (1), or rarely, so that
+        // long runs of trades and cancels pile up in the journal (2)
+        const int mode = static_cast<int>((seed / 4) % 3);
+        for (long i = 0; i < events; ++i) {
+            const ev e = g.next(a);
+            apply(a, e);
+            apply(f, e);
+            bool ordk = e.kind == 0;
+            if (mode == 1 && e.kind == 2 && dr.p(0.3)) ordk = true;
+            if (mode == 2 && ordk && !dr.p(0.05)) ordk = false;  // (an order applied without the view's refresh: the copy must then be retaken)
+            if (e.kind == 0 && !ordk) {  // not an order record for the view: start over from here, the journal does not cover adds
+                a.jn.clear();
+                f.jn.clear();
+                ref = a;
+                R.build(ref);
+            }
+            if (ordk) {
+                a.jn.clear();
+                f.jn.clear();
+                ref = a;
+                R.build(ref);
+                ++n_ord;
+            }
+            A.build_lag(a);
+            F.build_lag(f);
+            const char* why = flat_diff(R, A);
+            const char* who = "node book";
+            if (!why) why = flat_diff(R, F), who = "flat book";
+            if (!why && (i & 63) == 0) {  // the journal must not move the books themselves
+                dump(a, va, 3);
+                dump(f, vf, 3);
+                if (va != vf) why = "dump", who = "node vs flat";
+                else if ((why = tables(a, f))) who = "node vs flat";
+            }
+            if (why) {
+                std::printf("LAG DIFF seed=%llu event=%ld (%s): %s; journal %zu orders, %zu levels, slow %d\n", static_cast<unsigned long long>(seed), i, who, why,
+                            f.jn.O.size(), f.jn.L.size(), f.lag_slow());
+                print_ev(e);
+                return 1;
+            }
+            if (f.jn.pending()) {
+                ++n_pend;
+                C.build(a);
+                if (flat_diff(R, C)) ++n_bite;
+                n_ghost += !f.lag_slow();
+                max_j = std::max(max_j, static_cast<long>(f.jn.O.size()));
+            }
+            a.lvl_log.clear();
+            f.lvl_log.clear();
+            if (a.jn.O.size() != f.jn.O.size() || a.jn.L.size() != f.jn.L.size()) {
+                std::printf("LAG DIFF seed=%llu event=%ld: journal sizes node %zu / %zu, flat %zu / %zu\n", static_cast<unsigned long long>(seed), i, a.jn.O.size(),
+                            a.jn.L.size(), f.jn.O.size(), f.jn.L.size());
+                return 1;
+            }
+            if (e.kind != 0) {
+                n_jord += static_cast<long>(f.jn.O.size());
+                for (const auto& x : f.jn.L) n_savedq += x.has_q;
+                for (const auto& x : f.jn.L) n_gone += x.has_q && f.find_level(static_cast<hob_flat::side_t>(x.side), x.px) < 0;
+            }
+        }
+        total += events;
+        purged += a.n_purged;
+        revived += static_cast<long>(f.revive);
+    }
+    std::printf("PASS lag seeds %llu..%llu, %ld events each: %ld events compared (node and flat book, every level px / qty / cnt, every order t / s / rem, bit for bit), "
+                "%ld order records; %ld checks with a journal pending, %ld of them where the level view differs from the live book; summed over checks: %ld journaled "
+                "orders (most at once %ld), %ld saved queues, %ld erased levels put back, %ld checks on the short path of the flat book (no re-used number so far); %ld orders purged, %ld re-used numbers "
+                "woke old entries (purge mode %d, ahead mode %d)\n",
+                static_cast<unsigned long long>(seed0), static_cast<unsigned long long>(seed0 + static_cast<std::uint64_t>(nseeds) - 1), events, total, n_ord, n_pend,
+                n_bite, n_jord, max_j, n_savedq, n_gone, n_ghost, purged, revived, hob::purge_mode(), hob::ahead_mode());
+    return 0;
+}
+
 // ---- timing: the same stream through each book, ns per event ----
 struct stat {
     double med, p99, max, mean;
@@ -580,8 +694,9 @@ static int run_time(long events, std::size_t target, int width) {
 
 int main(int argc, char** argv) {
     if (argc >= 5 && std::strcmp(argv[1], "diff") == 0) return run_diff(std::strtoull(argv[2], nullptr, 10), std::atoi(argv[3]), std::atol(argv[4]));
+    if (argc >= 5 && std::strcmp(argv[1], "lag") == 0) return run_lag(std::strtoull(argv[2], nullptr, 10), std::atoi(argv[3]), std::atol(argv[4]));
     if (argc >= 3 && std::strcmp(argv[1], "time") == 0)
         return run_time(std::atol(argv[2]), argc >= 4 ? static_cast<std::size_t>(std::atol(argv[3])) : 5000, argc >= 5 ? std::atoi(argv[4]) : 150);
-    std::printf("usage: hob_diff diff <first seed> <seeds> <events per seed> | hob_diff time <events> [orders] [ticks per side]\n");
+    std::printf("usage: hob_diff diff | lag <first seed> <seeds> <events per seed> | hob_diff time <events> [orders] [ticks per side]\n");
     return 2;
 }
