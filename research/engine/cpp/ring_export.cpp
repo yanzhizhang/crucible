@@ -438,9 +438,11 @@ int main(int argc, char** argv) {
     // reader hands the L3 record over first (probe, 000988 1204 10:11:39.326486765: order 13366304 entered the book before
     // the snapshot's slot 5; of 13 snapshot / tick pairs within 20 us that day the order is the stamp order, and the one
     // exact tie goes to the tick). One such tie leaves the families with memory off for the rest of the stock's day.
-    // Candidate CRUCIBLE_TIE=tick: the snapshot sorts after the L3 records of its ns (still before an index record).
-    // Unset: kind order, the snapshot first (the behaviour graded so far).
-    static const bool tick_first = [] { const char* e = std::getenv("CRUCIBLE_TIE"); return e && std::string(e) == "tick"; }();
+    // So the snapshot sorts after the L3 records of its ns (still before an index record). Graded 2026-12-09: 1204
+    // 198 / 185 -> 203 / 193 (zzow2, zzbo.a / .c, zzba, zzcb to 1.000, zzro.e, zzro2.c to .9998+), 1208 195 / 144 -> 200 / 148,
+    // no column down, a lake-built day (no ties) unchanged. CRUCIBLE_TIE=snap restores kind order, the snapshot first.
+    // No two L3 records of one stock share a receive ns (1204: 0 of 69.3M), so nothing else can tie.
+    static const bool tick_first = [] { const char* e = std::getenv("CRUCIBLE_TIE"); return !(e && std::string(e) == "snap"); }();
     std::stable_sort(evs.begin(), evs.end(), [](const ev_key& a, const ev_key& b) {
         if (a.e.sid != b.e.sid) return a.e.sid < b.e.sid;
         if (a.ls != b.ls) return a.ls < b.ls;

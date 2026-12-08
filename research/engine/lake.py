@@ -33,9 +33,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pm_factors"))
 import dcp_build as B  # trading clock
 from export import EVENT_DTYPE, LEVEL_N, LEVEL_W
 
-# A snapshot and a tick record with the same receive ns: CRUCIBLE_TIE=tick sorts the snapshot after the tick records
-# (PM's reader, ring_export.cpp); unset keeps kind order, the snapshot first.
-TIE_KIND = "CASE WHEN kind = 0 THEN 3.5 ELSE kind END" if __import__("os").environ.get("CRUCIBLE_TIE") == "tick" else "kind"
+# A snapshot and a tick record with the same receive ns: the snapshot sorts after the tick records, as PM's reader hands
+# them over (ring_export.cpp); CRUCIBLE_TIE=snap restores kind order, the snapshot first.
+TIE_KIND = "kind" if __import__("os").environ.get("CRUCIBLE_TIE") == "snap" else "CASE WHEN kind = 0 THEN 3.5 ELSE kind END"
 
 LAKE = Path("/work/tickaudit_lake")
 SSE, SZSE = 3553, 3554
