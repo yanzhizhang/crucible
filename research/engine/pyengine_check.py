@@ -16,11 +16,6 @@ BYTES from
 * ``pyengine.run_day`` (one feed call per stock), and for the default case an event-by-event feed.
 
 With several threads the rows file holds the stocks in finishing order, so its records are compared grouped by stock.
-The level-view cases (CRUCIBLE_LVL_LAG, hob_lag.hpp) run with a few made-up private constants that switch on families
-reading the book by level and by order, at snapshot and at row time: the knob must change the outputs, the node and the
-flat book must agree under it, with every such family excluded (CRUCIBLE_LVL_LAG_NOT) the outputs must be the knob-off
-bytes, and the trace must hold its "lag row" lines.
-
 The book views (best / levels / queue / order) are dumped during a feed from the node-book and the flat-book library and
 must agree. Prints PASS, or per failure the first differing key, and exits 1. ``--time`` adds events per second of the
 three ways to run a day. Everything is built into ``--work``; each run is its own process (the knobs are read once).
@@ -358,23 +353,6 @@ CASES = [
     ("flat_prefault", {"CRUCIBLE_PREFAULT": "1", "CRUCIBLE_PIN": "1"}, True, 0),
 ]
 
-# The level view. Made-up constants (values mean nothing) switch on book readers: zzhk (levels at row time), zzro and zzow
-# (levels at snapshot time), zzag (the orders at row time); zzri reads levels at row time without any. Held columns are
-# built (CRUCIBLE_UNHOLD) so that they are compared.
-LAG_CONSTS = "zzhk.hl 30\nzzhk.lvlId 5\nzzro.hl 20\nzzro.lvlId 3\nzzag.lvlId 3\nzzag2.lvlId 0\nzzow.hl 15\nzzow2.hl 15\n"
-LAG_BASE = {"CRUCIBLE_RUNTIME_CONSTS": "{out}/../../lag_consts.txt", "CRUCIBLE_UNHOLD": "1"}
-LAG_ON = {**LAG_BASE, "CRUCIBLE_LVL_LAG": "1"}
-LAG_TRACE = {"CRUCIBLE_TRACE_OUT": "{out}/trace.txt", "CRUCIBLE_TRACE_SIDS": "600000,1,300001", "CRUCIBLE_TRACE_PX": "all"}
-CASES += [
-    ("lag_base", LAG_BASE, False, 0),
-    ("lag", {**LAG_ON, **LAG_TRACE}, False, 1),
-    ("lag_flat", LAG_ON, True, 0),
-    ("lag_not", {**LAG_ON, "CRUCIBLE_LVL_LAG_NOT": "zzri,zzhk,zzro,zzag,zzow"}, False, 0),  # zzow names the zzko object
-    ("lag_part", {**LAG_ON, "CRUCIBLE_LVL_LAG_NOT": "zzhk,zzag"}, True, 0),  # both views in one row
-]
-# case -> (the case it is compared with, must the outputs be the same bytes)
-LAG_MUST = {"lag": ("lag_base", False), "lag_flat": ("lag", True), "lag_not": ("lag_base", True), "lag_part": ("lag", False)}
-
 
 def main() -> None:
     """CLI entry point."""
@@ -407,7 +385,6 @@ def main() -> None:
     for seed in (int(x) for x in a.seeds.split(",")):
         d = a.work / f"seed{seed}"
         inp = make_day(seed, d, a.stocks, a.events, exe[False])
-        (d / "lag_consts.txt").write_text(LAG_CONSTS, newline="\n")
         ne = (inp["events"].stat().st_size - 16) // EVENT_DTYPE.itemsize
         n_ev += ne
         print(f"seed {seed}: {ne} events, {a.stocks} stocks", flush=True)
@@ -445,18 +422,6 @@ def main() -> None:
             if name != "default" and not flat and (d / "default" / "bin").exists():  # the knob must bite, or the case proves nothing
                 same = diff_run(d / "default" / "bin", runs / "bin", by_stock=True) is None
                 notes.append("outputs = default's" if same else "outputs differ from default's (the knob bites)")
-            if name in LAG_MUST and (d / LAG_MUST[name][0] / "bin").exists():
-                other, want = LAG_MUST[name]
-                n_cmp += 1
-                r = diff_run(d / other / "bin", runs / "bin", by_stock=True)
-                if (r is None) != want:
-                    bad.append(f"seed {seed} case {name}: outputs must {'equal' if want else 'differ from'} {other}'s" + (f": {r}" if r else ""))
-                notes.append(f"outputs {'=' if r is None else 'differ from'} {other}'s")
-            if name == "lag":  # one trace row per scored row whose level view differs from the book
-                n_lag = sum(ln.startswith("lag row ") for ln in (runs / "bin" / "trace.txt").read_text().splitlines())
-                if not n_lag:
-                    bad.append(f"seed {seed} case {name}: no 'lag row' line in the trace")
-                notes.append(f"{n_lag} lag rows traced")
             print(f"  {name:14s} {thr} thread(s): " + "; ".join(notes), flush=True)
         v = []
         for fl in (False, True):  # the book views: node book vs flat book

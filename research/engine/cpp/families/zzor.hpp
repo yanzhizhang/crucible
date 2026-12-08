@@ -48,7 +48,8 @@ struct zzor : family {
         const double lo = mean - sd, hi = mean + sd;
         // the row's flat book (hob.hpp book_flat): the same orders hob::levels + hob::queue walk, without a hash lookup each
         thread_local book_flat own;
-        const book_flat& F = tp.row_flat(own, !ts.empty() && t >= 0);  // own: called outside mark_values
+        if (!tp.flat.valid && !ts.empty() && t >= 0) own.build(tp.book);  // called outside mark_values
+        const book_flat& F = tp.flat.valid ? tp.flat : own;
         for (const auto& z : ts) {
             if (!(t >= 0)) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;

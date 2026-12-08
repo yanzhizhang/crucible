@@ -47,7 +47,7 @@ struct zzho : family {
     static double walk(const tape& tp, double p, bool buy) {
         double x = 1.0;
         bool flag = false;  // [0x168]: cleared at the start of each walk (read)
-        tp.levels(buy ? hob::ask : hob::bid, -1, [&](double px, double, int, const hob::level&) {
+        tp.book.levels(buy ? hob::ask : hob::bid, -1, [&](double px, double, int, const hob::level&) {
             if (flag) return;
             if (buy ? !(px < p) : !(p < px)) {
                 flag = true;  // the walk's exit (no x change)

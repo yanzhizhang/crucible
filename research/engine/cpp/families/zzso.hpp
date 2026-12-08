@@ -86,8 +86,8 @@ struct zzso : family {
     }
     static double book_mid(const tape& tp) {  // 0x1337e0 (read): best of each map; px != 1e-6 never excludes a level: ticks / 1e4
         double b = std::nan(""), a = std::nan("");
-        tp.levels(hob::bid, 1, [&](double px, double, int, const hob::level&) { if (std::isnan(b) && px != 1e-6) b = px; });
-        tp.levels(hob::ask, 1, [&](double px, double, int, const hob::level&) { if (std::isnan(a) && px != 1e-6) a = px; });
+        tp.book.levels(hob::bid, 1, [&](double px, double, int, const hob::level&) { if (std::isnan(b) && px != 1e-6) b = px; });
+        tp.book.levels(hob::ask, 1, [&](double px, double, int, const hob::level&) { if (std::isnan(a) && px != 1e-6) a = px; });
         if (!std::isnan(a) && !std::isnan(b)) return (a < b || !(b > 0.0)) ? std::nan("") : 0.5 * (a + b);
         if (!std::isnan(a)) return a > 0 ? a : std::nan("");
         if (!std::isnan(b)) return b > 0 ? b : std::nan("");

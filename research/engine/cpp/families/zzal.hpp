@@ -39,13 +39,13 @@ struct zzal : family {
         const double np = (a && b) ? (tp.ask + tp.bid) * 0.5 : a ? tp.ask : b ? tp.bid : tp.last;
         if (!std::isnan(np) && np != 0) pref = np;  // kept when invalid
         q1 = q2 = pq1 = pq2 = 0;
-        tp.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
+        tp.book.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
             if (px != 1e-6) {
                 q1 += q;
                 pq1 += px * q;
             }
         });
-        tp.levels(hob::bid, -1, [&](double px, double q, int, const hob::level&) {
+        tp.book.levels(hob::bid, -1, [&](double px, double q, int, const hob::level&) {
             if (px != 1e6) {
                 q2 += q;
                 pq2 += px * q;

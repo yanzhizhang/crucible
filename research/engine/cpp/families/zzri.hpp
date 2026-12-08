@@ -34,7 +34,7 @@ struct zzri : family {
         px.clear();
         q.clear();
         c.clear();
-        tp.levels(sd, -1, [&](double p, double qty, int cnt, const hob::level&) {
+        tp.book.levels(sd, -1, [&](double p, double qty, int cnt, const hob::level&) {
             if (!(p > 1e-6 && p < 1e6)) return;
             px.push_back(p);
             q.push_back(qty);

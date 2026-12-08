@@ -19,7 +19,7 @@ struct zzro_term {
     double n = 0, mean = 0, ssq = 0;  // running stats S@0x1b8 of the log-changes (population variance)
 
     // D = (SA * MB + SB * MA) / (SA + SB): each side's size-weighted price, weighted by the other side's size.
-    double depth(const tape& b) const {
+    double depth(const hob& b) const {
         double s[2] = {0, 0}, pq[2] = {0, 0};
         for (int sd = 0; sd < 2; ++sd)
             b.levels(static_cast<hob::side_t>(sd), nlvl, [&](double px, double qty, int, const hob::level&) {
@@ -39,7 +39,7 @@ struct zzro_term {
         double np = outs::mid_of(tp);
         if (!std::isnan(np)) p = np;  // kept when invalid
         ep.update(t, p);
-        const double d = depth(tp);
+        const double d = depth(tp.book);
         ed.update(t, d);
         if (std::isnan(d)) return;  // nothing is pushed and the previous D is kept
         if (prev_d != 0) {
@@ -58,7 +58,7 @@ struct zzro_term {
             for (int i = 0; i < 6; ++i) *o++ = 0.0;
             return;
         }
-        const double d = depth(tp);
+        const double d = depth(tp.book);
         const double ea = ep.w != 0 ? ep.s / ep.w : 0.0, eb = ed.w != 0 ? ed.s / ed.w : 0.0;
         *o++ = lg(d, p);
         *o++ = lg(d, ea);

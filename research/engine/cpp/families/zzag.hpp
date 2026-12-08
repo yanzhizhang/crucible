@@ -131,7 +131,7 @@ struct zzag : family {
         return o;
     }
     double* outputs(double* o, const tape& tp, double t) const {
-        for (const auto& z : ts) z.out(o, tp.book, tp.row_flat(), t, tp.ev_lsod, tp.sid);
+        for (const auto& z : ts) z.out(o, tp.book, tp.flat, t, tp.ev_lsod, tp.sid);
         const bool on = t > 0;
         *o++ = on ? tp.book.cx_age[0] - tp.book.cx_age[1] : 0.0;
         *o++ = on ? tp.book.cx_cnt[0] - tp.book.cx_cnt[1] : 0.0;

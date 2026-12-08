@@ -32,7 +32,8 @@ struct zzmo : family {
     static std::vector<std::string> out_names() { return outs::terms("zzmo", "lt"); }
     double* outputs(double* o, const tape& tp, double t) const {
         thread_local book_flat own;
-        const book_flat& F = tp.row_flat(own, !ts.empty());
+        if (!ts.empty() && !tp.flat.valid) own.build(tp.book);
+        const book_flat& F = tp.flat.valid ? tp.flat : own;
         for (const auto& z : ts) {
             if (!(t > 0) || z.lvl <= 0) {
                 *o++ = 0.0;

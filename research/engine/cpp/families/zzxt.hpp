@@ -97,7 +97,8 @@ struct zzxt : family {
                 double c[2] = {0, 0};
                 // the row's flat book (hob.hpp book_flat): the same orders hob::levels + hob::queue walk, without a hash lookup each
                 thread_local book_flat own;
-                const book_flat& F = tp.row_flat(own, true);  // own: called outside mark_values, built here (once per term, as before)
+                if (!tp.flat.valid) own.build(tp.book);  // called outside mark_values: build it here (once per term, as before)
+                const book_flat& F = tp.flat.valid ? tp.flat : own;
                 for (int sd2 = 0; sd2 < 2; ++sd2) {
                     const hob::side_t sd3 = sd2 == 0 ? hob::bid : hob::ask;
                     const book_flat::ord* p = F.o[sd3].data();

@@ -82,20 +82,11 @@ inline std::vector<rule> builtin_rules() {
     return o;
 }
 
-// CRUCIBLE_LVL_LAG_NOT: this family keeps the live book (set once by set_lag_not, runner.hpp)
-template <class T>
-inline bool lag_not = false;
-
 struct stock : tape {
     family_set fams;
     explicit stock(const std::vector<rule>& rules) : tape(rules) {}
     void fams_snap(double t, double s, double lsod, double amount) {
-        if (!lag_built) {
-            std::apply([&](auto&... f) { (f.on_snap(*this, t, s, lsod, amount), ...); }, fams);
-            return;
-        }
-        std::apply([&](auto&... f) { ((lag_use = !lag_not<std::remove_reference_t<decltype(f)>>, f.on_snap(*this, t, s, lsod, amount)), ...); }, fams);
-        lag_use = false;
+        std::apply([&](auto&... f) { (f.on_snap(*this, t, s, lsod, amount), ...); }, fams);
     }
     void fams_trade(double t, double s, double amt, double side) {
         std::apply([&](auto&... f) { (f.on_trade(*this, t, s, amt, side), ...); }, fams);

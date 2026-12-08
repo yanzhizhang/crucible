@@ -500,50 +500,6 @@ inline void set_held(const std::vector<std::string>& keys) {
     }
 }
 
-// CRUCIBLE_LVL_LAG_NOT=<stem,stem,...> (with CRUCIBLE_LVL_LAG=1): these families keep the live book, the others read the
-// level view. A stem names a family object: its type (zzyj) or the stem of any column it writes (zzlk -> the zzyj object,
-// zzow -> zzko); the choice is per object, since one object's block and hooks cannot be split.
-inline bool lag_any_not = false;
-template <class T, class = void>
-struct has_out_names : std::false_type {};
-template <class T>
-struct has_out_names<T, std::void_t<decltype(T::out_names())>> : std::true_type {};
-template <class T>
-std::string type_stem() {  // eng::zzyj -> zzyj, eng::zzxu_pm -> zzxu, eng::variants<eng::zzlf> -> zzlf
-    std::string s = __PRETTY_FUNCTION__;
-    s = s.substr(s.find("T = ") + 4);
-    s = s.substr(0, s.find_first_of(";]"));
-    if (const auto a = s.find('<'); a != std::string::npos) s = s.substr(a + 1, s.rfind('>') - a - 1);
-    if (const auto c = s.rfind("::"); c != std::string::npos) s = s.substr(c + 2);
-    return family_stem(s.substr(0, s.find('_')));
-}
-template <class T>
-void set_lag_not_one(const std::unordered_set<std::string>& want, std::unordered_set<std::string>& hit, std::string& log) {
-    std::unordered_set<std::string> mine{type_stem<T>()};
-    if constexpr (has_out_names<T>::value)
-        for (const auto& nm : T::out_names()) mine.insert(family_stem(nm));
-    for (const auto& x : mine)
-        if (want.count(x)) lag_not<T> = true, hit.insert(x);
-    if (lag_not<T>) lag_any_not = true, log += " " + type_stem<T>();
-}
-template <std::size_t... I>
-void set_lag_not_all(const std::unordered_set<std::string>& want, std::unordered_set<std::string>& hit, std::string& log, std::index_sequence<I...>) {
-    (set_lag_not_one<std::tuple_element_t<I, family_set>>(want, hit, log), ...);
-}
-inline void set_lag_not() {  // once, after the tables and constants are in (out_names reads them)
-    if (!lvl_lag) return;
-    std::unordered_set<std::string> want, hit;
-    const char* e = std::getenv("CRUCIBLE_LVL_LAG_NOT");
-    std::istringstream is(e ? e : "");
-    for (std::string x; std::getline(is, x, ',');)
-        if (!x.empty()) want.insert(x);
-    std::string log;
-    set_lag_not_all(want, hit, log, std::make_index_sequence<std::tuple_size_v<family_set>>{});
-    std::fprintf(stderr, "CRUCIBLE_LVL_LAG: families read the level view (the book as of the latest order record); live book kept for:%s\n", log.empty() ? " none" : log.c_str());
-    for (const auto& x : want)
-        if (!hit.count(x)) std::fprintf(stderr, "CRUCIBLE_LVL_LAG_NOT: no family object for '%s'\n", x.c_str());
-}
-
 // A segment = one family's output block (seg below): every row runs every block; the block starts (widths)
 // are measured once (calibrate) on a fresh stock. NOT side-effect free: outputs() may update mutable state, so only the ema block is cut.
 struct seg_plan {
@@ -627,26 +583,19 @@ inline lat_acc& lat_local() {
 
 inline void mark_values(const stock& st, const double* cnt, double* o, double tm, const std::vector<double>* sod, seg_plan* pl = nullptr) {
     double* const o0 = o;
-    // CRUCIBLE_LVL_LAG: trades / cancels are pending since the latest order record, so the level view differs from the book
-    const bool lag = lvl_lag && st.book.jn.pending();
-    auto flats = [&] {
-        if (lag) st.lag_build();  // the level view (already there when this event's snapshot hooks built it)
-        if (!lag || lag_any_not) st.flat.build(st.book);  // one walk of the book for this row, shared by the book families (hob.hpp book_flat)
-    };
     if (g_prof && pl && !pl->calibrating) {
         const auto t0 = now_ns();
-        flats();
+        st.flat.build(st.book);
         prof_local().flat_ns += now_ns() - t0;
     } else
-        flats();
+        st.flat.build(st.book);  // one walk of the book for this row, shared by the book families (hob.hpp book_flat)
     struct flat_off {  // invalid again once the row is done: outside mark_values the families walk the book themselves
         const stock& s;
-        ~flat_off() { s.flat.valid = false, s.lag_use = false; }
+        ~flat_off() { s.flat.valid = false; }
     } flat_guard{st};
     std::size_t k = 0;  // segment counter
-    auto seg = [&](bool live, auto&& f) {  // run (or skip by its measured width) the next family block; live = it keeps the live book
+    auto seg = [&](auto&& f) {  // run (or skip by its measured width) the next family block
         if (pl && pl->calibrating) pl->start.push_back(static_cast<std::size_t>(o - o0));
-        st.lag_use = lag && !live;
         if (!pl || pl->calibrating || pl->need.empty() || pl->need[k]) {
             if (g_prof && pl && !pl->calibrating) {
                 const auto t0 = now_ns();
@@ -691,61 +640,60 @@ inline void mark_values(const stock& st, const double* cnt, double* o, double tm
     *o++ = dz.hj_out1();
     *o++ = dz.hj_out2();
     *o++ = dz.hj_model(tm);
-    seg(lag_not<zzqf>, [&](double*& o) {
+    seg([&](double*& o) {
         double q[2 + 2 * zzqf_nc + 1];
         for (auto g : std::get<zzqf>(st.fams).g) {  // a copy: outputs() counts overflows on the instance it runs on
             g.outputs(q);
             for (int i = 0; i < 2 + zzqf_nc; ++i) *o++ = q[i];
         }
     });
-    seg(lag_not<outs>, [&](double*& o) { o = std::get<outs>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzro>, [&](double*& o) { o = std::get<zzro>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzag>, [&](double*& o) { o = std::get<zzag>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzmo>, [&](double*& o) { o = std::get<zzmo>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzlf>, [&](double*& o) { o = std::get<zzlf>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzal>, [&](double*& o) { o = std::get<zzal>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzhi>, [&](double*& o) { o = std::get<zzhi>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzxu_pm>, [&](double*& o) { o = std::get<zzxu_pm>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzyj>, [&](double*& o) { o = std::get<zzyj>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzjx>, [&](double*& o) { o = std::get<zzjx>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzgh>, [&](double*& o) { std::get<zzgh>(st.fams).out(o, tm); });
-    seg(lag_not<zzgh2>, [&](double*& o) { std::get<zzgh2>(st.fams).out(o, tm); });
-    seg(lag_not<zzdw>, [&](double*& o) { o = std::get<zzdw>(st.fams).outputs(o); });
-    seg(lag_not<zzxo>, [&](double*& o) { std::get<zzxo>(st.fams).out(o, tm); });
-    seg(lag_not<zzie>, [&](double*& o) { o = std::get<zzie>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzor>, [&](double*& o) { o = std::get<zzor>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzrg>, [&](double*& o) { o = std::get<zzrg>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzbt>, [&](double*& o) { o = std::get<zzbt>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzwa>, [&](double*& o) { o = std::get<zzwa>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzri>, [&](double*& o) { o = std::get<zzri>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzzl>, [&](double*& o) { o = std::get<zzzl>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzko>, [&](double*& o) { o = std::get<zzko>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzuc>, [&](double*& o) { o = std::get<zzuc>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzbo>, [&](double*& o) { o = std::get<zzbo>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzts>, [&](double*& o) { o = std::get<zzts>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzfq>, [&](double*& o) { o = std::get<zzfq>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzef>, [&](double*& o) { o = std::get<zzef>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzbs>, [&](double*& o) { o = std::get<zzbs>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzso>, [&](double*& o) { o = std::get<zzso>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzwf>, [&](double*& o) { o = std::get<zzwf>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzoe>, [&](double*& o) { o = std::get<zzoe>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzhk>, [&](double*& o) { o = std::get<zzhk>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzyg>, [&](double*& o) { o = std::get<zzyg>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzrb>, [&](double*& o) { o = std::get<zzrb>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzxt>, [&](double*& o) { o = std::get<zzxt>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzpz>, [&](double*& o) { o = std::get<zzpz>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzwj>, [&](double*& o) { o = std::get<zzwj>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzho>, [&](double*& o) { o = std::get<zzho>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzop>, [&](double*& o) { o = std::get<zzop>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzfb_pm>, [&](double*& o) { o = std::get<zzfb_pm>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzeg2_pm>, [&](double*& o) { o = std::get<zzeg2_pm>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzvx_pm>, [&](double*& o) { o = std::get<zzvx_pm>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzpk_pm>, [&](double*& o) { o = std::get<zzpk_pm>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzab_pm>, [&](double*& o) { o = std::get<zzab_pm>(st.fams).outputs(o, tm); });
-    seg(lag_not<zzja>, [&](double*& o) { o = std::get<zzja>(st.fams).outputs(o, st, tm); });
-    seg(lag_not<zzsa_pm>, [&](double*& o) { o = std::get<zzsa_pm>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<outs>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzro>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzag>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzmo>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzlf>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzal>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzhi>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzxu_pm>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzyj>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzjx>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { std::get<zzgh>(st.fams).out(o, tm); });
+    seg([&](double*& o) { std::get<zzgh2>(st.fams).out(o, tm); });
+    seg([&](double*& o) { o = std::get<zzdw>(st.fams).outputs(o); });
+    seg([&](double*& o) { std::get<zzxo>(st.fams).out(o, tm); });
+    seg([&](double*& o) { o = std::get<zzie>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzor>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzrg>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzbt>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzwa>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzri>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzzl>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzko>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzuc>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzbo>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzts>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzfq>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzef>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzbs>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzso>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzwf>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzoe>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzhk>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzyg>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzrb>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzxt>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzpz>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzwj>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzho>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzop>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzfb_pm>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzeg2_pm>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzvx_pm>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzpk_pm>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzab_pm>(st.fams).outputs(o, tm); });
+    seg([&](double*& o) { o = std::get<zzja>(st.fams).outputs(o, st, tm); });
+    seg([&](double*& o) { o = std::get<zzsa_pm>(st.fams).outputs(o, tm); });
     if (pl && pl->calibrating) pl->start.push_back(static_cast<std::size_t>(o - o0));  // end of the last segment
-    st.lag_use = false;
     *o++ = std::get<zzxu_pm>(st.fams).mh_out(tm);  // ZZMH from the carried PM Ema (families/zzxu_pm.hpp), not the rule
     *o++ = zzba_out(st);
     *o++ = zzeg_out(st, tm);
@@ -753,18 +701,18 @@ inline void mark_values(const stock& st, const double* cnt, double* o, double tm
     *o++ = zzup_out(st, tm);
     *o++ = st.idx_last;
     for (std::size_t i = 0; i < sod_keys.size(); ++i) *o++ = !(tm > 0) ? 0.0 : sod ? (*sod)[i] : qnan;
-    st.lag_use = lag && !lag_not<variants<zzlf>>, o = std::get<variants<zzlf>>(st.fams).outputs(o, st, tm);  // CRUCIBLE_VARIANTS, in mark_keys order
-    st.lag_use = lag && !lag_not<variants<zzxt>>, o = std::get<variants<zzxt>>(st.fams).outputs(o, st, tm);
-    st.lag_use = lag && !lag_not<variants<zzho>>, o = std::get<variants<zzho>>(st.fams).outputs(o, st, tm);
-    st.lag_use = lag && !lag_not<variants<zzwf>>, o = std::get<variants<zzwf>>(st.fams).outputs(o, st, tm);
-    st.lag_use = lag && !lag_not<variants<zzop>>, o = std::get<variants<zzop>>(st.fams).outputs(o, st, tm);
-    st.lag_use = lag && !lag_not<variants<zzso>>, o = std::get<variants<zzso>>(st.fams).outputs(o, st, tm);
-    st.lag_use = lag && !lag_not<variants<zzpz>>, o = std::get<variants<zzpz>>(st.fams).outputs(o, st, tm);
-    st.lag_use = lag && !lag_not<variants<zzwa>>, o = std::get<variants<zzwa>>(st.fams).outputs(o, st, tm);
-    st.lag_use = lag && !lag_not<variants<zzuc>>, o = std::get<variants<zzuc>>(st.fams).outputs(o, st, tm);
-    st.lag_use = lag && !lag_not<variants<zzbt>>, o = std::get<variants<zzbt>>(st.fams).outputs(o, st, tm);
-    st.lag_use = lag && !lag_not<variants<zzjx>>, o = std::get<variants<zzjx>>(st.fams).outputs(o, st, tm);
-    st.lag_use = lag && !lag_not<variants<zzfq>>, o = std::get<variants<zzfq>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzlf>>(st.fams).outputs(o, st, tm);  // CRUCIBLE_VARIANTS, in mark_keys order
+    o = std::get<variants<zzxt>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzho>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzwf>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzop>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzso>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzpz>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzwa>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzuc>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzbt>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzjx>>(st.fams).outputs(o, st, tm);
+    o = std::get<variants<zzfq>>(st.fams).outputs(o, st, tm);
     for (std::size_t i : held_idx) o0[i] = qnan;  // held families: not built until confirmed
 }
 
@@ -922,7 +870,6 @@ struct engine_ctx {
         }
         mkeys = mark_keys(rules);
         set_held(mkeys);
-        set_lag_not();
         nk = mkeys.size();
         nm = o.marks.size();
         if (want_rows && o.lib && !std::strcmp(o.cols_path, "*")) {  // every mark key, in mark_keys order
@@ -1088,7 +1035,6 @@ struct stock_runner {
     // CRUCIBLE_PREFAULT sizing reads it.
     stock_runner(engine_ctx& ctx, std::int32_t sid, const event* day = nullptr, std::size_t n_day = 0) : cx(ctx), st(ctx.rules) {
         st.sid = sid;
-        st.book.jn.on = lvl_lag;  // the book journals what trades / cancels change (hob_lag.hpp)
 #ifdef CRUCIBLE_HOB_FLAT
         if (cx.prefault) {  // the book sized for the day: every order record, the price band around the pre-close
             std::size_t n_ord = 0;
@@ -1195,9 +1141,7 @@ struct stock_runner {
         const std::size_t nm = cx.nm, nk = cx.nk;
         const std::vector<double>& marks = cx.o.marks;
         const compiled_rules& cr = *cx.cr;
-        st.lag_built = false;  // the level view is rebuilt when first read after the book may have moved
         for (; j < nm && marks[j] < e.t; ++j) mark_values(st, cnt, mrow + j * nk, marks[j], sodv);  // every event at or before the mark is in
-        st.lag_built = false;
         // probe CRUCIBLE_END_SH / CRUCIBLE_END_SZ = <local second of day>: order, trade and cancel records that arrive
         // after it are not handled (PM's probes: no SH record after about 14:57:00 local, no SZ record after about
         // 15:00:00; docs/specs/BOOK.md). Snapshots and index records still are; CRUCIBLE_END_SNAP=1 drops snapshots too.
@@ -1224,19 +1168,7 @@ struct stock_runner {
             const long hits = st.book.cx_hits;
             st.book.aos_on = (34200 <= e.lsod && e.lsod <= 41400) || (46800 <= e.lsod && e.lsod <= 53820);  // AOS 0x7e210 gate
             const double an0 = st.book.aos_n[0];
-            if (lvl_lag) {
-                // probes: CRUCIBLE_LVL_LAG_FROM=<exchange second of day, default 34200>: before it nothing is held back (the
-                // 09:25 auction's trades come with no order record until 09:30; PM's level view has them at once).
-                // CRUCIBLE_LVL_LAG_KIND=cancel | trade: only that kind of record is held back (an order touched by both
-                // kinds is then put back to its state before the first held one: a probe, not exact).
-                static const double lag_from = [] { const char* v = std::getenv("CRUCIBLE_LVL_LAG_FROM"); return v && *v ? std::atof(v) : 34200.0; }();
-                static const int lag_kind = [] { const char* v = std::getenv("CRUCIBLE_LVL_LAG_KIND"); const std::string x(v ? v : ""); return x == "cancel" ? 3 : x == "trade" ? 1 : 0; }();
-                const bool hold = e.s >= lag_from && (lag_kind == 0 || e.kind == lag_kind || e.kind == 2);
-                if (e.s < lag_from && st.book.jn.pending()) st.book.jn.clear();
-                st.book.jn.on = hold;
-            }
             book_event(st.book, e);
-            if (e.kind == 2) st.book.jn.clear();  // an order record (SH deletes too) refreshes the level view: nothing pending
             // trace, one row per order that came to rest (AOS push): local exch number buy price qty rested
             // trace, the watched price level(s) (CRUCIBLE_TRACE_PX = <yuan> | all, inside CRUCIBLE_TRACE_T0 .. _T1 local
             // seconds of day when set): local exch kind f2 f3 (the event's numbers), then what no qty rem buy px -- 1 = an
@@ -1252,7 +1184,6 @@ struct stock_runner {
                 ptrace_().row("hob", "rest", st.sid, {e.lsod, e.s, st.book.rest_no, st.book.rest_buy, st.book.rest_px, st.book.rest_qty, st.book.rest_rem});
             if (st.book.cx_hits != hits) std::get<zzjx>(st.fams).on_cancel_hit(st, e.t, e.lsod);  // ZZSF slot 4
         }  // the book moves first: the family hooks of this event see it after
-        if (e.kind == 0 && lvl_lag && st.book.jn.pending()) st.lag_build();  // the snapshot hooks read the level view
         if (e.kind == 0) on_snap(st, cr, e.t, e.s, e.lsod, e.price, e.f[0], e.f[1], e.f[2], e.f[3], e.f[4], e.f[5], e.f[6], e.f[7], e.f[8]);
         else if (e.kind == 1) on_trade(st, cr, e.t, e.s, e.price, e.f[0], e.f[1]);
         else if (e.kind == 3) {
@@ -1330,11 +1261,6 @@ struct stock_runner {
         if (row_ok) {
             const std::int64_t row_t0 = g_prof || g_lat ? now_ns() : 0;
             mark_values(st, cnt, all.data(), e.t, sodv, &cx.plan);
-            // trace (CRUCIBLE_TRACE_PX set), one row per scored row whose level view differs from the book: local exch, the
-            // journal's orders and levels, then per side (bid, ask) the order count and the qty the view holds over the book
-            if (lvl_lag && hob::watch_px() != 0 && st.book.jn.pending())
-                ptrace_().row("lag", "row", st.sid, {e.lsod, e.s, static_cast<double>(st.book.jn.O.size()), static_cast<double>(st.book.jn.L.size()),
-                                                     st.lagf.lag_dc[0], st.lagf.lag_dq[0], st.lagf.lag_dc[1], st.lagf.lag_dq[1]});
             if (g_lat) lat_row = now_ns() - row_t0;
             const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
             double* w = row_out;
@@ -1362,7 +1288,6 @@ struct stock_runner {
     // The tail: the marks no event reached, then the day-end state as JSON ("{}" under --no-state). Once.
     std::string finish() {
         if (g_prof) prof_local().all_ns += now_ns() - stock_t0;
-        st.lag_built = false;
         for (; j < cx.nm; ++j) mark_values(st, cnt, mrow + j * cx.nk, cx.o.marks[j], sodv);
         return cx.o.no_state ? std::string("{}") : dump(st, cx.rules);
     }

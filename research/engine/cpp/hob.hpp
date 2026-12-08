@@ -19,8 +19,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "hob_lag.hpp"
-
 namespace eng {
 
 struct hob_node {
@@ -106,20 +104,6 @@ struct hob_node {
     }
     int rec_ctx = 0;  // what is reducing right now: 0 an order-time cross, 1 a trade record, 2 a cancel record
     long n_purged = 0;
-    lag_journal jn;  // hob_lag.hpp: the book as the latest order record left it (written only while jn.on)
-    static bool lag_slow() { return true; }  // a re-used number is not known here: build_lag looks every queue entry up
-    template <class M>
-    void jn_queue(int sd, std::int64_t px, const M& l) {  // the level's queue is about to lose entries
-        jn.level_queue(sd, px, l.qty, l.cnt, [&](auto&& f) { for (std::int64_t no : l.q) f(no); });
-    }
-    const order* live(std::int64_t no) const {  // the order when it is in the book
-        auto it = orders.find(no);
-        return it != orders.end() && it->second.in_book ? &it->second : nullptr;
-    }
-    template <class G>
-    void queue_raw(const level& l, G&& g) const {  // every queue entry's number, stale ones too
-        for (std::int64_t no : l.q) g(no);
-    }
     // When a TRADE record reduces a resting order X, PM's book drops every order queued AHEAD of X in X's own level, with
     // its quantity: the fill implies they are gone. They stay known by number, as in purge_better. It bites only when X is
     // not at the head, which the days seen show for one case: X is a best-own order that PM priced at its side's best while
@@ -141,13 +125,11 @@ struct hob_node {
             if (auto it = bids.find(x.px); it != bids.end()) l = &it->second;
         } else if (auto it = asks.find(x.px); it != asks.end()) l = &it->second;
         if (!l) return;
-        if (jn.on) jn.level(x.buy ? bid : ask, x.px, l->qty, l->cnt);
         for (std::int64_t no : l->q) {
             if (no == x.no) break;
             auto o = orders.find(no);
             if (o == orders.end() || !o->second.in_book) continue;  // a stale entry
             order& y = o->second;
-            if (jn.on) jn.order(y.no, y.rem, y.t, y.s);
             total[y.buy ? bid : ask] -= y.rem;
             l->qty -= y.rem;
             --l->cnt;
@@ -158,12 +140,10 @@ struct hob_node {
         }
     }
     template <class M>
-    void purge_better(M& m, typename M::iterator it, int sd) {
+    void purge_better(M& m, typename M::iterator it) {
         for (auto j = m.begin(); j != it;) {
-            if (jn.on) jn_queue(sd, j->first, j->second);
             for (std::int64_t no : j->second.q)
                 if (auto o = orders.find(no); o != orders.end() && o->second.in_book) {
-                    if (jn.on) jn.order(no, o->second.rem, o->second.t, o->second.s);
                     total[o->second.buy ? bid : ask] -= o->second.rem;
                     o->second.in_book = false;
                     ++n_purged;
@@ -174,22 +154,18 @@ struct hob_node {
         }
     }
     template <class M>
-    void take(M& m, int sd, std::int64_t px, double qty, bool leaves) {
+    void take(M& m, std::int64_t px, double qty, bool leaves) {
         auto it = m.find(px);
         if (it == m.end()) return;
-        const bool jr = jn.on && rec_ctx != 0;  // an order-time cross is part of its order record: not journaled
-        if (jr) jn.level(sd, px, it->second.qty, it->second.cnt);
         it->second.qty -= qty;
         const int pm = purge_mode();
-        if (pm == 3 && rec_ctx == 1) purge_better(m, it, sd);
+        if (pm == 3 && rec_ctx == 1) purge_better(m, it);
         if (!leaves) return;
         ++it->second.stale;
         if (--it->second.cnt <= 0) {
-            if (pm == 1 && rec_ctx == 1) purge_better(m, it, sd);
-            if (jr) jn_queue(sd, px, it->second);
+            if (pm == 1 && rec_ctx == 1) purge_better(m, it);
             m.erase(it);
         } else if (it->second.stale * 2 > it->second.q.size()) {
-            if (jr) jn_queue(sd, px, it->second);
             it->second.stale = 0;
             compact(it->second);
         }
@@ -212,8 +188,8 @@ struct hob_node {
         if (watched(o.px)) lvl_log.push_back({2.0, static_cast<double>(o.no), qty, o.rem, o.buy ? 1.0 : 0.0, yuan(o.px)});
         total[o.buy ? bid : ask] -= qty;
         if (leaves) o.in_book = false;  // before take(): a compaction there must see it gone
-        if (o.buy) take(bids, bid, o.px, qty, leaves);
-        else take(asks, ask, o.px, qty, leaves);
+        if (o.buy) take(bids, o.px, qty, leaves);
+        else take(asks, o.px, qty, leaves);
     }
     void compact(level& l) const {
         auto alive = [&](std::int64_t no) {
@@ -358,7 +334,6 @@ struct hob_node {
         }
         order& o = it->second;
         const double q = std::min(qty, o.rem);
-        if (jn.on && o.in_book) jn.order(no, o.rem, o.t, o.s);
         o.rem -= q;
         if (o.in_book) {
             if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px)) drop_ahead(o);
@@ -402,7 +377,6 @@ struct hob_node {
         if (it == orders.end()) return;  // unknown number: dropped
         order& o = it->second;
         const double q = std::min(left, o.rem);
-        if (jn.on && o.in_book) jn.order(no, o.rem, o.t, o.s);
         o.rem -= q;
         if (o.in_book) {
             rec_ctx = 2;
@@ -477,100 +451,21 @@ struct book_flat {
     std::vector<ord> o[2];  // indexed by hob::side_t (bid = 0, ask = 1)
     std::vector<lvl> l[2];
     bool valid = false;
-    // build_lag only: per side, the order count / qty the level view holds over the book (what the pending records took)
-    double lag_dc[2] = {0, 0}, lag_dq[2] = {0, 0};
-    template <class B>
-    void build_side(const B& bk, int sd) {
-        auto& O = o[sd];
-        auto& L = l[sd];
-        O.clear();
-        L.clear();
-        bk.levels(static_cast<typename B::side_t>(sd), -1, [&](double px, double qty, int cnt, const typename B::level& lv) {
-            lvl x{px, qty, cnt, static_cast<std::uint32_t>(O.size()), 0};
-            bk.queue(lv, [&](const typename B::order& od) { O.push_back({od.t, od.s, od.rem}); });
-            x.e = static_cast<std::uint32_t>(O.size());
-            L.push_back(x);
-        });
-    }
-    template <class B>
-    void build(const B& bk) {
-        build_side(bk, 0);
-        build_side(bk, 1);
-        valid = true;
-    }
-    // The level view (hob_lag.hpp): the book as it was right after the latest order record, from the live book and its
-    // journal. A journaled level takes its saved qty / count and its queue as it was (the saved one, or the live one with
-    // its stale entries); each queue entry is an order of then when its number is journaled (saved rem) or still live.
-    // Levels the pending records erased come back at their price; levels they did not touch are copied as build() does.
-    template <class B>
-    void build_lag(const B& bk) {
-        const lag_journal& jn = bk.jn;
-        lag_dc[0] = lag_dc[1] = lag_dq[0] = lag_dq[1] = 0;
-        if (!jn.pending()) {
-            build(bk);
-            return;
-        }
-        const bool slow = bk.lag_slow();  // a journaled order may be queued in a level the journal does not name
-        std::vector<std::uint32_t>& jl = lag_idx;
+    void build(const hob& bk) {
         for (int sd = 0; sd < 2; ++sd) {
-            jl.clear();
-            for (std::size_t i = 0; i < jn.L.size(); ++i)
-                if (jn.L[i].side == sd) jl.push_back(static_cast<std::uint32_t>(i));
-            if (jl.empty() && !slow) {
-                build_side(bk, sd);
-                continue;
-            }
-            std::sort(jl.begin(), jl.end(), [&](std::uint32_t a, std::uint32_t b) { return sd == 0 ? jn.L[a].px > jn.L[b].px : jn.L[a].px < jn.L[b].px; });
             auto& O = o[sd];
             auto& L = l[sd];
             O.clear();
             L.clear();
-            auto put = [&](std::int64_t no) {  // the order of this queue entry as the order record left it, if it was live
-                if (const lag_journal::ord* j = jn.find_order(no)) O.push_back({j->t, j->s, j->rem});
-                else if (const auto* od = bk.live(no)) O.push_back({od->t, od->s, od->rem});
-            };
-            auto gone = [&](const lag_journal::lvl& j) {  // a level the pending records erased
-                lvl x{B::yuan(j.px), j.qty, j.cnt, static_cast<std::uint32_t>(O.size()), 0};
-                for (std::uint32_t q = j.qb; q < j.qe; ++q) put(jn.Q[q]);
-                x.e = static_cast<std::uint32_t>(O.size());
-                L.push_back(x);
-                lag_dc[sd] += j.cnt;
-                lag_dq[sd] += j.qty;
-            };
-            std::size_t p = 0;
-            const std::size_t np = jl.size();
-            double jy = np ? B::yuan(jn.L[jl[0]].px) : 0;  // the price of the journal's next level
-            auto step = [&] { jy = ++p < np ? B::yuan(jn.L[jl[p]].px) : 0; };
-            bk.levels(static_cast<typename B::side_t>(sd), -1, [&](double px, double qty, int cnt, const typename B::level& lv) {
+            bk.levels(static_cast<hob::side_t>(sd), -1, [&](double px, double qty, int cnt, const hob::level& lv) {
                 lvl x{px, qty, cnt, static_cast<std::uint32_t>(O.size()), 0};
-                if (p == np && !slow) {  // past the journal's last level: as build()
-                    bk.queue(lv, [&](const typename B::order& od) { O.push_back({od.t, od.s, od.rem}); });
-                    x.e = static_cast<std::uint32_t>(O.size());
-                    L.push_back(x);
-                    return;
-                }
-                while (p < np && (sd == 0 ? jy > px : jy < px)) gone(jn.L[jl[p]]), step();
-                x.b = static_cast<std::uint32_t>(O.size());
-                if (p < np && jy == px) {
-                    const lag_journal::lvl& j = jn.L[jl[p]];
-                    step();
-                    x.qty = j.qty;
-                    x.cnt = j.cnt;
-                    if (j.has_q)
-                        for (std::uint32_t q = j.qb; q < j.qe; ++q) put(jn.Q[q]);
-                    else bk.queue_raw(lv, put);
-                    lag_dc[sd] += j.cnt - cnt;
-                    lag_dq[sd] += j.qty - qty;
-                } else if (slow) bk.queue_raw(lv, put);
-                else bk.queue(lv, [&](const typename B::order& od) { O.push_back({od.t, od.s, od.rem}); });
+                bk.queue(lv, [&](const hob::order& od) { O.push_back({od.t, od.s, od.rem}); });
                 x.e = static_cast<std::uint32_t>(O.size());
                 L.push_back(x);
             });
-            while (p < np) gone(jn.L[jl[p++]]);
         }
         valid = true;
     }
-    std::vector<std::uint32_t> lag_idx;  // build_lag's scratch
     // levels of the first nlvl (nlvl < 0 = all), as hob::levels counts them
     std::size_t nlev(hob::side_t sd, int nlvl) const {
         const std::size_t n = l[sd].size();
