@@ -68,8 +68,10 @@ except the 267 rows of 11:30 at .9979. Share of the models' gain in columns with
 Gain lost to inexact columns (sum of gain share x (1 - exact)), by family: zzeg .0011, zzag .0008, zzxc .0007, zzho .0004,
 zzro .0003, zzow .0002, zzxt .0002; zzbo zzbs zzgh zzuc zzba zzie zzbt .0001 each; the rest < .0001. By column: zzxc.d
 .0007, zzeg .0006, zzag.a .0006, zzeg2 .0005, zzro2.c .0003; zzow2 zzxt3 zzho zzho2 zzag.c .0002 each.
-1204 is the reference day below (engine = feat/pm-repro 8f038cc on 97 with every probe knob at its default, grade_loop tag pb0). Per-column tables: research/pm_daily/scoreboard.py (dump on 97, md here).
-Exact >= .9995 on 1204 (170): zzaa.a zzaa.b zzab zzab2 zzag.a zzag.c zzag2.a zzag2.c zzag2.f zzal.a zzal.b zzal.c zzal.d zzal.e zzal.f zzal.g zzal.h zzav zzav2 zzbt.a zzbt.b zzbt2.a zzdw zzef zzef2 zzel.a zzel.b zzeu zzeu2 zzfb.b zzfb2.a zzfe zzfe2 zzfq.b zzfq.e zzhi.b zzhi.h zzhi2.b zzhi2.c zzhi2.e zzhi2.f zzhi2.h zzhi2.i zzhi2.l zzhj zzhk.d zzht zzhx.d zzie.c zzie2.c zzie3.c zzie4.c zzie5.c zzja zzjb.b zzjb2.b zzjx.a zzjx2.a zzjx3.a zzjx3.b zzko zzkp zzlk zzlk2 zzlk3 zzmh zzmo zzop.a zzop.i zzop.j zzop2.b zzor.a zzor2.a zzpe.a zzpe.b zzpe.c zzpe.d zzpe.e zzpk zzpp.a zzpp.b zzpp.e zzpp2.d zzpp2.e zzpz.a zzpz.c zzqf.q.a zzqf.q.c1 zzqf.q.c2 zzqf.q.c3 zzqf10.c3 zzqf3.q.c1 zzqf4.q.c1 zzqf4.q.c2 zzqf6.q.a zzqf6.q.c1 zzqf7.q.b zzqf7.q.c1 zzqf7.q.c2 zzqf8.q.c1 zzqf9.a zzqf9.c1 zzqo.a zzqo.b zzqo.d zzqo.e zzqo.f zzrb zzrg zzri.f zzri2.a zzri2.f zzro.a zzro.b zzro2.a zzro2.b zzsa.a zzsa.b zzsa2.a zzsa2.b zzsf.c zzsf.d zzso zzts zzup zzvm zzvm2 zzvx.a zzwa.a zzwa.b zzwa.c zzwa.d zzwa.e zzwa.f zzwa.g zzwa.h zzwa.i zzwa.j zzwa.k zzwf zzwj.a zzwj.b zzwj.c zzwj.d zzxc.a zzxc.b zzxc.c zzxc.d zzxo zzxt zzxt2 zzxt5 zzxt6 zzxu.a zzxu.b zzyg.0.a zzyg.1.a zzyg2.0.b zzyj.d zzyj3.c zzzl.d zzzl.f zzzl2.b zzzl2.c zzzl2.d zzzl2.e zzzl2.f zzzl2.g zzzl2.i zzzs.a
+1204 is the reference day below (engine = feat/pm-repro e47f3ed on 97 with every probe knob at its default, six-day run tag y1;
+the three day columns the tool reads are 1202 / 1203 / 1204). Per-column tables: research/pm_daily/scoreboard.py (dump on 97, md here).
+The tables print 3 decimals: a column shown as 1.000 is exact >= .9995 (192 on 1204); 199 are >= .999 unrounded.
+Exact >= .9995 on 1204 (192): zzaa.a zzaa.b zzab zzab2 zzag.a zzag.c zzag2.a zzag2.c zzag2.e zzag2.f zzal.a zzal.b zzal.c zzal.d zzal.e zzal.f zzal.g zzal.h zzav zzav2 zzba zzbo.a zzbo.c zzbs.b zzbs2.b zzbt.a zzbt.b zzbt2.a zzcb zzdw zzef zzef2 zzel.a zzel.b zzeu zzeu2 zzfb.b zzfb2.a zzfe zzfe2 zzfq.b zzfq.e zzhi.b zzhi.h zzhi2.b zzhi2.c zzhi2.e zzhi2.f zzhi2.h zzhi2.i zzhi2.l zzhj zzhk.d zzho zzho2 zzht zzhx.d zzie.c zzie2.c zzie3.c zzie4.c zzie5.c zzja zzjb.b zzjb2.b zzjx.a zzjx2.a zzjx3.a zzjx3.b zzko zzkp zzlf zzlk zzlk2 zzlk3 zzmh zzmo zzop.i zzop.j zzop2.b zzor.a zzor2.a zzow2 zzpe.a zzpe.b zzpe.c zzpe.d zzpe.e zzpk zzpp.a zzpp.b zzpp.e zzpp2.d zzpp2.e zzpz.a zzpz.c zzqf.q.a zzqf.q.c1 zzqf.q.c2 zzqf.q.c3 zzqf10.c3 zzqf2.q.c1 zzqf3.q.c1 zzqf4.q.c1 zzqf4.q.c2 zzqf5.q.c1 zzqf5.q.c2 zzqf5.q.c4 zzqf6.q.a zzqf6.q.c1 zzqf7.q.b zzqf7.q.c1 zzqf7.q.c2 zzqf8.q.c1 zzqf8.q.c2 zzqf9.a zzqf9.c1 zzqo.a zzqo.b zzqo.c zzqo.d zzqo.e zzqo.f zzrb zzrg zzri.f zzri2.a zzri2.f zzro.a zzro.b zzro.e zzro2.a zzro2.b zzro2.c zzsa.a zzsa.b zzsa2.a zzsa2.b zzsf.c zzsf.d zzso zzts zzuc.c zzuc.d zzuc.f zzup zzvm zzvm2 zzvx.a zzwa.a zzwa.b zzwa.c zzwa.d zzwa.e zzwa.f zzwa.g zzwa.h zzwa.i zzwa.j zzwa.k zzwf zzwj.a zzwj.b zzwj.c zzwj.d zzxc.a zzxc.b zzxc.c zzxc.d zzxo zzxt zzxt2 zzxt3 zzxt5 zzxt6 zzxu.a zzxu.b zzyg.0.a zzyg.1.a zzyg2.0.b zzyj.d zzyj3.c zzzl.d zzzl.f zzzl2.b zzzl2.c zzzl2.d zzzl2.e zzzl2.f zzzl2.g zzzl2.i zzzs.a
 
 ## State grade (engine day-end state vs PM's end-of-D .jz)
 Engine seeded with sod/<D>.jz, same rings; its day-end state against the end dump of a PM replay of D started from the
@@ -91,34 +93,19 @@ The answer file matters: the end dump of the capture run itself is a different s
 - zzyj (.998-.999): the row at 11:30.
 - State: zzhx (the last push's end bound), zzfb (the index-side bins), zzui (first push).
 
-## Shape right, numbers off (pearson >= .9995): a formula / state detail -- 31 columns (1204)
+## Shape right, numbers off (pearson >= .9995): a formula / state detail -- 16 columns (1204)
 | column | family | exact | close | pearson | spearman |
 |---|---|---|---|---|---|
-| zzho2 | zzho | 0.920 | 0.921 | 1.000 | 1.000 |
-| zzho | zzho | 0.946 | 0.946 | 1.000 | 1.000 |
-| zzow2 | zzow | 0.951 | 0.952 | 1.000 | 1.000 |
-| zzbs2.b | zzbs | 0.964 | 0.968 | 1.000 | 1.000 |
-| zzro.e | zzro | 0.983 | 0.997 | 1.000 | 1.000 |
-| zzbo.c | zzbo | 0.984 | 0.984 | 1.000 | 1.000 |
-| zzbo.a | zzbo | 0.990 | 0.990 | 1.000 | 1.000 |
-| zzba | zzba | 0.994 | 0.995 | 1.000 | 1.000 |
 | zzgh2.b | zzgh | 0.996 | 0.996 | 1.000 | 1.000 |
 | zzoe | zzoe | 0.997 | 0.997 | 1.000 | 1.000 |
-| zzqo.c | zzqo | 0.997 | 0.997 | 1.000 | 1.000 |
-| zzuc.c | zzuc | 0.997 | 0.997 | 1.000 | 1.000 |
-| zzuc.d | zzuc | 0.997 | 0.997 | 1.000 | 1.000 |
-| zzuc.f | zzuc | 0.997 | 0.997 | 1.000 | 1.000 |
+| zzbt2.h | zzbt | 0.998 | 1.000 | 1.000 | 1.000 |
 | zzgh.b | zzgh | 0.998 | 0.998 | 1.000 | 1.000 |
 | zzyj2.a | zzyj | 0.998 | 0.998 | 1.000 | 1.000 |
 | zzyj5.a | zzyj | 0.998 | 0.998 | 1.000 | 1.000 |
-| zzag2.e | zzag | 0.999 | 0.999 | 1.000 | 1.000 |
-| zzcb | zzcb | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzeg2 | zzeg | 0.999 | 0.999 | 1.000 | 0.999 |
+| zzop.a | zzop | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzpz.b | zzpz | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzpz.d | zzpz | 0.999 | 0.999 | 1.000 | 1.000 |
-| zzqf5.q.c2 | zzqf | 0.999 | 0.999 | 1.000 | 1.000 |
-| zzqf5.q.c4 | zzqf | 0.999 | 0.999 | 1.000 | 1.000 |
-| zzqf8.q.c2 | zzqf | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzyj.c | zzyj | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzyj2.c | zzyj | 0.999 | 0.999 | 1.000 | 1.000 |
 | zzyj4.a | zzyj | 0.999 | 0.999 | 1.000 | 1.000 |
@@ -131,17 +118,10 @@ The answer file matters: the end dump of the capture run itself is a different s
 |---|---|---|---|---|---|
 
 
-## Partly right (pearson 0-.9995) -- 8 columns (1204)
+## Partly right (pearson 0-.9995) -- 1 columns (1204)
 | column | family | exact | close | pearson | spearman |
 |---|---|---|---|---|---|
-| zzxt3 | zzxt | 0.916 | 0.936 | 0.999 | 1.000 |
-| zzlf | zzlf | 0.974 | 0.974 | 0.998 | 0.998 |
-| zzbt2.h | zzbt | 0.979 | 0.981 | 0.991 | 0.973 |
-| zzro2.c | zzro | 0.987 | 0.993 | 0.994 | 1.000 |
-| zzbs.b | zzbs | 0.994 | 0.994 | 0.999 | 0.996 |
 | zzeg | zzeg | 0.999 | 0.999 | 0.999 | 0.998 |
-| zzqf2.q.c1 | zzqf | 0.999 | 0.999 | 0.995 | 0.999 |
-| zzqf5.q.c1 | zzqf | 0.999 | 0.999 | 0.998 | 1.000 |
 
 ## Inverted or unrelated (pearson < 0) -- 0 columns (1204)
 | column | family | exact | close | pearson | spearman |
