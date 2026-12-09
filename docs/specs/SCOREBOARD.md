@@ -86,6 +86,12 @@ bit-exact on >= .999 of keys x stocks, mean exact .527. 1203: 26 terms at >= .99
 zzcb zzeb zzup zzsa zzsa2 zzzs .990, zzgh .983, zzba .978, zzeg .974, zzgh2 .958, zzui .799, zzfb .667, zzhx .000.
 The answer file matters: the end dump of the capture run itself is a different state (half of the shared keys differ and
 34 key families are absent) and must not be used.
+The three low terms are the same on every graded day (1208, 1209 checked key by key on 12-10) and are parked as how
+PM's end dump is written, not a matrix rule: zzhx -- every Ema .t is 180 s of trading clock earlier in PM's dump
+(14190 vs 14373, PM's last push near 14:56:30) and PM writes 7 keys we do not (lp, pEma.*, rdEma.*); zzui -- er / k /
+r.wgt small differences, r.t off on a few stocks; zzfb -- the market-wide c5 table in PM's end-of-D dump is the
+engine's end-of-(D-1) table rounded to 100 (c5.70: PM end-1209 67358194700 = ours end-1208 67358194690.7), i.e. PM
+dumps it one day behind. zzfb's matrix columns grade exact, so the lag does not reach the outputs on these days.
 
 ## Open causes (current)
 - zzuc.c / .d / .f (.997): the book difference behind the earlier misses is closed (the purge on a trade record); what
