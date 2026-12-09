@@ -25,16 +25,11 @@ struct zzgh_t : family {
     // (PM's four cuts match to the last bit; the code's offset stays yesterday's value all day)
     static double imb(double b, double s) { return b + s ? (b - s) / (b + s) : qnan; }
     mutable std::int32_t sid_ = 0;  // for the trace row (out has no tape)
+    mutable bool bins_done = false;
     void on_trade(const tape& tp, double t, double s, double amt, double side) {
         sid_ = tp.sid;
-        // A trade goes into the bin of its LOCAL arrival clock, and one that arrives before the open (the 09:25 auction's
-        // fills) into bin 0 -- no gate on the exchange time (probe, 600958 1204: PM's per-bin buy / sell sums at the
-        // first-miss call equal the ring's trades binned this way on 24 / 24 and 23 / 24 bins, bin 0 = 655,020 / 103,546
-        // with the pre-open fills; the engine left those out, which moved x enough to cross a code cut: the +-5 on b).
-        // CRUCIBLE_ZZGH_PRE=0 = the old gate (exchange 09:30:00 .. 14:57:00, clock >= 0).
-        static const bool pre = [] { const char* e = std::getenv("CRUCIBLE_ZZGH_PRE"); return !(e && *e == '0'); }();
-        if (pre ? t < session : (34200 <= s && s < 53820 && 0 <= t && t < session)) {
-            std::size_t k = t <= 0 ? 0 : static_cast<std::size_t>(std::floor(t / (session / N)));
+        if (34200 <= s && s < 53820 && 0 <= t && t < session) {
+            std::size_t k = static_cast<std::size_t>(std::floor(t / (session / N)));
             buy[k] += side > 0 ? amt : 0.0;
             sell[k] += side < 0 ? amt : 0.0;
             if (static_cast<long>(k) > last_k) last_k = static_cast<long>(k);
@@ -85,6 +80,14 @@ struct zzgh_t : family {
         nbv = x;
         const int c = y > 0.6 ? 4 : y > 0.2 ? 3 : y > -0.2 ? 2 : y > -0.6 ? 1 : 0;
         const double tm = static_cast<std::size_t>(m) < tab.size() ? tab[static_cast<std::size_t>(m)] : 0.0;
+        // trace CRUCIBLE_ZZGH_BINS_T=<trading clock>: at the first output call at or after it, one row per bin of the window:
+        // "<term> bin <sid> t k buy sell" (to set beside PM's extracted arrays)
+        static const double bins_t = [] { const char* e = std::getenv("CRUCIBLE_ZZGH_BINS_T"); return e && *e ? std::atof(e) : -1.0; }();
+        if (bins_t >= 0 && !bins_done && t >= bins_t) {
+            bins_done = true;
+            for (long k = 0; k < m && k < N; ++k)
+                ptrace_().row(N == 948 ? "zzgh" : "zzgh2", "bin", sid_, {t, static_cast<double>(k), buy[static_cast<std::size_t>(k)], sell[static_cast<std::size_t>(k)]});
+        }
         // trace: t m last_trade_bin mean_buy mean_sell bins x offset y code T[m] b
         ptrace_().row(N == 948 ? "zzgh" : "zzgh2", "out", sid_, {t, static_cast<double>(m), static_cast<double>(last_k), a, b, n, x, off, y, static_cast<double>(c), tm,
                                                               25.0 * static_cast<double>(m) + 5.0 * c + tm});
