@@ -37,6 +37,7 @@
 #include "event.hpp"
 #include "rules.hpp"
 #include "inline_grade.hpp"
+#include "param_check.hpp"
 
 namespace eng {
 
@@ -824,6 +825,7 @@ struct engine_ctx {
     // Reads every input, in main's old order (so stderr reads the same). 0, or main's exit code with the line for stderr
     // in err; an unreadable file throws std::runtime_error as before.
     int load(std::string& err) {
+        if (const int pc = param_check(err)) return pc;  // unread config keys that disagree with the engine (param_check.hpp)
         want_rows = o.rows_out || o.grade_path || (o.lib && o.cols_path);
         rules = std::strcmp(o.rules_path, "-") ? read_rules(o.rules_path) : builtin_rules();  // "-" = the families' own table
         cr = std::make_unique<compiled_rules>(rules);

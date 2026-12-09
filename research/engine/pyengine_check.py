@@ -339,6 +339,45 @@ def views_dump(inp: dict[str, Path], flat: bool, build: Path, dst: Path) -> None
             st.finish()
 
 
+def param_check_case(exe: Path, py: list[str], pargs: list[str], inp: dict[str, Path], d: Path) -> list[str]:
+    """The unread-key check (cpp/param_check.hpp) on synthetic constants: one wrong value per entry kind must stop the binary
+    and the library with one line per key, =warn and =off must run, right values and absent keys must be silent."""
+    d.mkdir(parents=True, exist_ok=True)
+    wrong = {"zzzl.prevDays": 7, "zzgh.blen": 7, "zzjb2.blen": 7, "zzeg2.prevDays": 7, "zzlf.high": 5, "zzow.ls": 1, "zzxt3.ls": 0,
+             "zzgh2.loadCp": 0, "zzxu.loadCp": 0}
+    right = {"zzzl.prevDays": 3, "zzgh.blen": 15, "zzgh2.blen": 10, "zzjb.blen": 15, "zzjb2.blen": 10, "zzeg2.prevDays": 3, "zzlf.high": 0,
+             "zzgh.loadCp": 1, "zzpk.loadCp": 1}
+    note = {"zzhx.hlr": 5, "zzhx.factor": 2}  # report-only: never a mismatch
+    files = {}
+    for nm, kv in (("wrong", {**wrong, **note}), ("right", {**right, **note})):
+        files[nm] = d / f"{nm}.consts"
+        files[nm].write_text("".join(f"{k}\t{v}\n" for k, v in kv.items()), newline="\n")
+    base = {k: v for k, v in os.environ.items() if not k.startswith("CRUCIBLE_")}
+
+    def go(cmd: list[str], consts: str, mode: str | None, sub: str) -> tuple[int, str]:
+        (d / sub).mkdir(exist_ok=True)
+        e = {**base, "CRUCIBLE_RUNTIME_CONSTS": str(files[consts])} | ({"CRUCIBLE_PARAM_CHECK": mode} if mode else {})
+        r = subprocess.run([*cmd, *engine_args(inp, d / sub), "--threads", "1"], env=e, capture_output=True, text=True)
+        return r.returncode, r.stderr
+
+    bad = []
+    hit = lambda err: sorted(re.findall(r"param check: (\S+) is set to a value", err))  # noqa: E731
+    for who, cmd in (("binary", [str(exe)]), ("library", [*py, *pargs])):
+        rc, err = go(cmd, "wrong", None, who)
+        if rc == 0 or hit(err) != sorted(wrong):
+            bad.append(f"param check ({who}): wrong constants gave exit {rc}, keys {hit(err)}")
+        if re.search(r"param check:.*\b[75]\b", err):  # the wrong values above
+            bad.append(f"param check ({who}): a config value is in the message")
+    rc, err = go([str(exe)], "wrong", "warn", "warn")
+    if rc != 0 or hit(err) != sorted(wrong) or sum("param check: note: " in ln for ln in err.splitlines()) != len(note):
+        bad.append(f"param check: =warn gave exit {rc}, keys {hit(err)}")
+    for consts, mode in (("wrong", "off"), ("right", None)):
+        rc, err = go([str(exe)], consts, mode, f"{consts}_{mode}")
+        if rc != 0 or "param check" in err:
+            bad.append(f"param check: {consts} constants, mode {mode}: exit {rc}, stderr {err[-300:]!r}")
+    return bad
+
+
 # name, env, flat book, threads
 CASES = [
     ("default", {}, False, 1),
@@ -423,6 +462,10 @@ def main() -> None:
                 same = diff_run(d / "default" / "bin", runs / "bin", by_stock=True) is None
                 notes.append("outputs = default's" if same else "outputs differ from default's (the knob bites)")
             print(f"  {name:14s} {thr} thread(s): " + "; ".join(notes), flush=True)
+        pc = param_check_case(exe[False], py, ["--build", str(build), "--node"], inp, d / "param_check")
+        n_cmp += 1
+        bad += [f"seed {seed}: {x}" for x in pc]
+        print(f"  param_check    unread keys against the engine's literals: {'DIFF' if pc else 'same'}", flush=True)
         v = []
         for fl in (False, True):  # the book views: node book vs flat book
             dst = d / f"views_{int(fl)}.txt"
