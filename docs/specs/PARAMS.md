@@ -326,6 +326,35 @@ Terms: zzzs. Model: zzzs.a (graded), zzzs.b.
 Term count: the specs and engine name 122 terms across these classes; PM_DATA.md (day-end state) also lists CDB / CDC families in
 the .jz (engine: `cdc.lp` = last trade price) -- whether they are the remaining 2 of the 124 cfg terms is unread.
 
+## 2b. Keys the engine checks instead of reading
+
+The engine has these values as literals (or has no code for the key). research/engine/cpp/param_check.hpp compares the
+key, when the constants file has it, with what is implemented; a disagreement is listed on stderr (the config value is
+not printed) and the run stops with status 3 (the C API: ce_err_input, the lines in ce_last_error). An absent key is not
+a disagreement. CRUCIBLE_PARAM_CHECK=warn prints and goes on, =off skips the check. Called from engine_ctx::load
+(runner.hpp), so the binary and the library both run it.
+
+| term.key | what the engine implements | where | a disagreement is |
+|---|---|---|---|
+| zzzl*.prevDays | 3 reference days: the length of the lag arrays | families/zzzl.hpp (f_s[3], the 0..2 loops) | any other value |
+| zzgh.blen, zzgh2.blen | bin width = session 14220 / slot count 948 (zzgh), 1422 (zzgh2); the slot count is a template argument | families/zzgh.hpp, state.hpp `session` | any other value |
+| zzjb.blen, zzjb2.blen | the same: 14220 / 948 (zzjb), 14220 / 1422 (zzjb2) | families/zzjb.hpp | any other value |
+| zzeg*.prevDays | the channel input chan.bin covers the previous 3 trading days; the count is the exporter's, the engine only reads the file | research/engine/run_cpp.py prev_channel, lake.py prev_channel (`len(got) == 3`); param_check.hpp `chan_prev_days` | any other value |
+| zzlf.high | no upper size bound (only `low`) | families/zzlf.hpp | present and non-zero |
+| zzow*.ls, zzxt*.ls | nothing: the key is known to PM's library, absent from its config, role and default unread | families/zzko.hpp, zzxt.hpp | present at all |
+| loadCp of zzgh*, zzhx, zzmh, zzxu, zzzs, zzpk, zzvx | yesterday's state is always loaded | families/zzgh.hpp, zzuc.hpp, zzxu_pm.hpp, zzrg.hpp, zzpk_pm.hpp, zzvx_pm.hpp | present and exactly 0 |
+| zzhx.hlr, zzhx.factor | report only: both enter output a alone, the engine produces zzhx.d, which uses neither | families/zzuc.hpp | never (one note line under =warn) |
+
+Deliberately not read and not checked (output / housekeeping flags, no factor value depends on them): dump, dumpCp,
+useOb, forOut.
+
+### Dead keys in PM's own code
+
+Names PM's config carries and its term code does not use (PM_QUIRKS.md #16, #30): dir, forH, mlc, m, s, zzjx hl.
+The engine still reads four of them through rc(): zzzl.forH (families/zzzl.hpp), zzrb.mlc (families/zzrb.hpp), zzmh.m
+and zzmh.s (families/zzxu_pm.hpp, rules.hpp). Those reads were left as they are in the param_check change; whether
+they should go is open.
+
 ## 3. Why these are trained
 
 - The model is `sampler.regressors`: one regressor whose output is the w-weighted blend of 3 LightGBM boosters over the

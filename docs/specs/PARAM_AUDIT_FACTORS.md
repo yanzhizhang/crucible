@@ -1162,6 +1162,20 @@ Read through std::getenv or through knob() (families/variants.hpp:28-32: a CRUCI
   zzmh.s 2.0 (zzxu_pm.hpp:95, rules.hpp:97) vs ZZMH.md defaults 1152 / 100; zzop.hl has no default in the engine (spec:
   300). Defaults with no stated source: fxs 60 (outs.hpp:282, zzko.hpp:33), zzxo.blen 10.0, zzjx.qbt 1, zzyj.hl 0.0,
   zzvx.hl 30.0.
+- How the "documented, no reader" items are handled since param_check.hpp (PARAMS.md section 2b):
+  - zzzl.prevDays: checked against the literal 3; a different value stops the run.
+  - zzgh.blen / zzgh2.blen, zzjb.blen / zzjb2.blen: checked against 14220 / 948 and 14220 / 1422.
+  - zzeg2 prevDays (any zzeg*.prevDays): checked against 3, the day count of the chan.bin exporter. zzeg2 blen: still
+    unread and unchecked (zzeg2_pm has no bin grid; its form is under grade).
+  - zzlf.high: present and non-zero stops the run (no upper bound is implemented).
+  - zzow.ls, zzxt.ls: present at all stops the run (absent from PM's config today).
+  - loadCp of zzgh, zzhx, zzmh, zzxu, zzzs, zzpk, zzvx: present and 0 stops the run (the seed is always applied).
+  - zzhx.hlr, zzhx.factor: report only (they enter output a, which the engine does not produce; zzhx.d uses neither).
+  - dump (zzal / zzwa / zzxo / zzqo / zzxc), dumpCp, useOb, zzqf2.forOut: deliberately ignored, no factor value.
+  - zzow.dir, zzri.dir, zzja.forH, zzfb.forH: dead in PM's code (names not in its term library), not wired.
+  - zzzl.hl / lvlIdxList: unset in PM's config, not checked.
+- Correction to Table 1: forH, mlc, m, s are dead in PM's code, yet the engine reads zzzl.forH (zzzl.hpp:62), zzrb.mlc
+  (zzrb.hpp:32), zzmh.m and zzmh.s (zzxu_pm.hpp:93-96, rules.hpp:97). Left unchanged here; open.
 
 ### (b) Implicit parameters whose status is GUESSED / unread / open / under grade
 
