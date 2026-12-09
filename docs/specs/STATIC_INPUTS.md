@@ -143,6 +143,11 @@ median over the last 22 trading days of a per-(stock, bar) daily value; SSE tick
 exchange time; the opening auction is left out of trade flows; flows come from the trade stream.
 Each family has two files: `sampler.nc` (per data day, coarser time rows, the daily values) and `samplerS.nc` (under sod/, what
 most terms read). A term may read either: ZZSO reads `vr` from the daily sampler.nc.
+Where the files sit (checked 2026-12-10 on 97, ZZAL, every day 1130 .. 1209): the table the replay of D loads,
+`hstats/sod/HS300/<F>/<D>/samplerS.nc`, is byte-identical (md5) to `hstats/HS300/<F>/<D-1>/samplerS.nc`, the ROLLED table PM
+wrote after D-1. So the dated `samplerS.nc` files under `hstats/HS300/<F>/` are rolled 22-day tables, not per-day raw
+values; a test of the median rule needs per-day values from our own builders (zzds_daily.py for ZZDS). By-product: those
+dated files give the sod tables for every day they cover (sod of D = dated file of D-1).
 To verify for every table: whether the 22-day median also applies to tables with ONE row per day (ZZDS, ZZSQ, the ZZUG
 daily cube), and whether prices in them are adjusted for corporate actions across the 22 days.
 
