@@ -27,8 +27,14 @@ struct zzgh_t : family {
     mutable std::int32_t sid_ = 0;  // for the trace row (out has no tape)
     void on_trade(const tape& tp, double t, double s, double amt, double side) {
         sid_ = tp.sid;
-        if (34200 <= s && s < 53820 && 0 <= t && t < session) {
-            std::size_t k = static_cast<std::size_t>(std::floor(t / (session / N)));
+        // A trade goes into the bin of its LOCAL arrival clock, and one that arrives before the open (the 09:25 auction's
+        // fills) into bin 0 -- no gate on the exchange time (probe, 600958 1204: PM's per-bin buy / sell sums at the
+        // first-miss call equal the ring's trades binned this way on 24 / 24 and 23 / 24 bins, bin 0 = 655,020 / 103,546
+        // with the pre-open fills; the engine left those out, which moved x enough to cross a code cut: the +-5 on b).
+        // CRUCIBLE_ZZGH_PRE=0 = the old gate (exchange 09:30:00 .. 14:57:00, clock >= 0).
+        static const bool pre = [] { const char* e = std::getenv("CRUCIBLE_ZZGH_PRE"); return !(e && *e == '0'); }();
+        if (pre ? t < session : (34200 <= s && s < 53820 && 0 <= t && t < session)) {
+            std::size_t k = t <= 0 ? 0 : static_cast<std::size_t>(std::floor(t / (session / N)));
             buy[k] += side > 0 ? amt : 0.0;
             sell[k] += side < 0 ? amt : 0.0;
             if (static_cast<long>(k) > last_k) last_k = static_cast<long>(k);
