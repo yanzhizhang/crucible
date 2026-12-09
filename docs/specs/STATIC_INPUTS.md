@@ -65,13 +65,16 @@ ZZDS, solved (step 1, file against file, 64 days, bit-exact on every cell of all
 - A stock in samplerS but not in that day's sampler.nc mostly keeps the previous day's samplerS value.
 - Refuted on the same data: lag 1 (window D-22 .. D-1) and N = 20 (about half the cells equal), any mean over N days, any
   exponential average (no cell equal).
-What is left for ZZDS is the daily value itself: h, l, c are known; ms, msr, mb, vr, o are open.
+The daily value itself was fitted against PM's sampler.nc on 97 (2026-12-09): o, h, l, c exact, ms / msr exact to 1e-9,
+mb exact on the early rows and close on the 15:00 row, vr close (+-0.1-0.5 %); definitions and status in "ZZDS built from
+ticks" at the end of section 1.
 The same table feeds the STRATEGY (run_s): its per-stock vr, msr and mb are ZZDS samplerS vr / msr / mb of the table dated
 D-1 (vr bit-equal on 11 stocks; msr within the log's time jitter; docs/specs/RUN_S_ALG.md section 10). vr prices the
 risk of a position, msr / 2 is the end of the afternoon threshold ramp, 5 x mb is the position cap.
 `research/pm_daily/run_s_daily.py --date D` writes that table as the strategy's `daily_csv` (symbol,mb,vr,msr): by
 default it builds the 22-day median from the daily sampler.nc files before D, `--check` compares it with PM's table of D
-cell by cell. It needs PM's daily files until the daily value itself is solved.
+cell by cell. With `--source ticks --ticks <dir>` it takes the daily values from research/pm_daily/zzds_daily.py's csvs
+(`<dir>/zzds_<P>.csv`) instead of PM's daily files; mb and vr are then approximate (see below).
 
 The other families, from samplerS alone (step 2, 64 days). A 22-day median leaves a mark without the daily values: on
 most days the value entering and the value leaving the window are on the same side of the middle, so a cell is bit-equal
@@ -145,12 +148,12 @@ daily cube), and whether prices in them are adjusted for corporate actions acros
 
 | table | field | consumer (what it is used as) | definition of the daily value | our rebuild vs PM |
 |---|---|---|---|---|
-| ZZDS (samplerS) | h, l, c | ZZQF int-jumpval terms (h: threshold = 0.01 / h) | the daily sampler holds high / low / last over every fill up to 14:57 exchange time; samplerS is NOT a mean, median or exponential smoothing of those over 1..9 days | daily value exact; the samplerS step open |
-| ZZDS | o | none found yet | by position an open price | unknown |
-| ZZDS | ms | none found (ZZLF reads vr, not ms) | -- | unknown |
-| ZZDS | msr | ZZEL a | -- | unknown |
-| ZZDS | mb | ZZAL h (divisor of the size difference) | -- | unknown |
-| ZZDS (the 30-minute sampler.nc of D-1, first row -- not samplerS) | vr | ZZSO (band half-width N s / 10) and ZZLF (ladder rungs mid x (1 +- s k / 10)), s = sqrt(vr / 240) | a per-stock variance-like daily value (the square root of a 240th of it is the scale) | unknown |
+| ZZDS (samplerS) | h, l, c | ZZQF int-jumpval terms (h: threshold = 0.01 / h) | daily: h / l = the snapshot high / low fields at the last snapshot with exchange time <= 14:57:00 (15:00 row); c = the snapshot last price before 15:00:00, closing call included (details: "ZZDS built from ticks"); samplerS = 22-day median (section 0) | daily value exact (h / l 100 % / 99.8 %); samplerS exact |
+| ZZDS | o | none found yet | the snapshot's open-price field | daily value exact |
+| ZZDS | ms | none found (ZZLF reads vr, not ms) | mean of the half spread (a1 - b1) / 2 over the two-sided snapshots from 09:30:00 to the row | daily value exact to 1e-9 |
+| ZZDS | msr | ZZEL a | mean of the half spread over the mid, same snapshots | daily value exact to 1e-9 |
+| ZZDS | mb | ZZAL h (divisor of the size difference) | mean of (a1 qty + b1 qty) / 2, same snapshots | daily value exact on early rows, close on the 15:00 row (PM's slightly smaller) |
+| ZZDS (the 30-minute sampler.nc of D-1, first row -- not samplerS) | vr | ZZSO (band half-width N s / 10) and ZZLF (ladder rungs mid x (1 +- s k / 10)), s = sqrt(vr / 240) | 240 x the sum of squared log changes of the per-snapshot-step VWAP from 09:25:00 to the row | daily value close (ratio 1.000 +- 0.1-0.5 %) |
 | ZZXC | q, n | ZZXC b, d (divisors) | the bar's continuous-session trade volume / amount | close (.97 of cells exact) |
 | ZZTS | q | ZZTS (the buy-notional baseline) | the bar's buy-initiated amount by the BS flag | close (.965 exact) |
 | ZZQO | q | ZZQO d (divisor) | new-order volume from 09:30 (SZSE net of the order's own aggressive fills, SSE as published) | SZ close; SH open (biased) |
@@ -166,6 +169,34 @@ daily cube), and whether prices in them are adjusted for corporate actions acros
 | ZZQI | fields read by ZZPP | ZZPP (lvlId 0 = cbrt of the table value) | -- | unknown |
 | ZZHL | n | ZZDW | -- | unknown |
 | ZZSQ | ab, a, b (one row) | ZZOP priors h / i / j (mean order age at fill: all / buy / sell) | by the ZZOP reading: the EMA of the order's age at each fill | unknown (rebuild not tried) |
+
+### ZZDS built from ticks (research/pm_daily/zzds_daily.py)
+
+The daily sampler.nc of D (PM's hstats/HS300/ZZDS/<D>/sampler.nc) has a 15:00:00 row and on most days one earlier row whose
+label rotates (10:00 .. 14:30). Fitted on 97 against PM's file (2026-12-09), per stock and row label L; "time" is the
+snapshot's exchange time, "last" means last in receive order. On a row labelled 11:30 every cut below is "time <
+13:00:00" (before the afternoon session, the lunch snapshots included).
+
+| field | definition | status |
+|---|---|---|
+| o | the snapshot's open-price field (any snapshot of the day) | exact (100 %) |
+| h, l | the highest / lowest-price field of the last snapshot with time <= cut; cut = L on an early row, 14:57:00 on the 15:00 row | exact (100 % / 99.8 %) |
+| c | the last-price field of the last snapshot with time STRICTLY < L (15:00 row: < 15:00:00, closing call included) | exact |
+| ms | mean of (a1 - b1) / 2 over the snapshots with 09:30:00 <= time < L and a1 > 0 AND b1 > 0; lunch snapshots included, unweighted, no de-duplication | exact to 1e-9 on 5 of 6 rows tested; on the 11:30 row the "< 13:00:00" set is a guess |
+| msr | mean of (a1 - b1) / 2 / mid, mid = (a1 + b1) / 2, same snapshots | as ms |
+| mb | mean of (a1 qty + b1 qty) / 2, same snapshots | exact on early rows; 15:00 row approximate (PM's slightly smaller; the 14:57-15:00 closing call is involved, rule unknown) |
+| vr | 240 x sum over consecutive snapshots of ln(VWAP_t / VWAP_t-1)^2, VWAP_t = (amount_t - amount_t-1) / (volume_t - volume_t-1) of the cumulative fields, the previous VWAP carried when the volume does not change; snapshots from 09:25:00 (the opening auction's step included) to time < L | approximate: ratio to PM 1.000 +- 0.1-0.5 %, not bit-exact |
+
+Units: prices in yuan, quantities in shares, amounts in yuan. From the lake (research/engine/lake.py): the snapshot
+partitions tick/XSHG/sse_ua3202_stock and tick/XSHE/szse_300111_stock hold the exchange's fixed-point int64 -- SH price
+and qty x1e3, totalValue x1e5; SZ price x1e6, qty x1e2, totalValue x1e4; INT64_MIN = absent; timeNs = exchange time as
+UTC epoch ns, localNs = receive time. `--ring` reads PM's MD ring file instead (doubles, exchange_time hhmmssmmm).
+
+The script writes one line per (stock, row) with an `approx` column (15:00 row: mb;vr; 11:30 row: ms;msr;mb;vr; other rows:
+vr), and `--compare <PM sampler.nc>` prints, per row and field, the stocks joined, the share bit-equal, within 1e-9 / 1e-6
+relative and the median ratio. Its own choices where the definition is silent: a step whose volume falls or whose amount
+does not rise carries the previous VWAP; vr is NaN with no VWAP before the cut. `zzds_daily_check.py` is the synthetic
+self-test of every cut. run_s_daily.py `--source ticks` builds the strategy's 22-day table from these csvs.
 
 ## 2. Order-size quantile tables (hstats samplerR, parquet)
 
@@ -206,9 +237,8 @@ compares it with a cumulative fill).
 
 ## 6. Order of work
 
-1. ZZDS, all eight fields: it feeds five families and is one row per stock -- the cheapest to settle. o / h / l / c against
-   the daily bars and against a 22-day median; whether the prices are adjusted; ms / msr / mb / vr by fitting candidate
-   daily statistics (spread, tick-relative spread, book size, volatility ratio) to PM's values.
+1. ZZDS: the over-days step is solved (section 0) and the daily values are built from ticks (section 1, "ZZDS built from
+   ticks"). Left: mb on the 15:00 row (the closing call), vr (not bit-exact), the 11:30 row's mean set.
 2. The tables whose definition the intraday decode has already given: ZZUG (ZZUC), ZZGW (ZZFQ), ZZSQ (ZZOP), ZZTS,
    ZZXC, ZZMS, ZZAL an / bn. Build each daily value with the engine itself (the family's own state at each bar end),
    take the 22-day median, compare with PM's file.
