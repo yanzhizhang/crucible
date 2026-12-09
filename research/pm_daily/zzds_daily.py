@@ -58,6 +58,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
 import lake as L  # noqa: E402
 
 FIELDS = ("o", "h", "l", "c", "ms", "msr", "mb", "vr")
+MB_ANY = __import__("os").environ.get("ZZDS_MB") == "any"  # probe, see the mb line in day_rows
 NS = 1_000_000_000
 DAY_NS = 86400 * NS
 
@@ -131,6 +132,14 @@ def stock_rows(s: dict[str, np.ndarray], labels: list[int]) -> list[dict[str, fl
         r["ms"] = seqsum(half) / n if n else nan
         r["msr"] = seqsum(half / ((a1 + b1) / 2)) / n if n else nan
         r["mb"] = seqsum((s["a1q"][q] + s["b1q"][q]) / 2) / n if n else nan
+        # probe ZZDS_MB=any: mb over the snapshots with either side quoted (a locked stock's huge one-sided queue counts;
+        # 603893 1208 15:00: ours 2,059 vs PM 143,265 with the both-sides set)
+        if MB_ANY:
+            qa = before & (tod >= T0930) & ((s["a1"] > 0) | (s["b1"] > 0))
+            na = int(qa.sum())
+            a1q = np.where(s["a1"][qa] > 0, s["a1q"][qa], 0.0)
+            b1q = np.where(s["b1"][qa] > 0, s["b1q"][qa], 0.0)
+            r["mb"] = seqsum((a1q + b1q) / 2) / na if na else nan
         # vr: every snapshot before the cut with both cumulative fields, steps from the previous one (0 before the first)
         k = before & np.isfinite(s["vol"]) & np.isfinite(s["amt"])
         vol, amt, t = s["vol"][k], s["amt"][k], tod[k]
