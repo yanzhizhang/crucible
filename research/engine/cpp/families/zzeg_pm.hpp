@@ -81,7 +81,10 @@ struct zzeg2_pm : family {
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!outs::in_window(lsod) || !(t > 0)) return;
-        const double h = nmax(tp.ch0_h, day_high(tp)), l = nmin(tp.ch0_l, day_low(tp));
+        // probe CRUCIBLE_ZZEG2_HL=trade: today's part of the channel from the trades alone (PM's probe, 601816 1203: H / L
+        // change only in the trade hook, slot 3); default: the snapshot's fields widened by the trades (day_high / day_low)
+        static const bool tr = [] { const char* x = std::getenv("CRUCIBLE_ZZEG2_HL"); return x && std::string(x) == "trade"; }();
+        const double h = nmax(tp.ch0_h, tr ? tp.high : day_high(tp)), l = nmin(tp.ch0_l, tr ? tp.low : day_low(tp));
         if (std::isnan(h) || std::isnan(l)) return;
         span = (h + l) / 2;
         e.update(t, span);
