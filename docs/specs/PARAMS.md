@@ -348,12 +348,17 @@ a disagreement. CRUCIBLE_PARAM_CHECK=warn prints and goes on, =off skips the che
 Deliberately not read and not checked (output / housekeeping flags, no factor value depends on them): dump, dumpCp,
 useOb, forOut.
 
-### Dead keys in PM's own code
+### Keys PM's term code may not use
 
-Names PM's config carries and its term code does not use (PM_QUIRKS.md #16, #30): dir, forH, mlc, m, s, zzjx hl.
-The engine still reads four of them through rc(): zzzl.forH (families/zzzl.hpp), zzrb.mlc (families/zzrb.hpp), zzmh.m
-and zzmh.s (families/zzxu_pm.hpp, rules.hpp). Those reads were left as they are in the param_check change; whether
-they should go is open.
+Checked in the term library by the key's bytes and the code references to that address (2026-12-09; a first pass with
+`strings` was wrong: it misses a key that follows a printable byte or is the tail of a longer string):
+- dir and forH ARE read by name (one code reference each): ZZOW / ZZRI dir, ZZJA / ZZFB / ZZZL forH. Not dead. The engine
+  fixes dir per term name (zzow / zzri = "s", zzow2 / zzri2 = "ns") and reads only zzzl.forH; ZZJA's and ZZFB's forH
+  are not applied (PARAM_AUDIT_FACTORS.md).
+- mlc: present as a string, no code reference found -- probably unused (PM_QUIRKS.md #16), not conclusive: lt has no
+  such reference either and is certainly used, so a key can be reached another way.
+- m, s (ZZMH): one-letter names cannot be judged this way at all; ZZMH's ctor has to be read.
+- zzjx hl: PM_QUIRKS.md #16 (from the class's code).
 
 ## 3. Why these are trained
 

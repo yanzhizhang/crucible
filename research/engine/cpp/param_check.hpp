@@ -3,7 +3,7 @@
 // with what the engine implements is reported and the run stops. The config value itself is never printed.
 //   CRUCIBLE_PARAM_CHECK=warn  print the lines and go on;  =off  skip the check;  anything else / unset = stop.
 // Deliberately ignored (output / housekeeping flags, no factor value depends on them): dump, dumpCp, useOb, forOut.
-// Not checked (names absent from PM's term library, docs/specs/PM_QUIRKS.md #16 and #30): dir, forH, mlc, m, s, zzjx hl.
+// Not checked: dir (a string; PM reads it, the engine fixes it per term name), forH (read by PM; only zzzl.forH is applied here), mlc and zzjx hl (PM_QUIRKS.md #16), m / s (ZZMH: undecided). See docs/specs/PARAMS.md.
 #pragma once
 
 #include <cmath>

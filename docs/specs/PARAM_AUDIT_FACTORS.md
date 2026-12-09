@@ -1172,10 +1172,13 @@ Read through std::getenv or through knob() (families/variants.hpp:28-32: a CRUCI
   - loadCp of zzgh, zzhx, zzmh, zzxu, zzzs, zzpk, zzvx: present and 0 stops the run (the seed is always applied).
   - zzhx.hlr, zzhx.factor: report only (they enter output a, which the engine does not produce; zzhx.d uses neither).
   - dump (zzal / zzwa / zzxo / zzqo / zzxc), dumpCp, useOb, zzqf2.forOut: deliberately ignored, no factor value.
-  - zzow.dir, zzri.dir, zzja.forH, zzfb.forH: dead in PM's code (names not in its term library), not wired.
+  - zzow.dir, zzri.dir, zzja.forH, zzfb.forH: READ by PM by name (byte search + code references, 2026-12-09; the first
+    `strings` pass that called them dead was wrong). Not wired in the engine: dir is fixed per term name, ZZJA's and ZZFB's
+    forH are not applied. dir is a string and cannot go through param_check; to be handled with the ctor reads (R-B).
   - zzzl.hl / lvlIdxList: unset in PM's config, not checked.
-- Correction to Table 1: forH, mlc, m, s are dead in PM's code, yet the engine reads zzzl.forH (zzzl.hpp:62), zzrb.mlc
-  (zzrb.hpp:32), zzmh.m and zzmh.s (zzxu_pm.hpp:93-96, rules.hpp:97). Left unchanged here; open.
+- The engine reads zzzl.forH (zzzl.hpp:62), zzrb.mlc (zzrb.hpp:32), zzmh.m and zzmh.s (zzxu_pm.hpp:93-96, rules.hpp:97).
+  forH is read by PM too; mlc is probably unused by PM; m / s cannot be judged from the library's strings (one letter):
+  ZZMH's ctor decides. Left unchanged; open.
 
 ### (b) Implicit parameters whose status is GUESSED / unread / open / under grade
 
