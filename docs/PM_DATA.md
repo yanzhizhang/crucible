@@ -95,7 +95,7 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
 
 | column | definition | vs PM |
 |---|---|---|
-| ZZDS h / l / c | every fill up to 14:57 exchange time; c = last fill by (time, seq) | exact |
+| ZZDS h / l / c | snapshot fields: h / l = high / low field of the last snapshot at or before the cut (14:57:00 on the 15:00 row); c = last price of the last snapshot strictly before the label (closing auction in); see STATIC_INPUTS.md "ZZDS built from ticks" | exact (2026-12-09; the old "every fill" reading was wrong) |
 | ZZXC q / n | the bar's continuous-session trade volume / amount | 0.97 exact |
 | ZZTS q | the bar's buy-initiated amount by the BS flag | 0.965 exact |
 | ZZQO q | new-order volume from 09:30 (SZSE net of the order's own aggressive fills, SSE as published) | SZ close; SH biased, open |
