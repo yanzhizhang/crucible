@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -41,10 +42,17 @@ struct zzoe : family {
         if (!grid.built) grid.build(tb, tp.sid, fb, fs);
         const double q = grid.q(tp.ev_lsod, side > 0);
         int c = -1, k = 0;  // 0x88230: the 0-based level index of the order's price on its side, -1 when not in the book
-        tp.book.levels(side > 0 ? hob::bid : hob::ask, -1, [&](double px, double, int, const hob::level&) {
-            if (c < 0 && std::fabs(px - price) < 1e-9) c = k;
-            ++k;
-        });
+        // CRUCIBLE_ZZOE_REST=1 (probe, 300059 1204, every writer of PM's c): c is the index of the level the order came to
+        // REST on, -1 when it rested nothing -- a best-own order rests at its side's best (c = 0) whatever its price field
+        // says, a market order rests nothing (-1). The default searches the record's price (equal for a plain limit order).
+        static const bool rest = [] { const char* e = std::getenv("CRUCIBLE_ZZOE_REST"); return e && *e == '1'; }();
+        const bool have = !rest || !tp.book.aff.empty();
+        const double at = rest && have ? tp.book.aff.back().px : price;
+        if (have)
+            tp.book.levels(side > 0 ? hob::bid : hob::ask, -1, [&](double px, double, int, const hob::level&) {
+                if (c < 0 && std::fabs(px - at) < 1e-9) c = k;
+                ++k;
+            });
         {   // trace, one row per slot-2 call: t tod side px qty bin q c_post c_pre pass_post pass_pre
             const bool big = q > 0 && vol > q;
             const int cp = tp.book.pre_lvl;
