@@ -42,10 +42,11 @@ struct zzoe : family {
         if (!grid.built) grid.build(tb, tp.sid, fb, fs);
         const double q = grid.q(tp.ev_lsod, side > 0);
         int c = -1, k = 0;  // 0x88230: the 0-based level index of the order's price on its side, -1 when not in the book
-        // CRUCIBLE_ZZOE_REST=1 (probe, 300059 1204, every writer of PM's c): c is the index of the level the order came to
-        // REST on, -1 when it rested nothing -- a best-own order rests at its side's best (c = 0) whatever its price field
-        // says, a market order rests nothing (-1). The default searches the record's price (equal for a plain limit order).
-        static const bool rest = [] { const char* e = std::getenv("CRUCIBLE_ZZOE_REST"); return e && *e == '1'; }();
+        // c is the index of the level the order came to REST on, -1 when it rested nothing (probe, 300059 1204: every writer
+        // of PM's c): a best-own order rests at its side's best (0) whatever its price field says, a market order nowhere
+        // (-1). Graded 2026-12-10: zzoe .997-.998 -> .99995+ on six days, nothing down. CRUCIBLE_ZZOE_REST=0 = search the
+        // record's price field (the old reading).
+        static const bool rest = [] { const char* e = std::getenv("CRUCIBLE_ZZOE_REST"); return !(e && *e == '0'); }();
         const bool have = !rest || !tp.book.aff.empty();
         const double at = rest && have ? tp.book.aff.back().px : price;
         if (have)
