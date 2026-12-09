@@ -17,20 +17,25 @@ in git; this file holds the current state only.
 - Session map (from PM's rows): s1 09:30-09:40, s2 09:40-10:00, s3 10:00-14:30, s4 14:30-close; alpha = mean of 3 fits
   of the session's model (research/pm_capture/alpha_cmp.py).
 
-## Six days at e47f3ed (2026-12-09)
+## Six days at 4ac037b (2026-12-10)
 The engine with every knob at its default against PM's replay, per trading day. "source" = the rings both sides read:
 verbatim = the day's rings cut from 97's shm; lake = rings rebuilt from the tick lake (no snapshot / tick stamp ties).
 Truth = a PM replay WITHOUT dumpCp (a dumpCp run zeroes zzhj, floors zzxo and shifts zzfb.b; research/pm_daily/dc_day.sh).
 | day | source | exact >= .99 | exact >= .999 | mean exact |
 |---|---|---|---|---|
-| 1201 | lake | 209 | 190 | .9997 |
-| 1202 | lake | 209 | 203 | .9999 |
-| 1203 | lake | 209 | 201 | .9998 |
-| 1204 | verbatim | 209 | 199 | .9998 |
-| 1207 | lake | 209 | 201 | .9998 |
-| 1208 | verbatim | 209 | 187 | .9997 |
-No column is below .99 on any day. Between .99 and .999 on at least four of the six days, five: zzgh2.b .995-.998,
-zzeg2 .996-1.000, zzoe .997-.999, zzgh.b .998-.999, zzbt2.h .998.
+| 1201 | lake | 209 | 193 | .9998 |
+| 1202 | lake | 209 | 206 | .9999 |
+| 1203 | lake | 209 | 205 | .9999 |
+| 1204 | verbatim | 209 | 202 | .9998 |
+| 1207 | lake | 209 | 204 | .9999 |
+| 1208 | verbatim | 209 | 191 | .9998 |
+No column is below .99 on any day. Between .99 and .999 on at least four of the six days, one: zzbt2.h .9976-.998.
+What was found on 12-10 (each graded on all six days, no column down):
+- ZZOE: c is the level the order came to REST on (a best-own order rests at its side's best, a market order nowhere),
+  not a search of the record's price field: zzoe .997-.999 -> .99995+;
+- ZZEG2: the 3-day channel moves to the new base on an ex-rights day (f4f7b21) and takes PM's one-day-late
+  dividend factors (PM_QUIRKS 30): zzeg2 .9956-.9988 -> .99995+ (1204 .9987 and 1202 had no factor change).
+- ZZGH: a skipped sampler bin is filled with the side's last trade amount (ed72100); zzhx / zzzs honour loadCp.
 What was found on 12-09, in the order it moved the counts (each graded on at least three days, no column down):
 - the one-sided book of a stock locked at its limit (PM_QUIRKS 28): about thirty columns per locked stock;
 - a snapshot and a tick record with one receive stamp: the tick first (ring_export.cpp): zzow2, zzbo, zzba, zzcb, zzro.e, zzro2.c;
