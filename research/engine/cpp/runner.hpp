@@ -994,6 +994,11 @@ struct engine_ctx {
                 const double ratio = pc / last;
                 for (const std::size_t k : cols)
                     if (k < it->second.size()) it->second[k] *= ratio;
+                // the previous days' channel (chan.bin, zzeg2's start) moves to the new base too: PM's zzeg2 on 601816 1203
+                // starts from 5.25909 / 5.11136 = 5.34 / 5.19 x 65/66 (probe). CRUCIBLE_EXR_CHAN=0 leaves it.
+                static const bool exr_chan = [] { const char* e = std::getenv("CRUCIBLE_EXR_CHAN"); return !(e && *e == '0'); }();
+                if (exr_chan)
+                    if (auto c = chan.find(sid); c != chan.end()) c->second.high *= ratio, c->second.low *= ratio;
                 ++n_exr;
                 std::fprintf(stderr, "ex-rights: sid %d pre_close / carried close = %.17g, %zu seed keys rescaled\n", sid, ratio, cols.size());
             }
