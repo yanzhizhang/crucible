@@ -243,6 +243,15 @@ def write_csv(res: dict[tuple[str, int], dict[str, float]], path: Path) -> None:
             fh.write(f"{sym},{label_str(lab)}," + ",".join(repr(float(r[k])) for k in FIELDS) + f",{approx(lab)}\n")
 
 
+def norm_label(t: str) -> str:
+    """PM's daily sampler labels a stock by its bare code without padding or market ('1', '600000'); ours is 600000.SH.
+    A code starting with 6 or 9 is Shanghai, the rest Shenzhen (the HS300 has no Beijing stock). Already-suffixed labels pass."""
+    if "." in t:
+        return t
+    c = t.strip().zfill(6)
+    return c + (".SH" if c[0] in "69" else ".SZ")
+
+
 def pm_file(path: Path) -> tuple[list[str], list[int], list[str], np.ndarray]:
     """(S labels, I labels as ns of day, V names, x[S, I, V]) of a PM sampler file (x[S, 0, I, V], run_s_daily.cube)."""
     import h5netcdf
@@ -251,7 +260,7 @@ def pm_file(path: Path) -> tuple[list[str], list[int], list[str], np.ndarray]:
         def lab(k: str) -> list[str]:
             return [x.decode() if isinstance(x, bytes) else str(x) for x in np.asarray(f.variables[k][...]).ravel().tolist()]
 
-        s, i, v = lab("S"), lab("I"), lab("V")
+        s, i, v = [norm_label(t) for t in lab("S")], lab("I"), lab("V")
         x = np.asarray(f.variables["x"][...], dtype=np.float64)[:, 0, :, :]
     return s, [parse_label(t) for t in i], v, x
 

@@ -72,13 +72,11 @@ inline std::vector<param_entry> param_table() {
     // zzhx: hlr and factor only enter output a; the engine produces zzhx.d alone, which uses neither
     one("zzhx", "hlr", param_kind::report_only, nan, "output a (the |RSI - EMA| Emas) is not produced, zzhx.d does not use it", "families/zzuc.hpp");
     one("zzhx", "factor", param_kind::report_only, nan, "output a (its scale) is not produced, zzhx.d does not use it", "families/zzuc.hpp");
-    // loadCp: yesterday's state is always loaded, whatever the flag says
+    // loadCp: yesterday's state is always loaded, whatever the flag says (zzhx and zzzs read the flag: zzuc.hpp, zzrg.hpp)
     const char* on = "yesterday's state is always loaded";
     each("zzgh", "loadCp", param_kind::always_on, nan, on, "families/zzgh.hpp");
-    one("zzhx", "loadCp", param_kind::always_on, nan, on, "families/zzuc.hpp");
     one("zzmh", "loadCp", param_kind::always_on, nan, on, "families/zzxu_pm.hpp");
     one("zzxu", "loadCp", param_kind::always_on, nan, on, "families/zzxu_pm.hpp");
-    one("zzzs", "loadCp", param_kind::always_on, nan, on, "families/zzrg.hpp");
     one("zzpk", "loadCp", param_kind::always_on, nan, on, "families/zzpk_pm.hpp");
     one("zzvx", "loadCp", param_kind::always_on, nan, on, "families/zzvx_pm.hpp");
     return t;

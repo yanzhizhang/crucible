@@ -60,6 +60,7 @@ struct zzuc : family {
     }
     // ZZHX loadCp: the up / down / RSI Emas come from yesterday's .jz (zzhx.uEma / dEma / rEma)
     void seed(const std::vector<double>* row) {
+        if (rc("zzhx.loadCp") == 0) return;  // PM's cfg loadCp false: nothing carried (exactly 0; absent = load)
         if (!hx) return;
         auto ld = [&](pm_ema& e, const std::string& k) {
             const double s = seed_of(row, k + ".sum"), w = seed_of(row, k + ".wgt"), t = seed_of(row, k + ".t");

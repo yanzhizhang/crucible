@@ -31,6 +31,7 @@ struct zzrg : family {
     // ZZZS loadCp: its three Emas come from yesterday's .jz, in slot 12's save order: zzzs.c (p - F0), zzzs.h (H - L), zzzs.r (R)
     void seed(const std::vector<double>* row) {
         if (!zs_on) return;
+        if (rc("zzzs.loadCp") == 0) return;  // PM's cfg loadCp false: nothing carried (exactly 0; absent = load)
         auto ld = [&](pm_ema& e, const std::string& k) {
             const double s = seed_of(row, k + ".sum"), w = seed_of(row, k + ".wgt"), t = seed_of(row, k + ".t");
             if (std::isnan(s) || std::isnan(w) || std::isnan(t)) return;
