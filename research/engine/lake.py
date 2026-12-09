@@ -255,8 +255,40 @@ def day_hl(date: str, sids: list[int], lake: Path = LAKE) -> pl.DataFrame | None
     return df
 
 
-def prev_channel(date: str, sids: list[int], lake: Path = LAKE) -> dict[int, tuple[float, float]]:
-    """sid -> (max high, min low) over the previous 3 merged days (run_cpp.prev_channel's lake twin)."""
+def chan_factors(date: str, prod: Path | None, n: int = 3) -> list[dict[int, float]] | None:
+    """PM's lagged adj_factor per bar of the 3-day channel: [k] multiplies the k-th day back (0 = D-1), None = no scaling.
+
+    PM reads D's CED (CEDxr4d/daily/p{k}/<D-1>_EOD.nc, whose p1 is D-2: D-1 is not in it yet) and pairs each bar d with
+    the factor of the day BEFORE d, over f(D-2): bar D-1 x 1, bar D-2 x f(p2) / f(p1), bar D-3 x f(p3) / f(p1). A correct
+    back-adjustment would pair d with f(d); PM's is one day late (probe 2026-12-10: 000333 1203, 002532 / 002001 1201
+    exact). CRUCIBLE_CHAN_ADJ=0 = unscaled bars."""
+    if prod is None or os.environ.get("CRUCIBLE_CHAN_ADJ", "1") == "0":
+        return None
+    import sod as SOD  # noqa: PLC0415
+
+    base = prod / "CEDxr4d" / "daily"
+    names = sorted(f.name for f in (base / "p1").glob("2*_EOD.nc") if f.name[:8] < date)
+    if not names:
+        print(f"{date}: chan_factors: no CEDxr4d/daily/p1/*_EOD.nc before the day, bars unscaled", file=sys.stderr)
+        return None
+    f = []
+    for k in range(1, n + 1):
+        path = base / f"p{k}" / names[-1]
+        if not path.exists():
+            print(f"{date}: chan_factors: MISSING {path}, bars unscaled", file=sys.stderr)
+            return None
+        V, cube = SOD._raw_cube(path)
+        j = V.index("adj_factor")
+        f.append({sid: float(x[0, j]) for sid, x in cube.items()})
+    out = [{}]
+    for k in range(1, n):
+        out.append({sid: v / f[0][sid] for sid, v in f[k].items() if sid in f[0] and f[0][sid] > 0 and v > 0})
+    return out
+
+
+def prev_channel(date: str, sids: list[int], lake: Path = LAKE, prod: Path | None = None) -> dict[int, tuple[float, float]]:
+    """sid -> (max high, min low) over the previous 3 merged days (run_cpp.prev_channel's lake twin), each bar scaled by
+    chan_factors when PM's prod root is given."""
     base = lake / "merged" / "XSHG" / "sse_tick"
     days = sorted(p.name[4:] for p in (base if base.exists() else lake / "merged" / "sse_tick").glob("day=*") if p.name[4:] < date)
     got = []
@@ -268,5 +300,10 @@ def prev_channel(date: str, sids: list[int], lake: Path = LAKE) -> dict[int, tup
             break
     if not got:
         return {}
+    fac = chan_factors(date, prod, len(got))
+    if fac is not None:
+        got = [g.with_columns(r=pl.col("symbol_id").replace_strict(fac[k], default=1.0, return_dtype=pl.Float64))
+               .with_columns(pl.col("h") * pl.col("r"), pl.col("l") * pl.col("r")).drop("r") if fac[k] else g
+               for k, g in enumerate(got)]
     g = pl.concat(got).group_by("symbol_id").agg(pl.col("h").max(), pl.col("l").min())
     return {int(r[0]): (float(r[1]), float(r[2])) for r in g.iter_rows() if r[1] is not None and r[2] is not None}

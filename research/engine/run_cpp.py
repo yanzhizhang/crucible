@@ -265,7 +265,7 @@ def main() -> None:
         write_events(ev, work / "events.bin")
     n_chan = 0
     if a.chan_hist != "none":
-        chan = L.prev_channel(str(a.date), sids, a.lake) if a.lake and a.chan_hist == "auto" else \
+        chan = L.prev_channel(str(a.date), sids, a.lake, a.sod_prod) if a.lake and a.chan_hist == "auto" else \
             prev_channel(str(a.date), sids, a.chan_hist, a.catalog)
         n_chan = write_chan(chan, work / "chan.bin")
     t1 = time.perf_counter()
