@@ -15,8 +15,12 @@
 // Flushed every 4096 records and at exit; a process killed hard can lose the last block.
 // Signatures: PM's libregression imports ...SingleRowFastInit, which exists only from LightGBM 3.1; start_iteration is in every
 // predict call since 3.0, so the start_iteration forms below are the ones that library was built against.
+// LGBM_CAPTURE_CALLERS=1 (off by default): each distinct call chain into a hooked function (8 frames from the hook's caller
+// up) is printed ONCE to stderr as "lgbm_capture caller <fn>: <module>+0x<offset> <- ..." (dladdr; module = file name only).
+// For locating PM's row-emission branch: the first frame is the predict call site, the next ones its callers.
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <execinfo.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -93,6 +97,45 @@ static void put(uint64_t tag, void* h, int dtype, int64_t ncol, const void* data
     pthread_mutex_unlock(&mu);
 }
 
+#define MAX_CHAINS 64
+#define CHAIN_N 8
+static void note_callers(const char* fn) {
+    static int on = -1;
+    if (on < 0) {
+        const char* e = getenv("LGBM_CAPTURE_CALLERS");
+        on = e && *e == '1';
+    }
+    if (!on) return;
+    void* fr[CHAIN_N + 2];
+    const int n = backtrace(fr, CHAIN_N + 2);  // fr[0] = here, fr[1] = the hook, fr[2] = the predict call site
+    uint64_t key = 1469598103934665603ull;      // FNV-1a over the frame addresses
+    for (int i = 2; i < n; ++i) key = (key ^ (uint64_t)(uintptr_t)fr[i]) * 1099511628211ull;
+    static uint64_t seen[MAX_CHAINS];
+    static int n_seen = 0;
+    pthread_mutex_lock(&mu);
+    for (int i = 0; i < n_seen; ++i)
+        if (seen[i] == key) {
+            pthread_mutex_unlock(&mu);
+            return;
+        }
+    if (n_seen < MAX_CHAINS) seen[n_seen++] = key;
+    else {
+        pthread_mutex_unlock(&mu);
+        return;
+    }
+    fprintf(stderr, "lgbm_capture caller %s:", fn);
+    for (int i = 2; i < n; ++i) {
+        Dl_info di;
+        if (dladdr(fr[i], &di) && di.dli_fname) {
+            const char* b = strrchr(di.dli_fname, '/');
+            fprintf(stderr, "%s %s+0x%lx", i > 2 ? " <-" : "", b ? b + 1 : di.dli_fname,
+                    (unsigned long)((uintptr_t)fr[i] - (uintptr_t)di.dli_fbase));
+        } else fprintf(stderr, "%s ?%p", i > 2 ? " <-" : "", fr[i]);
+    }
+    fprintf(stderr, "\n");
+    pthread_mutex_unlock(&mu);
+}
+
 // The real LightGBM function. PM loads libCtePolicyBTE -> libregression -> lib_lightgbm with a LOCAL dlopen, so
 // dlsym(RTLD_NEXT) (global scope only) returns NULL there; fall back to the already-loaded lib_lightgbm itself (RTLD_NOLOAD,
 // then by name through LD_LIBRARY_PATH; LGBM_CAPTURE_LIB overrides the name). Unresolvable = a clear abort, never a jump to 0.
@@ -135,6 +178,7 @@ typedef int (*fast_t)(void*, const void*, int64_t*, double*);
 int LGBM_BoosterPredictForMatSingleRowFast(void* cfg, const void* data, int64_t* out_len, double* out_result) {
     static fast_t real = NULL;
     if (!real) real = (fast_t)real_sym("LGBM_BoosterPredictForMatSingleRowFast");
+    note_callers("SingleRowFast");
     int r = real(cfg, data, out_len, out_result);
     int dtype = -1;
     int64_t ncol = 0;
@@ -157,6 +201,7 @@ int LGBM_BoosterPredictForMatSingleRow(void* h, const void* data, int dtype, int
                                        int niter, const char* param, int64_t* out_len, double* out_result) {
     static single_t real = NULL;
     if (!real) real = (single_t)real_sym("LGBM_BoosterPredictForMatSingleRow");
+    note_callers("SingleRow");
     int r = real(h, data, dtype, ncol, row_major, ptype, start, niter, param, out_len, out_result);
     if (r == 0) put(2, h, dtype, ncol, data, out_result ? out_result[0] : 0.0);
     return r;
@@ -170,6 +215,7 @@ int LGBM_BoosterPredictForMat(void* h, const void* data, int dtype, int32_t nrow
                               int start, int niter, const char* param, int64_t* out_len, double* out_result) {
     static mat_t real = NULL;
     if (!real) real = (mat_t)real_sym("LGBM_BoosterPredictForMat");
+    note_callers("ForMat");
     int r = real(h, data, dtype, nrow, ncol, row_major, ptype, start, niter, param, out_len, out_result);
     if (r != 0 || nrow <= 0 || ncol <= 0 || !out_result) return r;
     const int64_t per = (out_len && *out_len >= nrow && *out_len % nrow == 0) ? *out_len / nrow : 1;  // outputs per row
