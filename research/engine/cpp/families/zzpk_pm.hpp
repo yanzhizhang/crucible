@@ -33,7 +33,8 @@ struct zzpk_pm : family {
         const char* x = std::getenv("CRUCIBLE_ZZPK_SEED");
         return x ? std::string(x) : std::string("all");
     }
-    void seed(const std::vector<double>* row) {
+    // day_keys false (CRUCIBLE_DAY_RESET=1): H / L / D start fresh, the Ema still carries
+    void seed(const std::vector<double>* row, bool day_keys = true) {
         static const std::string m = seed_mode();
         if (!on || m == "0") return;
         auto z = [](double v) { return std::isnan(v) ? 0.0 : v; };
@@ -44,7 +45,7 @@ struct zzpk_pm : family {
             carry_time(e, t);
             e.has_t = true;
         }
-        if (m == "ema") return;
+        if (m == "ema" || !day_keys) return;
         H = z(seed_of(row, "zzpk.high"));
         L = z(seed_of(row, "zzpk.low"));
         if (m != "nod") D = z(seed_of(row, "zzpk.open"));

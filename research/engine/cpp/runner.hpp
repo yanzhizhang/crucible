@@ -1042,12 +1042,12 @@ struct stock_runner {
         {
             const auto sd = cx.seeds.find(st.sid);
             const std::vector<double>* row = sd == cx.seeds.end() ? nullptr : &sd->second;
-            std::get<zzxu_pm>(st.fams).seed(row);
+            std::get<zzxu_pm>(st.fams).seed(row, !day_reset);
             std::get<zzxu_pm>(st.fams).seed_mh(row);
             std::get<zzgh>(st.fams).seed(row, "zzgh");
             std::get<zzgh2>(st.fams).seed(row, "zzgh2");
             std::get<zzxo>(st.fams).seed(row);
-            std::get<zzpk_pm>(st.fams).seed(row);
+            std::get<zzpk_pm>(st.fams).seed(row, !day_reset);
             std::get<zzbd>(st.fams).seed(row);
             std::get<zzrg>(st.fams).seed(row);
             std::get<zzuc>(st.fams).seed(row);

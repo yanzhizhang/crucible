@@ -21,7 +21,8 @@ struct zzxu_pm : family {
         if (!std::isnan(t)) tm = t;
     }
     // slot-12 carry: EMA sums / weights / times, H, L, the bands, last, dir ([0x128] is not carried)
-    void seed(const std::vector<double>* row) {
+    // day_keys false (CRUCIBLE_DAY_RESET=1): H / L start fresh, as in PM's evening job (its intrading .jz = today only)
+    void seed(const std::vector<double>* row, bool day_keys = true) {
         auto ema = [&](pm_ema& e, const char* s, const char* w, const char* t) {
             const double vs = seed_of(row, s), vw = seed_of(row, w), vt = seed_of(row, t);
             if (std::isnan(vs) || std::isnan(vw) || std::isnan(vt)) return;
@@ -36,8 +37,10 @@ struct zzxu_pm : family {
             const double y = seed_of(row, k);
             if (!std::isnan(y)) x = y;
         };
-        v(hh, "zzxu.high");
-        v(ll, "zzxu.low");
+        if (day_keys) {
+            v(hh, "zzxu.high");
+            v(ll, "zzxu.low");
+        }
         v(lo_b, "zzxu.lower");
         v(up_b, "zzxu.upper");
         v(last, "zzxu.last");
