@@ -182,7 +182,8 @@ band still walk. The O(1)-per-row forms above stay the tolerance-judged next ste
 Measured on 97, 1204 (50d0bb7 vs 13f8c5f, matrix bit-identical, all seven days golden): stocks 660 -> 568 CPU s, scored
 rows 548 -> 455 s; zzie 91.4 -> 18.1 s, zzyj 71.7 -> 64.4 s, zzag 52.5 -> 41.8 s. Events 113 s unchanged. The flat book
 copy (108 s) is now the largest single item.
-Flat book, incremental (pending measurement): each hob_flat level carries a version stamped on every change to its live
+Flat book, incremental (de37cfc; 97, 1204, same binary with CRUCIBLE_FLAT_INC=0 vs default, matrix bit-identical):
+flat book copy 126.9 -> 38.8 s, scored rows 474 -> 380 s, stocks 587 -> 492 CPU s. Each hob_flat level carries a version stamped on every change to its live
 orders; book_flat copies an unchanged level's orders from the previous build instead of walking its queue. Full walk on
 another book, after a revive, or while (or since) a slot is queued twice. tests/hob_diff.cpp `flat` compares it with a
 full build every 1..6 events: 1.5M builds over all book modes equal word for word. CRUCIBLE_FLAT_INC=0 = full walk.
