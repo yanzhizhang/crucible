@@ -371,20 +371,23 @@ def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.Dat
         return df.with_columns(pl.col("sid").cast(pl.Int64), (pl.col("src_epoch") * 1e5).round().cast(pl.Int64).alias("_k"))
     pm = keyed(pm)
     en = keyed(en.select(["sid", "src_epoch"] + [c for c in names if c in en.columns] + [c + "_eng" for c in var])).drop("src_epoch")
-    j = pm.join(en, on=["sid", "_k"], how="left", suffix="_eng")
+    j = pm.join(en.with_columns(pl.lit(True).alias("_hit")), on=["sid", "_k"], how="left", suffix="_eng")
+    present = j["_hit"].fill_null(False).to_numpy()  # PM row has an engine row at the same (sid, time)
+    n_absent = int((~present).sum())
+    print(f"PM rows with no engine row at all: {n_absent}")
     hit = int(j.select(pl.any_horizontal([pl.col(c + "_eng").is_not_null() for c in names if c + "_eng" in j.columns])).to_series().sum())         if any(c + "_eng" in j.columns for c in names) else 0
     print(f"rows with an engine match: {hit} of {j.height}")
     print(f"joined {j.height} PM rows to the engine matrix ({en.height} rows)")
     pm_f32 = capture_dtype(a.capture) == 0
     print(f"capture data_type: {'float32 (exact = float32(engine) == PM)' if pm_f32 else 'float64 (exact = engine == PM)'}")
     lines = ["col\tname\tgrade\tn\texact_share\tclose_share\tmax_abs\tmed_abs\tpm_nan_eng_finite\tpm_finite_eng_nan\texact_f64"
-             "\tpearson\tspearman"]
+             "\tpearson\tspearman\tn_absent\tmiss_present"]
 
     def one(i: int, nm: str) -> str:  # one column's line; numpy releases the GIL in sort and the vector ops, so columns run in threads
         p = j[nm.split("@")[0]].to_numpy()  # a variant column is graded against PM's base column
         ec = nm + "_eng"
         if ec not in j.columns:
-            return f"Column_{i}\t{nm}\tnot built\t{len(p)}\t\t\t\t\t\t\t\t\t"
+            return f"Column_{i}\t{nm}\tnot built\t{len(p)}\t\t\t\t\t\t\t\t\t\t{n_absent}\t"
         e_dbl = j[ec].to_numpy()
         # PM feeds LightGBM a float32 matrix (capture data_type 0): what PM saw of our double is float32(ours)
         e = e_dbl.astype(np.float32).astype(np.float64) if pm_f32 else e_dbl
@@ -404,7 +407,7 @@ def grade(a: argparse.Namespace, names: list[str], samples: set[str], pm: pl.Dat
         sr = pearson(ranks(p[fin]), ranks(e[fin]))
         return (f"Column_{i}\t{nm}\t{grade}\t{len(p)}\t{ex:.6f}\t{cl:.6f}\t{mx:.3g}\t{md:.3g}\t"
                 f"{int((np.isnan(p) & np.isfinite(e)).sum())}\t{int((np.isfinite(p) & np.isnan(e)).sum())}\t{ex32:.6f}"
-                f"\t{pr:.6f}\t{sr:.6f}")
+                f"\t{pr:.6f}\t{sr:.6f}\t{n_absent}\t{int((~exact & present).sum())}")
 
     with ThreadPoolExecutor(max_workers=a.jobs) as ex_pool:  # map keeps column order: the tsv is byte-identical to a serial run
         lines += list(ex_pool.map(one, range(len(names) + len(var)), names + var))

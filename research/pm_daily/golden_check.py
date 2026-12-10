@@ -1,14 +1,16 @@
-"""Guard the columns that already match PM exactly: a grade run must not take any of them below 1.0.
+"""Guard the columns that already match PM exactly: a grade run must not take any of them off exact.
 
-The golden set is frozen from a reference grade (every column whose exact share is 1.0 on that day), one file per run of
-``--freeze``; ``check`` then reads a new grade-loop tag and fails on any golden column that dropped. Columns that reach
-1.0 for the first time are listed so the golden set can be refrozen once the change is accepted.
+"Exact" is judged on the rows both sides have: grade.py's miss_present (mismatches on PM rows that have an engine row)
+must be 0. Rows PM emits and the engine does not (n_absent, the same for every column) are guarded as their own line:
+the count must not grow. A grade written before grade.py had these columns falls back to exact_share >= 1.0 (every row,
+so one absent row makes every column non-exact).
 
     python research/pm_daily/golden_check.py freeze /work/gradeloop/x4 /work/gradeloop/g1209b --out research/pm_daily/golden.tsv
     python research/pm_daily/golden_check.py check  /work/gradeloop/<tag> --golden research/pm_daily/golden.tsv
 
-golden.tsv: day <tab> column, sorted; only names, no values (nothing private). Exit code 0 = no golden column dropped,
-1 = at least one did, 2 = a golden day has no grade in the tag.
+golden.tsv: day <tab> column <tab> value, sorted; value is empty for a column, and the frozen count for the row
+"(absent)". Only names and counts, no factor values. Exit 0 = nothing dropped, 1 = a golden column dropped or absent
+rows grew, 2 = a golden day has no grade in the tag.
 """
 from __future__ import annotations
 
@@ -18,51 +20,78 @@ from pathlib import Path
 
 import pandas as pd
 
+ABSENT = "(absent)"
 
-def grades(tag: Path) -> dict[str, pd.Series]:
-    """day -> exact share per column, for every day graded under the tag."""
+
+def grades(tag: Path) -> dict[str, pd.DataFrame]:
+    """day -> grade table indexed by column name, for every day graded under the tag."""
     out = {}
     for f in sorted(tag.glob("*/grade/grade_*.tsv")):
         d = f.parent.parent.name
         if d.isdigit():
-            out[d] = pd.read_csv(f, sep="\t").set_index("name")["exact_share"]
+            out[d] = pd.read_csv(f, sep="\t").set_index("name")
     return out
+
+
+def exact_cols(g: pd.DataFrame) -> set[str]:
+    """Columns with no mismatch on the rows both sides have (exact on every row for an old grade)."""
+    if "miss_present" in g.columns:
+        return set(g.index[g["miss_present"].fillna(-1) == 0])
+    return set(g.index[g["exact_share"] >= 1.0])
+
+
+def absent(g: pd.DataFrame) -> int | None:
+    return int(g["n_absent"].dropna().iloc[0]) if "n_absent" in g.columns and g["n_absent"].notna().any() else None
 
 
 def freeze(a: argparse.Namespace) -> int:
     g = {}
     for t in a.tag:  # several tags: a later one replaces an earlier one's day
         g.update(grades(t))
-    rows = sorted((d, n) for d, s in g.items() for n in s.index[s >= 1.0])
-    a.out.write_text("day\tcolumn\n" + "".join(f"{d}\t{n}\n" for d, n in rows))
+    rows = []
     for d, s in sorted(g.items()):
-        print(f"{d}: {(s >= 1.0).sum()} of {len(s)} columns exact on every row")
-    print(f"froze {len(rows)} (day, column) pairs from {' '.join(map(str, a.tag))} into {a.out}")
+        ex, na = exact_cols(s), absent(s)
+        rows += [(d, n, "") for n in sorted(ex)]
+        if na is not None:
+            rows.append((d, ABSENT, str(na)))
+        how = "on rows both have" if "miss_present" in s.columns else "on every row (old grade: no miss_present)"
+        print(f"{d}: {len(ex)} of {len(s)} columns exact {how}; absent rows {na if na is not None else '?'}")
+    a.out.write_text("day\tcolumn\tvalue\n" + "".join(f"{d}\t{n}\t{v}\n" for d, n, v in rows))
+    print(f"froze {sum(1 for r in rows if r[1] != ABSENT)} (day, column) pairs from {' '.join(map(str, a.tag))} into {a.out}")
     return 0
 
 
 def check(a: argparse.Namespace) -> int:
-    gold = pd.read_csv(a.golden, sep="\t", dtype=str)
+    gold = pd.read_csv(a.golden, sep="\t", dtype=str, keep_default_na=False)
     g = grades(a.tag)
     rc = 0
-    for d, cols in gold.groupby("day")["column"]:
+    for d, grp in gold.groupby("day"):
         if d not in g:
             print(f"{d}: NO GRADE in {a.tag}")
             rc = max(rc, 2)
             continue
         s = g[d]
+        cols = [c for c in grp["column"] if c != ABSENT]
+        ex = exact_cols(s)
         missing = [c for c in cols if c not in s.index]
-        down = s.reindex([c for c in cols if c in s.index])
-        down = down[down < 1.0].sort_values()
-        new = sorted(set(s.index[s >= 1.0]) - set(cols))
+        down = [c for c in cols if c in s.index and c not in ex]
+        new = sorted(ex - set(cols))
         print(f"{d}: golden {len(cols)} | dropped {len(down)} | missing {len(missing)} | newly exact {len(new)}")
-        for n, v in down.items():
-            print(f"   DROP {n:16s} 1.0 -> {v:.6f}")
+        for n in down:
+            mp = s.at[n, "miss_present"] if "miss_present" in s.columns else float("nan")
+            print(f"   DROP {n:16s} exact_share {s.at[n, 'exact_share']:.6f} miss_present {mp}")
         for n in missing:
             print(f"   MISSING {n}")
         if new:
             print("   new: " + " ".join(new))
-        if len(down) or missing:
+        fa = grp.loc[grp["column"] == ABSENT, "value"]
+        na = absent(s)
+        if len(fa) and na is not None:
+            was = int(fa.iloc[0])
+            print(f"   absent rows {was} -> {na}" + ("  GREW" if na > was else ""))
+            if na > was:
+                rc = max(rc, 1)
+        if down or missing:
             rc = max(rc, 1)
     print("GOLDEN OK" if rc == 0 else f"GOLDEN FAIL (rc {rc})")
     return rc
