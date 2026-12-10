@@ -292,6 +292,7 @@ inline std::string dump(stock& st, const std::vector<rule>& rules) {
 inline const bool row_dedup = [] { const char* e = std::getenv("CRUCIBLE_ROW_DEDUP"); return e && *e == '1'; }();
 // improvement score_all (PM_QUIRKS.md #21) = CRUCIBLE_ROW_ALL=1: every in-window snapshot is a scored row
 inline const bool row_all = [] { const char* e = std::getenv("CRUCIBLE_ROW_ALL"); return (e && *e == '1') || improve("score_all"); }();
+inline const bool row_l1px = [] { const char* e = std::getenv("CRUCIBLE_ROW_L1PX"); return !(e && *e == '0'); }();
 inline const int row_grid = [] {
     const char* e = std::getenv("CRUCIBLE_ROW_GRID");
     const std::string v(e ? e : "");
@@ -1009,6 +1010,7 @@ struct stock_runner {
     double prev_px = qnan;
     double prev_f[9] = {qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan};
     double q_amt = 0, q_b1 = 0, q_a1 = 0;  // the previous snapshot's cumulative amount, bid1 qty, ask1 qty
+    double q_bp = 0, q_ap = 0;  // the previous snapshot's bid1 / ask1 price (levels row)
     bool row_1130 = false;  // a snapshot stamped >= 11:30:00 has been scored
     std::vector<double> all;  // one full mark row
     double end_cut = 1e300;
@@ -1198,9 +1200,12 @@ struct stock_runner {
             // scored: 002074 on 1203); a missing value counts as 0
             auto z = [](double a) { return std::isnan(a) ? 0.0 : a; };
             const double amt = z(e.f[6]), b1 = z(e.f[7]), a1 = z(e.f[8]);
-            const bool moved = q_amt != amt || q_b1 != b1 || q_a1 != a1;
+            // a moved best price also counts (688506 1204: 14 PM-only rows, amount and L1 sizes equal, bid1 / ask1 price moved);
+            // f0 bid1 px, f1 ask1 px (export.py). CRUCIBLE_ROW_L1PX=0 = sizes only (the old test)
+            const double bp = z(e.f[0]), ap = z(e.f[1]);
+            const bool moved = q_amt != amt || q_b1 != b1 || q_a1 != a1 || (row_l1px && (q_bp != bp || q_ap != ap));
             if (row_ok && !moved && !row_all) row_ok = false;
-            q_amt = amt, q_b1 = b1, q_a1 = a1;
+            q_amt = amt, q_b1 = b1, q_a1 = a1, q_bp = bp, q_ap = ap;
         }
         // probe CRUCIBLE_ROW_DEDUP=1: a snapshot whose price, cumulative volume / amount and ten levels all equal the previous
         // snapshot's is applied but not scored (PM's slot 7 skips 1-2 % of the snapshots; every skipped one has no new
