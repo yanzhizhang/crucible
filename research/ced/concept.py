@@ -104,13 +104,14 @@ def apply_filters(snapshot: pd.DataFrame, date: str, *, index_code: int | None =
         df = df.loc[(df["list_dt"] != "") & (df["list_dt"] < date)]
     if exclude_bj:
         df = df.loc[~df["instrument"].str.endswith("BJ")]
+    # 按概念的成分股数过滤: 只留成分股数在 (ct_min, ct_max) 之间的概念
     if (ct_min is not None or ct_max is not None) and not df.empty:
-        ct = df.groupby("instrument")["concept_code"].transform("count")
+        ct = df.groupby("concept_code")["instrument"].transform("count")
         if ct_min is not None:
-            df = df.loc[ct > ct_min]
+            df = df.loc[ct >= ct_min]
             ct = ct.loc[df.index]
         if ct_max is not None:
-            df = df.loc[ct < ct_max]
+            df = df.loc[ct <= ct_max]
     return df.reset_index(drop=True)
 
 
