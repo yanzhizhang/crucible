@@ -1,0 +1,126 @@
+// Every CRUCIBLE_* environment name the engine or its Python drivers read, with one line each (docs/specs/KNOBS.md). At load the
+// engine refuses a CRUCIBLE_* name in its environment, or a K inside a CRUCIBLE_VARIANTS entry, that is not listed here: a
+// typo or a removed probe would otherwise be silently ignored. CRUCIBLE_PARAM_CHECK=warn prints the lines and goes on, =off
+// skips the check (as for param_check.hpp).
+#pragma once
+
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+#include "families/variants.hpp"
+
+extern char** environ;
+
+namespace eng {
+
+struct knob_entry {
+    const char* name;
+    const char* kind;  // infra | quirk | trace | perf | probe | python
+    const char* what;
+};
+
+inline const knob_entry* knob_table(std::size_t& n) {
+    static const knob_entry t[] = {
+        // infrastructure: inputs, row selection, checks
+        {"CRUCIBLE_RUNTIME_CONSTS", "infra", "private constants file of the decoded family (kept off git)"},
+        {"CRUCIBLE_PARAM_CHECK", "infra", "warn | off: relax the config-key check and this knob check"},
+        {"CRUCIBLE_IMPROVE", "infra", "name,... | all: PM_QUIRKS improvements on (unset = PM's behaviour)"},
+        {"CRUCIBLE_VARIANTS", "infra", "fam@tag:K=V[,K=V];...: extra instances of a family with knobs overridden"},
+        {"CRUCIBLE_UNHOLD", "infra", "1: held families are output too (every grade sets it)"},
+        {"CRUCIBLE_ALLCOLS", "infra", "1: every column, not only cols.txt's"},
+        {"CRUCIBLE_ROW_ALL", "infra", "1: a row on every snapshot, not only the scored grid"},
+        {"CRUCIBLE_ROW_DEDUP", "infra", "1: one row per stock and second"},
+        {"CRUCIBLE_ROW_GRID", "infra", "0..3: which clock the 3-second row grid is on"},
+        {"CRUCIBLE_NOSEED", "infra", "sid,...: these stocks start without carried state"},
+        {"CRUCIBLE_NOSEED_CHAN", "infra", "1: with CRUCIBLE_NOSEED, the channel and band seeds too"},
+        {"CRUCIBLE_SEED_SCALE", "infra", "sid:ratio:key|key*;...: scale a stock's carried keys"},
+        {"CRUCIBLE_DAY_RESET", "infra", "1: only for grading against 224's .jz"},
+        {"CRUCIBLE_END_SNAP", "infra", "1: the end-of-day cut applies to snapshots too"},
+        // PM behaviour toggles (PM_QUIRKS.md): unset = PM's behaviour
+        {"CRUCIBLE_BOOK_AHEAD", "quirk", "off: no queue-ahead drop on a trade (PM_QUIRKS 24)"},
+        {"CRUCIBLE_BOOK_PURGE", "quirk", "off | trade: the purge of emptied levels (PM_QUIRKS 22)"},
+        {"CRUCIBLE_END_SH", "quirk", "second of day: PM's Shanghai end-of-day cut (PM_QUIRKS 26)"},
+        {"CRUCIBLE_END_SZ", "quirk", "second of day: PM's Shenzhen end-of-day cut (PM_QUIRKS 26)"},
+        {"CRUCIBLE_EXR", "quirk", "0: no ex-rights rescale of the carried state (PM_QUIRKS 27)"},
+        {"CRUCIBLE_EXR_CHAN", "quirk", "0: the previous days' channel is not rescaled on an ex-rights day"},
+        {"CRUCIBLE_EXR_KEYS", "quirk", "key,...: the carried keys the ex-rights rescale touches"},
+        {"CRUCIBLE_ONE_SIDE", "quirk", "0: the engine's old one-sided book handling (PM_QUIRKS 28)"},
+        {"CRUCIBLE_ZZHO", "quirk", "cx1 | probes: zzho cancel handling (PM_QUIRKS 29)"},
+        {"CRUCIBLE_TIE", "quirk", "snap: a snapshot sorts before the tick records of its receive stamp (also read by export.py / lake.py)"},
+        // open probes: columns still under investigation
+        {"CRUCIBLE_DECAY_T", "probe", "floor | ceil | round | floor1: the time the Ema read-out decays to"},
+        {"CRUCIBLE_ZZIE", "probe", "zzie probes (open)"},
+        {"CRUCIBLE_ZZXC", "probe", "zzxc probes (open: zzxc e / f)"},
+        {"CRUCIBLE_ZZPK_D", "probe", "pc: zzpk D on the pre close (open: zzpk [0x150])"},
+        {"CRUCIBLE_ZZPK_PRE", "probe", "1: zzpk pre-open handling (open)"},
+        {"CRUCIBLE_ZZPK_SEED", "probe", "all | nod | ema | 0: what zzpk restores from the .jz (open)"},
+        {"CRUCIBLE_ZZYJ", "probe", "prior | lunch: zzyj probes (open: the 11:30 row)"},
+        // traces and dumps
+        {"CRUCIBLE_TRACE_OUT", "trace", "file: one line per Ema push of the traced families"},
+        {"CRUCIBLE_TRACE_SIDS", "trace", "sid,...: the stocks traced"},
+        {"CRUCIBLE_TRACE_PX", "trace", "all | price: book level trace"},
+        {"CRUCIBLE_TRACE_T0", "trace", "trading clock: trace from"},
+        {"CRUCIBLE_TRACE_T1", "trace", "trading clock: trace until"},
+        {"CRUCIBLE_ZZGH_BINS_T", "trace", "trading clock: dump zzgh's bins at the first output call at or after it"},
+        {"CRUCIBLE_ZZPP_DBG", "trace", "sid: zzhi / zzpp debug rows"},
+        // performance (no effect on any output)
+        {"CRUCIBLE_PROFILE", "perf", "1: per-family time"},
+        {"CRUCIBLE_LAT", "perf", "1: per-event latency"},
+        {"CRUCIBLE_PIN", "perf", "1: pin worker threads"},
+        {"CRUCIBLE_PREFAULT", "perf", "1: prefault the book and buffers"},
+        // read only by the Python drivers (research/**.py), passed through to the engine's environment
+        {"CRUCIBLE_CHAN_ADJ", "python", "0: lake.prev_channel leaves the bars unscaled"},
+        {"CRUCIBLE_ENGINE_BUILD", "python", "pyengine's build directory"},
+        {"CRUCIBLE_DUCKDB_MEM", "python", "duckdb memory limit"},
+        {"CRUCIBLE_DUCKDB_THREADS", "python", "duckdb threads"},
+        {"CRUCIBLE_DUCKDB_TMP", "python", "duckdb temp directory"},
+        {"CRUCIBLE_DATA", "python", "data root"},
+        {"CRUCIBLE_SOURCE", "python", "market data source"},
+        {"CRUCIBLE_TRADING_DAYS", "python", "trading calendar file"},
+        {"CRUCIBLE_SHTCOMMON", "python", "shtcommon checkout"},
+        {"CRUCIBLE_BARRA_REPO", "python", "Barra files"},
+        {"CRUCIBLE_DB_USER", "python", "database user"},
+        {"CRUCIBLE_DB_PASSWORD", "python", "database password"},
+        {"CRUCIBLE_WIND_URL", "python", "Wind database URL"},
+        {"CRUCIBLE_JY_URL", "python", "JY database URL"},
+        {"CRUCIBLE_ZY_URL", "python", "ZY database URL"},
+    };
+    n = sizeof(t) / sizeof(t[0]);
+    return t;
+}
+
+inline bool knob_known(const std::string& name) {
+    std::size_t n = 0;
+    const knob_entry* t = knob_table(n);
+    for (std::size_t i = 0; i < n; ++i)
+        if (name == t[i].name) return true;
+    return false;
+}
+
+// 0, or the exit status (3) with one "unknown knob NAME" line per unlisted name in err. Under CRUCIBLE_PARAM_CHECK=warn the
+// lines go to stderr and the result is 0; =off skips it.
+inline int knob_check(std::string& err) {
+    const char* m = std::getenv("CRUCIBLE_PARAM_CHECK");
+    const std::string mode = m ? m : "";
+    if (mode == "off") return 0;
+    std::string lines;
+    for (char** e = environ; e && *e; ++e) {
+        if (std::strncmp(*e, "CRUCIBLE_", 9) != 0) continue;
+        const char* eq = std::strchr(*e, '=');
+        const std::string name = eq ? std::string(*e, static_cast<std::size_t>(eq - *e)) : std::string(*e);
+        if (!knob_known(name)) lines += "unknown knob " + name + "\n";
+    }
+    for (const auto& s : variant_specs())
+        for (const auto& kv : s.kv)
+            if (!knob_known(kv.first)) lines += "unknown knob " + kv.first + " (in CRUCIBLE_VARIANTS " + s.fam + "@" + s.tag + ")\n";
+    if (lines.empty()) return 0;
+    if (mode == "warn") {
+        std::fputs(lines.c_str(), stderr);
+        return 0;
+    }
+    err = lines + "knob check: stopped (CRUCIBLE_PARAM_CHECK=warn to go on, =off to skip; docs/specs/KNOBS.md)";
+    return 3;
+}
+
+}  // namespace eng

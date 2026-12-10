@@ -38,6 +38,7 @@
 #include "rules.hpp"
 #include "inline_grade.hpp"
 #include "param_check.hpp"
+#include "knobs.hpp"
 
 namespace eng {
 
@@ -286,24 +287,6 @@ inline std::string dump(stock& st, const std::vector<rule>& rules) {
     return o;
 }
 
-// CRUCIBLE_HJ_PREV: "sid v0 .. v15" per line = yesterday's zzhj.c.0..15 (the ZZHJ output's per-slot reference).
-inline const std::map<int, std::array<double, 16>>& hj_prev_map() {
-    static const std::map<int, std::array<double, 16>> m = [] {
-        std::map<int, std::array<double, 16>> out;
-        const char* p = std::getenv("CRUCIBLE_HJ_PREV");
-        if (!p) return out;
-        std::ifstream f(p);
-        int sid;
-        while (f >> sid) {
-            std::array<double, 16> a{};
-            for (double& x : a) f >> x;
-            out[sid] = a;
-        }
-        return out;
-    }();
-    return m;
-}
-
 // CRUCIBLE_ROW_GRID (probe): 0 = every in-window snapshot is a scored row, 1 / 2 / 3 = one per 3-second bin of the local
 // trading clock / the exchange clock / the local second of day
 inline const bool row_dedup = [] { const char* e = std::getenv("CRUCIBLE_ROW_DEDUP"); return e && *e == '1'; }();
@@ -337,15 +320,8 @@ inline double zzba_out(const stock& st) {
     return 0.0;
 }
 
-// ZZEG slot 7 (docs/specs/ZZEG.md): channel mid over its rEma mean; the mid itself when the mean is 0 / NaN or has no weight.
-inline double zzeg_out(const stock& st, double tm) {
-    if (!std::getenv("CRUCIBLE_ZZEG_OLD")) return std::get<zzeg_pm>(st.fams).out(tm);  // families/zzeg_pm.hpp (PM slots 5 / 7)
-    if (!(tm > 0)) return 0.0;
-    const double mid = (chan_high(st) + chan_low(st)) / 2;
-    double w;
-    const double e = ema_mean(st, rix_eg, w);
-    return (w == 0 || e == 0 || std::isnan(e)) ? mid : mid / e;
-}
+// ZZEG slot 7 (docs/specs/ZZEG.md): families/zzeg_pm.hpp (PM slots 5 / 7).
+inline double zzeg_out(const stock& st, double tm) { return std::get<zzeg_pm>(st.fams).out(tm); }
 
 // ZZCB slot 7 (docs/specs/ZZCB.md): the zzcb.r mean, 0 with no weight.
 inline double zzcb_out(const stock& st) {
@@ -626,10 +602,9 @@ inline void mark_values(const stock& st, const double* cnt, double* o, double tm
     // independent of blen (PM 0.010487 for both on 1202); 0 before the open. out[0] is the band / bin code (not a model column).
     // The price is the SNAPSHOT's last price (slot 5 is the snapshot slot), not the trade stream's: on rows where trades have
     // moved since the snapshot PM and the trade-stream form differ by whole ticks (2:1, 2:3, 14:11 on 1204). The row at clock
-    // 0 (09:30:00.000) already carries the value in PM. CRUCIBLE_ZZJB=trade restores the trade-stream price and the > 0 gate.
-    static const bool jb_trade = [] { const char* e = std::getenv("CRUCIBLE_ZZJB"); return e && std::string(e) == "trade"; }();
-    const double jpx = jb_trade ? st.last : st.snap_px;
-    const double jr = (jb_trade ? !(tm > 0) : tm < 0) ? 0.0 : ((jpx > 0 && st.pc > 0) ? jpx / st.pc - 1.0 : qnan);
+    // 0 (09:30:00.000) already carries the value in PM.
+    const double jpx = st.snap_px;
+    const double jr = tm < 0 ? 0.0 : ((jpx > 0 && st.pc > 0) ? jpx / st.pc - 1.0 : qnan);
     (void)jb2;
     *o++ = jr;
     *o++ = jb.out_a(st);
@@ -826,6 +801,7 @@ struct engine_ctx {
     // in err; an unreadable file throws std::runtime_error as before.
     int load(std::string& err) {
         if (const int pc = param_check(err)) return pc;  // unread config keys that disagree with the engine (param_check.hpp)
+        if (const int kc = knob_check(err)) return kc;   // CRUCIBLE_* names the engine does not know (knobs.hpp)
         want_rows = o.rows_out || o.grade_path || (o.lib && o.cols_path);
         rules = std::strcmp(o.rules_path, "-") ? read_rules(o.rules_path) : builtin_rules();  // "-" = the families' own table
         cr = std::make_unique<compiled_rules>(rules);
@@ -1105,8 +1081,6 @@ struct stock_runner {
             st.band_seed[1] = b->second.lower;
             st.band_seed[2] = b->second.dir;
         }
-        if (auto h = hj_prev_map().find(sid); h != hj_prev_map().end() && !cx.noseed.count(st.sid))
-            for (int k = 0; k < 16; ++k) std::get<decoded>(st.fams).hj_cy[k] = h->second[k];
         auto it = cx.prev.find(sid);
         if (it != cx.prev.end())
             for (const auto& p : it->second) st.seed(p.rule, rules[p.rule].seed, p.sum, p.wgt);
