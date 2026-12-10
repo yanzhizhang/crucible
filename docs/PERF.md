@@ -175,7 +175,11 @@ with a tolerance (relative 1e-6), not by exact equality, and kept behind a knob 
 - zzyj: all = count x now - sum(arrival); the size buckets from size-sorted prefix sums.
 - zzie (by_qty terms): age buckets by two binary searches per level over prefix sums.
 - zzag: the age moments from count, sum(t), sum(t^2).
-Exact, and still to do: zzor / zzlk / zzyj terms in one pass (a shorter term's sum is a prefix of the same additions);
+Done exactly (2026-12-10): zzag, zzie and zzyj walk each side once per row and keep per-level running sums that every
+term reads at its last level (zzag also computes its moments once instead of once per term); the running sums are the
+same additions in the same order as one walk per term, so the outputs are bit-identical. zzyj terms with their own live
+band still walk. The O(1)-per-row forms above stay the tolerance-judged next step.
+Exact, and still to do: zzor / zzlk terms in one pass (a shorter term's sum is a prefix of the same additions);
 a size-indexed count tree per side for the all-level count terms. The row is now zzie 99 s, zzyj 85 s, zzag 74 s (the
 three age-sum families above), zzhi 46 s, zzbs 43 s, zzor 40 s of 713 s.
 

@@ -88,6 +88,34 @@ struct zzyj : family {
         thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
         if (!tp.flat.valid && band && (!yj.empty() || !lk.empty())) own.build(tp.book);
         const book_flat& F = tp.flat.valid ? tp.flat : own;
+        // Terms on the shared band (ZZUG's m -+ s) differ only in levels, so one walk per side fills per-level running sums of
+        // (all, below, in, above); such a term reads them at its last level. Same additions in the same order as a walk per
+        // term, so bit-identical. A term with its own live band (hl > 0 with weight) still walks. [side][4 * k + bucket]
+        thread_local std::vector<double> cum[2];
+        bool shared_ready = false;
+        auto fill_shared = [&] {
+            for (int sd = 0; sd < 2; ++sd) {
+                const hob::side_t side = sd == 0 ? hob::ask : hob::bid;
+                const auto& O = F.o[side];
+                const auto& L = F.l[side];
+                auto& c = cum[sd];
+                c.assign(4 * L.size(), 0.0);
+                double al = 0, bl = 0, in_ = 0, ab = 0;
+                for (std::size_t k = 0; k < L.size(); ++k) {
+                    for (std::uint32_t i = L[k].b; i < L[k].e; ++i) {
+                        const auto& od = O[i];
+                        const double age = now - wall(od.t);
+                        al += age;
+                        if (od.rem > hi) ab += age;  // by remaining shares against ZZUG m / s, not by price
+                        else if (od.rem < lo) bl += age;
+                        else in_ += age;
+                    }
+                    double* r = &c[4 * k];
+                    r[0] = al; r[1] = bl; r[2] = in_; r[3] = ab;
+                }
+            }
+            shared_ready = true;
+        };
         for (const auto& z : yj) {
             if (!band) {
                 for (int i = 0; i < 4; ++i) *o++ = 0.0;
@@ -95,11 +123,24 @@ struct zzyj : family {
             }
             double all[2] = {0, 0}, below[2] = {0, 0}, in[2] = {0, 0}, above[2] = {0, 0};  // [0] asks, [1] bids
             double bhi = hi, blo = lo;
-            if (z.hl > 0 && z.e1.w != 0) {  // hl > 0: the live band m1 -+ m2 replaces ZZUG (no weight yet: ZZUG, unverified)
+            const bool own_band = z.hl > 0 && z.e1.w != 0;
+            if (own_band) {  // hl > 0: the live band m1 -+ m2 replaces ZZUG (no weight yet: ZZUG, unverified)
                 const double m1 = z.e1.s / z.e1.w, m2 = z.e2.w != 0 ? z.e2.s / z.e2.w : 0.0;
                 bhi = m1 + m2;
                 blo = m1 - m2;
             }
+            if (!own_band) {
+                if (!shared_ready) fill_shared();
+                for (int sd = 0; sd < 2; ++sd) {
+                    const std::size_t n = F.nlev(sd == 0 ? hob::ask : hob::bid, z.nlvl);
+                    if (n == 0) continue;
+                    const double* r = &cum[sd][4 * (n - 1)];
+                    all[sd] = r[0];
+                    below[sd] = r[1];
+                    in[sd] = r[2];
+                    above[sd] = r[3];
+                }
+            } else {
             // PERF, changes the last bits (docs/PERF.md "Left on the table"): all = count x now - sum(wall(t)), kept as the
             // book moves, makes this O(1) per row; the three buckets need size-sorted prefix sums. Today: one add per order.
             for (int sd = 0; sd < 2; ++sd) {
@@ -116,6 +157,7 @@ struct zzyj : family {
                         else in[sd] += age;
                     }
                 }
+            }
             }
             // grade F samples (2026-12-03): PM = -engine at equal magnitude with (ask - bid) -> the imbalance is bid - ask
             *o++ = imb(all[1], all[0]);

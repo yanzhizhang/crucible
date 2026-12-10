@@ -119,8 +119,34 @@ struct zzie : family {
         thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
         if (!tp.flat.valid && !ts.empty()) own.build(tp.book);
         const book_flat& F = tp.flat.valid ? tp.flat : own;
+        // The terms differ only in levels and weight, so one walk per side fills per-level running sums of the three buckets,
+        // by count and by qty; a term reads them at its last level. Each running sum is the same additions in the same order
+        // a walk per term made, so the outputs are bit-identical. [side][6 * k + {young, mid, old} x {count, qty}]
+        thread_local std::vector<double> cum[2];
+        const bool open = (t > 0 || probe("nogate")) && !std::isnan(lo) && !std::isnan(hi);
+        hob::side_t side_of[2];
+        for (int sd = 0; sd < 2; ++sd) side_of[sd] = (sd == 0) != probe("swap") ? hob::ask : hob::bid;
+        if (open && !ts.empty())
+            for (int sd = 0; sd < 2; ++sd) {
+                const auto& O = F.o[side_of[sd]];
+                const auto& L = F.l[side_of[sd]];
+                auto& c = cum[sd];
+                c.assign(6 * L.size(), 0.0);
+                double yn = 0, mn = 0, on = 0, yq = 0, mq = 0, oq = 0;
+                for (std::size_t k = 0; k < L.size(); ++k) {
+                    for (std::uint32_t i = L[k].b; i < L[k].e; ++i) {
+                        const auto& q = O[i];
+                        const double age = now - lso(q.t);  // local second of day at both ends
+                        if (age < lo) yn += 1.0, yq += q.rem;
+                        else if (age > hi) on += 1.0, oq += q.rem;
+                        else mn += 1.0, mq += q.rem;
+                    }
+                    double* r = &c[6 * k];
+                    r[0] = yn; r[1] = mn; r[2] = on; r[3] = yq; r[4] = mq; r[5] = oq;
+                }
+            }
         for (const auto& z : ts) {
-            if ((!(t > 0) && !probe("nogate")) || std::isnan(lo) || std::isnan(hi)) {
+            if (!open) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;
                 continue;
             }
@@ -128,16 +154,12 @@ struct zzie : family {
             // order, so the age buckets are two binary searches per level over prefix sums instead of a walk of every order.
             double y[2] = {0, 0}, m[2] = {0, 0}, od[2] = {0, 0};  // [0] A = bids, [1] B = asks
             for (int sd = 0; sd < 2; ++sd) {
-                const hob::side_t side = (sd == 0) != probe("swap") ? hob::ask : hob::bid;
-                const auto& O = F.o[side];
-                for (std::uint32_t i = 0, e = F.end(side, z.nlvl); i < e; ++i) {
-                    const auto& q = O[i];
-                    const double age = now - lso(q.t);  // local second of day at both ends
-                    const double wgt = z.by_qty ? q.rem : 1.0;
-                    if (age < lo) y[sd] += wgt;
-                    else if (age > hi) od[sd] += wgt;
-                    else m[sd] += wgt;
-                }
+                const std::size_t n = F.nlev(side_of[sd], z.nlvl);
+                if (n == 0) continue;
+                const double* r = &cum[sd][6 * (n - 1) + (z.by_qty ? 3 : 0)];
+                y[sd] = r[0];
+                m[sd] = r[1];
+                od[sd] = r[2];
             }
             const bool a_empty = tp.book.bids.empty();  // an empty side-A vector: a = b = 0, c computed
             // the model column c is the YOUNG bucket (age < Lo), bid minus ask, and a the old one: PM's c follows the recent

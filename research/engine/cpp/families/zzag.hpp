@@ -42,61 +42,97 @@ struct zzag_term {
     // (lvlId != 0) the zero gate is on the exchange clock (0 on the 09:30:00 row) and the ages counted against the band are
     // exchange-now less the order's local arrival: shorter than the moments' ages by the snapshot's receive lag, against a
     // band built from the longer ones. zzag.a / .c exact .91 / .79 -> 1.000 on both days. PM quirk (PM_QUIRKS.md #23).
-    void out(double*& o, const hob& b, const book_flat& fl, double t, double lsod, std::int32_t sid) const {
+    // What every term of a row shares, computed once per row: the moments over every resting order (asks then bids, the
+    // order each term used to walk them), and per level the cumulative (old, mid, young) counts against their band. Counts
+    // are sums of 1.0, exact in any order, and the moments keep the walk order, so the outputs are bit-identical to a walk
+    // per term.
+    struct shared {
+        bool done = false, banded = false;
+        mom all, ak, bd;
+        double lo = 0, hi = 0;
+        // [side][3 * k + {0 old, 1 mid, 2 young}] = counts over levels 0..k; per-thread buffers, no allocation per row
+        std::vector<double>* cum = buf();
+        static std::vector<double>* buf() {
+            thread_local std::vector<double> b[2];
+            return b;
+        }
+        void moments(const book_flat& F, double now) {
+            auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
+            for (const auto& od : F.o[hob::ask]) {
+                const double x = now - wall(od.t);
+                all.add(x);
+                ak.add(x);
+            }
+            for (const auto& od : F.o[hob::bid]) {
+                const double x = now - wall(od.t);
+                all.add(x);
+                bd.add(x);
+            }
+            done = true;
+        }
+        void bands(const book_flat& F, double now1) {
+            auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
+            const double sd = ssq(all.var);
+            lo = all.mean - sd;
+            hi = all.mean + sd;
+            for (int s_ = 0; s_ < 2; ++s_) {
+                auto& c = cum[s_];
+                const auto& O = F.o[s_];
+                const auto& L = F.l[s_];
+                c.assign(3 * L.size(), 0.0);
+                double old = 0, mid = 0, y = 0;
+                for (std::size_t k = 0; k < L.size(); ++k) {
+                    for (std::uint32_t i = L[k].b; i < L[k].e; ++i) {
+                        const double x = now1 - wall(O[i].t);
+                        if (x > hi) old += 1.0;
+                        else if (x < lo) y += 1.0;
+                        else mid += 1.0;
+                    }
+                    c[3 * k] = old;
+                    c[3 * k + 1] = mid;
+                    c[3 * k + 2] = y;
+                }
+            }
+            banded = true;
+        }
+        // counts over the first nlev levels of a side (0 levels = nothing)
+        void counts(int s_, std::size_t nlev, double& old, double& mid, double& y) const {
+            if (nlev == 0) { old = mid = y = 0; return; }
+            const auto& c = cum[s_];
+            old = c[3 * (nlev - 1)];
+            mid = c[3 * (nlev - 1) + 1];
+            y = c[3 * (nlev - 1) + 2];
+        }
+    };
+    void out(double*& o, const hob& b, const book_flat& F, shared& sh, double t, double lsod, std::int32_t sid) const {
         if (!(t > 0) || (lvl != 0 && !(b.now_s > 34200.0))) {  // slot 7: 0x132aa0(first arg) <= 0 -> memset 0 (unless BYTE [0x194])
             for (int i = 0; i < 6; ++i) *o++ = 0.0;
             return;
         }
-        // the row's flat copy of the book (same orders, same order as levels + queue); built here when called outside a row
-        thread_local book_flat own;
-        if (!fl.valid) own.build(b);
-        const book_flat& F = fl.valid ? fl : own;
         // age = now - arrival on the local wall clock: the slot's raw time minus the order's raw time (o+0x10); 0x132aa0 only
         // gates. Both ends come back from the lunch-free clock (exact except arrivals inside the lunch break: none sent)
-        auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
         // now = the row's own local second: the lunch-free clock is held at 11:30:00 for a row stamped a little after it, and
         // every age came out that much short (zzag2's misses sat on that row). Ages on the exchange clock, at either end,
         // put every zzag2 column at 0 exact; a zero gate on the row's exchange time moved nothing.
-        const double now = lsod - 34200.0;
-        auto age = [&](const book_flat::ord& od) { return now - wall(od.t); };
         // book+0x10 = ASKS (walked first), book+0x28 = BIDS: block 0x100 = both sides, 0x130 = asks, 0x160 = bids
         // PERF, changes the last bits (docs/PERF.md "Left on the table"): the age moments follow from count, sum(t) and
         // sum(t^2) kept as the book moves -- O(1) per row instead of one pass over every resting order.
-        mom all, ak, bd;
-        for (const auto& od : F.o[hob::ask]) {
-            const double x = age(od);
-            all.add(x);
-            ak.add(x);
-        }
-        for (const auto& od : F.o[hob::bid]) {
-            const double x = age(od);
-            all.add(x);
-            bd.add(x);
-        }
+        if (!sh.done) sh.moments(F, lsod - 34200.0);
         if (lvl == 0) {  // 0xc41c9: (mean, sd) of all / asks / bids
-            *o++ = all.mean; *o++ = ssq(all.var);
-            *o++ = ak.mean;  *o++ = ssq(ak.var);
-            *o++ = bd.mean;  *o++ = ssq(bd.var);
+            *o++ = sh.all.mean; *o++ = ssq(sh.all.var);
+            *o++ = sh.ak.mean;  *o++ = ssq(sh.ak.var);
+            *o++ = sh.bd.mean;  *o++ = ssq(sh.bd.var);
             return;
         }
-        // band on the both-sides moments; count the first lvl levels of each side (old: age > hi, young: age < lo)
-        const double sd = ssq(all.var), lo = all.mean - sd, hi = all.mean + sd;
+        // band on the both-sides moments; count the first lvl levels of each side (old: age > hi, young: age < lo); the
+        // first time (the snapshot's exchange second) is what the band ages are measured to
+        if (!sh.banded) sh.bands(F, b.now_s - 34200.0);
         double yb = 0, mb = 0, ob = 0, ya = 0, ma = 0, oa = 0;
-        auto count = [&](hob::side_t s_, double& y, double& m, double& old) {
-            const auto& O = F.o[s_];
-            const double now1 = b.now_s - 34200.0;  // the first time: the snapshot's exchange second
-            for (std::uint32_t i = 0, e = F.end(s_, lvl < 0 ? -1 : lvl); i < e; ++i) {
-                const double x = now1 - wall(O[i].t);
-                if (x > hi) old += 1.0;
-                else if (x < lo) y += 1.0;
-                else m += 1.0;
-            }
-        };
-        count(hob::ask, ya, ma, oa);
-        count(hob::bid, yb, mb, ob);
+        sh.counts(hob::ask, F.nlev(hob::ask, lvl < 0 ? -1 : lvl), oa, ma, ya);
+        sh.counts(hob::bid, F.nlev(hob::bid, lvl < 0 ? -1 : lvl), ob, mb, yb);
         // 0xc40be..: out = (B - A) / (A + B) with A = book+0x10 (asks), B = book+0x28 (bids); old, mid, young order
         // trace: t local lvl lo hi | asks old mid young | bids old mid young | n mean sd of the both-sides block
-        ptrace_().row("zzag", "band", sid, {t, lsod, static_cast<double>(lvl), lo, hi, oa, ma, ya, ob, mb, yb, all.n, all.mean, sd});
+        ptrace_().row("zzag", "band", sid, {t, lsod, static_cast<double>(lvl), sh.lo, sh.hi, oa, ma, ya, ob, mb, yb, sh.all.n, sh.all.mean, ssq(sh.all.var)});
         *o++ = imb(ob, oa);
         *o++ = imb(mb, ma);
         *o++ = imb(yb, ya);
@@ -126,7 +162,12 @@ struct zzag : family {
         return o;
     }
     double* outputs(double* o, const tape& tp, double t) const {
-        for (const auto& z : ts) z.out(o, tp.book, tp.flat, t, tp.ev_lsod, tp.sid);
+        // the row's flat copy of the book (same orders, same order as levels + queue); built here when called outside a row
+        thread_local book_flat own;
+        if (!tp.flat.valid && !ts.empty()) own.build(tp.book);
+        const book_flat& F = tp.flat.valid ? tp.flat : own;
+        zzag_term::shared sh;  // what the terms share, filled by the first term that needs it
+        for (const auto& z : ts) z.out(o, tp.book, F, sh, t, tp.ev_lsod, tp.sid);
         const bool on = t > 0;
         *o++ = on ? tp.book.cx_age[0] - tp.book.cx_age[1] : 0.0;
         *o++ = on ? tp.book.cx_cnt[0] - tp.book.cx_cnt[1] : 0.0;
