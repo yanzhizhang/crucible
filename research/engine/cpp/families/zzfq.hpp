@@ -31,7 +31,6 @@ struct zzfq : family {
     zzzl_bins bin;
     long kl = -1;
     bool imp_decay = false;  // improvement zzfq_decay: at a bin change an untouched bucket is pushed 0 instead of keeping its mean
-    int mode = 0;  // CRUCIBLE_ZZFQ probe: trade = only trades touch, nocx = orders + trades, rawcx = cancels at the record price
     std::map<double, bucket> bk;
     const day_table* tg = nullptr;
     int f[6] = {-1, -1, -1, -1, -1, -1};
@@ -44,7 +43,6 @@ struct zzfq : family {
         if (!on) return;
         hl = h;
         imp_decay = improve("zzfq_decay");
-        if (const char* m = knob("CRUCIBLE_ZZFQ")) mode = std::string(m) == "trade" ? 1 : std::string(m) == "nocx" ? 2 : std::string(m) == "rawcx" ? 3 : 0;
         bin.init(b);
         const char* nm[6] = {"qab", "qa", "qb", "nab", "na", "nb"};
         for (int i = 0; i < 6; ++i) f[i] = tg->field(nm[i]);
@@ -64,8 +62,8 @@ struct zzfq : family {
         (side > 0 ? touch(tp.trade_px)->buy : touch(tp.trade_px)->sell) += tp.trade_vol;
     }
     void on_order(const tape& tp, double t, double, double price, double, double) {
-        if (!on || !(t > 0) || mode == 1) return;
-        if (tp.order_del) return cancel(tp, price);
+        if (!on || !(t > 0)) return;
+        if (tp.order_del) return cancel(tp);
         // only a LIMIT order touches its bucket. A market or best-own order's record price is not its limit (002422 1204: a
         // best-own sell recorded at 44.11 traded at 44.18 five seconds later), and PM pushes nothing for that bucket at the
         // next bin: with it untouched PM's zzfq.b at 09:37:00 is reproduced (dV1 +363.4157 against +363.41 needed), and
@@ -74,11 +72,9 @@ struct zzfq : family {
         if (std::isfinite(price)) touch(price);
     }
     void on_cancel(const tape& tp, double t, double, double, double) {
-        if (on && t > 0 && mode != 1) cancel(tp, 0.0);
+        if (on && t > 0) cancel(tp);
     }
-    void cancel(const tape& tp, double rec_px) {
-        if (mode == 2) return;                                       // probe: cancels touch nothing
-        if (mode == 3) return void(std::isfinite(rec_px) ? touch(rec_px) : nullptr);                 // probe: the record's own price (0 on an SZ cancel)
+    void cancel(const tape& tp) {  // a cancel touches the bucket of the order it hit
         if (tp.book.cx_hit) touch(tp.book.last_cx.px);
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
@@ -139,11 +135,7 @@ struct zzfq : family {
             V[4] += a * x;
             V[5] += b * x;
         }
-        // probe CRUCIBLE_ZZFQ_SEEK = exch | exchfloor: the table is sought on the EXCHANGE second of the row (slot 7's time
-        // argument is a whole second that is sometimes one below the local stamp's) instead of the local stamp: a snapshot
-        // stamped 09:37:00.000 by the exchange arrives a few ms after the label locally and reads the next bar
-        static const int seek = [] { const char* e = std::getenv("CRUCIBLE_ZZFQ_SEEK"); const std::string v(e ? e : ""); return v == "exch" ? 1 : v == "exchfloor" ? 2 : 0; }();
-        const double st = seek == 1 ? tp.book.now_s : seek == 2 ? std::floor(tp.book.now_s) : tp.ev_lsod;
+        const double st = tp.ev_lsod;  // the table is sought on the local stamp
         const long r = static_cast<long>(tg->row_at(st));
         // trace, tags out0..out5 (the six outputs): local exch row F(row-1) F(row) F(row+1) V divisor buckets
         static const char* tg6[6] = {"out0", "out1", "out2", "out3", "out4", "out5"};

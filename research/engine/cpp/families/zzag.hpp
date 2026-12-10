@@ -42,13 +42,8 @@ struct zzag_term {
     // (lvlId != 0) the zero gate is on the exchange clock (0 on the 09:30:00 row) and the ages counted against the band are
     // exchange-now less the order's local arrival: shorter than the moments' ages by the snapshot's receive lag, against a
     // band built from the longer ones. zzag.a / .c exact .91 / .79 -> 1.000 on both days. PM quirk (PM_QUIRKS.md #23).
-    // CRUCIBLE_ZZAG=one puts both on the local time (the earlier reading).
-    static bool t1() {
-        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZAG"); return !(e && std::string(e) == "one"); }();
-        return v;
-    }
     void out(double*& o, const hob& b, const book_flat& fl, double t, double lsod, std::int32_t sid) const {
-        if (!(t > 0) || (t1() && lvl != 0 && !(b.now_s > 34200.0))) {  // slot 7: 0x132aa0(first arg) <= 0 -> memset 0 (unless BYTE [0x194])
+        if (!(t > 0) || (lvl != 0 && !(b.now_s > 34200.0))) {  // slot 7: 0x132aa0(first arg) <= 0 -> memset 0 (unless BYTE [0x194])
             for (int i = 0; i < 6; ++i) *o++ = 0.0;
             return;
         }
@@ -91,7 +86,7 @@ struct zzag_term {
             const auto& O = F.o[s_];
             const double now1 = b.now_s - 34200.0;  // the first time: the snapshot's exchange second
             for (std::uint32_t i = 0, e = F.end(s_, lvl < 0 ? -1 : lvl); i < e; ++i) {
-                const double x = t1() ? now1 - wall(O[i].t) : age(O[i]);
+                const double x = now1 - wall(O[i].t);
                 if (x > hi) old += 1.0;
                 else if (x < lo) y += 1.0;
                 else m += 1.0;

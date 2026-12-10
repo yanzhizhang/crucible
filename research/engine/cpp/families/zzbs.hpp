@@ -48,10 +48,6 @@ struct zzbs : family {
         }
     }
     static bool ok(double v) { return std::isfinite(v) && v > 0 && v < 1e20; }
-    static bool k_mode() {
-        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZBS_K"); return !(e && *e == '0'); }();
-        return v;
-    }
     void on_trade(const tape& tp, double t, double, double amt, double) {
         if (terms.empty() || !(t > 0)) return;
         sid_ = tp.sid;
@@ -87,9 +83,8 @@ struct zzbs : family {
         // k - 1 on 4,737 of 4,737 recomputes of zzbs2 and 471 of 471 of zzbs). Taking min(k, last1, last2) cut it one bin short
         // whenever no trade had landed in the current bin yet. A bin the trade sampler has not reached reads as its gap fill
         // would leave it, the last pushed value. Graded 2026-12-09: zzbs2.b .9645 -> .9999, zzbs.b .9942 -> 1.0000 (1204), the
-        // same on 1208 / 1207, nothing down. CRUCIBLE_ZZBS_K=0 = the min form.
-        const bool kend = k_mode();
-        const long m = kend ? k : std::min({k, x.b1.last, x.b2.last});
+        // same on 1208 / 1207, nothing down.
+        const long m = k;
         if (m <= 0) return;
         long s0 = -1;
         for (long i = 0; i < static_cast<long>(x.b1.v.size()); ++i)

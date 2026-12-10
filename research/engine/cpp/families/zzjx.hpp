@@ -31,24 +31,15 @@ struct zzjx_term {
         if (k < 0 || k >= static_cast<long>(bins.size())) return;
         if (k > last && last >= 0)
             for (long j = last + 1; j < k; ++j) bins[static_cast<std::size_t>(j)] = bins[static_cast<std::size_t>(last)];  // forward fill
-        // probe CRUCIBLE_ZZJX_BINV: first = a bin keeps its FIRST value; hfirst = the bin's price is its last value but the
-        // frozen history entry is taken from its first; (default) the last value pushed in the bin
-        if (k > last) firsts[static_cast<std::size_t>(k)] = v;
-        if (!(binv == 1 && k == last)) bins[static_cast<std::size_t>(k)] = v;
+        bins[static_cast<std::size_t>(k)] = v;  // a bin keeps the LAST value pushed in it
         if (k > last) last = k;
     }
-    int binv = 0;
     // gate = 2: nothing is output until two bins are in the list (1203 / 1204: with it and the last-price bins all four
     // columns are at pearson 1.00000, exact .9999; a bin keeps its LAST value and P is the last price too)
-    long lag = 0, skip0 = 0, gate = 2;
-    std::vector<double> firsts;
-    bool done = true;  // only completed bins count (1204: all four columns up, level offset 1e-4 -> 2e-5); CRUCIBLE_ZZJX_BINS=all is the probe
-    bool done_only() const { return done; }
-    void filled_into(std::vector<double>& o) const {  // the valid bins, oldest first, into a reused buffer
+    static constexpr long gate = 2;
+    void filled_into(std::vector<double>& o) const {  // the valid COMPLETED bins, oldest first, into a reused buffer
         o.clear();
-        // probes: CRUCIBLE_ZZJX_LAG = N more bins held back at the end (PM's first non-zero output comes exactly one bin later
-        // than with the completed-bins rule alone); CRUCIBLE_ZZJX_SKIP0 = 1 the day's first bin never enters
-        for (long j = skip0; j <= last - (done_only() ? 1 : 0) - lag; ++j)
+        for (long j = 0; j <= last - 1; ++j)
             if (ok(bins[static_cast<std::size_t>(j)])) o.push_back(bins[static_cast<std::size_t>(j)]);
     }
     std::vector<double> filled() const {
@@ -59,22 +50,12 @@ struct zzjx_term {
     void freeze() {  // faba0: every valid bin not yet in the history gets log(bin) - x
         if (lx == 0 || std::isnan(lx)) return;
         const auto v1 = filled();
-        if (binv == 2) {
-            std::size_t n = 0;
-            for (long j = skip0; j <= last - (done_only() ? 1 : 0) - lag; ++j) {
-                if (!ok(bins[static_cast<std::size_t>(j)])) continue;
-                if (n++ >= hist.size()) hist.push_back(std::log(ok(firsts[static_cast<std::size_t>(j)]) ? firsts[static_cast<std::size_t>(j)] : bins[static_cast<std::size_t>(j)]) - lx);
-            }
-            return;
-        }
         for (std::size_t i = hist.size(); i < v1.size(); ++i) hist.push_back(std::log(v1[i]) - lx);
     }
     void out(double*& o, double t, std::int32_t sid = -1) const {
         thread_local std::vector<double> v1, sum, cnt;  // reused per thread: same values, no per-row allocation
         thread_local std::vector<int> cell;
         filled_into(v1);
-        // probe CRUCIBLE_ZZJX_GATE = N: no output until N bins are in the list (PM's first non-zero comes one bin after ours
-        // while its level then is nearer the unlagged list's)
         if (!(t > 0) || v1.empty() || static_cast<long>(v1.size()) < gate || lx == 0 || std::isnan(lx)) {
             *o++ = 0.0;
             *o++ = 0.0;
@@ -133,29 +114,18 @@ struct zzjx : family {
     // With x = log of every pushed mid a bin is frozen against its own first value: every history entry is 0 and so is every
     // output (1204: ours all 0; PM's .a is a log ratio within +-.1, 0 on the first row, drifting with the day, the three
     // terms' .a alike at .999). x is set once per day: the history is each bin's log return on the pre close.
-    int x_src = 0;
-    int px_src = 0;  // 0 = the snapshot's last price (bins and P), 1 = the mid for both, 2 = last in the bins, mid as P
     std::int32_t tsid = -1;  // the stock (for the trace rows)
     zzjx() {
-        if (const char* e = knob("CRUCIBLE_ZZJX_PX")) px_src = std::string(e) == "mid" ? 1 : std::string(e) == "pmid" ? 2 : 0;
         for (const auto& nm : outs::terms("zzjx", "blen")) {
             zzjx_term z;
             z.name = nm;
             z.w = rc((nm + ".blen").c_str());
             const double q = rc((nm + ".qbt").c_str());
-            const char* db = knob("CRUCIBLE_ZZJX_BINS");
-            z.done = !(db && std::string(db) == "all");
             z.nb = std::isnan(q) || q < 1 ? 1 : static_cast<int>(q);
             const std::size_t nbins = z.w > 0 ? static_cast<std::size_t>(std::ceil(14400.0 / z.w)) : 0;
             z.bins.assign(nbins, qnan);
-            z.firsts.assign(nbins, qnan);
-            if (const char* e = knob("CRUCIBLE_ZZJX_LAG")) z.lag = std::atol(e);
-            if (const char* e = knob("CRUCIBLE_ZZJX_SKIP0")) z.skip0 = std::atol(e);
-            if (const char* e = knob("CRUCIBLE_ZZJX_GATE")) z.gate = std::atol(e);
-            if (const char* bv = knob("CRUCIBLE_ZZJX_BINV")) z.binv = std::string(bv) == "first" ? 1 : std::string(bv) == "hfirst" ? 2 : 0;
             ts.push_back(z);
         }
-        if (const char* m = knob("CRUCIBLE_ZZJX")) x_src = std::string(m) == "bid" ? 1 : std::string(m) == "ask" ? 2 : std::string(m) == "live" ? 3 : std::string(m) == "mid" ? 4 : 0;
         const double hl = rc("zzsf.hl");
         sf_on = !std::isnan(hl);
         sf_c.half = sf_d.half = hl;
@@ -165,23 +135,18 @@ struct zzjx : family {
         if (ts.empty() || !outs::in_window(lsod) || !(t > 0)) return;
         // The price binned (and kept as P) is the SNAPSHOT's last price, not the mid: PM's bin prices sit on the tick grid
         // (002074 1204: 22.13, 22.07, 21.97, 22.02 ... where the mids are 22.15, 22.055, 21.975, 22.025) and its history
-        // entries are log(bin / pre close) of exactly those. CRUCIBLE_ZZJX_PX = mid restores the mid for both, pmid keeps
-        // the last price in the bins and the mid as P.
+        // entries are log(bin / pre close) of exactly those.
         const double mid = outs::mid_of(tp);
         const double last = tp.snap_px > 0 ? tp.snap_px : mid;
-        const double pm = px_src == 1 ? mid : last;
-        const double pp = px_src == 0 ? last : mid;
         tsid = tp.sid;
         for (auto& z : ts) {
-            z.push(t, pm);
-            if (zzjx_term::ok(pp)) {
-                z.p = pp;
+            z.push(t, last);
+            if (zzjx_term::ok(last)) {
+                z.p = last;
             }
-            // x = log(rec+0x58) = log(pre close), stored once while x is still 0 (0xfb058..0xfb281, read).
-            // CRUCIBLE_ZZJX probes: bid | ask | mid (the first snapshot's) | live (the mid at every push: all outputs 0)
-            const double xv = x_src == 1 ? tp.bid : x_src == 2 ? tp.ask : x_src == 0 ? tp.pc : pm;
-            if (zzjx_term::ok(xv) && (x_src == 3 || z.lx == 0)) {
-                z.lx = std::log(xv);
+            // x = log(rec+0x58) = log(pre close), stored once while x is still 0 (0xfb058..0xfb281, read)
+            if (zzjx_term::ok(tp.pc) && z.lx == 0) {
+                z.lx = std::log(tp.pc);
             }
             if (s >= 34200 && s < 53820 && !(s > 41400 && s < 46800)) z.freeze();
         }

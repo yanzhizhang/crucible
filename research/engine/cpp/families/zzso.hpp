@@ -65,21 +65,15 @@ struct zzso : family {
     mutable ac_grid grid;
     pm_ema e;
     int k_vr = -1;
-    bool k_tloc = false, k_ge = false, k_mid = false, k_nob = false, k_qo = false, k_nw = false, k_amt = false;  // probe knobs
     zzso() {
         const double h = rc("zzso.hl"), l = rc("zzso.lsq"), nv = rc("zzso.lvlId");
         tb = find_table("ZZAC");
-        const char* km = knob("CRUCIBLE_ZZSO");
-        const std::string kn(km ? km : "");
-        auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
-        k_tloc = has("tloc"), k_ge = has("ge"), k_mid = has("mid"), k_nob = has("noband"), k_qo = has("qother"), k_nw = has("nowin"), k_amt = has("amt");
         on = !std::isnan(h) && !std::isnan(l) && !std::isnan(nv) && tb;
         if (!on) return;
         e.half = h;
         n = static_cast<int>(nv);
         const int q = static_cast<int>(l);
-        std::string col = q == 50 ? "q50" : q == 90 ? "q90" : q == 95 ? "q95" : "q98";
-        if (const char* e = knob("CRUCIBLE_ZZSO_Q")) col = e;  // probe: the size table's quantile column (q5 .. q98)
+        const std::string col = q == 50 ? "q50" : q == 90 ? "q90" : q == 95 ? "q95" : "q98";
         fb = tb->field("bs." + col);
         fs = tb->field("as." + col);
         k_vr = sod_index("zzso.vr");
@@ -94,18 +88,16 @@ struct zzso : family {
         return std::nan("");
     }
     void on_order(const tape& tp, double t_loc, double s_ex, double price, double vol, double side) {
-        // probes, CRUCIBLE_ZZSO = any of: tloc (local clock) ge (vol >= q) mid (snapshot mid) noband (no price band)
-        // qother (the other side's size bound) nowin (no session gate) amt (push the notional sign-weighted by vol / q)
-        const double t = k_tloc ? t_loc : outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
-        if (!on || tp.order_del || (!k_nw && !outs::in_window(tp.ev_lsod))) return;
+        const double t = outs::rec20_clk(t_loc, s_ex);  // clk = trading clock of rec+0x20
+        if (!on || tp.order_del || !outs::in_window(tp.ev_lsod)) return;
         // [0x198] = sqrt(v / 240), v = the stock's ZZDS 30-minute sampler 'vr' at its first row (ctor: divsd 240.0, sqrtsd)
         const double vraw = tp.sod_at(k_vr);
         if (!(vraw > 0)) return;
         const double vr = std::sqrt(vraw / 240.0);
-        const double m = k_mid ? outs::mid_of(tp) : book_mid(tp), delta = n * vr / 10.0, up = m * (1.0 + delta), lo = m * (1.0 - delta);
+        const double m = book_mid(tp), delta = n * vr / 10.0, up = m * (1.0 + delta), lo = m * (1.0 - delta);
         if (!(side > 0) && !(side < 0)) return;
         if (!grid.built) grid.build(tb, tp.sid, fb, fs);
-        const double q = grid.q(tp.ev_lsod, k_qo ? !(side > 0) : side > 0);
+        const double q = grid.q(tp.ev_lsod, side > 0);
         {   // trace, one row per slot-2 call: t tod side px qty bin q mid_post mid_pre lo_post up_post lo_pre up_pre pass_post pass_pre
             const double pb = tp.book.pre_bid, pa = tp.book.pre_ask;
             const double mp = (pb > 0 && pa > 0) ? (pa < pb ? std::nan("") : 0.5 * (pa + pb)) : pa > 0 ? pa : pb > 0 ? pb : std::nan("");
@@ -115,14 +107,14 @@ struct zzso : family {
             ptrace_().row("zzso", "ord", tp.sid, {t, tp.ev_lsod, side, price, vol, static_cast<double>(grid.cur), q, m, mp, lo, up,
                                                   mp * (1.0 - delta), mp * (1.0 + delta), p1 ? 1.0 : 0.0, p2 ? 1.0 : 0.0});
         }
-        if (!(q > 0) || !(k_ge ? vol >= q : vol > q)) return;
-        const double x = k_amt ? vol / q : 1.0;
+        if (!(q > 0) || !(vol > q)) return;
+        const double x = 1.0;
         if (side > 0) {
-            if (!k_nob && n >= 0 && !(price >= lo)) return;
+            if (n >= 0 && !(price >= lo)) return;
             e.update(t, x);
             ptrace_()("zzso", "buy", tp.sid, t, x);
         } else {
-            if (!k_nob && n >= 0 && !(price <= up)) return;
+            if (n >= 0 && !(price <= up)) return;
             e.update(t, -x);
             ptrace_()("zzso", "sell", tp.sid, t, -x);
         }

@@ -75,7 +75,7 @@ struct zzbt_term {
         if (lv.empty()) return 0.0;
         double bw = 0, hit = lv.rbegin()->first;
         for (auto it = lv.rbegin(); it != lv.rend(); ++it) {
-            if (!(eq_mode() ? (above ? it->first >= p : p >= it->first) : (above ? it->first > p : p > it->first))) continue;
+            if (!(above ? it->first >= p : p >= it->first)) continue;
             const double w = decayed(buy ? it->second.b : it->second.a, clk);
             if (w > bw) {
                 bw = w;
@@ -87,12 +87,7 @@ struct zzbt_term {
     // The level AT the price is on both asked sides (px >= P above, px <= P below): PM's lookup returns exactly P on 2 % of
     // ordinary calls and on every call of a limit lock (probe, 001280 1208), where a strict test returned a neighbour.
     // Graded 2026-12-09: zzbt2.h .9793 -> .9979 (1204), .9767 -> .9981 (1208), .9786 -> .9977 (1207), the lock rows of
-    // three limit stocks and the 22 ordinary PM-zero rows of 001280 all exact, nothing down. CRUCIBLE_ZZBT_EQ=0 = strict.
-    // Returning P only when nothing qualifies (CRUCIBLE_ZZBT_FB=p) was graded too and loses rows on every day.
-    static bool eq_mode() {
-        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZBT_EQ"); return !(e && *e == '0'); }();
-        return v;
-    }
+    // three limit stocks and the 22 ordinary PM-zero rows of 001280 all exact, nothing down.
     double lg(double q) const { return (q == 0 || std::isnan(q) || p == 0 || std::isnan(p)) ? 0.0 : std::log(p / q); }
 
     // Speed (same results bit for bit): the 8 outputs of one row from each level's two decayed weights computed ONCE
@@ -100,13 +95,7 @@ struct zzbt_term {
     struct scratch {
         std::vector<double> px, wb, wa;  // ascending price, buy / sell weight decayed to clk
     };
-    int fb = 0;  // probe knob, set by zzbt's constructor
-    static int fb_mode() {
-        const char* m = knob("CRUCIBLE_ZZBT_FB");
-        if (improve("zzbt_no_level")) return 1;  // improvement: no level with weight on the asked side -> 0, not a far price
-        const std::string v = m ? m : "";
-        return v == "zero" ? 1 : v == "hi" ? 0 : v == "first" ? 3 : v == "last" ? 4 : v == "p" ? 5 : 2;
-    }
+    bool no_level = false;  // improvement zzbt_no_level: no level with weight on the asked side -> 0, not a far price
     void outputs8(double*& o, double clk, scratch& w) const {
         const std::size_t n = lv.size();
         w.px.resize(n);
@@ -147,22 +136,19 @@ struct zzbt_term {
             const std::vector<double>& wt = buy ? w.wb : w.wa;
             double bw = 0, hit = w.px[n - 1];
             bool found = false;
-            double first = 0, lastm = 0;  // the first / last level on the asked side in walk order (high -> low)
             for (std::size_t k = n; k-- > 0;) {
-                if (!(eq_mode() ? (above ? w.px[k] >= p : p >= w.px[k]) : (above ? w.px[k] > p : p > w.px[k]))) continue;
-                if (first == 0) first = w.px[k];
-                lastm = w.px[k];
+                if (!(above ? w.px[k] >= p : p >= w.px[k])) continue;
                 if (wt[k] > bw) {
                     bw = wt[k];
                     hit = w.px[k];
                     found = true;
                 }
             }
-            if (found || fb == 0) return hit;
+            if (found) return hit;
             // no level with positive weight on the asked side -> the LOWEST price in the map (1204 zzbt2.h pearson: lo .9913, last
-            // .9893, zero / first / p .9846, the highest price .5973). CRUCIBLE_ZZBT_FB = hi | zero | first | last | p are probes.
+            // .9893, zero / first / p .9846, the highest price .5973).
             // PM quirk, kept (docs/specs/PM_QUIRKS.md #2): an unrelated far price; an improved version would return no level.
-            return fb == 1 ? 0.0 : fb == 2 ? w.px[0] : fb == 3 ? first : fb == 4 ? lastm : p;
+            return no_level ? 0.0 : w.px[0];
         };
         double r, v;
         pass(true, r, v);
@@ -190,7 +176,7 @@ struct zzbt : family {
             zzbt_term t;
             t.name = n;
             t.cut = c;
-            t.fb = zzbt_term::fb_mode();
+            t.no_level = improve("zzbt_no_level");
             t.tot.half = rc((n + ".hl").c_str());
             const double l = rc((n + ".lhl").c_str());
             t.lhl = std::isnan(l) ? t.tot.half : l;

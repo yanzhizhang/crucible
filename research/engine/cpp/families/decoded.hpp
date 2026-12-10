@@ -102,8 +102,7 @@ struct decoded : family {
     double hj_prev = 0, hj_last = std::nan(""), amt_now = std::nan(""), kama = std::nan(""), ui_er = std::nan("");
     // zzcb (slots 3 / 5 @ d2760 / d3a00): [+0xf8] summed level-1 size, [+0x100] its level-1 price, [+0x108] summed sell amount
     double cb_q = 0, cb_px = std::nan(""), cb_sell = 0;
-    bool cb_bid = [] { const char* s = std::getenv("CRUCIBLE_ZZCB_SIDE"); return s && std::string(s) == "bid"; }();  // side probe; default ask
-    std::vector<double> hj_cy = std::vector<double>(16, 0.0);  // yesterday's zzhj.c.* (.jz loadCp: 152 on 1130; CRUCIBLE_HJ_PREV: 16)
+    std::vector<double> hj_cy = std::vector<double>(16, 0.0);  // yesterday's zzhj.c.* (.jz loadCp: 152 on 1130)
     void seed_hj(const std::vector<double>* row) {  // the .jz table zzhj.c.0..N-1 (slot 5 0xe71e0 reads v[k], vector [0x170])
         std::vector<double> v;
         for (int i = 0;; ++i) {
@@ -180,11 +179,11 @@ struct decoded : family {
             double p = eb1.s != 0 ? px / eb1.s : std::nan("");
             if (p > 0) eb2.update(t, -p * std::log2(p));
         }
-        double q = cb_bid ? tp.bid_q : tp.ask_q;  // zzcb.r: summed level-1 size x that level's price / summed sell amount
+        double q = tp.ask_q;  // zzcb.r: summed level-1 size x that level's price / summed sell amount
         if (!std::isnan(q)) {
             if (q > 0) {
                 cb_q += q;
-                cb_px = cb_bid ? tp.bid : tp.ask;
+                cb_px = tp.ask;
             }
             if (cb_sell != 0) cb.update(t, cb_q * cb_px / cb_sell);
         }

@@ -26,12 +26,8 @@ struct zzgh_t : family {
     static double imb(double b, double s) { return b + s ? (b - s) / (b + s) : qnan; }
     mutable std::int32_t sid_ = 0;  // for the trace row (out has no tape)
     mutable bool bins_done = false;
-    long side_k[2] = {-1, -1};      // CRUCIBLE_ZZGH_FILL: the latest bin each side pushed into (buy, sell)
+    long side_k[2] = {-1, -1};      // the latest bin each side pushed into (buy, sell)
     double side_x[2] = {0.0, 0.0};  // and the amount of its latest trade
-    static bool fill_mode() {
-        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZGH_FILL"); return !(e && *e == '0'); }();
-        return v;
-    }
     void on_trade(const tape& tp, double t, double s, double amt, double side) {
         sid_ = tp.sid;
         if (34200 <= s && s < 53820 && 0 <= t && t < session) {
@@ -39,8 +35,8 @@ struct zzgh_t : family {
             // Each side is PM's binned sampler (0x133d50): a push that skips bins fills them with the LAST PUSHED VALUE, the
             // amount of that side's previous trade, so a bin with no buy (sell) trade holds the last buy (sell) fill's amount
             // (probe, 600958 1204: PM's buy bins 20, 33, 43 = 40,000, 39,200, 799 where the ring has no buy). Graded
-            // 2026-12-10: zzgh.b / zzgh2.b 1.0000 on six days, state .93-.99 -> .995-1.000. CRUCIBLE_ZZGH_FILL=0 = empty bins 0.
-            if (fill_mode() && (side > 0 || side < 0)) {
+            // 2026-12-10: zzgh.b / zzgh2.b 1.0000 on six days, state .93-.99 -> .995-1.000.
+            if (side > 0 || side < 0) {
                 const int sd = side > 0 ? 0 : 1;
                 std::vector<double>& v = sd == 0 ? buy : sell;
                 if (side_k[sd] >= 0)

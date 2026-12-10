@@ -43,9 +43,7 @@ struct denoi_sgraph {
     bool has_pend = false, up = false;
     double pos = 0, yhat = qnan, tlast = qnan;
     long n_over = 0;
-    int cap = 0;            // probe CRUCIBLE_ZZQF_CAP=N: keep only the newest N confirmed swings (0 = keep all, as decoded)
     bool by_h = false, h_set = false;  // threshold = 0.01 / ZZDS 'h' of the stock, read once
-    bool node_win = false;  // probe CRUCIBLE_ZZQF_NODE_WINDOW=1: drop confirmed swings older than now - h  // output calls with more than 6 swing points (PM throws "invalid len")
 
     // Epanechnikov weight of distance u (the "m1" tricube kernel is never configured)
     static double kern(double u) { return u <= 1.0 ? 0.75 * (1.0 - u * u) : 0.0; }
@@ -76,9 +74,6 @@ struct denoi_sgraph {
         else
             yhat = s0 != 0 ? t0 / s0 : qnan;
         if (!std::isnan(yhat)) swing(t, yhat);
-        if (node_win)
-            while (!nodes.empty() && t - nodes.front().first > h) nodes.erase(nodes.begin());
-        if (cap > 0 && static_cast<int>(nodes.size()) > cap) nodes.erase(nodes.begin(), nodes.end() - cap);
     }
 
     // 0x106920: extend the pending extreme, confirm it on a move of thr against it, else track the retracement position.
@@ -170,16 +165,8 @@ struct zzqf : family {
     static constexpr const char* stem = "zzqf";
     static constexpr status st = status::guessed;
     std::vector<denoi_sgraph> g;
-    // the clock the smoother runs on: exchange time (record+0x20) by default; CRUCIBLE_ZZQF_CLOCK=local probes the receive time
-    bool local = [] { const char* s = std::getenv("CRUCIBLE_ZZQF_CLOCK"); return s && std::string(s) == "local"; }();
-    // unit probes: CRUCIBLE_ZZQF_THR_MULT / CRUCIBLE_ZZQF_H_MULT scale every term's threshold / window (default 1)
-    static double env_mult(const char* k) { const char* s = std::getenv(k); return s ? std::atof(s) : 1.0; }
-    double thr_mult = env_mult("CRUCIBLE_ZZQF_THR_MULT");
     bool imp_lunch = improve("zzqf_no_lunch");  // improvement: the break's snapshots are not fed to the smoother
     zzqf() {
-        const double tm = env_mult("CRUCIBLE_ZZQF_THR_MULT"), hm = env_mult("CRUCIBLE_ZZQF_H_MULT");
-        const char* cs = std::getenv("CRUCIBLE_ZZQF_CAP");
-        const char* nw = std::getenv("CRUCIBLE_ZZQF_NODE_WINDOW");
         for (const auto& nm : zzqf_terms()) {
             denoi_sgraph d;
             d.h = rc((nm + ".sthspan").c_str());
@@ -192,10 +179,6 @@ struct zzqf : family {
             // stands until then and when h is missing or <= 0.
             d.by_h = is_int;
             d.thr = is_int ? (jv > 0 ? 0.01 / jv : 0.005) : jv;
-            d.thr *= tm;
-            d.cap = cs ? std::atoi(cs) : 0;
-            d.node_win = nw && std::string(nw) == "1";
-            d.h *= hm;
             g.push_back(d);
         }
     }
@@ -213,9 +196,9 @@ struct zzqf : family {
                 const day_table* tds = find_table("ZZDS");
                 const int fh = tds ? tds->field("h") : -1;
                 const double hv = fh >= 0 ? tds->at_row(tp.sid, fh, 0) : qnan;
-                if (hv > 0) d.thr = 0.01 / hv * thr_mult;
+                if (hv > 0) d.thr = 0.01 / hv;
             }
-        double tt = local ? t : tc_of(s);
+        double tt = tc_of(s);  // the smoother runs on exchange time (record+0x20)
         double a = tp.ask, b = tp.bid;  // NaN when not > 0
         // one-sided quote (variants.hpp one_side_pm, PM quirk #28): PM keeps adding points on a one-sided quote (603893 1208 from 11:01:39:
         // zzqf.q.a climbs .0286 -> .0300 -> .0312 -> .0323 while the engine's stayed) -- the estimate drifts toward the

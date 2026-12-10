@@ -43,17 +43,14 @@ struct zzoe : family {
         const double q = grid.q(tp.ev_lsod, side > 0);
         int c = -1, k = 0;  // 0x88230: the 0-based level index of the order's price on its side, -1 when not in the book
         // c is the index of the level the order came to REST on, -1 when it rested nothing (probe, 300059 1204: every writer
-        // of PM's c): a best-own order rests at its side's best (0) whatever its price field says, a market order nowhere
-        // (-1). Graded 2026-12-10: zzoe .997-.998 -> .99995+ on six days, nothing down. CRUCIBLE_ZZOE_REST=0 = search the
-        // record's price field (the old reading).
-        static const bool rest = [] { const char* e = std::getenv("CRUCIBLE_ZZOE_REST"); return !(e && *e == '0'); }();
-        const bool have = !rest || !tp.book.aff.empty();
-        const double at = rest && have ? tp.book.aff.back().px : price;
-        if (have)
+        // of PM's c): a best-own order rests at its side's best (0) whatever its price field says, a market order nowhere (-1).
+        if (!tp.book.aff.empty()) {
+            const double at = tp.book.aff.back().px;
             tp.book.levels(side > 0 ? hob::bid : hob::ask, -1, [&](double px, double, int, const hob::level&) {
                 if (c < 0 && std::fabs(px - at) < 1e-9) c = k;
                 ++k;
             });
+        }
         {   // trace, one row per slot-2 call: t tod side px qty bin q c_post c_pre pass_post pass_pre
             const bool big = q > 0 && vol > q;
             const int cp = tp.book.pre_lvl;

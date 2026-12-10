@@ -1,7 +1,7 @@
 // Variants: several parameter sets of one family in ONE engine run (a sweep costs one pass over the day, not one per value).
-//   CRUCIBLE_VARIANTS="zzlf@m200:CRUCIBLE_ZZLF_MULT=200,CRUCIBLE_ZZLF_ABS=1;zzlf@lr1:CRUCIBLE_ZZLF_ABS=0,CRUCIBLE_ZZLF_MULT=1"
+//   CRUCIBLE_VARIANTS="zzbt@imp:CRUCIBLE_IMPROVE=zzbt_no_level;zzho@cx1:CRUCIBLE_ZZHO=cx1"
 // adds, per entry, one more instance of the family named before '@', constructed with those knobs overriding the env; its
-// columns are the family's out_names() suffixed "@<tag>" (zzlf@m200), appended after every other key and written to the
+// columns are the family's out_names() suffixed "@<tag>" (zzbt2.h@imp), appended after every other key and written to the
 // matrix after the model columns. grade.py grades "<col>@<tag>" against PM's <col>. The base instance is untouched.
 // A family can run as variants when (1) it reads every knob through knob() in its constructor into members (a function-level
 // static would freeze the first instance's value for all of them) and (2) it has a variant_name<F> specialisation below.
@@ -115,7 +115,7 @@ inline std::vector<std::string> split_on(const std::string& s, char c) {
     return o;
 }
 
-// K=V pairs split at a comma that starts a new NAME= (as grade_par.sh), so a value may hold commas: CRUCIBLE_ZZSO=ge,mid
+// K=V pairs split at a comma that starts a new NAME= (as grade_par.sh), so a value may hold commas: CRUCIBLE_IMPROVE=a,b
 inline std::vector<std::string> split_pairs(const std::string& s) {
     std::vector<std::string> o;
     std::size_t a = 0;

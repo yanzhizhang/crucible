@@ -123,18 +123,8 @@ struct zzfe_term {
     }
 };
 
-// the shared Ema's value as the runtime reads it in slot 7: sum x decay since the last update, 0 past 20 half-lives
-// probe CRUCIBLE_DECAY_OUT = 1..7: the floating-point form of the read-out's decay factor (the decisions of ZZSO / ZZOE / ZZWF
-// equal PM's push for push while 16 % of their rows miss by 1-4 float32 ulp, flat over the day and over stocks):
-// 0 exp(-(c * r)), r = dt / hl (the coded one); 1 exp(-(dt * c) / hl); 2 exp(-dt * (c / hl)); 3 exp2(-r); 4 pow(0.5, r);
-// 5 pow(2, -r); 6 exp(-r * ln 2) with the exact double ln 2; 7 = 0 with the product taken as (s * exp) in long double
-inline int decay_out_form() {
-    static const int f = [] {
-        const char* e = std::getenv("CRUCIBLE_DECAY_OUT");
-        return e ? std::atoi(e) : 0;
-    }();
-    return f;
-}
+// the shared Ema's value as the runtime reads it in slot 7: sum x decay since the last update, 0 past 20 half-lives; the
+// factor's form exp(-(ln 2 * r)), r = dt / hl, won a vote over six other floating-point forms (2026-12-06)
 // probe CRUCIBLE_DECAY_T = floor | ceil | round | max: the time the read-out decays to -- PM's slot 7 is handed a whole-second
 // time (clock(x0) == floor of the row's clock) next to the fractional one, and the vote on the factor's form (DECAY_OUT)
 // left the coded form best, so what is decayed TO is the open point. max = never before the Ema's own time (no negative dt).
@@ -159,16 +149,7 @@ inline double ema_decayed_sum(const pm_ema& e, double t) {
     if (dt <= 0) return e.s;
     double r = dt / e.half;
     if (r >= 20.0) return 0.0;
-    switch (decay_out_form()) {
-        case 1: return e.s * std::exp(-(dt * pm_ln2) / e.half);
-        case 2: return e.s * std::exp(-dt * (pm_ln2 / e.half));
-        case 3: return e.s * std::exp2(-r);
-        case 4: return e.s * std::pow(0.5, r);
-        case 5: return e.s * std::pow(2.0, -r);
-        case 6: return e.s * std::exp(-r * 0.693147180559945309417232121458);
-        case 7: return static_cast<double>(static_cast<long double>(e.s) * std::exp(static_cast<long double>(-pm_ln2 * r)));
-        default: return e.s * std::exp(-pm_ln2 * r);
-    }
+    return e.s * std::exp(-pm_ln2 * r);
 }
 
 // ZZAV (docs/specs/ZZAV.md + relay 2026-12-03): order-notional imbalance over the first fxs s of each minute; out = decayed sum.
@@ -301,21 +282,8 @@ struct outs : family {
     static double rec20_tod(double, double s) { return s; }
     // the slot-5 ring gate of ZZPZ / ZZYG / ZZWJ (0x1052a0..0x105564, read): tod = (int)rec+0x20 + 8 h mod 1 day (whole
     // seconds), 34199.99999 <= tod < 41550 or 46799.99999 <= tod <= 54150
-    // CRUCIBLE_RINGGATE: unset = the read gate on rec+0x20 as the exchange second; "local" = on the local second (the
-    // snapshot struct's +0x20 may differ from the trade struct's); "open" = every snapshot (pre-open rows in the ring).
-    // Grade tests for PM's ring having rows before 09:30:00 at its first output (1202 samples: zzpz / zzyg).
-    static int ring_gate_mode() {
-        static const int m = [] {
-            const char* v = std::getenv("CRUCIBLE_RINGGATE");
-            if (!v) return 0;
-            const std::string x(v);
-            return x == "open" ? 2 : x == "local" ? 1 : 0;
-        }();
-        return m;
-    }
     static bool ring_gate(double lsod, double s) {
-        if (ring_gate_mode() == 2) return true;
-        const double tod = std::floor(ring_gate_mode() == 1 ? lsod : rec20_tod(lsod, s));
+        const double tod = std::floor(rec20_tod(lsod, s));
         return (34199.99999 <= tod && tod < 41550) || (46799.99999 <= tod && tod <= 54150);
     }
     static double rec20_clk(double, double s) { return s < 46800.0 ? s - 34200.0 : s - 39600.0; }

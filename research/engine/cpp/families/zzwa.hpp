@@ -40,12 +40,7 @@ struct zzwa : family {
     int f_aq = -1, f_bq = -1, f_bn = -1, f_an = -1, f_n = -1;
     double ta = 0, tq = 0, sa = 0, sq = 0, p = 0;  // [0x120] [0x128] [0x130] [0x138] [0x148]
     mutable lag rf{10}, rg{10}, rh{10}, ri{300}, rj{60}, rk{60};
-    bool k_hbid = false, k_hinv = false, k_hsum = false, k_htq = false, k_kq = false, k_kta = false, k_ksa = false;  // probe knobs
     zzwa() {
-        const char* km = knob("CRUCIBLE_ZZWA");
-        const std::string kn(km ? km : "");
-        auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
-        k_hbid = has("hbid"), k_hinv = has("hinv"), k_hsum = has("hsum"), k_htq = has("htq"), k_kq = has("kq"), k_kta = has("kta"), k_ksa = has("ksa");
         t1 = find_table("ZZWA");
         t2 = find_table("ZZMS");
         on = t1 && t2;
@@ -110,16 +105,14 @@ struct zzwa : family {
         *o++ = dv(dv(bid_q, fq), bn);
         *o++ = clip01((dv(dv(ask_q, fq), an) - 0.75) / 1.75);
         *o++ = clip01((dv(dv(bid_q, fq), bn) - 0.7) / 1.8);
-        // probes, CRUCIBLE_ZZWA = any of: hbid (h on Q / bid qty) hinv (h on ask qty / Q) hsum (h on Q / (ask + bid qty))
-        // htq (h on trade Q only) kq (k on Q / n) kta (k on the trade amount / n) ksa (k on the snapshot amount / n)
         const double x = dv(ask_q, fq), y = dv(bid_q, fq);
-        const double z = k_hbid ? dv(Q, bid_q) : k_hinv ? dv(ask_q, Q) : k_hsum ? dv(Q, ask_q + bid_q) : k_htq ? dv(tq, ask_q) : dv(Q, ask_q);
+        const double z = dv(Q, ask_q);
         *o++ = x - rf.push(t, x);
         *o++ = y - rg.push(t, y);
         *o++ = z - rh.push(t, z);
         const double w = dv(bid_n, fp), r300 = ri.push(t, w);
         *o++ = r300 == 0 ? 0.0 : std::min(25.0, std::max(-25.0, w / r300 - 1.0));
-        const double v = dv(bid_n + A, fp), u = k_kq ? dv(Q, n) : k_kta ? dv(ta, n) : k_ksa ? dv(sa, n) : dv(A, n);
+        const double v = dv(bid_n + A, fp), u = dv(A, n);
         // trace: t ask_q ask_n bid_q bid_n A Q ta tq sa sq p fs aq bq bn an n x y z w v u
         ptrace_().row("zzwa", "in", tp.sid, {t, ask_q, ask_n, bid_q, bid_n, A, Q, ta, tq, sa, sq, p, fs, aq, bq, bn, an, n, x, y, z, w, v, u});
         *o++ = v - rj.push(t, v);

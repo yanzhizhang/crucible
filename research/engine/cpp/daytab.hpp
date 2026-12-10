@@ -25,41 +25,19 @@ struct day_table {
             if (fields[i] == f) return static_cast<int>(i);
         return -1;
     }
-    // probe CRUCIBLE_TAB_AHEAD=<name>[,<name>...]: read the row AFTER the last label <= now (capped at the last row; row 0 before the
-    // first label stays). Grade P (ZZPP lvlId 0 = cbrt(ZZQI)): every PM value equals the engine's 0..60 s later (lag quantiles
-    // 3 / 15 / 30 / 45 / 60 s on a one-minute table), i.e. PM reads the next minute's row.
-    // probe CRUCIBLE_TAB_CEIL=<name>[,...]: the FIRST label >= now (end-labelled bars: the bar that contains now; the last row
-    // after the last label). Differs from AHEAD only when now equals a label exactly.
-    static std::string env_list(const char* var) {
-        const char* x = std::getenv(var);
-        return x ? std::string(",") + x + "," : std::string();
-    }
-    static bool listed(const std::string& l, const std::string& nm) {
-        return !l.empty() && l.find("," + nm + ",") != std::string::npos;
-    }
-    bool ahead() const { static const std::string l = env_list("CRUCIBLE_TAB_AHEAD"); return listed(l, name); }
-    // Default seek by the table's own label convention (grade U, 1202): a table whose first label is after the 09:30:00 open is
+    // Seek by the table's own label convention (grade U, 1202): a table whose first label is after the 09:30:00 open is
     // END-labelled (ZZQI / ZZVC / ZZHL / ZZGW / ZZUG 09:31.., ZZAC 09:35..) and PM reads the bar containing now = the first
-    // label >= now; START-labelled tables (ZZAL / ZZTS / ZZWA / ZZXC / ZZMS, first label 09:30) keep the last label <= now.
-    // CRUCIBLE_TAB_CEIL / CRUCIBLE_TAB_FLOOR=<name>[,...] force either seek for a probe.
+    // label >= now (a strict > gave the same rows on 1203 / 1204); START-labelled tables (ZZAL / ZZTS / ZZWA / ZZXC / ZZMS,
+    // first label 09:30) keep the last label <= now.
     bool end_labelled() const { return lab.size() > 1 && lab.front() > 34200.0; }
-    bool ceil_() const {
-        static const std::string c = env_list("CRUCIBLE_TAB_CEIL"), f = env_list("CRUCIBLE_TAB_FLOOR");
-        return listed(c, name) || (end_labelled() && !listed(f, name));
-    }
     std::size_t row_at(double now) const {
-        if (ceil_()) {
-            // the first label >= now. On the local stamp a strict > gives the same rows (1203 / 1204: no column moved), so the
-            // rule is not what separates the rows stamped exactly on a label; the clock handed in is (see the SEEK probes of
-            // ZZFQ / ZZUC). CRUCIBLE_TAB_GT=<name>[,...] makes it strict for a probe.
-            static const std::string gt = env_list("CRUCIBLE_TAB_GT");
-            const auto it = listed(gt, name) ? std::upper_bound(lab.begin(), lab.end(), now) : std::lower_bound(lab.begin(), lab.end(), now);
+        if (end_labelled()) {
+            const auto it = std::lower_bound(lab.begin(), lab.end(), now);
             return it == lab.end() ? lab.size() - 1 : static_cast<std::size_t>(it - lab.begin());
         }
         const auto it = std::upper_bound(lab.begin(), lab.end(), now);  // labels ascend (a repeat stays adjacent)
         if (it == lab.begin()) return 0;
-        const auto r = static_cast<std::size_t>(it - lab.begin() - 1);
-        return ahead() && r + 1 < lab.size() ? r + 1 : r;
+        return static_cast<std::size_t>(it - lab.begin() - 1);
     }
     double at_row(std::int32_t sid, int f, long row) const {  // by row index (minute tables: row = minute from 09:15)
         const auto it = v.find(sid);

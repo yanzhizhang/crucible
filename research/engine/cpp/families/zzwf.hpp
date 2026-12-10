@@ -36,12 +36,9 @@ struct zzwf : family {
         e.half = h;
         const int q = static_cast<int>(l);
         const std::string c = q == 50 ? "q50" : q == 90 ? "q90" : q == 95 ? "q95" : "q98";
-        // the BUY / SELL threshold groups of the ZZCR row: ab / as, the best pair by grade; CRUCIBLE_ZZWF_B / _S = pb | ps | ab |
-        // as probe the others
-        const char* kb = knob("CRUCIBLE_ZZWF_B");
-        const char* ks = knob("CRUCIBLE_ZZWF_S");
-        colb = std::string(kb ? kb : "ab") + "." + c;
-        cols = std::string(ks ? ks : "as") + "." + c;
+        // the BUY / SELL threshold groups of the ZZCR row: ab / as, the best pair by grade (pb / ps lost)
+        colb = "ab." + c;
+        cols = "as." + c;
     }
     void thresholds(const tape& tp) {
         have = true;

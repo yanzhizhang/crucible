@@ -149,10 +149,8 @@ double hms(int64_t x) {  // hhmmssxxx -> seconds of day
 // D0 = the trading day's 00:00 China time, so the time of day is rounded to an epoch's ulp (2.4e-7 s) before the clock is
 // taken (PM's runtime, 1204: bit-equal on every order / trade record probed). The value returned is fmod(epoch, 86400) + 8 h,
 // i.e. the same second of day carrying that rounding, so that s - 34200 equals PM's clock bit for bit. Snapshot records
-// hold the exact ms / 1000 clock in PM and keep hms(). CRUCIBLE_EXCH_EXACT=1 restores hms() for these too.
+// hold the exact ms / 1000 clock in PM and keep hms().
 double hms_epoch(int64_t local_ns, int64_t x) {
-    static const bool exact = [] { const char* e = std::getenv("CRUCIBLE_EXCH_EXACT"); return e && *e == '1'; }();
-    if (exact) return hms(x);
     const int64_t ms = x % 1000, sec = (x / 1000) % 100, mn = (x / 100000) % 100, hh = x / 10000000;
     const int64_t ms_of_day = (hh * 3600 + mn * 60 + sec) * 1000 + ms;
     const int64_t d0 = ((local_ns / 1000000000 + 28800) / 86400) * 86400 - 28800;  // 00:00 China time of the record's day
