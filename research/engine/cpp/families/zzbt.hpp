@@ -161,8 +161,10 @@ struct zzbt_term {
         *o++ = lg(best_w(false, false));
         *o++ = lg(best_w(true, true));
         // h = log(q / P) of the max sell-weight level BELOW the price (1204: equal to PM on .976 of rows; the "above, sell"
-        // reading ~0).
-        *o++ = -lg(best_w(false, false));
+        // reading ~0). Divided as q / P, not -log(P / q): with q one ulp below P, q / P = 1 - 2^-53 -> -1.11e-16 (PM) while
+        // P / q = 1 + 2^-52 -> -2.22e-16 (1201: all 3285 numeric misses of zzbt2.h were this, |d| 1.11e-16 around 0).
+        const double qh = best_w(false, false);
+        *o++ = (qh == 0 || std::isnan(qh) || p == 0 || std::isnan(p)) ? 0.0 : std::log(qh / p);
     }
 };
 
