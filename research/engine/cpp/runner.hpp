@@ -292,7 +292,7 @@ inline std::string dump(stock& st, const std::vector<rule>& rules) {
 inline const bool row_dedup = [] { const char* e = std::getenv("CRUCIBLE_ROW_DEDUP"); return e && *e == '1'; }();
 // improvement score_all (PM_QUIRKS.md #21) = CRUCIBLE_ROW_ALL=1: every in-window snapshot is a scored row
 inline const bool row_all = [] { const char* e = std::getenv("CRUCIBLE_ROW_ALL"); return (e && *e == '1') || improve("score_all"); }();
-inline const bool row_l1px = [] { const char* e = std::getenv("CRUCIBLE_ROW_L1PX"); return !(e && *e == '0'); }();
+inline const bool row_l1px = [] { const char* e = std::getenv("CRUCIBLE_ROW_L1PX"); return e && *e == '1'; }();
 inline const int row_grid = [] {
     const char* e = std::getenv("CRUCIBLE_ROW_GRID");
     const std::string v(e ? e : "");
@@ -1200,8 +1200,8 @@ struct stock_runner {
             // scored: 002074 on 1203); a missing value counts as 0
             auto z = [](double a) { return std::isnan(a) ? 0.0 : a; };
             const double amt = z(e.f[6]), b1 = z(e.f[7]), a1 = z(e.f[8]);
-            // a moved best price also counts (688506 1204: 14 PM-only rows, amount and L1 sizes equal, bid1 / ask1 price moved);
-            // f0 bid1 px, f1 ask1 px (export.py). CRUCIBLE_ROW_L1PX=0 = sizes only (the old test)
+            // probe CRUCIBLE_ROW_L1PX=1: a moved best price also counts. Refuted as PM's rule (kc4: fixes 44 of 45 PM-only rows on
+            // 1204 but adds 1461 rows PM does not score, the same one-side L1 move). f0 bid1 px, f1 ask1 px (export.py)
             const double bp = z(e.f[0]), ap = z(e.f[1]);
             const bool moved = q_amt != amt || q_b1 != b1 || q_a1 != a1 || (row_l1px && (q_bp != bp || q_ap != ap));
             if (row_ok && !moved && !row_all) row_ok = false;

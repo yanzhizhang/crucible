@@ -48,6 +48,26 @@ What was found on 12-09, in the order it moved the counts (each graded on at lea
   zzxt3 .915-.918 -> 1.0000, the other four zzxt columns .9996-.9999 -> 1.0000.
 The tables further down are older (1204, before these changes).
 
+## Alpha from our features (D1, 2026-12-10)
+PM's December model (tk5m/202612: four session sub-models x three fits, LightGBM text) scored on our 1204 features
+(13f8c5f, float32 as PM feeds them) and compared with PM's alpha, research/pm_capture/alpha_cmp.py, every 10th 3 s mark
+(139,625 rows). Python LightGBM differs from PM's own call by ~1e-14 even on PM's own rows, so "same" = |d| <= 1e-9.
+Sessions by local time: s1 09:30-09:40, s2 09:40-10:00, s3 10:00-14:30, s4 14:30-14:56.
+
+| | rows with \|d\| <= 1e-9 | \|d\| q99 | pearson | per-mark spearman | decile overlap |
+| --- | --- | --- | --- | --- | --- |
+| PM's own rows (ceiling) | 1.0000 | 1.4e-13 | 1.0000 | 1.0000 | 1.000 |
+| ours, all | .9966 | 1.6e-13 | 1.0000 | 1.0000 | 1.000 |
+| ours, s1 09:30-09:40 | .9770 | 5.4e-6 | .9997 | .9999 | .999 |
+| ours, s2 / s3 / s4 | .9962 / .9973 / .9993 | ~1.5e-13 | 1.0000 | 1.0000 | 1.000 |
+
+Columns at exact >= .999 carry .969 of the model's split gain; every family's lost gain (share x (1 - exact)) is 0 to
+four decimals. The only visible gap is the first ten minutes (zzeg / zzeg2 at the open).
+
+Same day, later fixes: zzbt2.h 1.0 on rows both have (802f48e: log(q / P) as PM divides). PM-only rows (45 on 1204, 26-65 a
+day): PM scores snapshots that our "amount / L1 size moved" test skips, all with a one-side L1 price move; counting an L1
+price move (CRUCIBLE_ROW_L1PX=1) fixes 44 of 45 but adds 1,461 rows PM does not score -- PM's rule is still open.
+
 ## Totals
 Per day, count of the 209 model columns (PM capture vs engine feat/pm-repro e47f3ed, every knob
 at its default):

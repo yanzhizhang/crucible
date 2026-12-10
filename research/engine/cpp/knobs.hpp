@@ -30,7 +30,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_UNHOLD", "infra", "1: held families are output too (every grade sets it)"},
         {"CRUCIBLE_ALLCOLS", "infra", "1: every column, not only cols.txt's"},
         {"CRUCIBLE_ROW_ALL", "infra", "1: a row on every snapshot, not only the scored grid"},
-        {"CRUCIBLE_ROW_L1PX", "infra", "0: score a snapshot on amount / L1 size change only, not L1 price (the old test)"},
+        {"CRUCIBLE_ROW_L1PX", "probe", "1: a moved bid1 / ask1 price also makes a snapshot scored (refuted, kc4)"},
         {"CRUCIBLE_ROW_DEDUP", "infra", "1: one row per stock and second"},
         {"CRUCIBLE_ROW_GRID", "infra", "0..3: which clock the 3-second row grid is on"},
         {"CRUCIBLE_NOSEED", "infra", "sid,...: these stocks start without carried state"},

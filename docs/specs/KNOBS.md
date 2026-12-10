@@ -18,7 +18,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_UNHOLD | infra | unset | 1: held families are output too (grade_loop.sh / cut_engine.sh set it) |
 | CRUCIBLE_ALLCOLS | infra | unset | 1: every column, not only cols.txt's |
 | CRUCIBLE_ROW_ALL | infra | unset | 1: a row on every snapshot |
-| CRUCIBLE_ROW_L1PX | infra | unset | 0: a snapshot is scored on amount / L1 size change only, not L1 price (the test before 2026-12-10) |
+| CRUCIBLE_ROW_L1PX | probe | unset | 1: a moved bid1 / ask1 price also makes a snapshot scored. Refuted 2026-12-10 (kc4: 44 of 45 PM-only rows fixed on 1204, but 1461 extra rows) |
 | CRUCIBLE_ROW_DEDUP | infra | unset | 1: one row per stock and second |
 | CRUCIBLE_ROW_GRID | infra | 0 | 0..3: the clock of the 3-second row grid |
 | CRUCIBLE_NOSEED | infra | unset | sid,...: these stocks start without carried state |
