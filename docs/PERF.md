@@ -179,6 +179,13 @@ Done exactly (2026-12-10): zzag, zzie and zzyj walk each side once per row and k
 term reads at its last level (zzag also computes its moments once instead of once per term); the running sums are the
 same additions in the same order as one walk per term, so the outputs are bit-identical. zzyj terms with their own live
 band still walk. The O(1)-per-row forms above stay the tolerance-judged next step.
+Measured on 97, 1204 (50d0bb7 vs 13f8c5f, matrix bit-identical, all seven days golden): stocks 660 -> 568 CPU s, scored
+rows 548 -> 455 s; zzie 91.4 -> 18.1 s, zzyj 71.7 -> 64.4 s, zzag 52.5 -> 41.8 s. Events 113 s unchanged. The flat book
+copy (108 s) is now the largest single item.
+Flat book, incremental (pending measurement): each hob_flat level carries a version stamped on every change to its live
+orders; book_flat copies an unchanged level's orders from the previous build instead of walking its queue. Full walk on
+another book, after a revive, or while (or since) a slot is queued twice. tests/hob_diff.cpp `flat` compares it with a
+full build every 1..6 events: 1.5M builds over all book modes equal word for word. CRUCIBLE_FLAT_INC=0 = full walk.
 Exact, and still to do: zzor / zzlk terms in one pass (a shorter term's sum is a prefix of the same additions);
 a size-indexed count tree per side for the all-level count terms. The row is now zzie 99 s, zzyj 85 s, zzag 74 s (the
 three age-sum families above), zzhi 46 s, zzbs 43 s, zzor 40 s of 713 s.

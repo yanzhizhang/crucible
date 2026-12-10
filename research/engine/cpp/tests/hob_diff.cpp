@@ -578,8 +578,61 @@ static int run_time(long events, std::size_t target, int width) {
     return 0;
 }
 
+// book_flat built incrementally on one hob_flat (kept across builds, as the runner's st.flat) against a fresh full build,
+// every 1..6 events; the orders and levels must be equal word for word.
+static bool same_flat(const eng::book_flat& x, const eng::book_flat& y) {
+    for (int sd = 0; sd < 2; ++sd) {
+        if (x.o[sd].size() != y.o[sd].size() || x.l[sd].size() != y.l[sd].size()) return false;
+        if (!x.o[sd].empty() && std::memcmp(x.o[sd].data(), y.o[sd].data(), x.o[sd].size() * sizeof(eng::book_flat::ord)) != 0) return false;
+        for (std::size_t i = 0; i < x.l[sd].size(); ++i) {
+            const auto &a = x.l[sd][i], &b = y.l[sd][i];
+            if (std::memcmp(&a.px, &b.px, 8) || std::memcmp(&a.qty, &b.qty, 8) || a.cnt != b.cnt || a.b != b.b || a.e != b.e) return false;
+        }
+    }
+    return true;
+}
+static int run_flat(std::uint64_t seed0, int nseeds, long events) {
+    long builds = 0, reused_multi = 0;
+    for (int k = 0; k < nseeds; ++k) {
+        const std::uint64_t seed = seed0 + static_cast<std::uint64_t>(k);
+        const prof p = make_prof(seed, events);
+        gen g(seed * 0x2545F4914F6CDD1Dull + 1, p, events);
+        hob a;
+        hob_flat f;
+        setup_flat(f, seed, p);
+        eng::book_flat inc;
+        rng step{seed ^ 0x5555};
+        long next = 1;
+        for (long i = 0; i < events; ++i) {
+            const ev e = g.next(a);
+            apply(a, e);
+            apply(f, e);
+            a.lvl_log.clear();
+            f.lvl_log.clear();
+            if (--next > 0) continue;
+            next = 1 + static_cast<long>(step.below(6));
+            inc.build(f);
+            eng::book_flat full;
+            full.build(f);
+            ++builds;
+            if (f.orders.multi) ++reused_multi;
+            if (!same_flat(inc, full)) {
+                std::printf("FLAT DIFF seed=%llu event=%ld (multi %zu revive %llu)\n", static_cast<unsigned long long>(seed), i, f.orders.multi,
+                            static_cast<unsigned long long>(f.revive));
+                print_ev(e);
+                return 1;
+            }
+        }
+    }
+    std::printf("FLAT PASS seeds %llu..%llu, %ld events each, %ld builds compared (%ld while a number was queued twice)\n",
+                static_cast<unsigned long long>(seed0), static_cast<unsigned long long>(seed0 + static_cast<std::uint64_t>(nseeds) - 1), events, builds,
+                reused_multi);
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc >= 5 && std::strcmp(argv[1], "diff") == 0) return run_diff(std::strtoull(argv[2], nullptr, 10), std::atoi(argv[3]), std::atol(argv[4]));
+    if (argc >= 5 && std::strcmp(argv[1], "flat") == 0) return run_flat(std::strtoull(argv[2], nullptr, 10), std::atoi(argv[3]), std::atol(argv[4]));
     if (argc >= 3 && std::strcmp(argv[1], "time") == 0)
         return run_time(std::atol(argv[2]), argc >= 4 ? static_cast<std::size_t>(std::atol(argv[3])) : 5000, argc >= 5 ? std::atoi(argv[4]) : 150);
     std::printf("usage: hob_diff diff <first seed> <seeds> <events per seed> | hob_diff time <events> [orders] [ticks per side]\n");

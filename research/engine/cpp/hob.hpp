@@ -451,19 +451,57 @@ struct book_flat {
     std::vector<ord> o[2];  // indexed by hob::side_t (bid = 0, ask = 1)
     std::vector<lvl> l[2];
     bool valid = false;
+    // Incremental (hob_flat): a level whose version is unchanged since the last build of the same book copies its orders from
+    // the previous build instead of walking its queue. Full walk on another book, after a revive, or while a slot is queued
+    // twice (a re-used number: one order's change can then show in two levels). Same orders, same order: bit-identical.
+    struct seg {
+        std::uint64_t ver;
+        std::uint32_t b, e;
+    };
+    std::vector<ord> prev[2];
+    std::vector<seg> cache;  // by level index
+    const void* src = nullptr;
+    std::uint64_t src_revive = 0, src_gen = 0;
+    static bool incremental() {
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_FLAT_INC"); return !(e && *e == '0'); }();
+        return v;
+    }
     void build(const hob& bk) {
+#ifdef CRUCIBLE_HOB_FLAT
+        const bool reuse = incremental() && src == &bk && src_revive == bk.revive && bk.orders.multi == 0 && src_gen == bk.orders.multi_gen;
+        if (incremental() && bk.lv.size() > cache.size()) cache.resize(bk.lv.size(), seg{0, 0, 0});
+#endif
         for (int sd = 0; sd < 2; ++sd) {
             auto& O = o[sd];
             auto& L = l[sd];
+#ifdef CRUCIBLE_HOB_FLAT
+            if (incremental()) O.swap(prev[sd]);
+#endif
             O.clear();
             L.clear();
             bk.levels(static_cast<hob::side_t>(sd), -1, [&](double px, double qty, int cnt, const hob::level& lv) {
                 lvl x{px, qty, cnt, static_cast<std::uint32_t>(O.size()), 0};
+#ifdef CRUCIBLE_HOB_FLAT
+                if (incremental()) {
+                    seg& c = cache[static_cast<std::size_t>(&lv - bk.lv.data())];
+                    if (reuse && c.ver == lv.ver) O.insert(O.end(), prev[sd].begin() + c.b, prev[sd].begin() + c.e);
+                    else bk.queue(lv, [&](const hob::order& od) { O.push_back({od.t, od.s, od.rem}); });
+                    x.e = static_cast<std::uint32_t>(O.size());
+                    c = seg{lv.ver, x.b, x.e};
+                    L.push_back(x);
+                    return;
+                }
+#endif
                 bk.queue(lv, [&](const hob::order& od) { O.push_back({od.t, od.s, od.rem}); });
                 x.e = static_cast<std::uint32_t>(O.size());
                 L.push_back(x);
             });
         }
+#ifdef CRUCIBLE_HOB_FLAT
+        src = &bk;
+        src_revive = bk.revive;
+        src_gen = bk.orders.multi_gen;
+#endif
         valid = true;
     }
     // levels of the first nlvl (nlvl < 0 = all), as hob::levels counts them

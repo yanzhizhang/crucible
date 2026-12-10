@@ -11,6 +11,7 @@
 // grows). Without init() the grid is set up around the first resting limit price and the pools grow as needed.
 #pragma once
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -151,8 +152,12 @@ struct hob_flat {
             if (s->refs == 0) release(static_cast<std::int32_t>(s - pool.data()));
         }
         void unref(std::int32_t si) {
-            if (--pool[si].refs == 0 && !pool[si].present) release(si);
+            const std::int32_t r = --pool[si].refs;
+            if (r == 1) --multi, ++multi_gen;
+            if (r == 0 && !pool[si].present) release(si);
         }
+        std::size_t multi = 0;  // slots that two or more queue nodes point to (a re-used number): book_flat rebuilds in full
+        std::uint64_t multi_gen = 0;  // bumped whenever multi changes, so an interval with multi > 0 is seen even if it ends at 0
     };
 
     struct qnode {
@@ -166,6 +171,7 @@ struct hob_flat {
         std::int32_t hint = -1;             // no node before this one is live (valid while epoch == revive)
         std::uint32_t qn = 0, stale = 0;    // nodes queued; orders that left since the last compaction (hob.hpp q.size(), stale)
         std::uint64_t epoch = 0;
+        std::uint64_t ver = 0;  // stamped from ver_clock whenever the level's live orders or their remainders may change
     };
     // One side. Dense rank r = 0 is the best grid price (bid: g_hi, ask: g_lo), so a forward scan is best first on both sides.
     struct side_book {
@@ -189,6 +195,12 @@ struct hob_flat {
     std::vector<qnode> nd;
     std::int32_t lv_free = -1, nd_free = -1;
     std::uint64_t revive = 0;  // bumped when a re-used number makes old queue nodes live again
+    // level versions: each book starts from its own base, so two books (or a book and a re-made one) never share a stamp
+    static std::uint64_t ver_base() {
+        static std::atomic<std::uint64_t> n{0};
+        return (n.fetch_add(1, std::memory_order_relaxed) + 1) << 40;
+    }
+    std::uint64_t ver_clock = ver_base();
     std::int64_t g_lo = 0, g_hi = -1, g_step = 100;
     std::int32_t g_n = 0;
     bool auto_grid = true;      // move / refine the grid when prices fall outside it (never changes results)
@@ -414,6 +426,7 @@ struct hob_flat {
             lv.emplace_back();
         }
         lv[li] = level{};
+        lv[li].ver = ++ver_clock;
         lv[li].px = px;
         lv[li].epoch = revive;
         place(sd, li);
@@ -473,6 +486,7 @@ struct hob_flat {
         std::int32_t li = find_level(sd, o.px);
         if (li < 0) li = new_level(sd, o.px);
         level& l = lv[li];
+        l.ver = ++ver_clock;
         l.qty += o.rem;
         ++l.cnt;
         std::int32_t ni;
@@ -488,7 +502,10 @@ struct hob_flat {
         else l.head = ni;
         l.tail = ni;
         ++l.qn;
-        if (s.refs++ > 0) ++revive;  // older nodes of this number are live again
+        if (s.refs++ > 0) {  // older nodes of this number are live again
+            ++revive;
+            if (s.refs == 2) ++orders.multi, ++orders.multi_gen;
+        }
     }
     static int purge_mode() {  // as hob.hpp
         static const int v = [] {
@@ -513,6 +530,7 @@ struct hob_flat {
         const std::int32_t li = find_level(sd, x.px);
         if (li < 0) return;
         level& l = lv[li];
+        l.ver = ++ver_clock;
         for (std::int32_t i = l.head; i >= 0; i = nd[i].next) {
             slot& s = orders.pool[nd[i].slot];
             if (s.first == x.no) break;
@@ -547,6 +565,7 @@ struct hob_flat {
         const std::int32_t li = find_level(sd, px);
         if (li < 0) return;
         level& l = lv[li];
+        l.ver = ++ver_clock;
         l.qty -= qty;
         const int pm = purge_mode();
         if (pm == 3 && rec_ctx == 1) purge_better(sd, li);

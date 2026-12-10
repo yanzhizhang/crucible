@@ -70,6 +70,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_LAT", "perf", "1: per-event latency"},
         {"CRUCIBLE_PIN", "perf", "1: pin worker threads"},
         {"CRUCIBLE_PREFAULT", "perf", "1: prefault the book and buffers"},
+        {"CRUCIBLE_FLAT_INC", "perf", "0: rebuild the row's flat book in full (default: unchanged levels copied, same result)"},
         // read only by the Python drivers (research/**.py), passed through to the engine's environment
         {"CRUCIBLE_CHAN_ADJ", "python", "0: lake.prev_channel leaves the bars unscaled"},
         {"CRUCIBLE_ENGINE_BUILD", "python", "pyengine's build directory"},
