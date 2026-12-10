@@ -6,11 +6,11 @@ the count must not grow. A grade written before grade.py had these columns falls
 so one absent row makes every column non-exact).
 
     python research/pm_daily/golden_check.py freeze /work/gradeloop/x4 /work/gradeloop/g1209b --out research/pm_daily/golden.tsv
-    python research/pm_daily/golden_check.py check  /work/gradeloop/<tag> --golden research/pm_daily/golden.tsv
+    python research/pm_daily/golden_check.py check  /work/gradeloop/<tag> [<tag> ...] --golden research/pm_daily/golden.tsv
 
 golden.tsv: day <tab> column <tab> value, sorted; value is empty for a column, and the frozen count for the row
 "(absent)". Only names and counts, no factor values. Exit 0 = nothing dropped, 1 = a golden column dropped or absent
-rows grew, 2 = a golden day has no grade in the tag.
+rows grew, 2 = no golden day is graded in the tags (or, with --all-days, any golden day is not).
 """
 from __future__ import annotations
 
@@ -63,12 +63,17 @@ def freeze(a: argparse.Namespace) -> int:
 
 def check(a: argparse.Namespace) -> int:
     gold = pd.read_csv(a.golden, sep="\t", dtype=str, keep_default_na=False)
-    g = grades(a.tag)
+    g = {}
+    for t in a.tag:  # several tags (a split run: six days + 1209); a later one replaces an earlier one's day
+        g.update(grades(t))
     rc = 0
+    skipped = []
     for d, grp in gold.groupby("day"):
         if d not in g:
-            print(f"{d}: NO GRADE in {a.tag}")
-            rc = max(rc, 2)
+            skipped.append(d)
+            if a.all_days:
+                print(f"{d}: NO GRADE in {' '.join(map(str, a.tag))}")
+                rc = max(rc, 2)
             continue
         s = g[d]
         cols = [c for c in grp["column"] if c != ABSENT]
@@ -93,6 +98,11 @@ def check(a: argparse.Namespace) -> int:
                 rc = max(rc, 1)
         if down or missing:
             rc = max(rc, 1)
+    if skipped and not a.all_days:
+        print(f"not graded in these tags, not checked: {' '.join(skipped)}")
+    if len(skipped) == gold["day"].nunique():
+        print("no golden day is graded in these tags")
+        rc = max(rc, 2)
     print("GOLDEN OK" if rc == 0 else f"GOLDEN FAIL (rc {rc})")
     return rc
 
@@ -104,8 +114,9 @@ def main() -> None:
     f.add_argument("tag", type=Path, nargs="+", help="grade-loop tag dir(s) whose grades define the golden set")
     f.add_argument("--out", type=Path, required=True)
     c = sub.add_parser("check")
-    c.add_argument("tag", type=Path, help="grade-loop tag dir to check")
+    c.add_argument("tag", type=Path, nargs="+", help="grade-loop tag dir(s) to check, e.g. kc1r kc1br")
     c.add_argument("--golden", type=Path, required=True)
+    c.add_argument("--all-days", action="store_true", help="exit 2 when a golden day is not graded (default: skip it, listed)")
     a = ap.parse_args()
     sys.exit(freeze(a) if a.cmd == "freeze" else check(a))
 
