@@ -5,8 +5,8 @@
 
 target-version = "py312"
 line-length = 100
-src = ["src", "tests", "examples"]
-extend-exclude = ["data", "examples/_out"]
+src = ["src", "tests"]
+extend-exclude = ["data"]
 
 [lint]
 select = [
@@ -47,7 +47,6 @@ ignore = [
 # Tests assert against literals and don't need annotations or full docstrings.
 "tests/**" = ["ANN", "D", "ARG", "PLR2004"]
 # Examples are narrative scripts read top-to-bottom.
-"examples/**" = ["D", "ANN", "T201"]
 # Re-export shims.
 "**/__init__.py" = ["F401"]
 # The only files allowed to import xarray (intranet PM comparison).

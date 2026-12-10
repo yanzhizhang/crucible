@@ -19,27 +19,6 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.3", "mypy>=1.13", "ruff>=0.8", "pandas-stubs>=2.2"]
-# --- Growth path. None of these are needed for the classical pipeline. ---
-# Each plugs into a seam that already exists in the core; see docs/EXTRAS.md.
-# `uv sync --extra opt` etc. Install only what you are ready to learn.
-opt = [
-    # ballast: convex optimizer backend behind score_to_weight(method="optimizer")
-    "cvxpy>=1.5",
-]
-dl = [
-    # kiln: torch cross-sectional rankers alongside fit_lgbm, same PurgedWalkForward
-    "torch>=2.5",
-]
-mining = [
-    # sieve: genetic/RL search over a formulaic alpha grammar; candidates are
-    # PROPOSALS ONLY -- survivors get ported to prism, never run live from Python
-    "gplearn>=0.4",
-]
-agentic = [
-    # examples/: RD-Agent style hypothesis->implement->evaluate driver.
-    # Needs LLM API credentials at runtime.
-    "rdagent>=0.4",
-]
 # --- PM reproduction track (research/). Intranet vs extranet split: ---
 # extranet (uv): hf + viz + bench, market data from local L2 dumps and WindPy
 # intranet (conda): the same plus ced (Wind SQL) and pm (reads PM's netCDF)
@@ -106,15 +85,7 @@ packages = [
     "src/crucible",
     "src/quarry",
     "src/almanac",
-    "src/forge",
-    "src/horizon",
-    "src/assay",
-    "src/sieve",
-    "src/kiln",
-    "src/ballast",
     "src/toll",
-    "src/ledger",
-    "src/herald",
 ]
 
 [tool.pytest.ini_options]
