@@ -287,12 +287,7 @@ struct outs : family {
         const double tod = std::floor(rec20_tod(lsod, s));
         return (34199.99999 <= tod && tod < 41550) || (46799.99999 <= tod && tod <= 54150);
     }
-    // CRUCIBLE_REC20_CLAMP=1: probe, clamp the exchange clock to 7200 over the break as PM's 0x132aa0 (zzbo) does
-    static double rec20_clk(double, double s) {
-        static const bool clamp = [] { const char* e = std::getenv("CRUCIBLE_REC20_CLAMP"); return e && *e == '1'; }();
-        if (clamp) return s <= 41400.0 ? s - 34200.0 : (s < 46800.0 ? 7200.0 : s - 39600.0);
-        return s < 46800.0 ? s - 34200.0 : s - 39600.0;
-    }
+    static double rec20_clk(double, double s) { return s < 46800.0 ? s - 34200.0 : s - 39600.0; }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
         if (!in_window(lsod) || !(t > 0)) return;
         for (auto& h : ht) h.snap();

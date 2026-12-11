@@ -17,11 +17,6 @@
 
 namespace eng {
 
-// CRUCIBLE_ZZEG_T0=1: probe, zzeg / zzeg2 push and output from t >= 0 (the local 09:30:00.000 row) instead of t > 0
-inline bool zzeg_t0() {
-    static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZEG_T0"); return e && *e == '1'; }();
-    return v;
-}
 
 struct zzeg_pm : family {
     bool on = false, load = false;
@@ -50,7 +45,7 @@ struct zzeg_pm : family {
         if (!std::isnan(sp)) span = sp;
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
-        if (!on || !outs::in_window(lsod) || !(zzeg_t0() ? t >= 0 : t > 0)) return;
+        if (!on || !outs::in_window(lsod) || !(t > 0)) return;
         const double m = chan_span(tp);
         if (std::isnan(m)) return;
         span = m;
@@ -58,7 +53,7 @@ struct zzeg_pm : family {
         e.update(t, span);
     }
     double out(double t) const {
-        if (!(zzeg_t0() ? t >= 0 : t > 0)) return last = 0.0;
+        if (!(t > 0)) return last = 0.0;
         const double m = e.w == 0 ? 0.0 : e.s / e.w;
         if (e.w == 0 || m == 0) return last;
         return last = span / m;
@@ -78,7 +73,7 @@ struct zzeg2_pm : family {
         e.half = 300.0;
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
-        if (!outs::in_window(lsod) || !(zzeg_t0() ? t >= 0 : t > 0)) return;
+        if (!outs::in_window(lsod) || !(t > 0)) return;
         const double h = nmax(tp.ch0_h, day_high(tp)), l = nmin(tp.ch0_l, day_low(tp));
         if (std::isnan(h) || std::isnan(l)) return;
         span = (h + l) / 2;
@@ -88,7 +83,7 @@ struct zzeg2_pm : family {
     }
     static std::vector<std::string> out_names() { return {"zzeg2"}; }
     double* outputs(double* o, double t) const {
-        if (!(zzeg_t0() ? t >= 0 : t > 0)) {
+        if (!(t > 0)) {
             *o++ = last = 0.0;
             return o;
         }

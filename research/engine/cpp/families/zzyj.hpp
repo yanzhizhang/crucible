@@ -31,12 +31,9 @@ struct zzyj : family {
     // do -- this class's ctor reads `ab` too) lunch (no order stamped after 11:30:00 local in the morning: PM drops the one
     // order of 601727 with exchange 11:29:59.850 / local 11:30:00.108)
     bool k_prior = false, k_lunch = false, primed = false;
-    // more probe tokens: lsod / xnow (ages to the row's local / exchange second, no lunch clamp), xgate (band gate on exchange
-    // second >= 09:30:00), t0 (order stats from t >= 0)
-    bool k_lsod = false, k_xnow = false, k_xgate = false, k_t0 = false;
     int f_ab = -1;
     void on_order(const tape& tp, double t, double, double, double vol, double) {
-        if (yj.empty() || tp.order_del || !(k_t0 ? t >= 0 : t > 0) || !(vol > 0) || !outs::in_window(tp.ev_lsod)) return;
+        if (yj.empty() || tp.order_del || !(t > 0) || !(vol > 0) || !outs::in_window(tp.ev_lsod)) return;
         if (k_lunch && tp.ev_lsod > 41400.0 && tp.ev_lsod < 46799.99999) return;
         if (!primed) {
             primed = true;
@@ -60,10 +57,6 @@ struct zzyj : family {
             const std::string kn(e);
             k_prior = kn.find("prior") != std::string::npos;
             k_lunch = kn.find("lunch") != std::string::npos;
-            k_lsod = kn.find("lsod") != std::string::npos;
-            k_xnow = kn.find("xnow") != std::string::npos;
-            k_xgate = kn.find("xgate") != std::string::npos;
-            k_t0 = kn.find("t0") != std::string::npos;
         }
         for (const auto& nm : outs::terms("zzyj", "lvlId")) {
             const double l = rc((nm + ".lvlId").c_str());
@@ -87,11 +80,13 @@ struct zzyj : family {
     static double imb(double x, double y) { return (x + y) == 0 ? 0.0 : (x - y) / (x + y); }
     double* outputs(double* o, const tape& tp, double t) const {
         const double hi = tug ? tug->at(tp.sid, f_m, 0) : qnan, lo = tug ? tug->at(tp.sid, f_s, 0) : qnan;
-        const bool band = !std::isnan(hi) && !std::isnan(lo) && (k_xgate ? tp.book.now_s >= 34200.0 : t > 0);
+        const bool band = !std::isnan(hi) && !std::isnan(lo) && t > 0;
         // order age = now - the order's time, both on the local wall clock (lunch included), back from the lunch-free trading
         // clock: ZZAG grade J samples (same field o+0x10)
         auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
-        const double now = k_lsod ? tp.ev_lsod - 34200.0 : k_xnow ? tp.book.now_s - 34200.0 : wall(t);
+        // now = the row's own local second since 09:30 (lunch included, no clamp): the lunch-clamped wall(t) held rows just after
+        // 11:30 at 7200 (P1, 7 days: every zzyj*.a / .c halves or better, nothing worse; the exchange second is far worse)
+        const double now = tp.ev_lsod - 34200.0;
         thread_local book_flat own;  // the row's flat book (hob.hpp), built here only when called outside mark_values
         if (!tp.flat.valid && band && (!yj.empty() || !lk.empty())) own.build(tp.book);
         const book_flat& F = tp.flat.valid ? tp.flat : own;
