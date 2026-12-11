@@ -129,7 +129,7 @@ The table the replay of D loads, `hstats/sod/HS300/<F>/<D>/samplerS.nc`, is byte
 | ZZDS (the 30-minute sampler.nc of D-1, first row -- not samplerS) | vr | ZZSO (band half-width N s / 10) and ZZLF (ladder rungs mid x (1 +- s k / 10)), s = sqrt(vr / 240) | 240 x the sum of squared log changes of the per-snapshot-step VWAP from 09:25:00 to the row | daily value close (ratio 1.000 +- 0.1-0.5 %) |
 | ZZXC | q, n | ZZXC b, d (divisors) | the bar's continuous-session trade volume / amount | close (.97 of cells exact) |
 | ZZTS | q | ZZTS (the buy-notional baseline) | the bar's buy-initiated amount by the BS flag (section 0) | close (.965 exact) |
-| ZZQO | q | ZZQO d (divisor) | new-order volume from 09:30 (SZSE net of the order's own aggressive fills, SSE as published) | SZ close; SH open (biased) |
+| ZZQO | q | ZZQO d (divisor) | per END-labelled 5-minute bar, the total qty that new orders leave RESTING after their cross, both sides (= the engine's zzqo dump value, CRUCIBLE_ZZQO_DUMP, summed over the bar's rows, floor binning); 22-day median | lake 1103..1204 vs sod 1204 / 1207: spearman .9999, ratio 1.009, exact .5 %; the 09:30 cell (call period) not built; gap under study (input feed?) |
 | ZZAL | an, bn | ZZAL d, e (resting-amount baseline per side) | resting amount per side at the last snapshot strictly before the bar end | SZ close (+-0.06 %); SH open |
 | ZZAL | da, db | ZZAL f, g (baseline of the log ratio / imbalance of resting size) | -- | unknown |
 | ZZMS | q, n | ZZWA k (n), ZZDW | day-cumulative volume / amount, opening auction included | close (+-0.5 %) |
@@ -218,4 +218,4 @@ the order's own qty or its cumulative filled qty (ZZWF compares it with a cumula
    apply the over-days rule, compare with PM's file.
 4. The unknown ones: ZZWA, ZZAL da / db, ZZUG cd / c / d and the daily cube, ZZVC, ZZQI, ZZHL; the over-days rule of the
    non-median families.
-5. The SSE side of ZZQO q and ZZAL an / bn.
+5. ZZQO q: the rule fits (row above); the last ~0.9 % level gap and the 09:30 call cell. The SSE side of ZZAL an / bn.
