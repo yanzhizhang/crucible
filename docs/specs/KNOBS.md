@@ -49,7 +49,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_ZZWA_DUMP | probe | 1: zzwa a..d = ask_q / Q, bid_q / Q, ask_q / (fs - Q), bid_q / (fs - Q); e..k = ask_q, bid_q, Q, fs, ask amount, bid amount, A |
 | CRUCIBLE_ZZDW_DUMP | probe | 1: zzdw = the raw total resting bid order count at the latest bin |
 | CRUCIBLE_ZZIE_DUMP | probe | 1: zzie terms a / b / c = mean / median / sd of resting-order ages (s) in their levels; 2: p25 / p50 / p75; 3: p10 / p90 / p95 |
-| CRUCIBLE_RING_PM_START | probe | second of day: afternoon start of the snapshot-ring gates (default 13:00) |
+| CRUCIBLE_RING_AM_END | probe | second of day: morning end of the snapshot-ring gates (default 41550) |
 | CRUCIBLE_ZZJX_AM_END | probe | exchange second: the last morning second zzjx freezes on (default 41400) |
 | CRUCIBLE_ZZQO_DUMP | probe | 1: zzqo.a = PM's dump value [0x148] (rested qty since the last output), b..f = 0 |
 | CRUCIBLE_TRACE_OUT | trace | file: one line per Ema push of the traced families |
