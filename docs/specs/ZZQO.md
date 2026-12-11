@@ -51,6 +51,10 @@ alpha rows. Against the next day's samplerS `q` (sod 1207, 48 start-labelled 5-m
 .60 overall, .45-.76 per bin) at 1/250 .. 1/70 of the table's size, steady through the day. So samplerS `q` is a
 QUANTITY (most likely the 5-minute bin total of [0x148], then the over-days step), not a quantile. Engine probe:
 CRUCIBLE_ZZQO_DUMP=1.
+Engine check (1204): with the probe, zzqo.a equals PM's captured dump value on 14017 / 14017 rows (max |d| 0). With a row
+on every snapshot, the per-(stock, 5-minute bin) total of it ranks with sod 1207 q at spearman .83 overall (.87-.95 per
+bin), with the median ratio total / table .5-1.8 by bin. So the bin total is the daily value. Exception: the 09:30 bin
+is x9.6, because the first output after the open carries the orders that rested during the call period.
 
 ## Slot 8
 0x109320: fmod time test, DWORD [0x1a8] += 1; zeroes the same interval set.
