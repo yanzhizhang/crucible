@@ -41,6 +41,9 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
+# labels whose cells we do not build yet (left NaN, so --keep-template takes PM's): ZZQO 09:30 = the call period
+KEEP_LABELS: dict[str, set[str]] = {"ZZQO": {"09:30:00"}}
+
 RULES: dict[str, dict[str, str]] = {
     "ZZQO": {"q": "med22"},
     "ZZXC": {"q": "med22", "n": "med22"},
@@ -184,6 +187,9 @@ def build(fam: str, d: str, days: list[str], daily_dir: Path, tmpl: dict | None,
             val = np.nanmedian(cube, axis=0) if kind == "med" else np.nanmean(cube, axis=0)
         for k, k0 in dup:
             val[:, k] = val[:, k0]
+        for k, lab in enumerate(i_txt):  # cells we cannot build yet: NaN, so --keep-template fills them
+            if lab in KEEP_LABELS.get(fam, ()):
+                val[:, k] = np.nan
         if base is not None and keep:
             val = np.where(np.isnan(val), base, val)
         x[:, :, v] = val
