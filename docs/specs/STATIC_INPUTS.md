@@ -88,6 +88,10 @@ common jump is 0901-0904 (all cells of the median tables move on 4 days: a windo
 ZZUG samplerSS (one row per stock) is day D's OWN daily value (ab cd a c b d never equal D-1 and never recur; s / m
 behave like medians). ZZUG samplerS's day-mean follows it: delta samplerS vs (SS[D] - prev) has slope .63-.72 (corr .8),
 so samplerS is mostly day D with a short memory (an EMA over days with weight ~1/3, to pin), not a 22-day median.
+Pinned on 66 days (U1-U3): there is NO over-days step for ZZUG. Back-solving an EMA weight a from consecutive tables puts
+the optimum at the edge (a .94-.96, as good as a = 1), the same on every calendar gap. samplerS[D] is day D's own
+per-minute profile and samplerSS[D] a whole-day summary of the same day (mean of S's rows / SS = 1.03-1.06). The first
+file day (0429) is a different, fresh state.
 To verify for every table: whether prices are adjusted for corporate actions across the 22 days.
 
 ### ZZDS feeds the strategy too
