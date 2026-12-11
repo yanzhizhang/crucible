@@ -5,7 +5,7 @@ The inverse of ``research/decode_pm_mp.py``: it reads the feitu raw layout that 
 ``<out>/<D>/{SH,SZ}_<UNIV>_{order,trade,snap,index}.mp`` with the record layouts of PM_DATA.md section 2.
 
 Field types are copied from a TEMPLATE: a real PM .mp file of the same name from any day (``--template-dir``). Each field
-is written as the msgpack family the template uses there (int, double, single float, string, nil), so PM's reader sees
+is written as the msgpack family the template uses there (int, double, string, nil), so PM's reader sees
 the same types as in its own recordings. Records are written in local-receive order (then exchange sequence).
 
 Timestamps: the decoder turns PM's float epoch seconds into integer ns (rint(x * 1e9)); this writes ns / 1e9. That is
@@ -21,7 +21,6 @@ the nearest double to the ns value, which is the original float in practice; ``-
 from __future__ import annotations
 
 import argparse
-import struct
 import sys
 from itertools import islice
 from pathlib import Path
@@ -34,54 +33,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "pm_factors"))
 import decode_pm_mp as D
 from mp_read import records
 
-# msgpack writer for the types PM's files use (no msgpack package needed: 97's env has none); mp_read is the reader
-
-
-def _int(v: int) -> bytes:
-    if 0 <= v < 0x80:
-        return bytes((v,))
-    if v >= 0:
-        for code, n in ((0xCC, 1), (0xCD, 2), (0xCE, 4), (0xCF, 8)):
-            if v < 1 << (8 * n):
-                return bytes((code,)) + v.to_bytes(n, "big")
-    if v >= -32:
-        return bytes((v & 0xFF,))
-    for code, n in ((0xD0, 1), (0xD1, 2), (0xD2, 4), (0xD3, 8)):
-        if v >= -(1 << (8 * n - 1)):
-            return bytes((code,)) + v.to_bytes(n, "big", signed=True)
-    raise ValueError(v)
-
-
-def _str(b: bytes) -> bytes:
-    n = len(b)
-    if n < 32:
-        return bytes((0xA0 | n,)) + b
-    if n < 256:
-        return bytes((0xD9, n)) + b
-    return bytes((0xDA,)) + n.to_bytes(2, "big") + b
-
-
-def _array(n: int) -> bytes:
-    return bytes((0x90 | n,)) if n < 16 else bytes((0xDC,)) + n.to_bytes(2, "big")
-
-
-def _pack(v: object, fam: str) -> bytes:
-    if v is None:
-        return b"\xc0"
-    if fam == "i":
-        return _int(v)
-    if fam == "d":
-        return b"\xcb" + struct.pack(">d", v)
-    if fam == "f":
-        return b"\xca" + struct.pack(">f", v)
-    return _str(v)
-
 KINDS = {"order": "order", "trade": "transaction", "snap": "quotation", "index": "index"}
 MARKET = {"SH": D.SSE, "SZ": D.SZSE}
 
 
 def template_types(path: Path, n: int = 2000) -> list[str]:
-    """Per field, the msgpack family the template uses: 'i' int, 'd' double, 'f' float32, 's' string, 'n' nil only."""
+    """Per field, the msgpack family the template uses: 'i' int, 'd' float, 's' string, 'n' nil only."""
     fam: list[str | None] = []
     for rec in islice(records(path), n):
         for j, v in enumerate(rec):
@@ -135,7 +92,7 @@ def _typed(col: np.ndarray, fam: str) -> list:
     """One column as Python values of the template's msgpack family."""
     if fam == "i":
         return [int(v) for v in np.rint(np.asarray(col, np.float64)).astype(np.int64)]
-    if fam in ("d", "f"):
+    if fam == "d":
         return [float(v) for v in np.asarray(col, np.float64)]
     if fam == "s":
         return [str(v).encode("latin-1") if not isinstance(v, bytes) else v for v in col]
@@ -152,13 +109,16 @@ def encode(kind: str, ex: str, t: pl.DataFrame, fams: list[str], dst: Path, sort
     cols = _cols(kind, ex, t)
     if len(cols) != len(fams):
         raise SystemExit(f"{dst.name}: {len(cols)} fields built, template has {len(fams)}")
+    import msgpack
+
     vals = [_typed(c, f) for c, f in zip(cols, fams, strict=True)]
-    head = _array(len(vals))
+    # strings as msgpack str (not bin), floats as double, ints in their smallest form: the families PM's files use
+    pk = msgpack.Packer(use_bin_type=False, use_single_float=False)
     tmp = dst.with_suffix(".mp.tmp")
     with tmp.open("wb") as f, zstd.ZstdCompressor(level=3).stream_writer(f) as w:
-        for i in range(t.height):
-            w.write(head + b"".join(_pack(vals[j][i], fams[j]) for j in range(len(vals))))
-    tmp.rename(dst)
+        for row in zip(*vals, strict=True):
+            w.write(pk.pack(list(row)))
+    tmp.replace(dst)
     return t.height
 
 
