@@ -140,8 +140,8 @@ The table the replay of D loads, `hstats/sod/HS300/<F>/<D>/samplerS.nc`, is byte
 | ZZAL | da, db | ZZAL f, g (baseline of the log ratio / imbalance of resting size) | -- | unknown |
 | ZZMS | q, n | ZZWA k (n), ZZDW | day-cumulative volume / amount, opening auction included | close (+-0.5 %) |
 | ZZWA | aq, bq, an, bn | ZZWA a..e (baselines of book size vs traded / free float) | -- | unknown |
-| ZZUG | ab, a, b | ZZUC a..c (baseline of the mean resting-order size: both / ask / bid) | by the ZZUC reading: mean size of the orders that came to rest, per side | unknown (rebuild not tried) |
-| ZZUG | cd, c, d | ZZUC d..f (scale), ZZXT mode 0 (cd) | -- | unknown |
+| ZZUG | ab, a, b | ZZUC a..c (baseline of the mean resting-order size: both / ask / bid) | day-so-far mean size of the orders that came to rest (remainder after the cross), both / asks / bids; samplerSS = the day's final value | CRUCIBLE_ZZUC_DUMP vs samplerSS (1203 / 1204): spearman .99-.996, ratio p50 .96-.99 (ours low), p05..p95 +-15-20 %; the population is being pinned |
+| ZZUG | cd, c, d | ZZUC d..f (scale), ZZXT mode 0 (cd) | the sd of the same sizes (candidate) | spearman .97-.98, ratio .93-.96 |
 | ZZUG (samplerSS, daily cube) | ab, cd, s, m, a, c, b, d | ZZYJ, ZZXT, ZZLK | -- | unknown |
 | ZZGW | qab, qa, qb, nab, na, nb | ZZFQ (volume-at-price baseline and its day-mean scale) | by the ZZFQ reading: sums over price buckets of the EMA buy / sell traded qty, plain and price-weighted | unknown (rebuild not tried) |
 | ZZVC | fields read by ZZHI | ZZHI | -- | unknown |
