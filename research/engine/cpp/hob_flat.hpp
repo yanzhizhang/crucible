@@ -14,7 +14,9 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <numeric>
 #include <string>
 #include <vector>
@@ -747,8 +749,31 @@ struct hob_flat {
             aff.push_back({slot_.buy, slot_.rem, yuan(slot_.px)});
         }
     }
+    // CRUCIBLE_TRACE_NO=<no,no,...>: trace line (stderr) per fill / cancel of these order numbers: what, no, qty, in_table,
+    // in_book, rem, h2 left (diagnosis of the zzaa cancel counts)
+    static bool trace_no(std::int64_t no) {
+        static const std::vector<std::int64_t> v = [] {
+            std::vector<std::int64_t> o;
+            const char* e = std::getenv("CRUCIBLE_TRACE_NO");
+            for (const char* q = e; q && *q;) {
+                o.push_back(std::strtoll(q, nullptr, 10));
+                q = std::strchr(q, ',');
+                if (q) ++q;
+            }
+            return o;
+        }();
+        return !v.empty() && std::find(v.begin(), v.end(), no) != v.end();
+    }
+    void trace_ev(const char* what, std::int64_t no, double qty) {
+        if (!trace_no(no)) return;
+        const slot* it = orders.find(no);
+        const auto* h = h2.find(no);
+        std::fprintf(stderr, "TRACENO %s no=%lld qty=%g in_table=%d in_book=%d rem=%g h2=%g\n", what, static_cast<long long>(no), qty,
+                     it ? 1 : 0, it && it->second.in_book ? 1 : 0, it ? it->second.rem : -1.0, h ? h->v : 0.0);
+    }
     void fill(std::int64_t no, std::int64_t px, double qty) {
         if (no <= 0) return;
+        trace_ev("fill_before", no, qty);
         slot* it = orders.find(no);
         auto* h = h2.find(no);
         if (!it) {
@@ -779,6 +804,7 @@ struct hob_flat {
     }
     void cancel(std::int64_t no, double qty, double s) {
         ++n_cancels;
+        if (no > 0) trace_ev("cancel_before", no, qty);
         aff.clear();
         cx_hit = false;
         pre_k = 0;

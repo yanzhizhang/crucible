@@ -69,6 +69,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         // traces and dumps
         {"CRUCIBLE_TRACE_OUT", "trace", "file: one line per Ema push of the traced families"},
         {"CRUCIBLE_TRACE_SIDS", "trace", "sid,...: the stocks traced"},
+        {"CRUCIBLE_TRACE_NO", "trace", "no,...: a stderr line per fill / cancel of these order numbers (table, book, rem, h2)"},
         {"CRUCIBLE_TRACE_PX", "trace", "all | price: book level trace"},
         {"CRUCIBLE_TRACE_T0", "trace", "trading clock: trace from"},
         {"CRUCIBLE_TRACE_T1", "trace", "trading clock: trace until"},
