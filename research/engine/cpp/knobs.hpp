@@ -39,6 +39,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_DAY_RESET", "infra", "1: only for grading against 224's .jz"},
         {"CRUCIBLE_END_SNAP", "infra", "1: the end-of-day cut applies to snapshots too"},
         // PM behaviour toggles (PM_QUIRKS.md): unset = PM's behaviour
+        {"CRUCIBLE_DROP_ERASE", "probe", "1: a queue-ahead drop also removes the order from the table (its later fills / cancel find nothing)"},
         {"CRUCIBLE_BOOK_AHEAD", "quirk", "off: no queue-ahead drop on a trade (PM_QUIRKS 24)"},
         {"CRUCIBLE_BOOK_PURGE", "quirk", "off | trade: the purge of emptied levels (PM_QUIRKS 22)"},
         {"CRUCIBLE_END_SH", "quirk", "second of day: PM's Shanghai end-of-day cut (PM_QUIRKS 26)"},
