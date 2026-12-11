@@ -36,6 +36,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_EXR_KEYS | quirk | key,...: the carried keys the ex-rights rescale touches |
 | CRUCIBLE_ONE_SIDE | quirk | 0: the engine's old one-sided book handling (PM_QUIRKS 28) |
 | CRUCIBLE_ZZHO | quirk | cx1 / probes: zzho cancel handling (PM_QUIRKS 29) |
+| CRUCIBLE_SH_SEQ | probe | 1: ring_export puts a run of SH L3 records with the same exchange time back in biz_index order |
 | CRUCIBLE_TIE | quirk | snap: a snapshot sorts before the tick records of its receive stamp (also read by export.py / lake.py) |
 | CRUCIBLE_DECAY_T | probe | floor / ceil / round / floor1: the time the Ema read-out decays to |
 | CRUCIBLE_ZZIE | probe | zzie probes (open) |

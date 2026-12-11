@@ -452,6 +452,24 @@ int main(int argc, char** argv) {
         if (a.sq != b.sq) return a.sq < b.sq;
         return a.e.s < b.e.s;
     });
+    // CRUCIBLE_SH_SEQ=1 (probe): a run of consecutive SH L3 records of one stock with the same exchange time is put back in
+    // biz_index order (688396 1204: a sweep's maker fill was received before the fill one record ahead of it, so the book
+    // dropped an order the sweep had already filled)
+    if (const char* e = std::getenv("CRUCIBLE_SH_SEQ"); e && *e == '1') {
+        auto l3 = [](const ev_key& k) { return k.e.mkt == mkt_sse && (k.e.kind == 1 || k.e.kind == 2); };
+        std::size_t moved = 0;
+        for (std::size_t i = 0; i < evs.size();) {
+            std::size_t j = i + 1;
+            if (l3(evs[i]))
+                while (j < evs.size() && l3(evs[j]) && evs[j].e.sid == evs[i].e.sid && evs[j].e.s == evs[i].e.s) ++j;
+            if (j - i > 1 && !std::is_sorted(evs.begin() + i, evs.begin() + j, [](const ev_key& a, const ev_key& b) { return a.sq < b.sq; })) {
+                std::stable_sort(evs.begin() + i, evs.begin() + j, [](const ev_key& a, const ev_key& b) { return a.sq < b.sq; });
+                ++moved;
+            }
+            i = j;
+        }
+        std::fprintf(stderr, "CRUCIBLE_SH_SEQ: %zu SH runs reordered\n", moved);
+    }
     // levels rows in event order (f[9] = row), as lake.py writes them
     std::vector<std::array<double, 42>> lv_out_rows;
     lv_out_rows.reserve(levels.size());
