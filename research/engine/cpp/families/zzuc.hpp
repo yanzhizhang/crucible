@@ -33,6 +33,7 @@ struct zzuc : family {
     // M = the AOS view's means (hob::aos_s / aos_n) over the day so far, never cleared: the sizes of the orders that came to
     // rest, [0] both sides, [1] asks, [2] bids (ZZUC.md "O = misc::hob::AOS").
     double dday[3] = {std::nan(""), std::nan(""), std::nan("")};
+    double aos_m[3] = {0, 0, 0}, aos_sd[3] = {0, 0, 0};  // the book's AOS mean / sd at the latest snapshot (probe only)
     zzuc() {
         const double h = rc("zzuc.hl"), b = rc("zzuc.blen");
         uc = !std::isnan(h) && !std::isnan(b) && b > 0;
@@ -81,6 +82,11 @@ struct zzuc : family {
         put_ema(o, "zzhx.rEma", hr);
     }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
+        for (int i = 0; i < 3; ++i) {
+            const double n = tp.book.aos_n[i], m = n > 0 ? tp.book.aos_s[i] / n : 0.0;
+            aos_m[i] = m;
+            aos_sd[i] = n > 0 ? std::sqrt(std::max(0.0, tp.book.aos_q[i] / n - m * m)) : 0.0;
+        }
         if (!outs::in_window(lsod) || !(t > 0)) return;
         if (uc) {
             buc.push(t, tp.snap_px > 0 ? tp.snap_px : std::nan(""));
@@ -145,7 +151,12 @@ struct zzuc : family {
     }
     double* outputs(double* o, double t) const {
         const bool on = t > 0;
-        if (uc) {
+        // CRUCIBLE_ZZUC_DUMP=1: a..c = day-so-far mean size of rested orders (both / asks / bids), d..f = their sd (ZZUG table candidates)
+        static const bool dump = [] { const char* e = std::getenv("CRUCIBLE_ZZUC_DUMP"); return e && *e == '1'; }();
+        if (uc && dump) {
+            for (int i = 0; i < 3; ++i) *o++ = aos_m[i];
+            for (int i = 0; i < 3; ++i) *o++ = aos_sd[i];
+        } else if (uc) {
             for (int i = 0; i < 3; ++i) *o++ = (on && r1[i].w != 0) ? std::cbrt(r1[i].s / r1[i].w) : 0.0;
             for (int i = 0; i < 3; ++i) *o++ = (on && r2[i].w != 0) ? r2[i].s / r2[i].w : 0.0;
         }

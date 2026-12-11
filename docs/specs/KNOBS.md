@@ -43,6 +43,8 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_ZZPK_PRE | probe | 1: zzpk pre-open handling (open) |
 | CRUCIBLE_ZZPK_SEED | probe | all / nod / ema / 0: what zzpk restores from the .jz (open) |
 | CRUCIBLE_ZZYJ | probe | prior / lunch: zzyj probes (open: the 11:30 row) |
+| CRUCIBLE_ZZUC_DUMP | probe | 1: zzuc.a..c = day-so-far mean rested order size (both / asks / bids), d..f = sd |
+| CRUCIBLE_ZZFQ_DUMP | probe | 1: zzfq outputs = the raw V sums (ZZGW field candidates), no table / divisor |
 | CRUCIBLE_ZZQO_DUMP | probe | 1: zzqo.a = PM's dump value [0x148] (rested qty since the last output), b..f = 0 |
 | CRUCIBLE_TRACE_OUT | trace | file: one line per Ema push of the traced families |
 | CRUCIBLE_TRACE_SIDS | trace | sid,...: the stocks traced |

@@ -214,12 +214,14 @@ struct hob_flat {
     double now_s = 0;
     double cx_qty[2] = {0, 0}, cx_cnt[2] = {0, 0}, cx_age[2] = {0, 0};
     double aos_s[3] = {0, 0, 0}, aos_n[3] = {0, 0, 0};
+    double aos_q[3] = {0, 0, 0};  // sums of squared sizes, read only by the CRUCIBLE_ZZUC_DUMP probe
     bool aos_on = false;
     double rest_no = 0, rest_px = 0, rest_qty = 0, rest_rem = 0, rest_buy = 0;
     void aos(int k, double q) {
         if (!aos_on) return;
         const double x = static_cast<double>(static_cast<std::int32_t>(q));
         aos_s[k] += x; aos_n[k] += 1.0; aos_s[0] += x; aos_n[0] += 1.0;
+        aos_q[k] += x * x; aos_q[0] += x * x;
     }
     struct cx_info {
         bool buy = false;

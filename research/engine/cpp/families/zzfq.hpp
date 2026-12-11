@@ -135,6 +135,12 @@ struct zzfq : family {
             V[4] += a * x;
             V[5] += b * x;
         }
+        // CRUCIBLE_ZZFQ_DUMP=1: the raw V (ZZGW qab qa qb nab na nb candidates), no table / divisor
+        static const bool dump = [] { const char* e = std::getenv("CRUCIBLE_ZZFQ_DUMP"); return e && *e == '1'; }();
+        if (dump) {
+            for (int i = 0; i < 6; ++i) *o++ = V[i];
+            return o;
+        }
         const double st = tp.ev_lsod;  // the table is sought on the local stamp
         const long r = static_cast<long>(tg->row_at(st));
         // trace, tags out0..out5 (the six outputs): local exch row F(row-1) F(row) F(row+1) V divisor buckets

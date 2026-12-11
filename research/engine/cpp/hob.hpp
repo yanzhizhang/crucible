@@ -52,12 +52,14 @@ struct hob_node {
     // [1] = sells (asks), [2] = buys (bids), [0] = both; sums and counts only grow. Only while aos_on (local tod in the AOS
     // session window). Matches push nothing. 1204: zzuc.c / d / f pearson 1.0000, exact .993 (ZZUG's ab / a / b = both / ask / bid).
     double aos_s[3] = {0, 0, 0}, aos_n[3] = {0, 0, 0};
+    double aos_q[3] = {0, 0, 0};  // sums of squared sizes, read only by the CRUCIBLE_ZZUC_DUMP probe
     bool aos_on = false;
     double rest_no = 0, rest_px = 0, rest_qty = 0, rest_rem = 0, rest_buy = 0;  // the latest order that came to rest (trace)
     void aos(int k, double q) {
         if (!aos_on) return;
         const double x = static_cast<double>(static_cast<std::int32_t>(q));
         aos_s[k] += x; aos_n[k] += 1.0; aos_s[0] += x; aos_n[0] += 1.0;
+        aos_q[k] += x * x; aos_q[0] += x * x;
     }
     struct cx_info {
         bool buy = false;
