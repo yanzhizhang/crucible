@@ -548,13 +548,10 @@ struct hob_flat {
             y.in_book = false;
             ++n_purged;
             if (watch_px() != 0) lvl_log.push_back({3.0, static_cast<double>(s.first), y.rem, 0.0, y.buy ? 1.0 : 0.0, yuan(y.px)});
-            if (drop_erase()) orders.erase(&s);  // probe: PM forgets a dropped order (its later fills / cancel find nothing)
+            // PM forgets a dropped order: its later fills and cancel find nothing (7 days: zzaa / zzsf.c / zzho / zzho2 to 0 on
+            // 1201 / 1207 / 1208, zzop.a fixed or better, no column worse with the SH biz_index order)
+            orders.erase(&s);
         }
-    }
-    // CRUCIBLE_DROP_ERASE=1: probe, a queue-ahead drop also removes the order from the table
-    static bool drop_erase() {
-        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_DROP_ERASE"); return e && *e == '1'; }();
-        return v;
     }
     void purge_better(side_t sd, std::int32_t keep) {  // drop every level better than `keep`, with its orders
         for (;;) {

@@ -39,7 +39,6 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_DAY_RESET", "infra", "1: only for grading against 224's .jz"},
         {"CRUCIBLE_END_SNAP", "infra", "1: the end-of-day cut applies to snapshots too"},
         // PM behaviour toggles (PM_QUIRKS.md): unset = PM's behaviour
-        {"CRUCIBLE_DROP_ERASE", "probe", "1: a queue-ahead drop also removes the order from the table (its later fills / cancel find nothing)"},
         {"CRUCIBLE_BOOK_AHEAD", "quirk", "off: no queue-ahead drop on a trade (PM_QUIRKS 24)"},
         {"CRUCIBLE_BOOK_PURGE", "quirk", "off | trade: the purge of emptied levels (PM_QUIRKS 22)"},
         {"CRUCIBLE_END_SH", "quirk", "second of day: PM's Shanghai end-of-day cut (PM_QUIRKS 26)"},
@@ -49,7 +48,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_EXR_KEYS", "quirk", "key,...: the carried keys the ex-rights rescale touches"},
         {"CRUCIBLE_ONE_SIDE", "quirk", "0: the engine's old one-sided book handling (PM_QUIRKS 28)"},
         {"CRUCIBLE_ZZHO", "quirk", "cx1 | probes: zzho cancel handling (PM_QUIRKS 29)"},
-        {"CRUCIBLE_SH_SEQ", "probe", "1: ring_export puts a run of SH L3 records with the same exchange time back in biz_index order"},
+        {"CRUCIBLE_SH_SEQ", "probe", "0: ring_export keeps the receive order of SH L3 records of one exchange time (default: biz_index order)"},
         {"CRUCIBLE_TIE", "quirk", "snap: a snapshot sorts before the tick records of its receive stamp (also read by export.py / lake.py)"},
         // open probes: columns still under investigation
         {"CRUCIBLE_DECAY_T", "probe", "floor | ceil | round | floor1: the time the Ema read-out decays to"},
