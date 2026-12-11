@@ -62,7 +62,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_ZZHI_DUMP", "probe", "1: zzhi a..f = raw mean / median resting size (both / asks / bids), zzpp a..c = raw level order counts; rest 0"},
         {"CRUCIBLE_ZZWA_DUMP", "probe", "1: zzwa a..d = ask_q / Q, bid_q / Q, ask_q / (fs - Q), bid_q / (fs - Q); rest 0"},
         {"CRUCIBLE_ZZDW_DUMP", "probe", "1: zzdw = the raw total resting bid order count at the latest bin"},
-        {"CRUCIBLE_ZZIE_DUMP", "probe", "1: zzie terms a / b / c = mean / median / sd of resting-order ages (s) in their levels"},
+        {"CRUCIBLE_ZZIE_DUMP", "probe", "1: zzie terms a / b / c = mean / median / sd of resting-order ages (s) in their levels; 2: p25 / p50 / p75; 3: p10 / p90 / p95"},
         {"CRUCIBLE_ZZQO_DUMP", "probe", "1: zzqo.a = PM's dump value [0x148] (rested qty since the last output), b..f = 0"},
         // traces and dumps
         {"CRUCIBLE_TRACE_OUT", "trace", "file: one line per Ema push of the traced families"},

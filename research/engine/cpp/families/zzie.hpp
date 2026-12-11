@@ -148,8 +148,9 @@ struct zzie : family {
             }
         // CRUCIBLE_ZZIE_DUMP=1: per term, a / b / c = mean / median / sd of the resting orders' ages (s) in its first lvlId
         // levels, both sides, one per order (ZZQI candidates); 0 before the open
-        static const bool dump = [] { const char* e = std::getenv("CRUCIBLE_ZZIE_DUMP"); return e && *e == '1'; }();
-        if (dump) {
+        // =2: a / b / c = p25 / p50 / p75 of the ages; =3: p10 / p90 / p95 (lower order statistic, no interpolation)
+        static const int dump = [] { const char* e = std::getenv("CRUCIBLE_ZZIE_DUMP"); return e ? std::atoi(e) : 0; }();
+        if (dump > 0) {
             thread_local std::vector<double> ages;
             for (const auto& z : ts) {
                 ages.clear();
@@ -159,8 +160,15 @@ struct zzie : family {
                         const auto& O = F.o[sx];
                         for (std::uint32_t i = 0, e = F.end(sx, z.nlvl); i < e; ++i) ages.push_back(now - lso(O[i].t));
                     }
-                double mu = 0, sq = 0, md = 0;
                 const std::size_t n = ages.size();
+                if (dump >= 2) {
+                    const double ps[2][3] = {{.25, .5, .75}, {.10, .90, .95}};
+                    std::sort(ages.begin(), ages.end());
+                    for (double p : ps[dump == 2 ? 0 : 1])
+                        *o++ = n > 0 ? ages[static_cast<std::size_t>(p * static_cast<double>(n - 1))] : 0.0;
+                    continue;
+                }
+                double mu = 0, sq = 0, md = 0;
                 if (n > 0) {
                     for (double a : ages) mu += a, sq += a * a;
                     mu /= static_cast<double>(n);
