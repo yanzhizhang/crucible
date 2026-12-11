@@ -16,6 +16,12 @@
 
 namespace eng {
 
+// CRUCIBLE_ZZJX_AM_END=<exchange second>: probe, the last morning second zzjx still freezes on (default 41400 = 11:30:00)
+inline double zzjx_am_end() {
+    static const double v = [] { const char* e = std::getenv("CRUCIBLE_ZZJX_AM_END"); return e ? std::atof(e) : 41400.0; }();
+    return v;
+}
+
 struct zzjx_term {
     std::string name;
     double w = 0;  // bin width (trading-clock seconds)
@@ -148,7 +154,7 @@ struct zzjx : family {
             if (zzjx_term::ok(tp.pc) && z.lx == 0) {
                 z.lx = std::log(tp.pc);
             }
-            if (s >= 34200 && s < 53820 && !(s > 41400 && s < 46800)) z.freeze();
+            if (s >= 34200 && s < 53820 && !(s > zzjx_am_end() && s < 46800)) z.freeze();
         }
     }
     // ZZSF slot 4: a cancel that hit a live order (hob::cancel). The distance is measured from the OPPOSITE best: a cancelled buy
