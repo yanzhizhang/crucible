@@ -147,9 +147,9 @@ The table the replay of D loads, `hstats/sod/HS300/<F>/<D>/samplerS.nc`, is byte
 | ZZUG | ab, a, b | ZZUC a..c (baseline of the mean resting-order size: both / ask / bid) | day-so-far mean size of the orders that came to rest (remainder after the cross), both / asks / bids; samplerSS = the day's final value | CRUCIBLE_ZZUC_DUMP vs samplerSS (1203 / 1204): spearman .99-.996, ratio p50 .96-.99 (ours low), p05..p95 +-15-20 %; the population is being pinned |
 | ZZUG | cd, c, d | ZZUC d..f (scale), ZZXT mode 0 (cd) | the sd of the same sizes (candidate) | spearman .97-.98, ratio .93-.96 |
 | ZZUG (samplerSS, daily cube) | ab, cd, s, m, a, c, b, d | ZZYJ, ZZXT, ZZLK | -- | unknown |
-| ZZGW | qab, qa, qb, nab, na, nb | ZZFQ (volume-at-price baseline and its day-mean scale) | by the ZZFQ reading: sums over price buckets of the EMA buy / sell traded qty, plain and price-weighted | unknown (rebuild not tried) |
-| ZZVC | fields read by ZZHI | ZZHI | -- | unknown |
-| ZZQI | fields read by ZZPP | ZZPP (lvlId 0 = cbrt of the table value) | -- | unknown |
+| ZZGW | qab, qa, qb, nab, na, nb | ZZFQ (volume-at-price baseline and its day-mean scale) | ZZFQ's V: sums over price buckets of the EMA buy / sell traded qty, plain and price-weighted (CRUCIBLE_ZZFQ_DUMP) | 1204 vs the same-day table: ratio p50 1.02-1.06, spearman .94, but p05..p95 .45..1.9; the half-life / bin length is being scanned |
+| ZZVC | ab a b / ef e f | ZZHI | mean / median remaining size of the orders in the first zzhi2.lvlId levels (both / asks / bids) at the minute label (CRUCIBLE_ZZHI_DUMP, term zzhi2; the other depth is far off) | 1204 / 1203 one day vs the same-day table: medians exact .28-.50, ratio 1.000; means ratio .97-1.05, spearman .93-.97; day-only vs over-days and the row choice under test |
+| ZZQI | fields read by ZZPP | ZZPP (lvlId 0 = cbrt of the table value) | NOT the level order count, nor resting size, at either zzhi depth (spearman ~0, 1204) | unknown |
 | ZZHL | n | ZZDW | -- | unknown |
 | ZZSQ | ab, a, b (one row) | ZZOP priors h / i / j (mean order age at fill: all / buy / sell) | by the ZZOP reading: the EMA of the order's age at each fill | unknown (rebuild not tried) |
 
