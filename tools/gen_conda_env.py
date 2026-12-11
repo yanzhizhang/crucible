@@ -26,6 +26,7 @@ INTRANET_EXTRAS = ("dev", "hf", "viz", "bench", "ced", "pm", "kernels")
 #: PyPI name -> conda-forge name where they differ.
 CONDA_NAME = {
     "crucible-kernels": None,  # local source, installed by pip below
+    "msgpack": "msgpack-python",
 }
 
 #: Build toolchain for kernels/ (capnp + zstd C++ libs, nanobind, compilers).

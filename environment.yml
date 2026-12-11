@@ -20,6 +20,7 @@ dependencies:
   - marimo>=0.10
   - matplotlib>=3.9
   - memray>=1.15
+  - msgpack-python>=1.0
   - mypy>=1.13
   - numba>=0.61
   - numpy>=1.26
