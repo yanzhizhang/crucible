@@ -124,7 +124,7 @@ struct zzie : family {
         // by count and by qty; a term reads them at its last level. Each running sum is the same additions in the same order
         // a walk per term made, so the outputs are bit-identical. [side][6 * k + {young, mid, old} x {count, qty}]
         thread_local std::vector<double> cum[2];
-        const bool open = (t > 0 || probe("nogate")) && !std::isnan(lo) && !std::isnan(hi);
+        const bool open = (t > 0 || probe("nogate") || (probe("xgate") && tp.book.now_s >= 34200.0)) && !std::isnan(lo) && !std::isnan(hi);
         hob::side_t side_of[2];
         for (int sd = 0; sd < 2; ++sd) side_of[sd] = (sd == 0) != probe("swap") ? hob::ask : hob::bid;
         if (open && !ts.empty())
