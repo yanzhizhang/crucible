@@ -79,6 +79,29 @@ Sessions by local time: s1 09:30-09:40, s2 09:40-10:00, s3 10:00-14:30, s4 14:30
 Columns at exact >= .999 carry .969 of the model's split gain; every family's lost gain (share x (1 - exact)) is 0 to
 four decimals. The only visible gap is the first ten minutes (zzeg / zzeg2 at the open).
 
+## Alpha on our rebuilt hstats tables (2026-12-11)
+Replay 1204 with PM's model; the engine reads OUR rebuilt tables (data to 1203, rules in STATIC_INPUTS.md) in place of
+PM's sod-1204 files, one family at a time and all at once. A swapped file is PM's file with only the rebuilt fields
+overwritten. Not rebuilt (PM's kept): ZZWA, ZZAL, samplerR, ZZMS bs bm bl, ZZQI s. 278,569 rows.
+
+| run | vs R0: \|d\| <= 1e-9 | pearson vs R0 | model columns that lost their exact match |
+| --- | --- | --- | --- |
+| R0 PM's tables | (vs PM .9972) | (vs PM .9998) | -- |
+| ZZXC + ZZTS | .9891 | .999998 | zzts, zzxc.b / d (-.03 to -.04) |
+| ZZQO (80 ms) | .9797 | 1.000000 | zzqo.d |
+| ZZMS | .2927 | .999909 | zzwa.k |
+| ZZUG | .0955 | .999707 | zzuc.c / d / f, zzxt3, zzyj3-5, zzlk* |
+| ZZGW | .1514 | .999338 | zzfq.b / e |
+| ZZHL | .3997 | .999315 | zzdw |
+| ZZQI | .0801 | .999161 | zzpp a / b / e, zzpp2 d / e |
+| ZZVC | .0047 | .998528 | zzhi / zzhi2 b, c, h, i (e / f / l partly) |
+| ZZSQ | .0539 | .997514 | zzop i / j, zzop2.b |
+| all at once | .0001 | .992905 | 37 columns |
+
+Damage (1 - pearson) adds up: the singles sum to ~.0066, all at once .0071. Order of damage: ZZSQ > ZZVC > ZZQI >
+ZZHL ~ ZZGW > ZZUG > ZZMS > ZZXC / ZZTS ~ ZZQO ~ 0. All at once, per 30 minutes vs PM: .975 at 09:30 and .973 at 11:30
+(the worst), .994-.998 elsewhere.
+
 ## State grade (engine day-end state vs PM's end-of-D .jz)
 Engine seeded with sod/<D>.jz, same rings; its day-end state against the end dump of a PM replay of D started from the
 production files (research/engine/eng_vs_jz.py). 1204: 46 terms, 7830 keys (11 PM only, 298 engine only), 27 terms
