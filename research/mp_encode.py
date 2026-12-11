@@ -142,12 +142,13 @@ def _typed(col: np.ndarray, fam: str) -> list:
     return [None] * len(col)
 
 
-def encode(kind: str, ex: str, t: pl.DataFrame, fams: list[str], dst: Path) -> int:
-    """Write one .mp file; returns the record count."""
+def encode(kind: str, ex: str, t: pl.DataFrame, fams: list[str], dst: Path, sort: bool = True) -> int:
+    """Write one .mp file (records in local-receive order unless sort is False); returns the record count."""
     import zstandard as zstd
 
-    order_key = [c for c in ("spider_ts", "seq_id", "index_id") if c in t.columns]
-    t = t.sort(order_key, maintain_order=True)
+    if sort:
+        order_key = [c for c in ("spider_ts", "seq_id", "index_id") if c in t.columns]
+        t = t.sort(order_key, maintain_order=True)
     cols = _cols(kind, ex, t)
     if len(cols) != len(fams):
         raise SystemExit(f"{dst.name}: {len(cols)} fields built, template has {len(fams)}")
@@ -161,39 +162,61 @@ def encode(kind: str, ex: str, t: pl.DataFrame, fams: list[str], dst: Path) -> i
     return t.height
 
 
+# fields decode_pm_mp rounds to whole numbers (rint -> int64): a non-integer value there cannot survive a round trip
+ROUNDED = {"order": {5}, "trade": {6}, "snap": {3, 47, *range(25, 45)}, "index": {5}}
+
+
+def _why(kind: str, j: int, x: object, y: object) -> str:
+    """Classify one field difference: the decoder's own loss, or REAL (a writer / type problem)."""
+    num = isinstance(x, (int, float)) and isinstance(y, (int, float)) and not isinstance(x, bool)
+    if type(x) is not type(y):
+        return "REAL (type)"
+    if j in (1, 2) and num and abs(x - y) < 1e-6:
+        return "decoder ns rounding"
+    if j in ROUNDED[kind] and num and float(x) != round(float(x)) and float(y) == round(float(x)):
+        return "decoder rounds to integer"
+    return "REAL"
+
+
 def check(path: Path, limit: int | None = None) -> int:
-    """Real file -> decode -> encode -> compare record by record. Returns the number of differing records."""
+    """Real file -> decode -> encode (original order kept) -> compare field by field; returns the REAL diff count.
+
+    Expected, not a writer error: a stamp (fields 1 / 2) moved by < 1 us (the decoder's ns rounding), or a field the
+    decoder rounds to an integer whose original was not whole. Anything else, and any msgpack type change, is REAL.
+    """
     m = D.NAME_RE.match(path.name)
     ex, _idx, kind = m.groups()
     orig = list(islice(records(path), limit))
     cols = D.BUILD[kind](list(zip(*orig, strict=True)), MARKET[ex])
     data = {k: (list(v) if isinstance(v, np.ndarray) and v.ndim == 2 else v) for k, v in cols.items()}
-    t = pl.DataFrame(data)
     out = Path(str(path) + ".reenc")
-    encode(kind, ex, t, template_types(path), out)
+    encode(kind, ex, pl.DataFrame(data), template_types(path), out, sort=False)
     back = list(records(out))
     out.unlink()
     print(f"{path.name}: {len(orig)} records in, {len(back)} out")
-    # the encoder writes in local-receive order: compare as multisets keyed by the whole record if the order moved
-    same_order = sum(a == b for a, b in zip(orig, back, strict=False))
-    if same_order == len(orig) == len(back):
-        print("  identical, record for record")
-        return 0
-    def ts_close(a: list, b: list) -> bool:  # only fields 1 / 2 differ, each by < 1 us (the decoder's ns rounding)
-        rest = [x for j, x in enumerate(a) if j not in (1, 2)] == [x for j, x in enumerate(b) if j not in (1, 2)]
-        return rest and all(abs(a[j] - b[j]) < 1e-6 for j in (1, 2))
-    ts_only = sum(1 for a, b in zip(orig, back, strict=False) if a != b and ts_close(a, b))
-    other = len(orig) - same_order - ts_only
-    print(f"  {same_order} identical in place; {ts_only} differ only in a timestamp by < 1 us (decoder rounding, expected); "
-          f"{other} other (order or value)")
-    if other == 0 and len(orig) == len(back):
-        print("  OK: types and values identical; stamps within the decoder's rounding")
-        return 0
-    for a, b in zip(orig, back, strict=False):
-        if a != b:
-            print(f"  first difference:\n    in  {a}\n    out {b}")
-            break
-    return len(orig) - same_order
+    if len(orig) != len(back):
+        print("  REAL: record count differs")
+        return 1
+    stats: dict[int, dict] = {}
+    for i, (a, b) in enumerate(zip(orig, back, strict=True)):
+        if a == b and all(type(x) is type(y) for x, y in zip(a, b, strict=False)):
+            continue
+        for j in range(max(len(a), len(b))):
+            x, y = (a[j] if j < len(a) else None), (b[j] if j < len(b) else None)
+            if x == y and type(x) is type(y):
+                continue
+            st = stats.setdefault(j, {"n": 0, "why": {}, "max": 0.0, "eg": (i, x, y)})
+            st["n"] += 1
+            w = _why(kind, j, x, y)
+            st["why"][w] = st["why"].get(w, 0) + 1
+            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                st["max"] = max(st["max"], abs(float(x) - float(y)))
+    for j, st in sorted(stats.items()):
+        i, x, y = st["eg"]
+        print(f"  field {j:2d}: {st['n']} diffs {st['why']} max |d| {st['max']:.3g}; e.g. record {i}: in {x!r} out {y!r}")
+    real = sum(n for st in stats.values() for w, n in st["why"].items() if w.startswith("REAL"))
+    print("  OK: identical apart from the decoder's own rounding" if real == 0 else f"  {real} REAL differences")
+    return real
 
 
 def build(a: argparse.Namespace) -> None:
