@@ -83,8 +83,17 @@ def recv(path: Path, local_src: str) -> str:
     if local_src == "first":
         return "first_local_ns"
     cols = duckdb.sql(f"DESCRIBE SELECT * FROM read_parquet('{path}')").pl()["column_name"].to_list()
+    srcs = [c[6:] for c in cols if c.startswith("local_")]
     if f"local_{local_src}" not in cols:
-        raise SystemExit(f"{path} has no local_{local_src} (sources: {[c[6:] for c in cols if c.startswith('local_')]})")
+        raise SystemExit(f"{path} has no local_{local_src} (sources: {srcs})")
+    # a source that has the column but no rows this day would silently become first_local_ns on every row: refuse it,
+    # and say how many rows fall back when the coverage is partial
+    n, have = duckdb.sql(f"SELECT count(*), count(local_{local_src}) FROM read_parquet('{path}')").fetchone()
+    if n and not have:
+        covered = [s for s in srcs if duckdb.sql(f"SELECT count(local_{s}) FROM read_parquet('{path}')").fetchone()[0]]
+        raise SystemExit(f"{path}: local_{local_src} is empty on all {n:,} rows (sources with stamps: {covered})")
+    if have < n:
+        print(f"lake: {path.name}: {n - have:,} of {n:,} rows have no local_{local_src}, they use first_local_ns", flush=True)
     return f"coalesce(local_{local_src}, first_local_ns)"
 
 
