@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -143,6 +144,14 @@ struct zzyg : family {
         if (qo) {
             const bool on = t > 0;
             auto dv = [](double a, double b) { return b == 0 ? 0.0 : a / b; };
+            // CRUCIBLE_ZZQO_DUMP=1: PM's dump branch (BYTE [0x190]), out a = [0x148] = both sides' rested qty, b..f = 0
+            static const bool dump = [] { const char* e = std::getenv("CRUCIBLE_ZZQO_DUMP"); return e && *e == '1'; }();
+            if (dump) {
+                *o++ = on ? vb + vs : 0.0;
+                for (int k = 0; k < 5; ++k) *o++ = 0.0;
+                qb = qs = cnb = cns = vb = vs = 0;
+                return o;
+            }
             const double f = tqo ? tqo->at(tp.sid, fqo, tp.ev_lsod) : std::nan("");  // yesterday's ZZQO 'q' at the current time
             *o++ = on ? cnb - cns : 0.0;
             *o++ = on ? dv(cnb - cns, cnb + cns) : 0.0;

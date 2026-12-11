@@ -43,6 +43,15 @@ Zeroing block: [0x158] = [0x110] = 0, [0x170..0x178], [0x148..0x150], [0x128..0x
 So the interval set is reset after every output (both paths). [0x118], [0x120], [0x138], [0x140], [0x160], [0x168],
 [0x180], [0x188] are never reset (running day totals).
 
+## Dump mode (cfg dump = true)
+Probed 2026-12-11 (1204, all six zzqo.a..f swapped to zzqo.q in a featFile copy, model inputs captured): the term
+registers `zzqo.q` and feeds out[0] = [0x148] to the model; no file receives it. [0x148] is the rested qty of both
+sides since the previous output, so the column is a share count: all integers, 93 % multiples of 100, p50 9300 at the
+alpha rows. Against the next day's samplerS `q` (sod 1207, 48 start-labelled 5-minute bins) it ranks alike (spearman
+.60 overall, .45-.76 per bin) at 1/250 .. 1/70 of the table's size, steady through the day. So samplerS `q` is a
+QUANTITY (most likely the 5-minute bin total of [0x148], then the over-days step), not a quantile. Engine probe:
+CRUCIBLE_ZZQO_DUMP=1.
+
 ## Slot 8
 0x109320: fmod time test, DWORD [0x1a8] += 1; zeroes the same interval set.
 
