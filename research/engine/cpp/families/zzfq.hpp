@@ -20,6 +20,11 @@
 
 namespace eng {
 
+inline bool zzfq_dump() {
+    static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZFQ_DUMP"); return e && *e == '1'; }();
+    return v;
+}
+
 struct zzfq : family {
     struct bucket {
         double buy = 0, sell = 0;
@@ -39,13 +44,14 @@ struct zzfq : family {
     zzfq() {
         const double h = rc("zzfq.hl"), b = rc("zzfq.blen");
         tg = find_table("ZZGW");
-        on = !std::isnan(h) && !std::isnan(b) && b > 0 && tg;
+        on = !std::isnan(h) && !std::isnan(b) && b > 0 && (tg || zzfq_dump());  // the dump needs no table
         if (!on) return;
         hl = h;
         imp_decay = improve("zzfq_decay");
         bin.init(b);
         const char* nm[6] = {"qab", "qa", "qb", "nab", "na", "nb"};
-        for (int i = 0; i < 6; ++i) f[i] = tg->field(nm[i]);
+        if (tg)
+            for (int i = 0; i < 6; ++i) f[i] = tg->field(nm[i]);
     }
     bucket* touch(double px) {
         auto it = bk.find(px);
@@ -118,13 +124,13 @@ struct zzfq : family {
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
         const double b = rc("zzfq.blen");
-        if (!std::isnan(rc("zzfq.hl")) && !std::isnan(b) && b > 0 && find_table("ZZGW"))
+        if (!std::isnan(rc("zzfq.hl")) && !std::isnan(b) && b > 0 && (find_table("ZZGW") || zzfq_dump()))
             for (const char* c : {"a", "b", "c", "d", "e", "f"}) o.push_back(std::string("zzfq.") + c);
         return o;
     }
     double* outputs(double* o, const tape& tp, double) const {
         if (!on) return o;
-        if (!have_s) divisors(tp);
+        if (!have_s && tg) divisors(tp);
         double V[6] = {0, 0, 0, 0, 0, 0};
         for (const auto& [x, e] : bk) {
             const double a = e.a.w != 0 ? e.a.s / e.a.w : 0.0, b = e.b.w != 0 ? e.b.s / e.b.w : 0.0;
@@ -136,8 +142,7 @@ struct zzfq : family {
             V[5] += b * x;
         }
         // CRUCIBLE_ZZFQ_DUMP=1: the raw V (ZZGW qab qa qb nab na nb candidates), no table / divisor
-        static const bool dump = [] { const char* e = std::getenv("CRUCIBLE_ZZFQ_DUMP"); return e && *e == '1'; }();
-        if (dump) {
+        if (zzfq_dump()) {
             for (int i = 0; i < 6; ++i) *o++ = V[i];
             return o;
         }

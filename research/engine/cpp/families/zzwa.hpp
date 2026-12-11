@@ -17,6 +17,11 @@
 
 namespace eng {
 
+inline bool zzwa_dump() {
+    static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZWA_DUMP"); return e && *e == '1'; }();
+    return v;
+}
+
 struct zzwa : family {
     // R_W (0x142780), read from PM's runtime on every call (1204, 55830 calls, 12 rings): a time list and a value list, the
     // value list starting with FIVE zeros the time list does not have. Per call: k = the leading times with time + W <= t;
@@ -43,8 +48,8 @@ struct zzwa : family {
     zzwa() {
         t1 = find_table("ZZWA");
         t2 = find_table("ZZMS");
-        on = t1 && t2;
-        if (on) {
+        on = (t1 && t2) || zzwa_dump();  // the dump needs no table
+        if (t1 && t2) {
             f_aq = t1->field("aq");
             f_bq = t1->field("bq");
             f_bn = t1->field("bn");
@@ -74,7 +79,7 @@ struct zzwa : family {
     }
     static std::vector<std::string> out_names() {
         std::vector<std::string> o;
-        if (!find_table("ZZWA") || !find_table("ZZMS")) return o;
+        if ((!find_table("ZZWA") || !find_table("ZZMS")) && !zzwa_dump()) return o;
         for (const char* c : {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"}) o.push_back(std::string("zzwa.") + c);
         return o;
     }
@@ -97,16 +102,16 @@ struct zzwa : family {
         double A = sa, Q = sq;
         if (ta > sa) A = ta, Q = tq;
         const double fs = tp.wa_fs, now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
-        const double aq = t1->at(tp.sid, f_aq, now), bq = t1->at(tp.sid, f_bq, now), bn = t1->at(tp.sid, f_bn, now),
-                     an = t1->at(tp.sid, f_an, now), n = t2->at(tp.sid, f_n, now);
-        const double fq = fs - Q, fp = fs * p;
         // CRUCIBLE_ZZWA_DUMP=1: a..d = the raw ratios the table fields divide (aq bq an bn candidates), rest 0
-        static const bool dump = [] { const char* e = std::getenv("CRUCIBLE_ZZWA_DUMP"); return e && *e == '1'; }();
-        if (dump) {
-            for (double x : {dv(ask_q, Q), dv(bid_q, Q), dv(ask_q, fq), dv(bid_q, fq)}) *o++ = x;
+        if (zzwa_dump()) {
+            const double fq0 = fs - Q;
+            for (double x : {dv(ask_q, Q), dv(bid_q, Q), dv(ask_q, fq0), dv(bid_q, fq0)}) *o++ = x;
             for (int i = 0; i < 7; ++i) *o++ = 0.0;
             return o;
         }
+        const double aq = t1->at(tp.sid, f_aq, now), bq = t1->at(tp.sid, f_bq, now), bn = t1->at(tp.sid, f_bn, now),
+                     an = t1->at(tp.sid, f_an, now), n = t2->at(tp.sid, f_n, now);
+        const double fq = fs - Q, fp = fs * p;
         *o++ = dv(dv(ask_q, Q), aq);
         *o++ = dv(dv(bid_q, Q), bq);
         *o++ = dv(dv(bid_q, fq), bn);
