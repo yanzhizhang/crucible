@@ -17,19 +17,25 @@ In production PM's runtime (libCtePolicyBTE.so, src/base/sampler.cpp) only READS
 their `ptdata` / `path` / `fn` keys: samplerS.nc for ZZDS, ZZHL, ZZGW, ZZVC, ZZQI, ZZSQ; samplerSS.nc for ZZUG;
 samplerR.parquet for ZZAC, ZZCR; the daily sampler.nc for ZZDS.
 
-What the factor library itself can write (static read of the binary; **NOT yet verified at runtime**):
+What the factor library itself can write (static read, plus the runtime checks of 2026-12-10 marked "probed"):
 - The sampler class (cfg `sampler`: eHms time grid, `regressors`, `out`, `publish_alpha`) is the alpha sampler: it writes
   rows with headers on a time grid.
 - It also holds a per-time-bin RANDOM ROW SAMPLER: cfg `sampler.ratios` (vector<double>, one per eHms entry; absent in
-  production, so the sampler is off) drives mt19937_64 engines built through a seed_seq. The engines are built by
-  0xb1a90..0xb21f9, called from the sampler ctor at 0x153f0b. The seed is an int parsed (stoi) from a global day string
-  written by the day-setup function 0x146e10..0x14d9be, most likely YYYYMMDD.
-- Each term has a dump path: the byte at term+0x88 (cfg `dump`, false in production; five terms carry the key) and
-  vtable slot +0x48.
-- So the daily values (a term's dump outputs on the sampler's grid) and the random sample behind samplerR can come from
-  this binary, and with a day-derived seed the samplerR tables may be reproducible bit for bit. Pending: (i) the seed
-  check (is the day string YYYYMMDD, and is the seed_seq fed that int alone); (ii) a dump run with `ratios` and `dump`
-  set, compared with PM's files.
+  production, so the sampler object is not built) drives mt19937_64 engines built through a seed_seq. The engines are
+  built by 0xb1a90..0xb21f9, called from the sampler ctor at 0x153f0b. The seed is stoi of a global day string (written
+  in 0x146e10..0x14d9be; no clock or environment read feeds it).
+- Probed (1204 replay, ratios set): the ctor runs and stoi returns 20261204, the replay's cfg date. So the sample is a
+  function of the day and the code; the remaining unknown for samplerR is the over-days step, not the randomness.
+- Probed: ratios alone runs normally. With `dump` on, the dumping terms' ctors open the D-dated samplerR inputs of ZZAC
+  and ZZCR (ZZQO's order-size / trade-size tables); a missing file throws in the ctor and the policy thread dies (the
+  run hangs with no output). Stage the production sod link before a dump run.
+- Each term has a dump path: the byte at term+0x88 (cfg `dump`, false in production) and vtable slot +0x48. Dump column
+  names are "<name>.<field>" ('{}.{}'); that formatter is in the ctors of ZZAL, ZZQO, ZZWA, ZZXC (ZZTS has the key, no
+  formatter in its ctor). Their fields match their tables (ZZAL da / db, ZZWA a..k, ZZQO / ZZXC q n a..d).
+- The registered term types not in the production model (ZZAC, ZZGW, ZZHL, ZZQI, ZZSQ, ZZUG, ZZVC, ZZDS, ZZMS, ZZVB,
+  CFH) are table READERS (their ctor strings are the table column names), not producers. Who writes the raw values of
+  ZZGW / ZZMS / ZZSQ / ZZUG / ZZAC is open (a base-class dump, the ZZHL / ZZQI / ZZVC / ZZDS ctors not yet pinned, or a
+  job outside this binary).
 - Not found in the binary: the over-days step (the 22-day median of samplerS, the one-row daily cube samplerSS, the
   quantiles of samplerR). No cfg on 97 lists samplers to write. That step is fitted from the files (below).
 
@@ -164,7 +170,7 @@ self-test of every cut.
 
 | table | fields | consumer | definition | our rebuild vs PM |
 |---|---|---|---|---|
-| ZZAC | {as, bs} x {q5 .. q98}, 48 five-minute rows per stock | ZZSO, ZZOE (the "large order" bound), ZZLF (size bound) | quantiles of submitted order sizes in shares, from a random sample of about 40 orders per bin | open: pending the seed check and a dump run (section 0) |
+| ZZAC | {as, bs} x {q5 .. q98}, 48 five-minute rows per stock | ZZSO, ZZOE (the "large order" bound), ZZLF (size bound) | quantiles of submitted order sizes in shares, from a random sample of about 40 orders per bin | open: seed = day (probed); producer of the raw sizes and the over-days step open (section 0) |
 | ZZCR | {as, ps, ab, pb} x {q50, q90, q95, q98}, one row per stock | ZZWF (threshold on a taker order's cumulative fill: ab buy / as sell) | quantiles from a random sample of about 100 orders; a / p = active / passive, s / b = sell / buy | open: as ZZAC |
 | ZZQO | its own quantile columns | ZZQO | as above | open: as ZZAC |
 
@@ -194,7 +200,7 @@ the order's own qty or its cumulative filled qty (ZZWF compares it with a cumula
 
 | input | content | consumer | how it is made | our rebuild |
 |---|---|---|---|---|
-| h/HS300/sod/p1_intrading_dcp/<D>.jz | about 7500 keys per stock: EMAs (sum / wgt / t), day highs / lows, profiles, scalars of the families with state | every family with carried state | the end-of-day state of D-1 written by an evening batch job that runs the same factor code seeded with the previous file, with 14 day-level keys cleared at its start (INPUTS.md) | the engine's own end-of-day dump; graded key by key against PM's (SCOREBOARD.md, state grade) |
+| h/HS300/sod/p1_intrading_dcp/<D>.jz | about 7500 keys per stock: EMAs (sum / wgt / t), day highs / lows, profiles, scalars of the families with state | every family with carried state | the end-of-day state of D-1 written by an evening batch job that runs the same factor code seeded with the previous file, with 14 day-level keys cleared at its start (INPUTS.md) | open (2026-12-10 chain test): our end dump equals PM's dump_end, NOT this seed. With CRUCIBLE_DAY_RESET=1 (bc8a4b7) the day keys (zzpk / zzxu high, low, open; zzqj / zzvm totals) start fresh as here; what still differs is every Ema .t, 1-14 ms later in ours per stock (and one event PM has that we lack), i.e. the evening job reads another receiver's local stamps. No stored 1202 .mp exists; next test: lake runs per --local-source |
 | chan.bin (ours) | previous days' snapshot high / low | ZZEG, ZZEG2 (channel start) | from the lake's merged snapshot layer | ours by construction |
 
 ## 6. Order of work
