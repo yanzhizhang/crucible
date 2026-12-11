@@ -54,6 +54,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_TRACE_OUT | trace | file: one line per Ema push of the traced families |
 | CRUCIBLE_TRACE_SIDS | trace | sid,...: the stocks traced |
 | CRUCIBLE_TRACE_NO | trace | no,...: a stderr line per fill / cancel of these order numbers (table, book, rem, h2) |
+| CRUCIBLE_BOOK_DUMP | trace | sid:exch_sod,...: our top 10 levels per side at that stock's first snapshot >= the time (stderr) |
 | CRUCIBLE_TRACE_PX | trace | all / price: book level trace |
 | CRUCIBLE_TRACE_T0 | trace | trading clock: trace from |
 | CRUCIBLE_TRACE_T1 | trace | trading clock: trace until |

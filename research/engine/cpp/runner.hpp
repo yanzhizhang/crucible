@@ -65,6 +65,34 @@ struct mapped {
     ~mapped() { if (p) ::munmap(const_cast<char*>(p), n); }
 };
 
+// CRUCIBLE_BOOK_DUMP=<sid>:<exchange second of day>[,...]: at the first snapshot of that stock with exchange time >= the
+// second, print our top 10 levels per side to stderr: BOOKDUMP sid exch_s local side k px qty count
+template <class ST>
+inline void book_dump(const ST& st, double s, double lsod) {
+    static std::vector<std::pair<long, double>> want = [] {
+        std::vector<std::pair<long, double>> o;
+        const char* e = std::getenv("CRUCIBLE_BOOK_DUMP");
+        for (const char* q = e; q && *q;) {
+            char* end = nullptr;
+            const long sid = std::strtol(q, &end, 10);
+            if (!end || *end != ':') break;
+            o.emplace_back(sid, std::strtod(end + 1, &end));
+            q = end && *end == ',' ? end + 1 : nullptr;
+        }
+        return o;
+    }();
+    for (auto& w : want) {
+        if (w.first != st.sid || !(s >= w.second)) continue;
+        w.first = -1;  // once per entry
+        for (int sd = 0; sd < 2; ++sd) {
+            int k = 0;
+            st.book.levels(sd == 0 ? hob::bid : hob::ask, 10, [&](double px, double qty, int cnt, const auto&) {
+                std::fprintf(stderr, "BOOKDUMP %ld %.3f %.3f %s %d %.4f %.0f %d\n", static_cast<long>(st.sid), s, lsod, sd == 0 ? "bid" : "ask", k++, px, qty, cnt);
+            });
+        }
+    }
+}
+
 inline std::vector<rule> read_rules(const char* path) {
     std::ifstream f(path);
     if (!f) throw std::runtime_error(std::string("cannot open ") + path);
@@ -1147,6 +1175,7 @@ struct stock_runner {
             st.lv = cx.levels->row(e.f[9]);
             st.lv_w = static_cast<int>(cx.levels->w);
             st.book.now_s = e.s;
+            book_dump(st, e.s, e.lsod);
         } else if (e.kind != 4) {  // index records do not touch the stock's book or its clock
             const long hits = st.book.cx_hits;
             st.book.aos_on = (34200 <= e.lsod && e.lsod <= 41400) || (46800 <= e.lsod && e.lsod <= 53820);  // AOS 0x7e210 gate
