@@ -131,6 +131,7 @@ struct hob_node {
             if (no == x.no) break;
             auto o = orders.find(no);
             if (o == orders.end() || !o->second.in_book) continue;  // a stale entry
+            if (o->second.px != x.px) continue;  // an entry whose order now rests at another price (300122 1208: 20429270 at 14.34)
             order& y = o->second;
             total[y.buy ? bid : ask] -= y.rem;
             l->qty -= y.rem;

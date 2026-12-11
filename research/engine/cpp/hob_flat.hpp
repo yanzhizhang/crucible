@@ -537,6 +537,7 @@ struct hob_flat {
             slot& s = orders.pool[nd[i].slot];
             if (s.first == x.no) break;
             if (!s.present || !s.second.in_book) continue;
+            if (s.second.px != x.px) continue;  // an entry whose order now rests at another price (as hob.hpp)
             order& y = s.second;
             total[y.buy ? bid : ask] -= y.rem;
             l.qty -= y.rem;
