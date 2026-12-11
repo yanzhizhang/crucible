@@ -81,6 +81,11 @@ struct sorted_hist {
     }
 };
 
+inline bool zzhi_dump() {
+    static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZHI_DUMP"); return e && *e == '1'; }();
+    return v;
+}
+
 struct zzhi_term {
     std::string name;
     int nlvl = -1;
@@ -109,6 +114,11 @@ struct zzhi_term {
         const double ab = f("ab"), a = f("a"), b = f("b"), ef = f("ef"), e = f("e"), ff = f("f");
         const double mb = s3.mean(), ma = s1.mean(), mbid = s2.mean();
         const double db = s3.median(), da = s1.median(), dbid = s2.median();
+        if (zzhi_dump()) {  // CRUCIBLE_ZZHI_DUMP: the raw mean / median sizes (ZZVC ab a b / ef e f candidates), rest 0
+            for (double x : {mb, ma, mbid, db, da, dbid}) *o++ = x;
+            for (int i = 0; i < 6; ++i) *o++ = 0.0;
+            return;
+        }
         auto r = [](double num, double den) {
             if (den == 0 || std::isnan(den)) return 0.0;
             const double v = num / den;
@@ -146,12 +156,16 @@ struct zzpp_term {
         for (int i = 0; i < 6; ++i) F[i] = tq ? tq->at(tp.sid, tq->field(nm[i]), now) : qnan;
         // 0xffa75 tests DWORD [0x110] (lvlId), je 0xfffb0: lvlId == 0 writes cbrt of each raw field and reads no book (grade N,
         // 603392 13:30:57: PM zzpp a / b / e = 20.885 / 21.096 / 17.986 ~ cbrt(ab / a / c)); it is not an empty-book test
-        if (nlvl == 0) {
+        if (nlvl == 0 && !zzhi_dump()) {
             for (double x : F) *o++ = std::cbrt(x);
             return;
         }
         const double tt = da + db;
         auto q = [](double num, double den) { return den == 0 ? 0.0 : num / den; };
+        if (zzhi_dump()) {  // CRUCIBLE_ZZHI_DUMP: the raw level order counts (ZZQI ab a b candidates), rest 0
+            for (double x : {tt, da, db, 0.0, 0.0, 0.0}) *o++ = x;
+            return;
+        }
         // debug: CRUCIBLE_ZZPP_DBG=<sid> prints the parts per mark to stderr (counts and table fields; no cfg values)
         static const long dbg = [] { const char* e = std::getenv("CRUCIBLE_ZZPP_DBG"); return e ? std::atol(e) : -1L; }();
         if (dbg == tp.sid) {

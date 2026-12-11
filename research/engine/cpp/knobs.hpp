@@ -59,6 +59,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_ZZYJ", "probe", "prior | lunch: zzyj probes (open: the 11:30 row)"},
         {"CRUCIBLE_ZZUC_DUMP", "probe", "1: zzuc.a..c = day-so-far mean rested order size (both / asks / bids), d..f = sd"},
         {"CRUCIBLE_ZZFQ_DUMP", "probe", "1: zzfq outputs = the raw V sums (ZZGW field candidates), no table / divisor"},
+        {"CRUCIBLE_ZZHI_DUMP", "probe", "1: zzhi a..f = raw mean / median resting size (both / asks / bids), zzpp a..c = raw level order counts; rest 0"},
         {"CRUCIBLE_ZZQO_DUMP", "probe", "1: zzqo.a = PM's dump value [0x148] (rested qty since the last output), b..f = 0"},
         // traces and dumps
         {"CRUCIBLE_TRACE_OUT", "trace", "file: one line per Ema push of the traced families"},
