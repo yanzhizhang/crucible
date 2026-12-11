@@ -85,6 +85,9 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
 
 - Paths: `hstats/sod/HS300/<FAM>/<D>/samplerS.nc` (data up to D-1 under D's name). ZZUG also has `samplerSS.nc`, a
   daily cube (V = ab, cd, s, m, a, c, b, d) read by ZZYJ / ZZXT / ZZLK.
+- The non-sod `hstats/HS300/<FAM>/<D>/samplerS.nc` (97 prodmix) is the same table filed under the data day: it equals
+  sod `<D+1>` in every cell, and both carry D = the data day (checked 2026-12-11 on nine families, 1204 vs 1207). It is
+  not a daily file; no per-day `sampler.nc` for these families exists on 97.
 - On 224 the `<FAM>/<D>` folders are often symlinks to directories: list them with `find -L` / `rsync -L`.
 - netCDF, one variable `x(S, D, I, V)`. I = local time labels 'HH:MM:SS' on 5-minute bars (09:35 .. 11:30,
   13:05 .. 15:00); bars are right-closed and labelled by their end.
