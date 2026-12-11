@@ -38,6 +38,11 @@ What the factor library itself can write (static read, plus the runtime checks o
   job outside this binary).
 - Not found in the binary: the over-days step (the 22-day median of samplerS, the one-row daily cube samplerSS, the
   quantiles of samplerR). No cfg on 97 lists samplers to write. That step is fitted from the files (below).
+- The producer is not in PM's runtime at all (97 /work/exec, 2026-12-11): only libCtePolicyBTE.so imports netCDF, and
+  only the C++ read API (NcFile ctor, NcVar::getVar / getDims, NcGroup::getVar, NcDim::getSize); no nc_create /
+  nc_def_var / nc_put_var / putVar / addVar anywhere. Its only `.nc` strings are CEDxr4d input templates; no "hstats",
+  "samplerS", "median". A dump-mode run (all six zzqo.a..f -> zzqo.q, 1204) writes zzqo.q to no file: the column only
+  reaches the model inputs. The hstats tables come from another program (likely on 2.23 / 224).
 
 The production data tree (hstats/HS300, 64 trading days per family, no two days' files identical):
 - Every `sod/HS300/<FAM>/<D>` is a symbolic link to `HS300/<FAM>/<D-1>` (all families, all days). The sod file read on
