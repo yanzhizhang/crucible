@@ -148,8 +148,9 @@ struct zzpp_term {
             return;
         }
         double da = 0, db = 0;
-        tp.book.levels(hob::ask, nlvl, [&](double, double, int cnt, const hob::level&) { da += cnt; });
-        tp.book.levels(hob::bid, nlvl, [&](double, double, int cnt, const hob::level&) { db += cnt; });
+        const int nl = (nlvl == 0 && zzhi_dump()) ? -1 : nlvl;  // the dump reads lvlId 0 as all levels
+        tp.book.levels(hob::ask, nl, [&](double, double, int cnt, const hob::level&) { da += cnt; });
+        tp.book.levels(hob::bid, nl, [&](double, double, int cnt, const hob::level&) { db += cnt; });
         const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
         double F[6];
         const char* nm[6] = {"ab", "a", "b", "cd", "c", "d"};

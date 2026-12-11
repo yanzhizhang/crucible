@@ -143,14 +143,15 @@ The table the replay of D loads, `hstats/sod/HS300/<F>/<D>/samplerS.nc`, is byte
 | ZZAL | an, bn | ZZAL d, e (resting-amount baseline per side) | resting amount per side at the last snapshot strictly before the bar end | SZ close (+-0.06 %); SH open |
 | ZZAL | da, db | ZZAL f, g (baseline of the log ratio / imbalance of resting size) | -- | unknown |
 | ZZMS | q, n | ZZWA k (n), ZZDW | day-cumulative volume / amount, opening auction included | close (+-0.5 %) |
-| ZZWA | aq, bq, an, bn | ZZWA a..e (baselines of book size vs traded / free float) | -- | unknown |
+| ZZWA | aq, bq, an, bn | ZZWA a..e (baselines of book size vs traded / free float) | candidates ask_q / Q, bid_q / Q, ask_q / (fs - Q), bid_q / (fs - Q) (CRUCIBLE_ZZWA_DUMP) | weak: spearman .65 / .60 for aq / bq, ~0 for an / bn; the neighbour tables score the same (a long aggregate, or the free-float leg is wrong) |
 | ZZUG | ab, a, b | ZZUC a..c (baseline of the mean resting-order size: both / ask / bid) | day-so-far mean size of the orders that came to rest (remainder after the cross), both / asks / bids; samplerSS = the day's final value | CRUCIBLE_ZZUC_DUMP vs samplerSS (1203 / 1204): spearman .99-.996, ratio p50 .96-.99 (ours low), p05..p95 +-15-20 %; the population is being pinned |
 | ZZUG | cd, c, d | ZZUC d..f (scale), ZZXT mode 0 (cd) | the sd of the same sizes (candidate) | spearman .97-.98, ratio .93-.96 |
 | ZZUG (samplerSS, daily cube) | ab, cd, s, m, a, c, b, d | ZZYJ, ZZXT, ZZLK | -- | unknown |
 | ZZGW | qab, qa, qb, nab, na, nb | ZZFQ (volume-at-price baseline and its day-mean scale) | ZZFQ's V: sums over price buckets of the EMA buy / sell traded qty, plain and price-weighted (CRUCIBLE_ZZFQ_DUMP) | 1204 vs the same-day table: ratio p50 1.02-1.06, spearman .94, but p05..p95 .45..1.9; blen as configured (x0.5 / x2 scale the level); hl x1-2 best but no hl removes the +-2x scatter |
+| ZZVC | cd c d | ZZHI g..l (scales) | tracks the mean resting size at ~0.3x (spearman .89-.93): a within-book dispersion, not a time sd | unknown |
 | ZZVC | ab a b / ef e f | ZZHI | mean / median remaining size of the orders in the first zzhi2.lvlId levels (both / asks / bids) at the minute label (CRUCIBLE_ZZHI_DUMP, term zzhi2; the other depth is far off) | 1204 / 1203 one day vs the same-day table: medians exact .28-.50, ratio 1.000; means ratio .97-1.05, spearman .93-.97; OVER DAYS (our 1204 value scores .46 / .46 / .45 / .42 vs tables 1204..1201: a slow decline, not a same-day spike); the snapshot at L, any 3-s row choice; 22-day rebuild running |
-| ZZQI | fields read by ZZPP | ZZPP (lvlId 0 = cbrt of the table value) | NOT the level order count, nor resting size, at either zzhi depth (spearman ~0, 1204) | unknown |
-| ZZHL | n | ZZDW | -- | unknown |
+| ZZQI | ab cd s m a c b d | ZZPP (ab a b / cd c d), ZZIE (s / m = age thresholds, seconds) | NOT level order counts (200-500x larger) nor resting sizes; s / m look like resting-order ages in seconds (s p50 734, m p50 7636, m capped near 19250); candidates: age stats (CRUCIBLE_ZZIE_DUMP) | unknown |
+| ZZHL | n | ZZDW | total resting bid order count, whole bid side, at the minute (CRUCIBLE_ZZDW_DUMP) | 1204 one day: spearman .96, ratio p50 .97 (p05..p95 .61..1.40); a smooth over-days aggregate (neighbour tables only slightly worse); R22 decides median vs mean |
 | ZZSQ | ab, a, b (one row) | ZZOP priors h / i / j (mean order age at fill: all / buy / sell) | by the ZZOP reading: the EMA of the order's age at each fill | unknown (rebuild not tried) |
 
 ### ZZDS built from ticks (research/pm_daily/zzds_daily.py)

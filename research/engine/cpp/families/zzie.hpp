@@ -12,6 +12,7 @@
 // d = amount difference / n^2. Guessed (not model columns): e = (Ab - As) / F1, f = c.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -145,6 +146,34 @@ struct zzie : family {
                     r[0] = yn; r[1] = mn; r[2] = on; r[3] = yq; r[4] = mq; r[5] = oq;
                 }
             }
+        // CRUCIBLE_ZZIE_DUMP=1: per term, a / b / c = mean / median / sd of the resting orders' ages (s) in its first lvlId
+        // levels, both sides, one per order (ZZQI candidates); 0 before the open
+        static const bool dump = [] { const char* e = std::getenv("CRUCIBLE_ZZIE_DUMP"); return e && *e == '1'; }();
+        if (dump) {
+            thread_local std::vector<double> ages;
+            for (const auto& z : ts) {
+                ages.clear();
+                if (t > 0)
+                    for (int sd = 0; sd < 2; ++sd) {
+                        const hob::side_t sx = sd == 0 ? hob::ask : hob::bid;
+                        const auto& O = F.o[sx];
+                        for (std::uint32_t i = 0, e = F.end(sx, z.nlvl); i < e; ++i) ages.push_back(now - lso(O[i].t));
+                    }
+                double mu = 0, sq = 0, md = 0;
+                const std::size_t n = ages.size();
+                if (n > 0) {
+                    for (double a : ages) mu += a, sq += a * a;
+                    mu /= static_cast<double>(n);
+                    std::nth_element(ages.begin(), ages.begin() + static_cast<std::ptrdiff_t>(n / 2), ages.end());
+                    md = ages[n / 2];
+                }
+                *o++ = mu;
+                *o++ = md;
+                *o++ = n > 0 ? std::sqrt(std::max(0.0, sq / static_cast<double>(n) - mu * mu)) : 0.0;
+            }
+            for (double x : xc_out) *o++ = xc_on ? x : 0.0;
+            return o;
+        }
         for (const auto& z : ts) {
             if (!open) {
                 for (int i = 0; i < 3; ++i) *o++ = 0.0;
