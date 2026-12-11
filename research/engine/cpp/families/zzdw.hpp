@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@ struct zzdw : family {
     pm_ema e;
     const day_table* thl = nullptr;
     int f_n = -1;
+    double last_v = 0;  // the latest bin's total resting bid order count (CRUCIBLE_ZZDW_DUMP)
     zzdw() {
         const double hl = rc("zzdw.hl"), bl = rc("zzdw.blen");
         on = !std::isnan(hl) && bl > 0;
@@ -32,6 +34,7 @@ struct zzdw : family {
         next = k + 1;
         double v = 0;  // total resting bid order count (the level counts summed over the whole bid side)
         tp.book.levels(hob::bid, -1, [&](double, double, int cnt, const hob::level&) { v += cnt; });
+        last_v = v;
         const double f = thl ? thl->at(tp.sid, f_n, tp.ev_lsod) : qnan;
         e.update(t, v - f);
     }
@@ -41,6 +44,12 @@ struct zzdw : family {
     }
     double* outputs(double* o) const {
         if (!on) return o;
+        // CRUCIBLE_ZZDW_DUMP=1: the raw total resting bid order count at the latest bin (ZZHL n candidate)
+        static const bool dump = [] { const char* e = std::getenv("CRUCIBLE_ZZDW_DUMP"); return e && *e == '1'; }();
+        if (dump) {
+            *o++ = last_v;
+            return o;
+        }
         *o++ = e.w != 0 ? std::cbrt(e.s / e.w) : 0.0;
         return o;
     }

@@ -46,6 +46,8 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_ZZUC_DUMP | probe | 1: zzuc.a..c = day-so-far mean rested order size (both / asks / bids), d..f = sd |
 | CRUCIBLE_ZZFQ_DUMP | probe | 1: zzfq outputs = the raw V sums (ZZGW field candidates), no table / divisor |
 | CRUCIBLE_ZZHI_DUMP | probe | 1: zzhi a..f = raw mean / median resting size (both / asks / bids), zzpp a..c = raw level order counts; rest 0 |
+| CRUCIBLE_ZZWA_DUMP | probe | 1: zzwa a..d = ask_q / Q, bid_q / Q, ask_q / (fs - Q), bid_q / (fs - Q); rest 0 |
+| CRUCIBLE_ZZDW_DUMP | probe | 1: zzdw = the raw total resting bid order count at the latest bin |
 | CRUCIBLE_ZZQO_DUMP | probe | 1: zzqo.a = PM's dump value [0x148] (rested qty since the last output), b..f = 0 |
 | CRUCIBLE_TRACE_OUT | trace | file: one line per Ema push of the traced families |
 | CRUCIBLE_TRACE_SIDS | trace | sid,...: the stocks traced |

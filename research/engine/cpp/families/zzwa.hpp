@@ -100,6 +100,13 @@ struct zzwa : family {
         const double aq = t1->at(tp.sid, f_aq, now), bq = t1->at(tp.sid, f_bq, now), bn = t1->at(tp.sid, f_bn, now),
                      an = t1->at(tp.sid, f_an, now), n = t2->at(tp.sid, f_n, now);
         const double fq = fs - Q, fp = fs * p;
+        // CRUCIBLE_ZZWA_DUMP=1: a..d = the raw ratios the table fields divide (aq bq an bn candidates), rest 0
+        static const bool dump = [] { const char* e = std::getenv("CRUCIBLE_ZZWA_DUMP"); return e && *e == '1'; }();
+        if (dump) {
+            for (double x : {dv(ask_q, Q), dv(bid_q, Q), dv(ask_q, fq), dv(bid_q, fq)}) *o++ = x;
+            for (int i = 0; i < 7; ++i) *o++ = 0.0;
+            return o;
+        }
         *o++ = dv(dv(ask_q, Q), aq);
         *o++ = dv(dv(bid_q, Q), bq);
         *o++ = dv(dv(bid_q, fq), bn);
