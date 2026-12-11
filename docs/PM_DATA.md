@@ -96,7 +96,7 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
   writes hstats (checked 2026-12-11: our crontab, cron.d, timers, scripts, ELF strings). The producer is on 2.23's side.
 - On 224 the `<FAM>/<D>` folders are often symlinks to directories: list them with `find -L` / `rsync -L`.
 - netCDF, one variable `x(S, D, I, V)`. I = local time labels 'HH:MM:SS'; the bar size and label side differ per family
-  (sod 1207): ZZQO 48 x 5-min labelled by START (09:30 .. 14:55); ZZUG 236 x 1-min labelled by END (09:31 .. 11:30,
+  (sod 1207): ZZQO 48 x 5-min labelled by END (09:30 .. 11:30, 13:05 .. 14:55; 09:30 = the call period [09:25, 09:30), no 13:00, no 15:00); ZZUG 236 x 1-min labelled by END (09:31 .. 11:30,
   13:01 .. 14:55, with '14:55:00' listed twice); ZZDS one row '15:00:00'. Check the labels before pairing bins.
 - Each cell is the median over the last 22 trading days, D included, of a per-(stock, bar) daily value. N is even, so
   the median is the mean of the two middle values.

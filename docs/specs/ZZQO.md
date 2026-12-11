@@ -47,20 +47,23 @@ So the interval set is reset after every output (both paths). [0x118], [0x120], 
 Probed 2026-12-11 (1204, all six zzqo.a..f swapped to zzqo.q in a featFile copy, model inputs captured): the term
 registers `zzqo.q` and feeds out[0] = [0x148] to the model; no file receives it. [0x148] is the rested qty of both
 sides since the previous output, so the column is a share count: all integers, 93 % multiples of 100, p50 9300 at the
-alpha rows. Against the next day's samplerS `q` (sod 1207, 48 start-labelled 5-minute bins) it ranks alike (spearman
+alpha rows. Against the next day's samplerS `q` (sod 1207, 48 5-minute bins) it ranks alike (spearman
 .60 overall, .45-.76 per bin) at 1/250 .. 1/70 of the table's size, steady through the day. So samplerS `q` is a
 QUANTITY (most likely the 5-minute bin total of [0x148], then the over-days step), not a quantile. Engine probe:
 CRUCIBLE_ZZQO_DUMP=1.
 Engine check (1204): with the probe, zzqo.a equals PM's captured dump value on 14017 / 14017 rows (max |d| 0). With a row
 on every snapshot, the per-(stock, 5-minute bin) total of it ranks with sod 1207 q at spearman .83 overall (.87-.95 per
 bin), with the median ratio total / table .5-1.8 by bin. So the bin total is the daily value. Exception: the 09:30 bin
-is x9.6, because the first output after the open carries the orders that rested during the call period.
+is x9.6 under start labels. The table's bins are END-labelled: 09:30 .. 11:30 plus 13:05 .. 14:55, so its 09:30 cell is
+the call period [09:25, 09:30) (SZ ~0) and there is no 13:00 cell. Pairing our [t, t+5 min) with label t+5 min raises the
+whole-day spearman to .85. Slot 8 (0x109320) is a session-boundary test, not a periodic reset: fmod(epoch, 86400)
+against 12600 / 18000 (11:30 / 13:00 CST, UTC seconds) with a 5400 (09:30) offset.
 
 ## Slot 8
 0x109320: fmod time test, DWORD [0x1a8] += 1; zeroes the same interval set.
 
 ## Open
-1. Which event drives slot 8 (the engine has no slot 8 reset).
+1. Slot 8 resets at the session boundaries (09:30 / 11:30 / 13:00); the engine has no slot 8 reset.
 2. The outputs are not exact on every row (b and f the least); cause not found.
 3. Ctor binding of DWORD [0x1a0] (only d uses it).
 4. Slot 2's own session-window test: the engine gates on the trading clock > 0 only.
