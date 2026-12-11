@@ -1,4 +1,4 @@
-// zzbd: log-price (100 s) and log-return (200 s) averages on the snapshot clock and on the trade clock, plus drSumS / drSumT.
+// zzbd: log-price (cfg zzbd.hl, 100 s) and log-return (cfg zzbd.hlL, 200 s) averages on the snapshot clock and on the trade clock, plus drSumS / drSumT.
 #pragma once
 
 #include <string>
@@ -13,10 +13,16 @@ namespace eng {
 // (mean read after the push). PM quirk (PM_QUIRKS.md #8): the previous log p is a member that starts at 0 every day, so the first push of the day is
 // log p1 itself (1204 cut dumps: sum(09:30:03) - sum(seed) = log(first price) on every stock; later pushes are plain returns).
 // The average and drSum are loaded from the seed (zzbd.rEma{S,T}.sum / wgt / t, zzbd.drSum{S,T}).
+// cfg zzbd.hl / zzbd.hlL; 100 / 200 when absent (97 cfg 20261203 carries exactly these)
+inline double zzbd_hl(const char* k, double dflt) {
+    const double v = rc(k);
+    return std::isnan(v) ? dflt : v;
+}
+
 struct dr_sum {
     double prev = 0, sum = 0;
     pm_ema re;
-    dr_sum() { re.half = 200; }
+    dr_sum() { re.half = zzbd_hl("zzbd.hlL", 200); }
     void seed(const std::vector<double>* row, const std::string& ema, const std::string& dr) {
         const double s = seed_of(row, ema + ".sum"), w = seed_of(row, ema + ".wgt"), t = seed_of(row, ema + ".t");
         if (!std::isnan(s) && !std::isnan(w) && !std::isnan(t)) {
@@ -41,10 +47,11 @@ struct zzbd : family {
     static constexpr const char* stem = "zzbd";
     static constexpr status st = status::pinned;
     static void rules(std::vector<rule>& o) {
-        o.push_back(family_rule("zzbd.pEmaS", "snap", 100, "logp"));
-        o.push_back(family_rule("zzbd.rEmaS", "snap", 200, "logret"));
-        o.push_back(family_rule("zzbd.pEmaT", "trade", 100, "logp"));
-        o.push_back(family_rule("zzbd.rEmaT", "trade", 200, "logret"));
+        const double hp = zzbd_hl("zzbd.hl", 100), hr = zzbd_hl("zzbd.hlL", 200);
+        o.push_back(family_rule("zzbd.pEmaS", "snap", hp, "logp"));
+        o.push_back(family_rule("zzbd.rEmaS", "snap", hr, "logret"));
+        o.push_back(family_rule("zzbd.pEmaT", "trade", hp, "logp"));
+        o.push_back(family_rule("zzbd.rEmaT", "trade", hr, "logret"));
     }
     dr_sum ds, dt;
     void seed(const std::vector<double>* row) {
