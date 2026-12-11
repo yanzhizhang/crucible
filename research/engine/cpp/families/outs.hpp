@@ -276,7 +276,12 @@ struct outs : family {
         if (a && b) return (tp.ask + tp.bid) * 0.5;
         return a ? tp.ask : (b ? tp.bid : std::nan(""));
     }
-    static bool in_window(double lsod) { return (34199.99999 <= lsod && lsod <= 41550) || (46799.99999 <= lsod && lsod <= 54150); }
+    // CRUCIBLE_AM_END=<second of day>: probe for the morning end of both session gates (default 41550 = 11:32:30)
+    static double am_end() {
+        static const double v = [] { const char* e = std::getenv("CRUCIBLE_AM_END"); return e ? std::atof(e) : 41550.0; }();
+        return v;
+    }
+    static bool in_window(double lsod) { return (34199.99999 <= lsod && lsod <= am_end()) || (46799.99999 <= lsod && lsod <= 54150); }
     // PM's rec+0x20 (epoch s; the clock of ZZSO / ZZOE / ZZRB and the slot-5 gate of ZZPZ / ZZYG / ZZWJ) = the EXCHANGE
     // stamp (1202 grade, exchange vs local: zzrb .048 -> .498, zzwj up on all four).
     static double rec20_tod(double, double s) { return s; }
@@ -284,7 +289,7 @@ struct outs : family {
     // seconds), 34199.99999 <= tod < 41550 or 46799.99999 <= tod <= 54150
     static bool ring_gate(double lsod, double s) {
         const double tod = std::floor(rec20_tod(lsod, s));
-        return (34199.99999 <= tod && tod < 41550) || (46799.99999 <= tod && tod <= 54150);
+        return (34199.99999 <= tod && tod < am_end()) || (46799.99999 <= tod && tod <= 54150);
     }
     static double rec20_clk(double, double s) { return s < 46800.0 ? s - 34200.0 : s - 39600.0; }
     void on_snap(const tape& tp, double t, double, double lsod, double) {
