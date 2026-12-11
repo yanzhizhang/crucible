@@ -1,9 +1,10 @@
 # ZZHK (cte::TermZZHK)
 
-Status: model column decoded (zzhk.d = out[3]); other outputs partial.
 Source: slot 7 0xecac0, book walk 0x89dc0, callbacks 0xed5b0 / 0xed640, best-price helpers 0x89970 / 0x89a50,
-ctor 0xf1ff5..0xf2148. One term; the model column is zzhk.d.
-cfg: double [0x100] = 'hl' (stored 0xf206a); DWORD [0x168] = 'lvlId' (key 0x17a38a, stored 0xf2148).
+ctor 0xf1ff5..0xf2148.
+Engine: families/zzhk.hpp (a and d built; b, c, e, f are NaN).
+One term; outputs a..f; the model column is zzhk.d.
+Config keys: hl -> double [0x100] (stored 0xf206a); lvlId -> DWORD [0x168] (key 0x17a38a, stored 0xf2148).
 plt 0x1bd30 = round.
 
 ## Book walk
@@ -25,11 +26,14 @@ S_ask = [rsp+0x8] = sum of the first n_a entries of the ASK qty vector; S_bid = 
 - argmax: over the BID qty vector (all walked levels), maxsd with first-max-wins (cmova) -> j_b (0xecd4f..0xecda3);
   over the ASK qty vector -> j_a (0xecd11..0xecd43).
 - out[3] = log(P_bid[j_b] / best_ask) (best ask at [rsp+0x28], 0xed019 / 0xed025; bid px at 0xed152, divsd 0xed186,
-  log 0xed193; skipped, out[3] stays 0, when either is NaN / not finite: 0xed158..0xed180); stored at out+0x18 (0xed1a2).
+  log 0xed193; skipped when either is NaN / not finite: 0xed158..0xed180); stored at out+0x18 (0xed1a2).
 - out[2] = log(P_ask[j_a] / X) (0xed0f9..0xed130).
 - out[1] = (S18 - S20) / (S18 + S20); out[4] = (S10 - S18) / (S10 + S18); out[5] = (S20 - S8) / (S20 + S8) over the
   stack sums S8..S28.
 So zzhk.d = log(price of the largest-qty bid level / best ask). The depth / EMA-count rules do not affect out[3].
+
+## PM quirks kept
+One-sided book (PM_QUIRKS 28): when out[3] is skipped it keeps its previous value.
 
 ## Open (not needed for the model column)
 1. X in out[2] (loaded before 0xed0e2; most likely the best bid).

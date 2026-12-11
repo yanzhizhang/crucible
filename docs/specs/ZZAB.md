@@ -1,21 +1,29 @@
 # ZZAB (cte::TermZZAB)
 
-Status: spec for the output; state (slot 5) reproduced in the engine at feed level. Latest grade 1203 (commit 5e4716b):
-zzab exact .720 (close .99995), zzab2 .375; stable over 1202-1204 (~.71 / ~.37) with pearson >= .9999.
-Engine: families/zzab_pm.hpp; px = the snapshot last price.
-Source: slot 7 0xc3610. Terms zzab, zzab2 (one output each).
+Source: vtable 0x1b1530; slot 5 0xc3400, slot 7 0xc3610, slot 12 0xc3720.
+Engine: families/zzab_pm.hpp (families/zzab.hpp keeps the rule Ema zzab2.r as state only).
+Terms zzab, zzab2 (one output each). Config keys: hl, blen, loadCp.
 
-## Slot 5 (state)
-Binned sampler at [0x158] of the snapshot LAST price (not the mid).
+## State
+- Ema@0xf8 (weight [0x108], sum [0x110]), half-life = hl.
+- Binned last-value sampler@0x130 (0x133d50): width DWORD [0x130] = blen, count DWORD [0x134], vector [0x158].
+
+## Slot 5 (snapshot)
+Gate: session windows; trading clock e > 0 unless BYTE [0x170].
+px = the snapshot's LAST price (rec+0x60), not the mid; NaN / 0 -> skip.
+Ema.push(e, px); sampler.push(e, px).
 
 ## Slot 7 (one output)
-Zero before the open. k = round(clk / w) with w = DWORD [0x130] (bin width) and n = DWORD [0x134] bins.
-v = B[k] from the binned series at [0x158] (last value carried when k is out of range).
-- If the reference R = [0x108] is non-zero and finite: out = v / R - 1 (K 17b... = 1.0).
-- Else, with R2 = [0x110]: out = v / R2 - 1 when R2 is valid; out = 0 when v <= 0 or there is no reference.
-Reading: return of the binned price (current bin) relative to the day's reference price (R = the slot-5 anchor,
-e.g. the open / first valid price; R2 a fallback such as the previous close).
+e <= 0 -> 0.
+r = Ema sum / weight (0 when the weight is 0); r <= 0 or NaN -> 0.
+k = floor(e / blen); B[k] = NaN (K 17aa20) outside [0, count).
+out = B[k] / r - 1 (K 17aa40 = 1.0).
+
+## loadCp
+A term with loadCp restores its Ema from yesterday's .jz keys <term>.r.sum / .wgt / .t (time = saved - 14220, PM_QUIRKS 12)
+and dumps it under the same keys.
 
 ## Open
-1. Which reference [0x108] / [0x110] holds (check slot 5 / ctor).
-2. A formula detail remains (exact ~.71 / ~.37 with pearson >= .9999).
+1. The bin count is assumed ceil(14400 / blen) (not read).
+2. BYTE [0x170] is assumed off.
+3. The output is close but not exact on every row; the cause is not found.

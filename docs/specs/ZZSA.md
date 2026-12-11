@@ -1,39 +1,37 @@
 # ZZSA (cte::TermZZSA)
 
-Status: spec (back-solved from the 1203 capture; graded on 1203, see SCOREBOARD). Three terms; no ptdata.
-Engine: research/engine/cpp/families/zzsa_pm.hpp (Ema of last with zzsa.hl, zzzl_bins of high / low with zzsa.blen).
+Engine: research/engine/cpp/families/zzsa_pm.hpp (bins: zzzl_bins in zzzl.hpp). Terms zzsa, zzsa2; outputs a, b.
+cfg keys: <term>.hl, <term>.blen, <term>.loadCp. No ptdata.
 
-Source: slot 5 0x111f50, sampler member 0x133d50, slot 7 0x111870, slot 12 0x1121c0, ctor near 0x115eed.
-cfg keys: zzsa.hl, zzsa.blen, zzsa.loadCp (and zzsa2.*). Ctor strings: hl (0x17a397), dumpCp (0x17a39e), loadCp
-(0x17a3a5), "{}.{}.{}" (0x17b41c, used 4x to build per-field key names).
+## Source
+Slot 5 0x111f50, sampler member 0x133d50, slot 7 0x111870, slot 12 0x1121c0, ctor near 0x115eed.
+Ctor strings: hl (0x17a397), dumpCp (0x17a39e), loadCp (0x17a3a5), "{}.{}.{}" (0x17b41c, used 4x to build per-field
+key names).
 
-## Formula (capture back-solve)
-Join every capture row to the latest snapshot by exchange time (zzsa_solve.ring). Then:
-- high / (1 + a) == low / (1 + b) on 100% of nonzero rows (median rel. gap 2.6e-10 = float32 capture), for zzsa and
-  zzsa2. With mid or last in place of high: 0.02% / 1.7%.
-- So a = H[k] / r - 1, b = L[k] / r - 1, with H = the day high (rec+0x78) and L = the day low (rec+0x80) binned by
-  trading clock, and r one number per row.
-- r is not a per-day constant (drifts 1-2% over the day): it moves like an Ema of the last price. zzsa2's r equals
-  zzab2's implied r = last / (1 + zzab2) on 72% of rows (< 1e-6; 87% < 1e-4); zzsa's r vs zzab's: 0.4% (different hl /
-  seed).
+## Rule (as the engine implements it; fitted to PM's output)
+r = Ema (half-life hl) of the snapshot's last price.
+H = the snapshot's day high (rec+0x78), L = the day low (rec+0x80), each binned by trading clock (bin width blen).
+a = (H[k] - r) / r, b = (L[k] - r) / r, k = floor(clk / blen).
+r <= 0, no weight, or clk <= 0 -> a = b = 0.
 
 ## Sampler member 0x133d50 (time-binned series)
 Object B: DWORD [+0] = bin width w (seconds of trading clock), DWORD [+4] = number of bins n, double vector at +0x28,
-DWORD [+0x20] = last written bin, double [+0x18] = last value. push(t, x): k = round(t / w) (roundsd mode 9; treat as
-round-half-even); if 0 <= k < n: store x at bin k; forward-fill bins last+1 .. k-1 with the previous value; remember k
-and x; returns k > last.
+DWORD [+0x20] = last written bin, double [+0x18] = last value. push(t, x): k = floor(t / w) (roundsd mode 9);
+if 0 <= k < n: store x at bin k; forward-fill bins last+1 .. k-1 with the previous value; remember k and x;
+returns k > last.
 
 ## Slot 5 (snapshot, session windows; pre-open if BYTE [0x1b0])
 clk = trading clock. Ema@0x180.push(clk, ...), then B1@0xf8.push(clk, ...) and B2@0x138.push(clk, rec+0x80) (the day
-low). Per the back-solve, B1 holds the day high and r behaves as an Ema of the last price.
+low). In the engine: Ema <- last price (only when > 0), B1 <- day high, B2 <- day low (each only when > 0).
 
 ## Slot 7 (outputs a, b)
-k = round(clk / w) for B1 (bin width DWORD [0xfc] / n [0xf8]). k out of range or empty bins -> out = (0, 0).
-H_k = B1[k] ([0x120] vector), L_k = B2[k] ([0x160] vector). a = H_k / r - 1, b = L_k / r - 1 (a NaN input keeps the
-raw value).
+k for B1 (bin width DWORD [0xfc] / n [0xf8]). k out of range or empty bins -> out = (0, 0).
+H_k = B1[k] ([0x120] vector), L_k = B2[k] ([0x160] vector). a = (H_k - q) / q, b = (L_k - q) / q with the divisor
+q = r in the engine (a NaN input keeps the raw value).
 
 ## Slot 12 (end of day / state dump)
 If [0x1b8] != 0, writes [0x190] into a shared map keyed by [0x1c8] (call 0xb6330).
+Engine: dumps / loads (when loadCp) the Ema as <term>.r.sum / .wgt / .t.
 
 ## Ctor: [0x190] / [0x198]
 From a per-stock day-info singleton S (getter 0x71c70 = function-local static, object 0x1b7e10, guard 0x1b8198), keyed
@@ -49,7 +47,9 @@ The three names are not literals or cfg values; they are built with "{}.{}.{}", 
 checkpoint keys (S = the loadCp checkpoint store). The production checkpoint (.jz) holds no zzsa* key.
 
 ## Open
-1. How the listing's members map to r: the slot 7 divisor and the roles of [0x190] / [0x198] vs the back-solved
-   Ema-of-last r.
-2. Which lookup path runs in production when the checkpoint has no zzsa* key (find-guarded, or a different file).
+1. How the listing's members map to r: the slot 7 divisor and the roles of [0x190] / [0x198]. The engine's r (Ema of
+   the last price) and its inputs (high, low, last) come from PM's output, not from the listing.
+2. Which lookup path runs in production when the checkpoint has no zzsa* key (find-guarded, or a different file);
+   what loadCp seeds.
 3. The singleton's field names (S, v0..v2, [0x1e0], S+0x1f0).
+4. The r <= 0 / NaN branch of slot 7 (the engine writes 0).

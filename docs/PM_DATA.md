@@ -73,8 +73,9 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
 - ZZAC: 48 rows per stock, `rec_epoch` every five minutes (09:35 .. 15:00), `{as, bs} x {q5 .. q98}`.
 - Column letters: `a` / `p` = active (aggressor) / passive side, `s` / `b` = sell / buy. Values are quantiles of
   order sizes in shares.
-- The values come from a random sample of submitted order sizes (about 100 orders for ZZCR, about 40 for ZZAC). They
-  are not reproducible from the tape, so the engine always reads PM's own files.
+- The values come from a random sample of submitted order sizes (about 100 orders for ZZCR, about 40 for ZZAC). The
+  engine reads PM's own files. Whether the sample can be reproduced (PM's factor library holds a seeded random row
+  sampler, off in production) is open: docs/specs/STATIC_INPUTS.md section 0.
 - How PM uses them: the runtime loads ZZAC and ZZCR at start-up (cfg `init_load`). ZZSO / ZZOE read ZZAC's
   per-bin quantiles, ZZWF reads ZZCR's thresholds, ZZQO reads its own.
 - Code: `research/engine/sod.py` (`samplerR_table`: latest folder before D, labels = local time of day of
@@ -95,7 +96,7 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
 
 | column | definition | vs PM |
 |---|---|---|
-| ZZDS h / l / c | snapshot fields: h / l = high / low field of the last snapshot at or before the cut (14:57:00 on the 15:00 row); c = last price of the last snapshot strictly before the label (closing auction in); see STATIC_INPUTS.md "ZZDS built from ticks" | exact (2026-12-09; the old "every fill" reading was wrong) |
+| ZZDS h / l / c | snapshot fields: h / l = high / low field of the last snapshot at or before the cut (14:57:00 on the 15:00 row); c = last price of the last snapshot strictly before the label (closing auction in); see STATIC_INPUTS.md "ZZDS built from ticks" | exact |
 | ZZXC q / n | the bar's continuous-session trade volume / amount | 0.97 exact |
 | ZZTS q | the bar's buy-initiated amount by the BS flag | 0.965 exact |
 | ZZQO q | new-order volume from 09:30 (SZSE net of the order's own aggressive fills, SSE as published) | SZ close; SH biased, open |
@@ -106,15 +107,16 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
   ZZHL, ZZGW, ZZUG, ZZAC) are read at the first label >= now; START-labelled tables (ZZAL, ZZWA, ...) at the last
   label <= now. Before the first label: row 0.
 - Code: `research/engine/sod.py` (`load_tables` -> tab.bin, `CUBES` lists the files), `research/engine/cpp/daytab.hpp`
-  (`day_table::end_labelled()`, env CRUCIBLE_TAB_CEIL / CRUCIBLE_TAB_FLOOR force a seek).
+  (`day_table::end_labelled()` / `row_at()`). PM's own seek as read in the binary: docs/specs/TABLES.md.
 
 ## 6. Day-end state (.jz)
 
 - Path: `h/HS300/p1_intrading_dcp/<D>.jz` = the state at the end of D. The runtime loads
   `h/HS300/sod/p1_intrading_dcp/<D>.jz` (cfg `loadCpFile`), which is the end of D-1 (a symlink on 224, md5-equal).
   So the pair (sod/<D>.jz, sod/<D+1>.jz) is the seed and the answer of day D.
-- Who writes it: a batch job in the evening on an upstream host. A replay's `dumpCpFile` writes the state as
-  loaded, not the end of D (docs/PM_DAILY_PIPELINE.md, S8 / S9).
+- Who writes it: a batch job in the evening on an upstream host, with the day-level keys cleared at its start
+  (docs/specs/INPUTS.md). A replay writes a real end state only for terms with `"dumpCp": true`; with `dumpCpFile`
+  alone the dump is the state as loaded (docs/PM_DAILY_PIPELINE.md, S8 - S10).
 - Format: gzip JSON `{sid: {key: float}}`, 300 stocks x about 7500 keys, the same key set for every stock.
 - It is the factor terms' carried state, not the model features: price lists, EMAs (`<p>.sum`, `<p>.t`, `<p>.wgt`;
   value = sum / wgt), per-slot profiles (`<p>.c.<bin>`) and scalars. Families with no state (ZZQF, ZZRO, ZZEU,
@@ -156,7 +158,10 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
 | `zzjb` / `zzjb2` | 948 x 15 s / 1422 x 10 s | 0 when the slot's price is 3.04 % or more below the previous close, else 4 |
 | `zzhj` | 474 | the mid 30 s before each quarter-hour end; the 16th entry at 14:56:30 |
 
-- Not yet explained: `zzba.p/r`, `zzcb.r`, `zzmh.r`, `zzeb.r`, `zztx.r`, `zzgh.nb`, the histograms' bins.
+- The tables above are the rules fitted from the files alone. Every term's full state rule is its engine family
+  (research/engine/cpp/families); the per-term state grade against PM's .jz is in docs/specs/SCOREBOARD.md.
+- Load rule: an Ema's `.t` is rebased by -14220 s (PM's trading-day length) at load, sum and wgt verbatim; on an
+  ex-rights day price-like keys are rescaled (docs/specs/INPUTS.md, docs/specs/EX_RIGHTS.md).
 - Trade-volume keys on SSE do not match on the older live days: PM's live feed lost SSE trades there. SZSE is the
   reference for trade keys.
 - Code: `run_cpp.py --prev <.jz>` (seed for the engine), loaders in `research/engine/run.py`,

@@ -35,7 +35,7 @@ OnFutureMarketData(const MarketDataField*), OnStockMarketData(const MarketDataFi
 OnStockHFMD(const MarketDataExtraField*), OnStockL2OrderTransaction(const L2OrderTransactionField*), then (OFFLINE)
 SwitchTradingDay(const int&), EndTradingDay(const int&).
 
-## PM's internal event record = the `.mp` record behind a 0x10 header (user's lead, 2026-12-04)
+## PM's internal event record = the `.mp` record behind a 0x10 header (the user's lead)
 Field i of the `.mp` array (research/decode_pm_mp.py docstring) sits at rec + 0x10 + 8 i, except that a snapshot's four
 level arrays live out of line behind the pointer at rec+0x48 (block L, docs/specs/LEVELS.md, same order as `.mp`: ask px,
 bid px, ask qty, bid qty). Every offset read so far agrees:
@@ -48,6 +48,6 @@ bid px, ask qty, bid qty). Every offset read so far agrees:
 | index | pre close 0x28, last 0x30, volume 0x38, amount 0x40 | rec+0x30 of the index instruments (ZZFB) |
 | snap | cum volume 0x28, cum amount 0x30, levels ptr 0x48, pre close 0x58, last 0x60, n trades 0x68, open 0x70, high 0x78, low 0x80 | ZZPK, ZZXU, ZZZS, ZZUC, ZZBS, LEVELS.md |
 
-Consequences: ZZBS's crossed-book rec+0x58 = pre close (the engine already uses tp.pc); ZZJA's [0x128] = rec+0x30 =
-cumulative AMOUNT (its back-solve assumed volume -- redo with turnover). Unread so far: snap 0x38 / 0x40 / 0x50 (trade /
-order side bytes sit in the tail, e.g. BYTE rec+0x50 / 0x41).
+Consequences: ZZBS's crossed-book rec+0x58 = pre close; ZZJA's [0x128] = rec+0x30 = cumulative AMOUNT (the engine's ZZJA
+uses amounts). Unread so far: snap 0x38 / 0x40 / 0x50 (trade / order side bytes sit in the tail, e.g. BYTE rec+0x50 /
+0x41; order-record tail in BOOK.md "Records").

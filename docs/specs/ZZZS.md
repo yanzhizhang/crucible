@@ -1,13 +1,20 @@
 # ZZZS (cte::TermZZZS)
 
-Status: complete for slots 5 / 7 / 12; one field name to confirm.
+Engine: research/engine/cpp/families/zzrg.hpp (shared with ZZRG). One term zzzs; outputs zzzs.a, zzzs.b.
+cfg keys: zzzs.hl (the three Emas), zzzs.loadCp.
 
-Source: slot 5 0x133490, slot 7 0x1326d0, slot 12 0x132810.
+## Source
+Slot 5 0x133490, slot 7 0x1326d0, slot 12 0x132810.
 
 ## Members
 [0x190] H (running max of rec+0x78), [0x1a0] L (running "min" of rec+0x80), [0x198] last price, [0x1a8] F0 (first
 nonzero rec+0x70), Ema@0x100 (w [0x110], s [0x118]), Ema@0x130 (w [0x140], s [0x148]), Ema@0x160 (w [0x170],
 s [0x178]), [0x1b0] R, BYTE [0x1b8] pre-open flag.
+
+## Start-up (loadCp)
+Unless loadCp is false, the three Emas are loaded from yesterday's .jz in slot 12's save order: zzzs.c (p - F0),
+zzzs.h (H - L), zzzs.r (R), each .sum / .wgt / .t. A missing key leaves that Ema empty.
+H, L, last price, F0 and R restart each day.
 
 ## Slot 5 (snapshot)
 1. Same session gate as ZZRG (tod windows K 17a998 / 17a9a0 / 17a9a8 / 17a9b0); clk = trading clock; clk <= 0 -> skip
@@ -24,18 +31,17 @@ s [0x178]), [0x1b0] R, BYTE [0x1b8] pre-open flag.
 
 ## Slot 7 (outputs)
 Zero before the open. out[0] = R = [0x1b0]; out[1] = R - [0x178] / [0x170] (just R when [0x170] == 0).
-Reading: R = EMA(p - open) / EMA(day range): where the price sits relative to the open, in units of the day's range;
-out[1] is its deviation from its own EMA. Both are scale free.
+Reading: R = Ema(p - open) / Ema(day range): where the price sits relative to the open, in units of the day's range;
+out[1] is its deviation from its own Ema. Both are scale free.
 
 ## Slot 12 (end-of-day save)
 If the argument equals [0x1c0]: return, nothing saved. Otherwise 9 doubles go to the carry map through the key-string
 vector at [0x1d0] (0x20-byte std::string entries, map operator[] at 0xb6330), in order:
 [0x110] [0x118] [0x120] (Ema@0x100 w s t), [0x140] [0x148] [0x150] (Ema@0x130), [0x170] [0x178] [0x180] (Ema@0x160).
-Not saved: H [0x190], L [0x1a0], last price [0x198], F0 [0x1a8], R [0x1b0]; these restart each day even with loadCp.
-The production checkpoints (p1_intrading_dcp .jz and sod/p1_intrading_dcp .jz, "<term>.<field>" keys) contain no key
-with "zzzs": either the [0x1c0] skip fired or the instance saves under another name. The engine starts the three Emas
-empty unless a key is found.
+Not saved: H [0x190], L [0x1a0], last price [0x198], F0 [0x1a8], R [0x1b0].
 
 ## Open
 1. Confirm rec+0x70 is the open price (by the snapshot layout last 0x60 / preclose 0x68 / open 0x70 / high 0x78 /
    low 0x80, as ZZXU's 0x78 / 0x80 = high / low).
+2. Whether the production checkpoint really holds the zzzs.c / h / r keys (an earlier look at the .jz files found no
+   key with "zzzs": the [0x1c0] skip, or another instance name).

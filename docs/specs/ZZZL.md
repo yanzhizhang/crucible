@@ -1,13 +1,16 @@
 # ZZZL (cte::TermZZZL)
 
-Status: complete.
+Engine: research/engine/cpp/families/zzzl.hpp; start-of-day inputs from research/engine/sod.py (zzzl_refs: keys
+zzzl.beta, zzzl.x1..3 / u1..3 / y1..3 / v1..3, minute table ZZZLM with fields s1..s3, i1..i3).
+Terms zzzl, zzzl2; outputs a..i: beta-hedged log return against reference points of the last 3 days.
+Model columns: zzzl2.c, zzzl2.g, zzzl.f.
 
-Source: ZZZL slots 5 / 6 / 7, the ZZZL ctor and the shared hub loader (hub loop 1393c3).
+## Source
+ZZZL slots 5 / 6 / 7, the ZZZL ctor and the shared hub loader (hub loop 1393c3). Session check 0x1336f0; sampler
+0x133d50.
 
 ## Config
-cfg keys per term: prevDays, blen, forH (zzzl sets it, zzzl2 keeps the default), hl, lvlIdxList, name. Values: the private
-runtime_consts.tsv on 97.
-
+cfg keys per term: prevDays, blen, forH, hl, lvlIdxList, name. The engine reads blen and forH.
 Index R = the universe's index: HS300 -> 399300.SZ (CSI 300 Index); lvlIdxList unset.
 
 ## Start-up (constructor + shared hub)
@@ -26,14 +29,16 @@ Day k = 1..prevDays is lag k: day 0 of the vectors = D-1, from a counter that st
 - beta = PBeta from CEDxr4d/sod/barra/<D>_stats.nc, by stock name (hub map +0x1f8).
 
 ## Updates
-- Stock snapshot (slot 5), in the session gate and with t > 0: px = rec+0x60 if > 0, else the book mid (both sides
-  >= 1e-10 and side1 >= side2 -> average, else the valid side; no book -> rec+0x58). If flag +0x224: sample(t, px)
-  into the blen-block sampler. P = px.
-- Index record (slot 6): only the record for 399300.SZ; if forH, the 1336f0(time) check must pass; t > 0;
-  x = rec+0x60 > 0 -> sample into the index sampler; R = x.
+- Stock snapshot (slot 5), in the local session windows and with t >= 0: px = rec+0x60 if > 0, else the book mid (both
+  sides >= 1e-10 and side1 >= side2 -> average, else the valid side; no book -> rec+0x58). If flag +0x224:
+  sample(t, px) into the blen-block sampler (0x133d50: k = floor(t / blen), last value per bin, skipped bins
+  forward-filled). P = px.
+- Index record (slot 6): only the record for 399300.SZ, x = rec+0x60 > 0. With t >= 0: sample into the index sampler.
+  R = x when t >= 0, or at any time when forH is not set: with forH the record must pass the session check
+  0x1336f0(time) before it counts; without it the pre-open records set R too.
 
 ## Output (slot 7), 9 values a..i
-t = trading clock; t <= 0 -> all 0. k = floor(t / blen), required 0 <= k < cap. m = floor(t / 60) + 15.
+t = trading clock; t < 0 -> all 0. k = floor(t / blen), required 0 <= k < cap. m = floor(t / 60) + 15.
 f(Pr, Rr) = log(P / Pr) - beta * log(R / Rr); 0 if any of P, R, Pr, Rr is 0, or either log is NaN.
 
 | out | reference |
@@ -46,7 +51,7 @@ f(Pr, Rr) = log(P / Pr) - beta * log(R / Rr); 0 if any of P, R, Pr, Rr is 0, or 
 | h | close D-3 |
 | i | open D-3 |
 
-close(D-1) is never read. Model columns: zzzl2.c, zzzl2.g, zzzl.f.
+close(D-1) is never read.
 
 ## Open
-None for the outputs. The purpose of the hub's EOD map (+0x230) is unread; it is not used by ZZZL's outputs.
+1. The purpose of the hub's EOD map (+0x230) is unread; it is not used by ZZZL's outputs.

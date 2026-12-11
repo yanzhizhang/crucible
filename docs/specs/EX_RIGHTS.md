@@ -1,9 +1,10 @@
 # Ex-rights days: the carried state moves to the new price base
 
 Status: fitted from PM's replay output on one stock-day (601816 on 20261203, ratio 65/66), not yet read in the binary.
-In the engine by default (main.cpp; `CRUCIBLE_EXR=0` switches it off). Graded with the automatic detection on both days:
-1203 finds one stock of 300 (601816, ratio 65/66) and exact >= .999 goes 185 -> 192 with no column down; 1204 finds none
-and every column is unchanged.
+In the engine by default (runner.hpp, at seeding; `CRUCIBLE_EXR=0` switches it off; PM_QUIRKS 27). The automatic
+detection finds one stock of 300 on 1203 (seven columns move to exact >= .999, none down) and none on 1204 (every column
+unchanged). The previous days' channel (chan.bin) is rescaled with the carried state; zzeg2's channel also takes PM's
+one-day-late dividend factors (PM_QUIRKS 30).
 
 ## What happens
 
@@ -44,7 +45,8 @@ Not rescaled (doing so costs rows): zzmh.r.* (the drawdown average is a ratio), 
 No effect either way: zzeg.c.span. zzxu.p.sum must go together with zzxu.a.sum: alone it costs zzxu.a about 200 rows.
 Not involved: zzvm / zzqj volume and amount sums.
 
-Open: zzeg (1,772 rows with a residue of 1e-6 that heals by 11:03), zzeg2 (about 1e-5 all day), zzab2, zzba.
+Open on the ex-rights stock: zzeg (1,772 rows with a residue of 1e-6 that heals by 11:03), zzab2, zzba. zzeg2 is closed by
+the channel rules above.
 
 The ratio must be the double pre_close / carried close: a 9-digit decimal of it costs rows in zzpk and zzhj.
 

@@ -8,8 +8,11 @@ their layout: docs/PM_DATA.md. The day's chain and evidence: docs/PM_DAILY_PIPEL
 - Running it needs the user's yes. A new kind of run (e.g. with the capture shim) needs a new yes.
 - Always a COPY: /work/pmrun/<D>/ (exec copy + its own cfg.json + out/). Never edit /work/exec: the user edits
   /work/exec/cfg.json for their own runs.
-- Sandbox: `unshare -n` (no network), loopback brought up inside (`/usr/sbin/ip link set lo up`), every path under
-  /work/pmrun/<D>, the whole run under `flock /work/locks/heavy.lock` (tickaudit and praxis take the same lock).
+- Sandbox: `unshare -rn` (a new user + net namespace, no route out; a plain `unshare -n` cannot bring lo up on 97),
+  loopback brought up inside (`/usr/sbin/ip link set lo up`), every path under /work/pmrun, the whole run under
+  `flock /work/locks/heavy.lock` (tickaudit and praxis take the same lock).
+- The scripted form of everything below is research/pm_daily/dc_day.sh (+ pm_sandbox.sh, ev_day.sh; see
+  research/pm_daily/README.md). The manual steps stay here because each rule's reason is needed when a run fails.
 - Never print *.json5, policyserver.xml's `auth=` value or anything from mysql.xml; mask auth / key / passw / secret /
   token. No raw dumps leave the VDI: send counts, summaries, statistics.
 - 97 is a Docker container: only /work persists, and even /work subfolders have been wiped. Before planning a run,
@@ -60,23 +63,23 @@ policyserver_bin, signal.json, tradinghour.xml.
   then opens the buffer whose ABSOLUTE path the descriptor holds (NUL-terminated at 0x10). A descriptor copied from
   /mnt/huge still names /mnt/huge/..._buffer, so PM maps 97's live ring, not the copy (strace of the 1204 replay: the run's
   descriptor, then /mnt/huge/datayes_shares_buffer and ..._order_transaction_buffer, O_RDONLY, main thread). lake_rings.py
-  writes its own path; dc_day.sh (live mode) rewrites the copied descriptors to the run's buffers. Runs made before that
-  fix with copied rings (1202 exec, 1204 / 1204cp / 1204strip) read /mnt/huge; all ran after that day's close and before
-  the next session, so /mnt/huge held the same day (two 1204 runs bit-identical). Lake-ring runs and captures are unaffected.
+  writes its own path; dc_day.sh (live mode) rewrites the copied descriptors to the run's buffers.
 - Inputs that must exist besides the dated ones, else a silent or confusing failure:
   - models/tk5m/<YYYYMM>/lgb/livev1_fit{1,2,3}/model_s{1..4}.txt, all 12 (symlinks are fine). A missing one is
     "[LightGBM] [Fatal] Could not open ...".
   - The featFile models/lgb_fn_v1_209_cte.csv (header + 209 lines). Without it PM loads every model, then aborts at the
     first predict: "number of features in data (0) is not the same as ... (209)". It is not dated, so date-based staging
     misses it.
-- runcap's CAP_DONE fires even when PM crashes: check cap_full.log for "Fatal" before trusting a grade.
+- The run wrapper's CAP_DONE marker fires even when PM crashes: check the run log for "Fatal" before trusting a grade.
 - The engine run graded against a replay must read the SAME mirror and seed (run_cpp --sod-prod <mirror>, --prev <the
   replay's seed .jz>). Grade only engine vs PM on identical inputs.
 - Every engine run needs --lake (chan.bin for zzeg). 97's research/engine tree must md5-match the claimed commit before a
   run (stale files have silently changed results). Market data is keyed by Wind id (code + market) end to end.
-- A replay writes NO end-of-day state when dumpCpFile is "" (PM's cfg). With dumpCpFile set, the dump equals the LOADED
-  state (end of D-1), not the end of D. Per-term loadCp / dumpCp flags pair with the .jz. PM's real end-of-D .jz comes
-  from an upstream evening job; the answer key for day D is sod/p1_intrading_dcp/<D+1>.jz (PM_DAILY_PIPELINE.md S8 / S9).
+- End-of-day state. A replay writes none when dumpCpFile is "" (PM's cfg). With dumpCpFile set but no per-term
+  "dumpCp": true, the dump equals the LOADED state (end of D-1). With "dumpCp": true beside every loadCp the dump is a
+  real end state, but that run is not a clean capture (ZZHJ, ZZXO, zzfb.b change). So two runs per day: the graded
+  capture with DUMPCP=0, the end state with dumpCp (research/pm_daily/dc_day.sh). PM's real end-of-D .jz comes from an
+  upstream evening job; the answer key for day D is sod/p1_intrading_dcp/<D+1>.jz (PM_DAILY_PIPELINE.md S8 - S10).
 
 ## Inputs to stage (from 224 prodfiles, read-only, each copy with the user's yes)
 rsync -L (224 uses symlinks).
@@ -107,8 +110,9 @@ rsync -L (224 uses symlinks).
 - Start-up ends with "reg term: ZZAG / ZZAC / ZZAB / ZZAA" and "BTESHMMDImpl - Subscribe 399300.SZ"; after that PM replays
   silently (no progress lines). A short probe only exercises the start-up loads; files opened later in the day only show
   up in a full run, so trace the full run too.
-- On 97 (Docker, root) `unshare -n` and `unshare -m` both work and strace is installed; the runtime makes no connect()
-  call at start-up.
+- On 97 (Docker, root) strace is installed; the runtime makes no connect() call at start-up. `cp -a` keeps
+  /work/exec's owner, and inside `unshare -r` only uid 0 is mapped: make the copy root-owned or PM cannot write
+  ./alpha.parquet.
 - Trace BOTH open and openat: netCDF / HDF5 open their files with open(), so an openat-only trace lists almost only .so
   files. A full traced replay takes about twice as long as a plain one.
 - PM's replay is deterministic: two plain replays on the same inputs give the same alpha md5.
@@ -117,22 +121,24 @@ rsync -L (224 uses symlinks).
 
 ## Running
 1. Copy and remap as above; set the copy's date (see "cfg.json and the date").
-2. In `unshare -n`: lo up; a dummy listener for the signal sender (signal.json: tcp to loopback, need_connect true):
-   `ncat -lk <loopback address and port from signal.json> > /work/pmrun/<D>/signals.bin &`; then `TZ=Asia/Shanghai` and start
-   policyserver_bin from <copy>/exec with LD_LIBRARY_PATH=./lib (not boot_bte.sh, see above).
-3. Expect: ~20 worker threads (~2000 % CPU), about 7.5x real time; "send to chrono failed!" on signal sends with the dummy
-   peer (harmless); "[ERR] Global trading day cannot be initialized! []" (non-fatal: the calendar comes from mysql, which
+2. `unshare -rn pm_sandbox.sh <run dir> <command>`: lo up, the signal peer's address from signal.json put on lo, a
+   stand-in for chrono (chrono_sink.py: accepts PM's signal connection, records every frame to chrono_sink.bin, never
+   replies; chrono_frames.py decodes it); then `TZ=Asia/Shanghai` and policyserver_bin from <copy>/exec with
+   LD_LIBRARY_PATH=./lib (not boot_bte.sh, see above).
+3. Expect: ~20 worker threads (~2000 % CPU), about 7.5x real time; "send to chrono failed!" when no peer accepts
+   (harmless); "[ERR] Global trading day cannot be initialized! []" (non-fatal: the calendar comes from mysql, which
    the sandbox blocks and the HS300 policy never needs); it ends with "Offline simulation finished, stopping ...".
    out/alpha.parquet is written only at the end.
 
 ## Output and how good it is
 - out/alpha.parquet: sid, date, src_epoch (exchange time, epoch s), rec_epoch (receive), alpha; one row per scored
   snapshot from 09:30:00 to 14:56:59, none stamped in the 11:30-13:00 break; no feature columns.
-- A replay before the rings flip is the day's alpha truth: it matches PM live on every row key, ~97 % bit-identical,
-  corr ~.9999. The residual starts at 09:30 and decays through the day (live receive-time stamping), not an input
-  difference.
-- The engine scores every PM row plus ~28.5k more in-session snapshots (cause open). Families whose state advances in
-  PM's output call (ZZJX, ZZXC) depend on that grid.
+- The engine is graded against a replay, never against live. On 1130 a same-day replay matched PM live on every row
+  key, ~97 % bit-identical, corr ~.9999 (the residual starts at 09:30 and decays: live receive-time stamping). On
+  1202 / 1204 the replays do not reproduce 224's sig alpha (corr .69 / .89); the cause is open
+  (PM_DAILY_PIPELINE.md S11).
+- Which snapshots are scored: PM_QUIRKS.md 21. The engine's rows equal PM's apart from 26-65 PM-only rows a day (rule
+  open). Families whose state advances in PM's output call (ZZJX, ZZXC) depend on that grid.
 
 ## Column truth: the LightGBM capture (research/pm_capture)
 - PM's own 209-column input rows are recorded by an LD_PRELOAD shim (lgbm_capture.so) wrapping LightGBM's PUBLIC predict

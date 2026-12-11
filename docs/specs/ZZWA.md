@@ -1,12 +1,14 @@
 # ZZWA (cte::TermZZWA)
 
-Status: spec (slot 7 and ctor field bindings decoded; one open point).
+Engine: research/engine/cpp/families/zzwa.hpp. One term zzwa, outputs a..k: full-depth book sizes against the free
+float and yesterday's ZZWA / ZZMS profiles.
 
-Source: slots 3 / 5 / 7 / 8, ctor near 0x125a13, R_W helper 0x142780, table lookup 0x136170 / 0x1362c0 / 0x136230,
+## Source
+Slots 3 / 5 / 7 / 8, ctor near 0x125a13, R_W helper 0x142780, table lookup 0x136170 / 0x1362c0 / 0x136230,
 book side code 0x88fd3..0x89350.
 
 ## Config and inputs
-One term, zzwa: keys ptdata0 / ptdata / ptdata2 (str), dump. Prior-day files: CEDxr4d daily SOD (freeshare, ...),
+cfg keys: ptdata0 / ptdata / ptdata2 (str), dump, useOb. Prior-day files: CEDxr4d daily SOD (freeshare, ...),
 hstats ZZMS samplerS (per minute q / n / bs / bm / bl), hstats ZZWA samplerS (per 5 min aq / bq / bn / an). Two tables
 T1 = [this+0x2b0], T2 = [this+0x2c0], read at the current time (0x136170) and a field index (0x1362c0).
 Ctor field bindings: five 0x136230(table, name) calls (exact label lookup, see ZZPE; a miss is fatal, no fallback), each
@@ -28,31 +30,26 @@ highest price); SELL (0xff) orders -> map +0xf8 (ask map; walked by increment fr
 Hence 0x86cc0 (map +0xf8) = ask level by index, 0x86dc0 (map +0x100) = bid level by index.
 
 ## State
-- Slot 3 (trade): [0x120] += price x qty, [0x128] += qty, for nonzero non-NaN amounts.
-- Slot 5 (snapshot): [0x148] = mid (both sides >= 1e-10, ask >= bid), else the one valid side, else last (rec+0x60, if
-  nonzero), else rec+0x58. ([0x130], [0x138]) = (rec+0x30, rec+0x28), two cumulative snapshot fields (amount, qty).
+- Slot 3 (trade, no time gate): [0x120] += price x qty, [0x128] += qty, for nonzero non-NaN amounts.
+- Slot 5 (snapshot, no time gate): [0x148] = mid (both sides >= 1e-10, ask >= bid), else the one valid side, else last
+  (rec+0x60, if nonzero), else rec+0x58. ([0x130], [0x138]) = (rec+0x30, rec+0x28), two cumulative snapshot fields
+  (amount, qty).
 - Slot 7: walks the full order book [this+0xf8] (cfg useOb): ask levels (map +0xf8) -> [0x100] = sum p q,
   [0x108] = sum q; bid levels (map +0x100) -> [0x110] = sum p q, [0x118] = sum q (guards price > 1e-6 / < 1e6 only,
   i.e. every level).
 - If [0x120] > [0x130], the trade sums ([0x120], [0x128]) replace ([0x130], [0x138]) below.
 
 ## R_W (0x142780)
-Object: W at +0x00, value vector +0x08..+0x18, time vector +0x20..+0x30. W hardcoded in the ctor. Call R_W(t, x):
+Object: W at +0x00, value vector +0x08..+0x18, time vector +0x20..+0x30. W hardcoded in the ctor.
+The value list starts with FIVE zeros that the time list does not have. Call R_W(t, x):
 1. k = number of leading entries with time_k + W <= t (scan from the front, stop at the first time_k + W > t); if k > 0
-   erase the first k entries from both vectors (memmove).
+   erase the first k entries from BOTH vectors (memmove).
 2. push_back time t and value x.
-3. return values[0] (the oldest kept entry; equals x when everything older was evicted).
-So R_W = the oldest pushed value with time > t - W (non-strict eviction at exactly W), including the current push.
+3. return values[0].
+So the return is the value pushed (kept times + 4) pushes ago, and 0 until five real values are behind the front.
 All seven 0x142780 calls are in slot 7 (0x1228a2 .. 0x122b40), unconditional, one push per output call; time =
 0x132aa0(slot 7's second argument) = the trading clock of the record time; value in xmm0.
-
-Engine form (research/engine/cpp/families/zzwa.hpp, 3eaf126), graded on 1204: every lag ring starts empty, nothing is
-pushed before the scored window, and a ring returns 0 until it is full.
-- f / g / h (W = 10) are slot rings: the value W - 1 pushes ago (0 for the first W - 1 pushes).
-- i / j / k (W = 300 / 60 / 60) are time windows: evict t_k + W <= t, push, return the oldest kept; 0 until the window
-  has spanned W seconds once (the first eviction).
-- 1204: first-row means equal PM's on all six to 3 digits; pearson f .9586, g .9628, h .9230, i .9477, j .9543,
-  k .9119.
+Rings: f / g / h W = 10, i W = 300, j / k W = 60. Nothing is pushed before the open.
 
 ## Outputs (useOb path), a..k = out[0..10]; every division by 0 gives 0
 A = [0x130] cum amount, Q = [0x138] cum qty (or [0x120] / [0x128] when the trade sums are larger), FS = [0x140] =
@@ -68,9 +65,14 @@ n = ZZMS samplerS column "n" (T2); askQ = [0x108], bidQ = [0x118] total resting 
 ## Table lookup and slot 8
 0x136170, mode 0 for both tables: forward-only cursor on the last row with time label <= t (before the first row:
 row 0). Labels: ZZWA samplerS = 5-min bin starts 09:30 .. 14:55 (so the bin in progress); ZZMS = 1-min labels
-09:30 .. 15:00 (the minute ended at or before t).
+09:30 .. 15:00 (the minute ended at or before t). The engine seeks on the row's local second (rec+0x18).
 Slot 8 = the clock gate (outputs zeroed before the open unless useOb).
+
+## PM quirks kept
+PM_QUIRKS 6 (the lag rings return 0 during warm-up, so f..k equal the raw level then).
 
 ## Open
 1. The loader's label -> time conversion (local seconds of day vs epoch).
-2. zzwa.g sits on a value grid in PM (1204 fingerprint: ongrid 1.000, step 1.1e-16) and not in the engine (ongrid .011). y = bid qty / (free shares - Q): one side likely holds the free float as an integer share count, the other as a float from the start-of-day file.
+2. zzwa.g sits on a value grid in PM's output and not in the engine's. y = bid qty / (free shares - Q): one side
+   likely holds the free float as an integer share count, the other as a float from the start-of-day file.
+3. f..k are not exact; R_W's call cadence (which calls of slot 7 push) is not settled.

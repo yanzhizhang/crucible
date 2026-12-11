@@ -1,14 +1,15 @@
 # Static reads -- what each term reads from the daily files, the engine next to PM
 
-ZZSO and ZZLF had every intraday rule right and one constant wrong: the value read once at construction (which file,
-which field, which row, which transform). A column can sit at pearson .95 with such an error. This file lists every
-static read the engine does, so that each can be checked against PM's own read (a start-up probe of the table open /
-field lookup 0x136230 / value read 0x1362c0 with the caller and the next arithmetic). "PM" is filled only where the
-read was traced or confirmed bit for bit; an empty PM cell is unverified, whatever the column's grade.
+Every static read the engine does (which file, which field, which row, which transform), so that each can be checked
+against PM's own read (a start-up probe of the table open / field lookup 0x136230 / value read 0x1362c0 with the caller
+and the next arithmetic). A column can sit at pearson .95 with one wrong constant. "PM" is filled only where the read
+was traced or confirmed bit for bit; an empty PM cell is unverified, whatever the column's grade (every model column now
+grades exact >= .99, SCOREBOARD.md).
 
-Two files exist per table family: `hstats/HS300/<FAM>/<data day>/sampler.nc` (the day's own statistics, coarser time
-rows) and `hstats/sod/HS300/<FAM>/<D>/samplerS.nc` (the pre-open table most terms read). A term may read either.
-"row at t" = the table's seek at the record's local time (TABLES.md; end-labelled tables take the first label >= t).
+Files: `hstats/sod/HS300/<FAM>/<D>/samplerS.nc` (the pre-open table most terms read) and, for ZZDS only, the daily
+`hstats/HS300/ZZDS/<data day>/sampler.nc` (STATIC_INPUTS.md). A term may read either.
+"row at t" = the table's seek at the record's local time (engine: daytab.hpp `row_at`, end-labelled tables take the
+first label >= t; PM's seek as read: TABLES.md).
 
 ## 1. Read once per stock (constants)
 
@@ -47,7 +48,7 @@ it). The engine computes it the same way (zzhi::day_mean, zzfq::divisors).
 | ZZTS | ZZTS samplerS `q` | row at t | column solved | confirmed by the column |
 | ZZDW | ZZHL samplerS `n` | row at t | -- | unverified |
 | ZZHI | ZZVC samplerS fields | row at t | -- | unverified |
-| ZZIE / ZZXC | ZZXC samplerS `q` / `n`; ZZQI samplerS `s` / `m` | row at t | -- | suspect: zzxc.d is wrong from the first row |
+| ZZIE / ZZXC | ZZXC samplerS `q` / `n`; ZZQI samplerS `s` / `m` | row at t | -- | read unverified (columns grade >= .99) |
 | ZZYG (ZZQO d) | ZZQO samplerS `q` | row at t | -- | unverified |
 | ZZZL minute references | ZZZLM (ours, from 1min_src) `s<k>` / `i<k>` | the minute row | spec | unverified bit for bit |
 

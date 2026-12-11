@@ -1,8 +1,8 @@
 # BOOK (misc::ob, PM's per-order order book)
 
-Status: matched. The engine's default book (research/engine/cpp/hob.hpp) is this rule. On 1202 / 1203 / 1204, exact
->= .999 rises from 53 / 49 / 55 to 93 / 105 / 101 of the 209 model columns, compared with an exchange-faithful book. The
-book columns reach 1.0000 / .9997 exact SH / SZ (zzal.a, zzlk, zzor.a, zzhi.b, zzmo).
+Status: matched. The engine's default book (research/engine/cpp/hob.hpp, flat copy hob_flat.hpp) is this rule, not an
+exchange-faithful book: about fifty of the 209 model columns reach exact >= .999 only with it. Current grades:
+SCOREBOARD.md.
 Source: libCtePolicyBTE.so (stripped). Class N4misc2ob9OrderbookE, typeinfo 0x1b69a8, vtable 0x1b4e10 (15 slots).
 - slot 3 0x898e0: order entry
 - slot 4 0x88020: cancel entry
@@ -95,12 +95,11 @@ The best-level cache (map+0x38) is never stale: at the start of every cross it i
   - A level is removed by order count, never by qty. A level with qty 0 stays while it holds a node.
 - Cancel only: when 0 < rec+0x30 < order no and flag st+3 is set, the reduce is skipped.
 
-## Checked against PM's probes on the capture's own rings (2026-12-08)
+## Checked against PM's probes on the capture's own rings
 PM's takes (0x88c07 full, 0x88d87 partial, credited to the last order entry on the same thread: PM runs stocks on several
-threads) joined with the engine's, per (aggressor number, resting number, quantity), over the whole day:
-- 000975 on 1204: 38,700 aggressors, 72,328 takes, identical.
-- 002028 on 1204: 2 aggressors differ (first 14:08:19); 300750: 4 (first 09:53:38); 000988: 46 on 1204 (first
-  09:30:16), 1 on 1203 (09:45:32.520).
+threads) joined with the engine's, per (aggressor number, resting number, quantity), over the whole day, from
+single-stock replays:
+- 000975 on 1204: 38,700 aggressors, 72,328 takes, identical. 000988 on 1203 / 1204: identical (next section).
 - A market order (type 1, price 0) is taken in full on arrival, level after level in queue order, and rests nothing; a
   remainder never reaches the rest sites. Counterparty-best (take one level, rest there) is the exchange's rule, not PM's.
   Probe-checked on two market sells of 000988 (18,300 over two bid levels; 5,300 over two): PM's takes equal the engine's.
@@ -126,14 +125,13 @@ probes):
 Both cases have a book price that differs from the trade price. On every trade (engine default) or only on such a price
 mismatch (CRUCIBLE_BOOK_AHEAD=px) grades the same on 1203 and 1204: with an ordinary resting order the named node is at
 the head. With the rule 000988 equals PM take for take all day on both days (1203: 184,770 aggressors, 347,372 takes;
-1204: 151,488 / 272,245; 0 differ) and exact >= .999 goes 192 -> 195 and 181 -> 185.
+1204: 151,488 / 272,245; 0 differ).
 No order number of 000988 appears on two order records on either day: a re-used number waking an old queue entry is
 ruled out there.
 
 A probe note: pmtrace's single-step probes miss a hit when another thread passes the site at that moment, so a replay
-of several stocks under-counts PM's takes. Per-take joins are reliable only from single-stock replays; the 46 differing
-aggressors once listed for 000988 on 1204 were that artifact (7 real ones, all from the case above), and the counts above
-for 002028 and 300750 are to be redone single-stock.
+of several stocks under-counts PM's takes. Per-take joins are reliable only from single-stock replays (002028 and
+300750 are not yet checked that way).
 
 ## Open
 1. Whether the stream decoder hands the book one trade record per exchange trade or one per order number. The engine
@@ -144,11 +142,6 @@ for 002028 and 300750 are to be redone single-stock.
    - the out-of-order H3 deferral (in the SZ stream the engine reads no trade or cancel precedes its order, so it would
      never fire there; applied to SH without the per-record flag it is wrong)
    - the 1e-6 sell market price (stored as one 0.0001 tick)
-3. Leftovers in the book columns, 1204 exact SH / SZ:
-   - zzow2 .959 / .936, worst in 14:30-15:00 at .925 / .901
-   - zzbo.a .997 / .972
-   - zzaa.a .998 / .987, worst SZ bin at the open
-   - zzxt .998 / .999, worst at the open
-   The three gate forms (exchange tod >= 09:30, continuous trading only, local tod >= 09:30) give identical grades on
-   1204.
+3. The three gate forms (exchange tod >= 09:30, continuous trading only, local tod >= 09:30) give identical grades on
+   1204. Leftovers in the book columns: SCOREBOARD.md.
 4. The order of ZZAA's slot 4 relative to the book's cancel handling (does a cancel that empties the order still count?).

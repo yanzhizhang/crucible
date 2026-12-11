@@ -88,18 +88,14 @@ Event **ordering** inside a second must use the channel sequence, never timestam
 | check | reference | status |
 |---|---|---|
 | `multisource.daily_volume_mismatch_frac` / `daily_amount_mismatch_frac` / `coverage_missing_frac` | TDX official end-of-day package, per stock (amount rel. tolerance 1e-4); WARN 1e-4, FAIL 1e-3 | implemented; SKIP when `data/public_cache/tdx_daily/date=<d>/part.parquet` is not cached |
-| `multisource.daily_totals_vs_wind` | Wind `w.wsd` daily volume/amount must match exactly | **SKIP** until the Wind terminal is logged in |
-| 1-minute OHLCV vs Wind `w.wsi` | tolerance table (to be set from the first comparison) | planned |
-| XTP / XTP-X quote recordings vs feitu | same checks, plus which source arrives first | planned (praxis md) |
-| QX TDF (intranet) | `prototype-compare` style row match | planned |
+| `multisource.daily_totals_vs_wind` | Wind `w.wsd` daily volume/amount must match exactly | **SKIP** (not implemented in the runner) |
 
-## Measured results
-
-See the "Results" section appended by each run below.
+Cross-vendor comparison (xtp / datayes / feitu / remd / ksq, row match and arrival order) is done in the tickaudit repo,
+not here.
 
 ## Results
 
-### Multi-source: TDX official end-of-day package (2026-09-29)
+### Multi-source: TDX official end-of-day package
 
 Per-stock daily volume and amount summed from our feitu trade stream vs the TDX official
 end-of-day package (fetched through the `a-stock-data` skill, `research/astock/fetch.py`):

@@ -1,12 +1,12 @@
 # ZZKO (cte::TermZZKO)
 
-Status: complete.
-
-Source: slot 3 0xf6850, slot 7 0xf6d60. cfg keys: type, fxs (-> [0xf8], seconds into the minute), hl.
+Source: slot 3 0xf6850, slot 7 0xf6d60.
+Engine: families/zzko.hpp.
+One term zzko (one output). Config keys: type, fxs (-> [0xf8], seconds into the minute), hl.
 
 ## Slot 3 (per trade)
 1. Same tod windows as the other terms (K 17a998 / 17a9a0 / 17a9a8 / 17a9b0). clk = lunch-free clock from
-   u = fmod(t, 86400) (K 17a980 / 988 / 990).
+   u = fmod(t, 86400) (K 17a980 / 988 / 990). t = the record's local receive time.
 2. r = fmod(t, 60.0) (K 17af80 = 60.0). If r > fxs ([0xf8]): [0x108] = [0x110] = 0 (movups of a zero pair) and return.
    The trade is not counted and nothing is pushed.
    So only trades in the first fxs seconds of each minute are counted. The first trade after second fxs of a minute
@@ -18,9 +18,9 @@ Source: slot 3 0xf6850, slot 7 0xf6d60. cfg keys: type, fxs (-> [0xf8], seconds 
 5. Ema@0x118.push(clk, x) (tail call 0x1329d0) on every counted trade, including side codes other than +-1.
 
 ## Slot 7 (output)
-Zero before the open and outside the 5-s guard bands. V = [0x130] (Ema value), t0 = [0x138], hl = [0x120]:
+Zero before the open and outside the 5-s guard bands. V = [0x130] (the Ema's SUM), t0 = [0x138], hl = [0x120]:
 out = V * exp(-ln2 * (t - t0) / hl) for 0 < (t - t0) / hl < 20; V when t <= t0; 0 beyond 20 half-lives.
-Reading: decayed EMA of the buy/sell notional imbalance inside the counted part of each minute.
+Reading: decayed sum of the buy/sell notional imbalance inside the counted part of each minute.
 
 ## Open
 None.
