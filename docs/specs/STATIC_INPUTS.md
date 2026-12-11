@@ -82,6 +82,12 @@ cells unchanged from D-1 / of changed cells whose value recurs:
 | mixed | ZZMS bs bm bl | .02-.04 |
 
 ZZQI, ZZUG, ZZVC and ZZWA change file shape (time rows / fields) on some days.
+Recount on 97 prodmix (66 days 0429..1208, 2026-12-11): unchanged-from-D-1 share ~.33-.40 for ZZQO q, ZZXC q n,
+ZZTS q, ZZAL an bn da db, ZZMS q n (median type; ZZAL da / db included); .0014 for every "continuous" field. The only
+common jump is 0901-0904 (all cells of the median tables move on 4 days: a window restart after the summer gap).
+ZZUG samplerSS (one row per stock) is day D's OWN daily value (ab cd a c b d never equal D-1 and never recur; s / m
+behave like medians). ZZUG samplerS's day-mean follows it: delta samplerS vs (SS[D] - prev) has slope .63-.72 (corr .8),
+so samplerS is mostly day D with a short memory (an EMA over days with weight ~1/3, to pin), not a 22-day median.
 To verify for every table: whether prices are adjusted for corporate actions across the 22 days.
 
 ### ZZDS feeds the strategy too
