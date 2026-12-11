@@ -105,7 +105,10 @@ struct zzag_term {
         }
     };
     void out(double*& o, const hob& b, const book_flat& F, shared& sh, double t, double lsod, std::int32_t sid) const {
-        if (!(t > 0) || (lvl != 0 && !(b.now_s > 34200.0))) {  // slot 7: 0x132aa0(first arg) <= 0 -> memset 0 (unless BYTE [0x194])
+        // CRUCIBLE_ZZAG_GATE=ge: the band terms' exchange gate as now_s >= 09:30:00 (probe: PM scores the 09:30:00 row)
+        static const bool ge = [] { const char* e = std::getenv("CRUCIBLE_ZZAG_GATE"); return e && std::string(e) == "ge"; }();
+        const bool ex_ok = ge ? b.now_s >= 34200.0 : b.now_s > 34200.0;
+        if (!(t > 0) || (lvl != 0 && !ex_ok)) {  // slot 7: 0x132aa0(first arg) <= 0 -> memset 0 (unless BYTE [0x194])
             for (int i = 0; i < 6; ++i) *o++ = 0.0;
             return;
         }

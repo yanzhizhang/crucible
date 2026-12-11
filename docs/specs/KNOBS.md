@@ -51,6 +51,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_ZZIE_DUMP | probe | 1: zzie terms a / b / c = mean / median / sd of resting-order ages (s) in their levels; 2: p25 / p50 / p75; 3: p10 / p90 / p95 |
 | CRUCIBLE_AM_END | probe | second of day: morning end of the in_window / ring_gate session gates (default 41550) |
 | CRUCIBLE_ZZGH_CLK | probe | exch: zzgh / zzgh2 place trades on the exchange trading clock (default local) |
+| CRUCIBLE_ZZAG_GATE | probe | ge: zzag band terms gate on exchange second >= 09:30:00 (default >) |
 | CRUCIBLE_ZZQO_DUMP | probe | 1: zzqo.a = PM's dump value [0x148] (rested qty since the last output), b..f = 0 |
 | CRUCIBLE_TRACE_OUT | trace | file: one line per Ema push of the traced families |
 | CRUCIBLE_TRACE_SIDS | trace | sid,...: the stocks traced |
