@@ -21,14 +21,60 @@ the nearest double to the ns value, which is the original float in practice; ``-
 from __future__ import annotations
 
 import argparse
+import struct
 import sys
+from itertools import islice
 from pathlib import Path
 
 import numpy as np
 import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "pm_factors"))
 import decode_pm_mp as D
+from mp_read import records
+
+# msgpack writer for the types PM's files use (no msgpack package needed: 97's env has none); mp_read is the reader
+
+
+def _int(v: int) -> bytes:
+    if 0 <= v < 0x80:
+        return bytes((v,))
+    if v >= 0:
+        for code, n in ((0xCC, 1), (0xCD, 2), (0xCE, 4), (0xCF, 8)):
+            if v < 1 << (8 * n):
+                return bytes((code,)) + v.to_bytes(n, "big")
+    if v >= -32:
+        return bytes((v & 0xFF,))
+    for code, n in ((0xD0, 1), (0xD1, 2), (0xD2, 4), (0xD3, 8)):
+        if v >= -(1 << (8 * n - 1)):
+            return bytes((code,)) + v.to_bytes(n, "big", signed=True)
+    raise ValueError(v)
+
+
+def _str(b: bytes) -> bytes:
+    n = len(b)
+    if n < 32:
+        return bytes((0xA0 | n,)) + b
+    if n < 256:
+        return bytes((0xD9, n)) + b
+    return bytes((0xDA,)) + n.to_bytes(2, "big") + b
+
+
+def _array(n: int) -> bytes:
+    return bytes((0x90 | n,)) if n < 16 else bytes((0xDC,)) + n.to_bytes(2, "big")
+
+
+def _pack(v: object, fam: str) -> bytes:
+    if v is None:
+        return b"\xc0"
+    if fam == "i":
+        return _int(v)
+    if fam == "d":
+        return b"\xcb" + struct.pack(">d", v)
+    if fam == "f":
+        return b"\xca" + struct.pack(">f", v)
+    return _str(v)
 
 KINDS = {"order": "order", "trade": "transaction", "snap": "quotation", "index": "index"}
 MARKET = {"SH": D.SSE, "SZ": D.SZSE}
@@ -36,21 +82,14 @@ MARKET = {"SH": D.SSE, "SZ": D.SZSE}
 
 def template_types(path: Path, n: int = 2000) -> list[str]:
     """Per field, the msgpack family the template uses: 'i' int, 'd' double, 'f' float32, 's' string, 'n' nil only."""
-    import msgpack
-    import zstandard as zstd
-
     fam: list[str | None] = []
-    with path.open("rb") as f:
-        up = msgpack.Unpacker(zstd.ZstdDecompressor().stream_reader(f), raw=True, strict_map_key=False)
-        for k, rec in enumerate(up):
-            if k >= n:
-                break
-            for j, v in enumerate(rec):
-                if j >= len(fam):
-                    fam.append(None)
-                t = "s" if isinstance(v, bytes) else "i" if isinstance(v, int) and not isinstance(v, bool) else "d" if isinstance(v, float) else None
-                if t and fam[j] is None:
-                    fam[j] = t
+    for rec in islice(records(path), n):
+        for j, v in enumerate(rec):
+            if j >= len(fam):
+                fam.append(None)
+            t = "s" if isinstance(v, str) else "i" if isinstance(v, int) and not isinstance(v, bool) else "d" if isinstance(v, float) else None
+            if t and fam[j] is None:
+                fam[j] = t
     return [t or "n" for t in fam]
 
 
@@ -99,13 +138,12 @@ def _typed(col: np.ndarray, fam: str) -> list:
     if fam in ("d", "f"):
         return [float(v) for v in np.asarray(col, np.float64)]
     if fam == "s":
-        return [str(v).encode("latin-1") for v in col]
+        return [str(v).encode("latin-1") if not isinstance(v, bytes) else v for v in col]
     return [None] * len(col)
 
 
 def encode(kind: str, ex: str, t: pl.DataFrame, fams: list[str], dst: Path) -> int:
     """Write one .mp file; returns the record count."""
-    import msgpack
     import zstandard as zstd
 
     order_key = [c for c in ("spider_ts", "seq_id", "index_id") if c in t.columns]
@@ -114,39 +152,26 @@ def encode(kind: str, ex: str, t: pl.DataFrame, fams: list[str], dst: Path) -> i
     if len(cols) != len(fams):
         raise SystemExit(f"{dst.name}: {len(cols)} fields built, template has {len(fams)}")
     vals = [_typed(c, f) for c, f in zip(cols, fams, strict=True)]
-    single = "f" in fams
-    pk = msgpack.Packer(use_single_float=False, use_bin_type=False)
-    pk1 = msgpack.Packer(use_single_float=True, use_bin_type=False) if single else None
+    head = _array(len(vals))
     tmp = dst.with_suffix(".mp.tmp")
     with tmp.open("wb") as f, zstd.ZstdCompressor(level=3).stream_writer(f) as w:
         for i in range(t.height):
-            if single:  # a template with float32 fields: pack field by field into one array
-                w.write(b"".join([pk.pack_array_header(len(vals))] +
-                                 [(pk1 if fams[j] == "f" else pk).pack(vals[j][i]) for j in range(len(vals))]))
-            else:
-                w.write(pk.pack([v[i] for v in vals]))
+            w.write(head + b"".join(_pack(vals[j][i], fams[j]) for j in range(len(vals))))
     tmp.rename(dst)
     return t.height
 
 
-def check(path: Path) -> int:
+def check(path: Path, limit: int | None = None) -> int:
     """Real file -> decode -> encode -> compare record by record. Returns the number of differing records."""
-    import msgpack
-    import zstandard as zstd
-
     m = D.NAME_RE.match(path.name)
     ex, _idx, kind = m.groups()
-    with path.open("rb") as f:
-        orig = list(msgpack.Unpacker(zstd.ZstdDecompressor().stream_reader(f), raw=True, strict_map_key=False,
-                                     max_buffer_size=2**31 - 1))
+    orig = list(islice(records(path), limit))
     cols = D.BUILD[kind](list(zip(*orig, strict=True)), MARKET[ex])
     data = {k: (list(v) if isinstance(v, np.ndarray) and v.ndim == 2 else v) for k, v in cols.items()}
     t = pl.DataFrame(data)
     out = Path(str(path) + ".reenc")
     encode(kind, ex, t, template_types(path), out)
-    with out.open("rb") as f:
-        back = list(msgpack.Unpacker(zstd.ZstdDecompressor().stream_reader(f), raw=True, strict_map_key=False,
-                                     max_buffer_size=2**31 - 1))
+    back = list(records(out))
     out.unlink()
     print(f"{path.name}: {len(orig)} records in, {len(back)} out")
     # the encoder writes in local-receive order: compare as multisets keyed by the whole record if the order moved
@@ -198,6 +223,7 @@ def main() -> None:
     """CLI entry point."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", type=Path, help="a real .mp file: decode, re-encode, compare")
+    ap.add_argument("--limit", type=int, help="--check: only the first N records (the pure-Python reader is slow)")
     ap.add_argument("--root", type=Path, help="decoded tick root (feitu raw layout)")
     ap.add_argument("--date")
     ap.add_argument("--sids", type=Path, help="one sid per line: only these stocks (the universe)")
@@ -206,7 +232,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     if a.check:
-        sys.exit(1 if check(a.check) else 0)
+        sys.exit(1 if check(a.check, a.limit) else 0)
     if not (a.root and a.date and a.template_dir and a.out):
         ap.error("build needs --root --date --template-dir --out")
     build(a)
