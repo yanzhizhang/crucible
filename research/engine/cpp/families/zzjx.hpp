@@ -150,8 +150,8 @@ struct zzjx : family {
             if (zzjx_term::ok(tp.pc) && z.lx == 0) {
                 z.lx = std::log(tp.pc);
             }
-            // the morning freezes through exchange second 11:30:01 (7 days: every zzjx miss at 11:30:01-02 gone, nothing else moved)
-            if (s >= 34200 && s < 53820 && !(s >= 41402 && s < 46800)) z.freeze();
+            // the morning freezes through exchange 11:30:02.0 (s <= 41402; J1, 7 days: every zzjx miss at 11:30:01-02 gone, nothing else moved)
+            if (s >= 34200 && s < 53820 && !(s > 41402 && s < 46800)) z.freeze();
         }
     }
     // ZZSF slot 4: a cancel that hit a live order (hob::cancel). The distance is measured from the OPPOSITE best: a cancelled buy

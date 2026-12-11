@@ -28,7 +28,7 @@ struct hob_flat {
         std::int64_t no = 0, px = 0;  // px in 1e-4 yuan ticks
         double qty = 0, rem = 0;
         double t = 0, s = 0;
-        bool buy = false, in_book = false, bo = false;  // bo: a best-own (SZ U) order
+        bool buy = false, in_book = false;
     };
 
     // int64 key (> 0; 0 marks a free cell) -> V. Linear probing, load <= 1/2, erase by shifting back.
@@ -523,7 +523,7 @@ struct hob_flat {
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
             const std::string x(e ? e : "");
-            return x == "off" ? 0 : x == "px" ? 2 : x == "nobo" ? 3 : 1;  // nobo: as on, but a best-own maker drops nothing (probe)
+            return x == "off" ? 0 : x == "px" ? 2 : 1;
         }();
         return v;
     }
@@ -710,7 +710,6 @@ struct hob_flat {
         o.buy = buy;
         o.t = t;
         o.s = s;
-        o.bo = type == best_own;
         const std::int64_t mkt = buy ? ticks(1e6) : 1;
         o.px = type == market ? mkt : type == best_own ? (best(buy ? bid : ask) > 0 ? best(buy ? bid : ask) : mkt) : ticks(px_yuan);
         if (o.px > 0 && cross_now) {
@@ -771,7 +770,7 @@ struct hob_flat {
         const double q = std::min(qty, o.rem);
         o.rem -= q;
         if (o.in_book) {
-            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px) || (am == 3 && !o.bo)) drop_ahead(o);
+            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px)) drop_ahead(o);
             rec_ctx = 1;
             reduce(o, q, o.rem <= 1e-9);
             rec_ctx = 0;
