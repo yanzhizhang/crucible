@@ -98,6 +98,7 @@ overwritten. Not rebuilt (PM's kept): ZZWA, ZZAL, samplerR, ZZMS bs bm bl, ZZQI 
 | ZZSQ | .0539 | .997514 | zzop i / j, zzop2.b |
 | all at once | .0001 | .992905 | 37 columns |
 
+Improved since: ZZSQ and ZZGW as 3-day means: damage .0025 -> .00012 and .00066 -> .00011.
 Damage (1 - pearson) adds up: the singles sum to ~.0066, all at once .0071. Order of damage: ZZSQ > ZZVC > ZZQI >
 ZZHL ~ ZZGW > ZZUG > ZZMS > ZZXC / ZZTS ~ ZZQO ~ 0. All at once, per 30 minutes vs PM: .975 at 09:30 and .973 at 11:30
 (the worst), .994-.998 elsewhere.
