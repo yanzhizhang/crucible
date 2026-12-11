@@ -28,7 +28,7 @@ struct hob_node {
         std::int64_t no = 0, px = 0;  // px in 1e-4 yuan ticks
         double qty = 0, rem = 0;
         double t = 0, s = 0;          // arrival: trading clock of local receipt, exchange second of day
-        bool buy = false, in_book = false;
+        bool buy = false, in_book = false, bo = false;  // bo: a best-own (SZ U) order
     };
     struct level {
         double qty = 0;
@@ -117,7 +117,7 @@ struct hob_node {
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
             const std::string x(e ? e : "");
-            return x == "off" ? 0 : x == "px" ? 2 : 1;
+            return x == "off" ? 0 : x == "px" ? 2 : x == "nobo" ? 3 : 1;  // nobo: as on, but a best-own maker drops nothing (probe)
         }();
         return v;
     }
@@ -271,6 +271,7 @@ struct hob_node {
         o.buy = buy;
         o.t = t;
         o.s = s;
+        o.bo = type == best_own;
         // type 1 (market) rides the limit path at a fixed price: buy 1e6 (0x176488), sell 1e-6 (0x176490; kept here as one
         // tick, the smallest price the tick grid holds); type 2 (best own) = the own side's best, or the market price when
         // the own side is empty
@@ -338,7 +339,7 @@ struct hob_node {
         const double q = std::min(qty, o.rem);
         o.rem -= q;
         if (o.in_book) {
-            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px)) drop_ahead(o);
+            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px) || (am == 3 && !o.bo)) drop_ahead(o);
             rec_ctx = 1;
             reduce(o, q, o.rem <= 1e-9);
             rec_ctx = 0;
