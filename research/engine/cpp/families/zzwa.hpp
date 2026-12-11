@@ -102,11 +102,11 @@ struct zzwa : family {
         double A = sa, Q = sq;
         if (ta > sa) A = ta, Q = tq;
         const double fs = tp.wa_fs, now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
-        // CRUCIBLE_ZZWA_DUMP=1: a..d = the raw ratios the table fields divide (aq bq an bn candidates), rest 0
+        // CRUCIBLE_ZZWA_DUMP=1: a..d = the raw ratios the table fields divide (aq bq an bn candidates)
         if (zzwa_dump()) {
             const double fq0 = fs - Q;
-            for (double x : {dv(ask_q, Q), dv(bid_q, Q), dv(ask_q, fq0), dv(bid_q, fq0)}) *o++ = x;
-            for (int i = 0; i < 7; ++i) *o++ = 0.0;
+            // e..k = the raw parts: ask_q, bid_q, Q, fs, ask amount, bid amount, A (any other ratio can be formed offline)
+            for (double x : {dv(ask_q, Q), dv(bid_q, Q), dv(ask_q, fq0), dv(bid_q, fq0), ask_q, bid_q, Q, fs, ask_n, bid_n, A}) *o++ = x;
             return o;
         }
         const double aq = t1->at(tp.sid, f_aq, now), bq = t1->at(tp.sid, f_bq, now), bn = t1->at(tp.sid, f_bn, now),
