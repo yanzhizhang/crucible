@@ -87,7 +87,11 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
   daily cube (V = ab, cd, s, m, a, c, b, d) read by ZZYJ / ZZXT / ZZLK.
 - The non-sod `hstats/HS300/<FAM>/<D>/samplerS.nc` (97 prodmix) is the same table filed under the data day: it equals
   sod `<D+1>` in every cell, and both carry D = the data day (checked 2026-12-11 on nine families, 1204 vs 1207). It is
-  not a daily file; no per-day `sampler.nc` for these families exists on 97.
+  not a daily file; no per-day `sampler.nc` for these families exists on 97. On 2.23 (prod/hstats, listed 2026-12-11)
+  `sod/HS300/<F>/<D+1>` is a symlink to `HS300/<F>/<D>`, so there is one table per day. 16 families (the 9 above + ZZAC
+  ZZCR ZZDS ZZMS ZZTS ZZXC ZZUG2), 69 days 0429..1211; ZZUG2 from 0901 with no sod link. No per-day raw file and no
+  term-named folder. The producer runs late in batches (the 1204 files are stamped 12-06 20:37) and creates day folders
+  ahead (1210 / 1211 still empty).
 - On 224 the `<FAM>/<D>` folders are often symlinks to directories: list them with `find -L` / `rsync -L`.
 - netCDF, one variable `x(S, D, I, V)`. I = local time labels 'HH:MM:SS'; the bar size and label side differ per family
   (sod 1207): ZZQO 48 x 5-min labelled by START (09:30 .. 14:55); ZZUG 236 x 1-min labelled by END (09:31 .. 11:30,
