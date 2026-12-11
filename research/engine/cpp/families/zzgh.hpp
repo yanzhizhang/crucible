@@ -30,9 +30,6 @@ struct zzgh_t : family {
     double side_x[2] = {0.0, 0.0};  // and the amount of its latest trade
     void on_trade(const tape& tp, double t, double s, double amt, double side) {
         sid_ = tp.sid;
-        // CRUCIBLE_ZZGH_CLK=exch: place trades on the EXCHANGE trading clock (probe for the overnight table's opening bins)
-        static const bool exch = [] { const char* e = std::getenv("CRUCIBLE_ZZGH_CLK"); return e && std::string(e) == "exch"; }();
-        if (exch) t = s < 46800.0 ? s - 34200.0 : s - 39600.0;
         if (34200 <= s && s < 53820 && 0 <= t && t < session) {
             std::size_t k = static_cast<std::size_t>(std::floor(t / (session / N)));
             // Each side is PM's binned sampler (0x133d50): a push that skips bins fills them with the LAST PUSHED VALUE, the
