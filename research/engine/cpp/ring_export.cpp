@@ -440,6 +440,20 @@ int main(int argc, char** argv) {
     // 198 / 185 -> 203 / 193 (zzow2, zzbo.a / .c, zzba, zzcb to 1.000, zzro.e, zzro2.c to .9998+), 1208 195 / 144 -> 200 / 148,
     // no column down, a lake-built day (no ties) unchanged. CRUCIBLE_TIE=snap restores kind order, the snapshot first.
     // No two L3 records of one stock share a receive ns (1204: 0 of 69.3M), so nothing else can tie.
+    // probe CRUCIBLE_L3_SHIFT=<sh_ms>,<sz_ms>: the L3 records' (trade / order / cancel) receive stamp is moved by that many ms
+    // (signed; + = later) for the merge only; every clock the engine reads is unchanged, so only the order between the L3 and the
+    // snapshot / index streams moves (a per-exchange feed lag between PM's capture and ours)
+    if (const char* e = std::getenv("CRUCIBLE_L3_SHIFT"); e && *e) {
+        const char* c = std::strchr(e, ',');
+        const int64_t d_sh = static_cast<int64_t>(std::atof(e) * 1e6), d_sz = c ? static_cast<int64_t>(std::atof(c + 1) * 1e6) : 0;
+        std::size_t n = 0;
+        for (auto& k : evs)
+            if (k.e.kind >= 1 && k.e.kind <= 3) {
+                const int64_t d = k.e.mkt == mkt_sse ? d_sh : k.e.mkt == mkt_szse ? d_sz : 0;
+                if (d != 0) k.ls += d, ++n;
+            }
+        std::fprintf(stderr, "CRUCIBLE_L3_SHIFT %s: %zu L3 records shifted\n", e, n);
+    }
     static const bool tick_first = [] { const char* e = std::getenv("CRUCIBLE_TIE"); return !(e && std::string(e) == "snap"); }();
     std::stable_sort(evs.begin(), evs.end(), [](const ev_key& a, const ev_key& b) {
         if (a.e.sid != b.e.sid) return a.e.sid < b.e.sid;
