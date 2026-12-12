@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -28,9 +29,14 @@ struct zzor : family {
             ts.push_back({nm, std::isnan(l) || l < 0 ? -1 : static_cast<int>(l)});
         }
     }
-    void on_order(const tape& tp, double t, double, double, double vol, double) {
+    // probe CRUCIBLE_ZZOR_GATE=<exch second of day>: the gate's start on the record's EXCHANGE second instead of the trading
+    // clock (the end stays t <= t_max). At the 09:30:00 row PM's zzor.a / zzor2.a are nonzero where ours are 0 (no order counted
+    // yet: NaN band), SH only (1204: 27 stocks; relay 2026-12-12).
+    void on_order(const tape& tp, double t, double s, double, double vol, double) {
         static const double t_max = rc("window.t_max");
-        if (ts.empty() || tp.order_del || !(t >= 0) || !(t <= t_max) || !(vol > 0)) return;  // session gate, adds only
+        static const double g0 = [] { const char* e = std::getenv("CRUCIBLE_ZZOR_GATE"); return e && *e ? std::atof(e) : -1.0; }();
+        const bool start_ok = g0 >= 0 ? s >= g0 : t >= 0;
+        if (ts.empty() || tp.order_del || !start_ok || !(t <= t_max) || !(vol > 0)) return;  // session gate, adds only
         n += 1;
         mean += (vol - mean) / n;
         ssq += vol * vol;

@@ -70,6 +70,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_ZZIE_DUMP", "probe", "1: zzie terms a / b / c = mean / median / sd of resting-order ages (s) in their levels; 2: p25 / p50 / p75; 3: p10 / p90 / p95"},
         {"CRUCIBLE_ZZQO_DUMP", "probe", "1: zzqo.a = PM's dump value [0x148] (rested qty since the last output), b..f = 0"},
         {"CRUCIBLE_ZZQO_TRACE", "trace", "<sid>:<lsod0>:<lsod1>: one stderr line per order record of that stock in the local window (rested qty, zzqo.c day counts)"},
+        {"CRUCIBLE_ZZOR_GATE", "probe", "<exch sod>: zzor counts order sizes from this exchange second instead of trading clock >= 0"},
         // traces and dumps
         {"CRUCIBLE_TRACE_OUT", "trace", "file: one line per Ema push of the traced families"},
         {"CRUCIBLE_TRACE_SIDS", "trace", "sid,...: the stocks traced"},
