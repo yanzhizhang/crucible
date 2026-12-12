@@ -35,6 +35,7 @@ struct hob_flat {
         double ls = 0;  // arrival local second of day (unclamped; CRUCIBLE_ZZYJ_AGE)
         bool buy = false, in_book = false;
         bool mkt = false;  // a market order remainder rested by CRUCIBLE_MKT=defer / touch
+        bool bo = false;   // a best-own (U) order
     };
 
     // int64 key (> 0; 0 marks a free cell) -> V. Linear probing, load <= 1/2, erase by shifting back.
@@ -555,7 +556,7 @@ struct hob_flat {
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
             const std::string x(e ? e : "");
-            return x == "off" ? 0 : x == "px" ? 2 : x == "trade" ? 3 : x == "both" ? 4 : 1;
+            return x == "off" ? 0 : x == "px" ? 2 : x == "trade" ? 3 : x == "both" ? 4 : x == "bo" ? 5 : 1;
         }();
         return v;
     }
@@ -825,6 +826,7 @@ struct hob_flat {
         o.t = t;
         o.s = s;
         o.ls = ls;
+        o.bo = type == best_own;
         const std::int64_t mkt = buy ? ticks(1e6) : 1;
         o.px = type == market ? mkt : type == best_own ? (best(buy ? bid : ask) > 0 ? best(buy ? bid : ask) : mkt) : ticks(px_yuan);
         // probe CRUCIBLE_BESTOWN_SNAP=1: a best-own order takes its own side's best from the latest SNAPSHOT (bid1 / ask1), not the
@@ -984,8 +986,8 @@ struct hob_flat {
         const double q = std::min(qty, o.rem);
         o.rem -= q;
         if (o.in_book) {
-            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px) || am == 4) drop_ahead(o);
-            if (const int am = ahead_mode(); (am == 3 || am == 4) && px != o.px) drop_ahead(o, px);
+            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px) || am == 4 || am == 5) drop_ahead(o);
+            if (const int am = ahead_mode(); ((am == 3 || am == 4) || (am == 5 && o.bo)) && px != o.px) drop_ahead(o, px);
             else if (am == 3) drop_ahead(o);
             rec_ctx = 1;
             reduce(o, q, o.rem <= 1e-9);
