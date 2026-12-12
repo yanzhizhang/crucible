@@ -19,6 +19,7 @@
 #include <cstring>
 #include <numeric>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace eng {
@@ -743,9 +744,16 @@ struct hob_flat {
     // whose own trade records then leave part of it unfilled, with no cancel record, rests that part at its last trade price
     // in the price levels only (quiet: no aos, no cancel stats), and its stale taker h2 is dropped so later maker fills reach it
     static bool mkt_phantom() {
-        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_MKT"); return e && std::string(e) == "phantom"; }();
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_MKT"); return e && (std::string(e) == "phantom" || std::string(e) == "lazy"); }();
         return v;
     }
+    // probe CRUCIBLE_MKT=lazy: as phantom, but the remainder enters the levels only when a later trade record names it (the
+    // stream's first proof that it rests), at that trade's price; a cancel record first = it never shows
+    static bool mkt_lazy() {
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_MKT"); return e && std::string(e) == "lazy"; }();
+        return v;
+    }
+    std::unordered_map<std::int64_t, order> lazy_;  // lazy: unfilled market remainders not yet seen trading
     struct pend_t {
         std::int64_t no = 0, px = 0;
         order o;
@@ -760,6 +768,10 @@ struct hob_flat {
             if (auto* h = h2.find(no)) h2.erase(h);
         order o = pend.o;
         o.px = pend.px;
+        if (pend.phantom && mkt_lazy()) {  // lazy: held until a trade record names it
+            lazy_[no] = o;
+            return;
+        }
         o.mkt = pend.phantom || mkt_quiet();  // quiet: out of aos and the cancel stats
         const std::int32_t si = orders.emplace(no, o);
         enter(si);
@@ -884,6 +896,16 @@ struct hob_flat {
     void fill(std::int64_t no, std::int64_t px, double qty) {
         if (no <= 0) return;
         trace_ev("fill_before", no, qty);
+        if (!lazy_.empty()) {
+            const auto lz = lazy_.find(no);
+            if (lz != lazy_.end()) {  // lazy: the first trade naming the remainder: this fill is taken off, the rest rests at its price
+                order o = lz->second;
+                lazy_.erase(lz);
+                o.px = px, o.mkt = true, o.rem -= qty;
+                if (o.rem > 1e-9 && !orders.count(no)) enter(orders.emplace(no, o));
+                return;
+            }
+        }
         if (pend.no == no && pend.phantom) {  // phantom: h2 nets exactly as in base, the held size tracks every own trade
             if (auto* h = h2.find(no)) {
                 h->v -= qty;
@@ -938,6 +960,7 @@ struct hob_flat {
     void cancel(std::int64_t no, double qty, double s) {
         ++n_cancels;
         if (pend.no != 0 && pend.no == no) pend.no = 0;  // a cancel record for the deferred remainder: it never rests
+        if (!lazy_.empty()) lazy_.erase(no);
         flush_pending();
         if (no > 0) trace_ev("cancel_before", no, qty);
         aff.clear();
