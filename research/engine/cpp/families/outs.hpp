@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cmath>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -288,11 +289,29 @@ struct outs : family {
         return (34199.99999 <= tod && tod < 41550) || (46799.99999 <= tod && tod <= 54150);
     }
     static double rec20_clk(double, double s) { return s < 46800.0 ? s - 34200.0 : s - 39600.0; }
-    void on_snap(const tape& tp, double t, double, double lsod, double) {
-        if (!in_window(lsod) || !(t > 0)) return;
-        for (auto& h : ht) h.snap();
-        for (auto& e : eu) e.snap(tp);
-        if (!fe.empty()) {
+    // probe CRUCIBLE_SNAPGATE=exch[:eu,ht,fe]: the named rings (default all three) admit a snapshot by its EXCHANGE second
+    // against the same window bounds instead of the local one. 600011 1208: the exch gate reproduces PM's zzeu / zzeu2 on all 11
+    // rows 13:00:00-13:00:30 to 1e-12, the local gate none (relay R2 replica, 2026-12-12).
+    static int snap_gate_mask() {  // bit 1 ht, 2 eu, 4 fe
+        static const int m = [] {
+            const char* e = std::getenv("CRUCIBLE_SNAPGATE");
+            if (!e || std::string(e).rfind("exch", 0) != 0) return 0;
+            const char* c = std::strchr(e, ':');
+            if (!c) return 7;
+            const std::string l(c + 1);
+            return (l.find("ht") != std::string::npos ? 1 : 0) | (l.find("eu") != std::string::npos ? 2 : 0) | (l.find("fe") != std::string::npos ? 4 : 0);
+        }();
+        return m;
+    }
+    void on_snap(const tape& tp, double t, double s, double lsod, double) {
+        if (!(t > 0)) return;
+        const int m = snap_gate_mask();
+        const bool in_l = in_window(lsod), in_x = in_window(s);
+        if ((m & 1) ? in_x : in_l)
+            for (auto& h : ht) h.snap();
+        if ((m & 2) ? in_x : in_l)
+            for (auto& e : eu) e.snap(tp);
+        if (!fe.empty() && ((m & 4) ? in_x : in_l)) {
             double p = mid_of(tp);
             for (auto& f : fe) f.snap(p);
         }
