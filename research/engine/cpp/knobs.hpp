@@ -70,6 +70,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_SZ_TIE", "probe", "NO EFFECT 2026-12-13 (no same-ns L3 ties in 7 days). seq: SZ trade / order / cancel records with one receive ns sort by ApplSeqNum, not kind; all: SH (biz_index) too (ring_export, lake.py)"},
         {"CRUCIBLE_H3", "quirk", "off: an SZ order whose own fills / cancel arrived before it re-takes them (default net since 2026-12-13)"},
         {"CRUCIBLE_MKT_PRICED", "probe", "REFUTED (norest and empty both break zzaa / zzqo / zzuc). empty: a priced market order that finds the opposite side empty does not rest; empty_all: zero-price ones too; norest (refuted): no priced market remainder rests"},
+        {"CRUCIBLE_MKT_REST", "probe", "record | bottom: where a priced market remainder rests (its record price, or the far end of its side) instead of the top"},
         // open probes: columns still under investigation
         {"CRUCIBLE_DECAY_T", "probe", "floor | ceil | round | floor1: the time the Ema read-out decays to"},
         {"CRUCIBLE_ZZIE", "probe", "zzie probes (open)"},

@@ -924,6 +924,15 @@ struct hob_flat {
         }();
         // empty_all: the zero-price market orders too (97 census: with the opposite side empty the exchange cancels both at once)
         if (mkt_norest && type == market && (px_yuan > 0 || mkt_norest == 3) && (mkt_norest == 1 || opp_empty_at_arrival)) return;
+        // probe CRUCIBLE_MKT_REST=record | bottom: where a PRICED market order's remainder rests after its cross (ours: the 1e6 /
+        // 1-tick market price, i.e. the TOP of its side, which zzso's mid then reads: 000988 1202). record = its record price;
+        // bottom = the far end of its side (buy 1 tick, sell 1e6), out of every best / mid read
+        static const int mkt_rest = [] {
+            const char* e = std::getenv("CRUCIBLE_MKT_REST");
+            const std::string v(e ? e : "");
+            return v == "record" ? 1 : v == "bottom" ? 2 : 0;
+        }();
+        if (mkt_rest && type == market && px_yuan > 0) o.px = mkt_rest == 1 ? ticks(px_yuan) : (buy ? 1 : ticks(1e6));
         if (o.px > 0 && cross_now) {
             if (type == market && mkt_touch()) {  // held: rests at its last trade price (first level by default) unless cancelled
                 pend.no = no, pend.px = mk_last, pend.o = o, pend.phantom = false;
