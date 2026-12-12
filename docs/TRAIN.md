@@ -174,3 +174,11 @@ day to 1204; PM's seed .jz exists only for 1130-1204 and the CED files only for 
 exist for 3 days. Training at PM's scale (~60 days) needs either copies of PM's daily .jz and CED for Sep-Nov from 224 / 2.23
 (the user's call) or our own chain: a cold start on an early day with the engine's own day-end state as the next seed, plus
 CED built for those days, accepting seed error for the first days.
+
+Decided (user, 2026-12-12): both. Our own chain (cold start 0901, each engine day-end state -> the next day's --prev) and PM .jz
+checkpoints (0908 / 1015 / 1125, copy pending the user's yes) to measure drift. A 1201-1203 A/B showed the carried state does not
+depend on CED at all (identical to 1e-12 with and without it), so the state chain runs without CED: 59 days 0901-1130, started
+2026-12-12 on the engine at 270ba21, universe from each day's ZZAC samplerR. The CED columns are start-of-day constants, filled in
+per day later. Between chained days the seed is the previous engine_<D>.json.gz with these 14 day keys set to 0 (strip14e.py on
+the intranet, the INPUTS.md list): zzqj.v, zzqj.tpv, zzvm.c.v, zzvm.c.tpv, zzpk.high, zzpk.low, zzpk.open, zzvx.high, zzvx.low,
+zzxu.high, zzxu.low, zzmh.hm, zzeg.c.high, zzeg.c.low.
