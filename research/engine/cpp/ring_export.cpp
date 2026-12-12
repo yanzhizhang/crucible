@@ -470,6 +470,38 @@ int main(int argc, char** argv) {
         }
         std::fprintf(stderr, "SH runs put in biz_index order: %zu\n", moved);
     }
+    // probe CRUCIBLE_SNAP_HOLD=<ms>[,sh|sz|all]: a snapshot stamped second X moves after the stock's L3 records with exch time
+    // < X+1 that arrive within <ms> after it (not past the next snapshot), and takes the last one's clocks. 601916 1209 09:34:59
+    // and 601698 1207 09:39:59: PM's book-derived columns hold an order that arrives 131 / 179 ms after the snapshot (relay,
+    // 2026-12-12). Default market sh.
+    if (const char* e = std::getenv("CRUCIBLE_SNAP_HOLD"); e && *e) {
+        const std::string spec(e);
+        const std::size_t cm = spec.find(',');
+        const int64_t hold_ns = static_cast<int64_t>(std::atof(spec.substr(0, cm).c_str()) * 1e6);
+        const std::string mk = cm == std::string::npos ? "sh" : spec.substr(cm + 1);
+        auto in_mkt = [&](int16_t m) { return mk == "all" || (mk == "sh" && m == mkt_sse) || (mk == "sz" && m == mkt_szse); };
+        std::size_t held = 0, passed = 0;
+        for (std::size_t i = 0; i < evs.size(); ++i) {
+            if (evs[i].e.kind != 0 || !in_mkt(evs[i].e.mkt)) continue;
+            const double x1 = std::floor(evs[i].e.s) + 1.0;
+            std::size_t last = i;
+            for (std::size_t j = i + 1; j < evs.size() && evs[j].e.sid == evs[i].e.sid && evs[j].ls <= evs[i].ls + hold_ns; ++j) {
+                if (evs[j].e.kind == 0) break;
+                if (evs[j].e.kind >= 1 && evs[j].e.kind <= 3 && evs[j].e.s < x1) last = j;
+            }
+            if (last == i) continue;
+            passed += last - i;
+            std::rotate(evs.begin() + static_cast<std::ptrdiff_t>(i), evs.begin() + static_cast<std::ptrdiff_t>(i) + 1,
+                        evs.begin() + static_cast<std::ptrdiff_t>(last) + 1);
+            ev_key& sn = evs[last];  // the snapshot, now after the records it waited for: their clocks, so time stays monotone
+            sn.ls = evs[last - 1].ls;
+            sn.e.t = evs[last - 1].e.t;
+            sn.e.lsod = evs[last - 1].e.lsod;
+            ++held;
+            i = last;
+        }
+        std::fprintf(stderr, "CRUCIBLE_SNAP_HOLD %s: %zu snapshots held past %zu records\n", spec.c_str(), held, passed);
+    }
     // levels rows in event order (f[9] = row), as lake.py writes them
     std::vector<std::array<double, 42>> lv_out_rows;
     lv_out_rows.reserve(levels.size());
