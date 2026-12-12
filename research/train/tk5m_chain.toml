@@ -20,8 +20,9 @@ tod = [[34200, 41400], [46800, 53820]]
 seed = 0
 min_rows_per_session = 1000
 subsample = 1.0
-# PM's sets are worth 988 / 479 / 49 / 310 HS300-days per session (docs/TRAIN.md); with 59 days, s1 / s2 / s4 keep every row
-# and s3 keeps 49 / 59 of them.
+# NOT PM's size: PM's boosters saw ~59 / 57 / 51 / 50 M rows per session (tree-0 leaf counts / bagging 0.9), i.e. ~295k
+# stock-days in s1 (HS300 x ~985 days, or HS300 + CSI1000 x ~227, or all A x ~59), likely capped and sampled per session.
+# 59 HS300-days gives ~3.5M rows in s1. Until PM's window / universe is known, s1 / s2 / s4 keep every row, s3 49 / 59.
 [sample.session_subsample]
 s3 = 0.83
 

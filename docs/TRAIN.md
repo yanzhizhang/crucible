@@ -214,3 +214,9 @@ lake 884a1d3). PM's shape: 4 sessions x 3 fits (PM's seeds), 2,000 trees, PM's p
 (horizon_turnover_k = 1 over the session's own window, labels.py). Rows per session through [sample.session_subsample]:
 every row for s1 / s2 / s4 (PM's 988 / 479 / 310 HS300-days exceed our 59), 0.83 for s3 (49 / 59). The label input column
 names (mid, cum_amount) are to be checked against the intranet panel before the first run.
+
+PM's training size (2026-12-12, tree-0 leaf counts of model_s1..s4, bagging 0.9): unbagged ~59.1 / 56.8 / 50.6 / 49.6 M rows
+per session. With 200 / 400 / 4,200 / 540 three-second slots per stock-day in s1..s4 that is 985 / 473 / 40 / 306 HS300-days
+(the day-equivalents above). All four near 50-59 M points to a per-session cap with sampling; s1 alone needs ~295k
+stock-days: HS300 x ~985 days, HS300 + CSI1000 (~1,300 stocks) x ~227 days, or all A x ~59 days. Our chain (59 HS300-days,
+~3.5 M s1 rows) is ~17x short in s1; the window / universe is still open.
