@@ -220,3 +220,7 @@ per session. With 200 / 400 / 4,200 / 540 three-second slots per stock-day in s1
 (the day-equivalents above). All four near 50-59 M points to a per-session cap with sampling; s1 alone needs ~295k
 stock-days: HS300 x ~985 days, HS300 + CSI1000 (~1,300 stocks) x ~227 days, or all A x ~59 days. Our chain (59 HS300-days,
 ~3.5 M s1 rows) is ~17x short in s1; the window / universe is still open.
+User, 2026-12-12: "pm, mostly use all feitu v3 data" -- PM's training set is (mostly) the whole feitu (非凸) v3 tick archive,
+which explains the ~59 M s1 rows (wide universe and / or long window). Our chain is built from the DataYes lake for HS300
+only; matching PM's size means running the engine over feitu v3's stocks and days. The feature_infos fingerprint (model
+min / max of the stock-level day constants) is the check on which stocks / days that covers.
