@@ -79,6 +79,11 @@ numbers in docs/PERF.md.
   zzyj.c, zzyj2.c.
 - SH L3 records of one stock and one exchange time in biz_index order; PM forgets an order the queue-ahead drop removed
   (a3a8d53).
+- Book vs exchange (arrival-cross census, CRUCIBLE_TRACE_XC, base1212q, 7 days): 1.2-1.5 % of SZ arrival crosses take a
+  different maker set than the exchange's trade records name (stream order vs exchange time, the market over-sweep, FIFO at a
+  price), but at most 0.5 % of those mismatches sit near a missed cell: PM's book departs from the exchange the same way ours
+  does. Not a target. 002384 1204 zzop.a (334) is parked: its extra near-zero pushes come out of that shared cascade, and
+  neither the queue-ahead drop nor the purge is involved.
 - ZZSO's book mid skips a level at the market price (bid 1e6 / ask 1 tick: a market order's remainder, which PM's book holds
   there too, as zzqo.e's amounts show); base1212q (3674ce9): 7 days 52,217 missed cells, golden17 (1,178 pairs) frozen.
 - An SZ order whose own fill (or cancel) reached us before its order record crosses / rests only the rest (CRUCIBLE_H3 net,
