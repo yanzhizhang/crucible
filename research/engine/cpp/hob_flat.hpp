@@ -23,6 +23,8 @@
 #include <utility>
 #include <vector>
 
+#include <unistd.h>
+
 namespace eng {
 
 struct hob_flat {
@@ -530,6 +532,17 @@ struct hob_flat {
         }();
         return v;
     }
+    // CRUCIBLE_TRACE_XC=<dir>: one line per arrival-cross take, to <dir>/<pid>.xc (all stocks): sid, aggressor no, maker no, price,
+    // qty taken, maker exch s, aggressor exch s, aggressor type, maker remainder BEFORE the take, aggressor order qty
+    static FILE* xc_file() {
+        static FILE* f = [] {
+            const char* e = std::getenv("CRUCIBLE_TRACE_XC");
+            if (!e || !*e) return static_cast<FILE*>(nullptr);
+            const std::string p = std::string(e) + "/" + std::to_string(::getpid()) + ".xc";
+            return std::fopen(p.c_str(), "w");
+        }();
+        return f;
+    }
     int rec_ctx = 0;
     long n_purged = 0;
     long n_unmatched = 0;  // fills that found no order and no h2 entry
@@ -887,6 +900,9 @@ struct hob_flat {
                 const std::int64_t rno = rs.first;
                 if (type == market && mkt_touch() && mk_last > 0 && lv[bl].px != mk_last) break;  // touch: first level only
                 const double m = std::min(o.rem, r.rem);
+                if (FILE* xf = xc_file())
+                    std::fprintf(xf, "%d %lld %lld %.4f %g %.6f %.6f %d %g %g\n", sid, static_cast<long long>(no), static_cast<long long>(rno),
+                                 yuan(lv[bl].px), m, r.s, ev_s, static_cast<int>(type), r.rem, o.qty);
                 if (lv[bl].px != mk_last) mk_last = lv[bl].px, ++mk_lv;
                 h2.ref(rno) += m;
                 h2.ref(no) += m;

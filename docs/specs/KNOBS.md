@@ -89,6 +89,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_TRACE_SIDS | trace | sid,...: the stocks traced |
 | CRUCIBLE_TRACE_NO | trace | no,...: a stderr line per fill / cancel of these order numbers (table, book, rem, h2) |
 | CRUCIBLE_TRACE_UNMATCHED | trace | 1 or a price: a stderr line per fill whose number is in neither the order table nor h2 (price = only fills at it; CRUCIBLE_TRACE_SIDS limits the stocks) |
+| CRUCIBLE_TRACE_XC | trace | <dir>: one line per arrival-cross take of every stock to <dir>/<pid>.xc: sid, aggressor no, maker no, price, qty taken, maker exch s, aggressor exch s, aggressor type, maker remainder BEFORE the take, aggressor order qty. Compared with the exchange trade records' makers, it gives the arrival-cross census (2026-12-13: 1.2-1.5 % of SZ crosses take a different maker set) |
 | CRUCIBLE_TRACE_AOS | trace | <shares>: a stderr line per order that comes to rest with at least that many shares (sid, exchange second, number, price, qty, remainder, side, type); CRUCIBLE_TRACE_SIDS limits the stocks |
 | CRUCIBLE_BOOK_DUMP | trace | sid:exch_sod,...: our top 10 levels per side at that stock's first snapshot >= the time (stderr) |
 | CRUCIBLE_TRACE_PX | trace | all / price: book level trace |
