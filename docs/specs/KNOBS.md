@@ -68,7 +68,8 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_ZZWA_DUMP | probe | 1: zzwa a..d = ask_q / Q, bid_q / Q, ask_q / (fs - Q), bid_q / (fs - Q); e..k = ask_q, bid_q, Q, fs, ask amount, bid amount, A |
 | CRUCIBLE_ZZDW_DUMP | probe | 1: zzdw = the raw total resting bid order count at the latest bin |
 | CRUCIBLE_ZZIE_DUMP | probe | 1: zzie terms a / b / c = mean / median / sd of resting-order ages (s) in their levels, both sides pooled; 2: p25 / p50 / p75; 3: p10 / p90 / p95; 4 / 5 / 6: a / b / c = both sides / asks / bids (PM's table order) of the mean (4: ZZQI ab a b), the sd (5: cd c d) or a percentile (6: p90 = ZZQI m; CRUCIBLE_ZZIE_DUMP_Q sets another), local clock |
-| CRUCIBLE_ZZIE_DUMP_Q | probe | the percentile (default 90) CRUCIBLE_ZZIE_DUMP=6 takes, e.g. to hunt ZZQI s |
+| CRUCIBLE_ZZIE_DUMP_Q | probe | the percentile (default 90) CRUCIBLE_ZZIE_DUMP=6 takes; 10 gives ZZQI s, 90 gives m |
+| CRUCIBLE_ZZIE_DUMP_PIDX | probe | which order statistic dump 6 takes of n sorted ages: lower (default, floor(q (n - 1))), upper (ceil), rank (ceil(q n) - 1), interp (linear) |
 | CRUCIBLE_ZZQO_DUMP | probe | 1: zzqo.a = PM's dump value [0x148] (rested qty since the last output), b..f = 0 |
 | CRUCIBLE_ZZQO_TRACE | trace | <sid>:<lsod0>:<lsod1>: one stderr line per order record of that stock in the local window (rested qty, zzqo.c day counts) |
 | CRUCIBLE_ZZOR_GATE | probe | <exch second of day>: zzor counts order sizes from this exchange second instead of from trading clock >= 0 (the end stays t_max) |

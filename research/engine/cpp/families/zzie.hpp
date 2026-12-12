@@ -163,6 +163,13 @@ struct zzie : family {
         if (dump >= 4 && dump <= 6) {
             thread_local std::vector<double> ag[3];  // [0] both, [1] asks, [2] bids
             static const double q = [] { const char* e = std::getenv("CRUCIBLE_ZZIE_DUMP_Q"); return e && *e ? std::atof(e) / 100.0 : 0.9; }();
+            // CRUCIBLE_ZZIE_DUMP_PIDX: the order statistic dump 6 takes, of n sorted ages: lower (default) = floor(q (n - 1)),
+            // upper = ceil(q (n - 1)), rank = ceil(q n) - 1 (nearest rank), interp = linear between lower and upper
+            static const int pidx = [] {
+                const char* e = std::getenv("CRUCIBLE_ZZIE_DUMP_PIDX");
+                const std::string v(e ? e : "");
+                return v == "upper" ? 1 : v == "rank" ? 2 : v == "interp" ? 3 : 0;
+            }();
             for (const auto& z : ts) {
                 for (auto& v : ag) v.clear();
                 if (t > 0)
@@ -180,7 +187,12 @@ struct zzie : family {
                     double r = 0;
                     if (n > 0 && dump == 6) {
                         std::sort(v.begin(), v.end());
-                        r = v[static_cast<std::size_t>(q * static_cast<double>(n - 1))];
+                        const double h = q * static_cast<double>(n - 1);
+                        const std::size_t lo = static_cast<std::size_t>(std::floor(h)), up = std::min(n - 1, static_cast<std::size_t>(std::ceil(h)));
+                        if (pidx == 0) r = v[lo];
+                        else if (pidx == 1) r = v[up];
+                        else if (pidx == 2) r = v[std::min(n - 1, static_cast<std::size_t>(std::max(0.0, std::ceil(q * static_cast<double>(n)) - 1.0)))];
+                        else r = v[lo] + (h - static_cast<double>(lo)) * (v[up] - v[lo]);
                     } else if (n > 0) {
                         double mu = 0, sq = 0;
                         for (double a : v) mu += a, sq += a * a;
