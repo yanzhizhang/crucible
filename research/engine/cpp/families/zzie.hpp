@@ -156,6 +156,40 @@ struct zzie : family {
         // levels, both sides, one per order (ZZQI candidates); 0 before the open
         // =2: a / b / c = p25 / p50 / p75 of the ages; =3: p10 / p90 / p95 (lower order statistic, no interpolation)
         static const int dump = [] { const char* e = std::getenv("CRUCIBLE_ZZIE_DUMP"); return e ? std::atoi(e) : 0; }();
+        // =4 / 5 / 6: per side, ZZQI's per-side fields: a / b / c = both sides / bids / asks of the mean (4, ZZQI ab a b), the sd
+        // (5, cd c d) or the p90 (6, m candidates) of the resting ages over the term's first lvlId levels (local clock, as above)
+        if (dump >= 4 && dump <= 6) {
+            thread_local std::vector<double> ag[3];  // [0] both, [1] bids, [2] asks
+            for (const auto& z : ts) {
+                for (auto& v : ag) v.clear();
+                if (t > 0)
+                    for (int k = 1; k <= 2; ++k) {
+                        const hob::side_t sx = k == 1 ? hob::bid : hob::ask;
+                        const auto& O = F.o[sx];
+                        for (std::uint32_t i = 0, e = F.end(sx, z.nlvl); i < e; ++i) {
+                            const double a = now - ie_lso(O[i]);
+                            ag[k].push_back(a);
+                            ag[0].push_back(a);
+                        }
+                    }
+                for (auto& v : ag) {
+                    const std::size_t n = v.size();
+                    double r = 0;
+                    if (n > 0 && dump == 6) {
+                        std::sort(v.begin(), v.end());
+                        r = v[static_cast<std::size_t>(0.9 * static_cast<double>(n - 1))];
+                    } else if (n > 0) {
+                        double mu = 0, sq = 0;
+                        for (double a : v) mu += a, sq += a * a;
+                        mu /= static_cast<double>(n);
+                        r = dump == 4 ? mu : std::sqrt(std::max(0.0, sq / static_cast<double>(n) - mu * mu));
+                    }
+                    *o++ = r;
+                }
+            }
+            for (double x : xc_out) *o++ = xc_on ? x : 0.0;
+            return o;
+        }
         if (dump > 0) {
             thread_local std::vector<double> ages;
             for (const auto& z : ts) {
