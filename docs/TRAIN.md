@@ -110,7 +110,11 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   33-73 % of their variance, implausible for a trained target; candidates with a sane R^2 (.01-.05) and the slope closest to 1 are
   minute-scale: s1-s3 the lagged VWAP over (t+60 s, t+120 s] (slope .47 / .63 / .80), s4 a TO-CLOSE return (close / last(t) - 1 or
   the 14:57-close VWAP, slope 1.03, R^2 .018). Working read: a minute-scale forward return in s1-s3 (1, 2 or 5 min open; "tk5m"
-  may mean 5-min bars, `to = "bar:300"`) and a close-anchored label in s4 (`to = "close"`). The horizon may be shorter than 1 min (finer scan
+  may mean 5-min bars, `to = "bar:300"`) and a close-anchored label in s4 (`to = "close"`).
+  Pass 3 (7 days): the alpha's cross-sectional std is flat within each 1-min and 5-min bar (+-5 %, no sawtooth), so the label is
+  NOT anchored to a bar end; it slides. Bar-type labels still out-correlate (R^2 .15-.52) because they average a ~30-90 s window.
+  Working read: a sliding VWAP window of roughly 1-2 min, possibly starting a few seconds after t; a grid over (t+a, t+b] is
+  queued to find where the slope nears 1. The horizon may be shorter than 1 min (finer scan
   queued); s4 holds its correlation to 30 min (a close-anchored label is possible). Label `fwd_vwap_return` implements it.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
