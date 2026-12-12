@@ -71,7 +71,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_H3", "quirk", "off: an SZ order whose own fills / cancel arrived before it re-takes them (default net since 2026-12-13)"},
         {"CRUCIBLE_MKT_PRICED", "probe", "REFUTED (norest and empty both break zzaa / zzqo / zzuc). empty: a priced market order that finds the opposite side empty does not rest; empty_all: zero-price ones too; norest (refuted): no priced market remainder rests"},
         {"CRUCIBLE_MKT_REST", "probe", "REFUTED (zzqo.e: PM holds it at 1e6). record | bottom: where a priced market remainder rests (its record price, or the far end of its side) instead of the top"},
-        {"CRUCIBLE_ZZSO_MID", "probe", "skipmkt: zzso's mid skips a level at the market price (bid 1e6, ask 1 tick)"},
+        {"CRUCIBLE_ZZSO_MID", "quirk", "first: zzso's mid reads the first level even at the market price (default skips it since 2026-12-13)"},
         // open probes: columns still under investigation
         {"CRUCIBLE_DECAY_T", "probe", "floor | ceil | round | floor1: the time the Ema read-out decays to"},
         {"CRUCIBLE_ZZIE", "probe", "zzie probes (open)"},

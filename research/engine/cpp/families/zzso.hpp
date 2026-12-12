@@ -80,10 +80,10 @@ struct zzso : family {
     }
     static double book_mid(const tape& tp) {  // 0x1337e0 (read): best of each map; px != 1e-6 never excludes a level: ticks / 1e4
         double b = std::nan(""), a = std::nan("");
-        // probe CRUCIBLE_ZZSO_MID=skipmkt: each side's best skips a level at the MARKET price (a bid at 1e6, an ask at 1 tick),
+        // each side's best skips (default since 2026-12-13; CRUCIBLE_ZZSO_MID=first = the old first level) a level at the MARKET price (a bid at 1e6, an ask at 1 tick),
         // which is where the book rests a market order's remainder (000988 1202 14:13:39: PM's mid ignored a priced market buy
         // our book holds at 1e6, as PM's book does too -- zzqo.e amount-weights it at 1e6)
-        static const bool skipmkt = [] { const char* e = std::getenv("CRUCIBLE_ZZSO_MID"); return e && std::string(e) == "skipmkt"; }();
+        static const bool skipmkt = [] { const char* e = std::getenv("CRUCIBLE_ZZSO_MID"); return !(e && std::string(e) == "first"); }();  // default
         const int nl = skipmkt ? -1 : 1;
         tp.book.levels(hob::bid, nl, [&](double px, double, int, const hob::level&) {
             if (std::isnan(b) && px != 1e-6 && !(skipmkt && px >= 1e6)) b = px;
