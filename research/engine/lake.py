@@ -36,6 +36,9 @@ from export import EVENT_DTYPE, LEVEL_N, LEVEL_W
 # A snapshot and a tick record with the same receive ns: the snapshot sorts after the tick records, as PM's reader hands
 # them over (ring_export.cpp); CRUCIBLE_TIE=snap restores kind order, the snapshot first.
 TIE_KIND = "kind" if __import__("os").environ.get("CRUCIBLE_TIE") == "snap" else "CASE WHEN kind = 0 THEN 3.5 ELSE kind END"
+# CRUCIBLE_SZ_TIE=seq (as ring_export): SZ trade / order / cancel records of one receive stamp sort by ApplSeqNum, not kind
+if __import__("os").environ.get("CRUCIBLE_SZ_TIE") == "seq":
+    TIE_KIND = f"CASE WHEN mkt = 3554 AND kind BETWEEN 1 AND 3 THEN 1 ELSE {TIE_KIND} END"
 
 LAKE = Path("/work/tickaudit_lake")
 SSE, SZSE = 3553, 3554
