@@ -1039,6 +1039,7 @@ struct stock_runner {
     double prev_f[9] = {qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan};
     double q_amt = 0, q_b1 = 0, q_a1 = 0;  // the previous snapshot's cumulative amount, bid1 qty, ask1 qty
     double q_bp = 0, q_ap = 0;  // the previous snapshot's bid1 / ask1 price (levels row)
+    std::vector<double> q_lv;   // CRUCIBLE_ROW_REF lv: the reference snapshot's 10 levels
     bool row_1130 = false;  // a snapshot stamped >= 11:30:00 has been scored
     std::vector<double> all;  // one full mark row
     double end_cut = 1e300;
@@ -1301,9 +1302,29 @@ struct stock_runner {
             // probe CRUCIBLE_ROW_L1PX=1: a moved best price also counts. Refuted as PM's rule (kc4: fixes 44 of 45 PM-only rows on
             // 1204 but adds 1461 rows PM does not score, the same one-side L1 move). f0 bid1 px, f1 ask1 px (export.py)
             const double bp = z(e.f[0]), ap = z(e.f[1]);
-            const bool moved = q_amt != amt || q_b1 != b1 || q_a1 != a1 || (row_l1px && (q_bp != bp || q_ap != ap));
+            // probe CRUCIBLE_ROW_REF = scored[,px][,lv]: compare against the last SCORED snapshot instead of the previous one; px
+            // adds bid1 / ask1 price, lv any of the 10 levels (price or qty). Every one of PM's 227 extra rows on 1204-1209 is a
+            // snapshot this rule skips (relay fingerprint, 2026-12-12); which comparison PM makes is being fitted.
+            static const int ref = [] {
+                const char* e = std::getenv("CRUCIBLE_ROW_REF");
+                const std::string s(e ? e : "");
+                if (s.rfind("scored", 0) != 0) return 0;
+                return 1 | (s.find("px") != std::string::npos ? 2 : 0) | (s.find("lv") != std::string::npos ? 4 : 0);
+            }();
+            bool lv_moved = false;
+            if ((ref & 4) && st.lv) {
+                const std::size_t nw = std::min<std::size_t>(40, static_cast<std::size_t>(st.lv_w));
+                auto ne = [](double a, double b) { return !(a == b || (std::isnan(a) && std::isnan(b))); };
+                if (q_lv.size() != nw) lv_moved = true;
+                else
+                    for (std::size_t q = 0; q < nw && !lv_moved; ++q) lv_moved = ne(q_lv[q], st.lv[q]);
+            }
+            const bool moved = q_amt != amt || q_b1 != b1 || q_a1 != a1 || ((row_l1px || (ref & 2)) && (q_bp != bp || q_ap != ap)) || lv_moved;
             if (row_ok && !moved && !row_all) row_ok = false;
-            q_amt = amt, q_b1 = b1, q_a1 = a1, q_bp = bp, q_ap = ap;
+            if (!ref || row_ok) {  // ref: the reference moves only when this snapshot is scored
+                q_amt = amt, q_b1 = b1, q_a1 = a1, q_bp = bp, q_ap = ap;
+                if ((ref & 4) && st.lv) q_lv.assign(st.lv, st.lv + std::min<std::size_t>(40, static_cast<std::size_t>(st.lv_w)));
+            }
         }
         // probe CRUCIBLE_ROW_DEDUP=1: a snapshot whose price, cumulative volume / amount and ten levels all equal the previous
         // snapshot's is applied but not scored (PM's slot 7 skips 1-2 % of the snapshots; every skipped one has no new

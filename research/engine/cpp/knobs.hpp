@@ -32,6 +32,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_ROW_ALL", "infra", "1: a row on every snapshot, not only the scored grid"},
         {"CRUCIBLE_ROW_L1PX", "probe", "1: a moved bid1 / ask1 price also makes a snapshot scored (refuted, kc4)"},
         {"CRUCIBLE_ROW_DEDUP", "infra", "1: one row per stock and second"},
+        {"CRUCIBLE_ROW_REF", "probe", "scored[,px][,lv]: the row rule compares against the last scored snapshot (px: + bid1 / ask1 price, lv: + any of the 10 levels)"},
         {"CRUCIBLE_ROW_GRID", "infra", "0..3: which clock the 3-second row grid is on"},
         {"CRUCIBLE_NOSEED", "infra", "sid,...: these stocks start without carried state"},
         {"CRUCIBLE_NOSEED_CHAN", "infra", "1: with CRUCIBLE_NOSEED, the channel and band seeds too"},
