@@ -9,7 +9,8 @@ is a fill whose maker order has no add record that day.
 --clock local takes both times from the merged rows' first_local_ns (the session gate stays on exchange time); --nobreak
 takes the 11:30-13:00 gap out of the age of an order placed in the morning and filled in the afternoon; --weight qty
 weights each fill by its quantity (SZ lastQty, SH qty) instead of one per fill; --weight order_first / order_last counts each
-resting order once, at the age of its first / last fill (n_* then count orders).
+resting order once, at the age of its first / last fill (n_* then count orders); --min-age X leaves out fills whose maker is
+X seconds old or younger (0 = same-instant makers).
 
 Output, build_hstats.py's daily layout: <out>/ZZSQ/<YYYYMMDD>.parquet, columns sid (int code), label (PM's one I label,
 --label), ab, a, b, n_ab, n_a, n_b (fill counts, for checks).
@@ -39,7 +40,7 @@ def sod(ns: str) -> str:
 
 
 def day(date: int, lake: Path, sids: list[int] | None, sessions: tuple, con: duckdb.DuckDBPyConnection,
-        clock: str = "exch", nobreak: bool = False, weight: str = "fill") -> pl.DataFrame:
+        clock: str = "exch", nobreak: bool = False, weight: str = "fill", min_age: float | None = None) -> pl.DataFrame:
     """One day's per-stock means; clock "local" takes both times from first_local_ns, nobreak drops the 11:30-13:00 gap."""
     so, st, sh = (merged(t, date, lake) for t in ("szse_order", "szse_trade", "sse_tick"))
     miss = [str(p) for p in (so, st, sh) if not p.exists()]
@@ -53,6 +54,8 @@ def day(date: int, lake: Path, sids: list[int] | None, sessions: tuple, con: duc
         return f"(({f}.tn - {m}.tn) / 1e9 {gap.format(f=sod(f + '.tn'), m=sod(m + '.tn'))})"
 
     gate = " OR ".join(f"(s >= {lo} AND s < {hi})" for lo, hi in sessions)
+    if min_age is not None:  # leave out fills whose maker is younger than this (e.g. 0: same-instant makers)
+        gate = f"({gate}) AND age > {min_age!r}"
 
     # order_first / order_last: one value per resting order, its age at its first / last fill in the session gate
     if weight in ("order_first", "order_last"):
@@ -100,6 +103,7 @@ def main() -> None:
     ap.add_argument("--all-day", action="store_true", help="keep fills outside continuous trading too")
     ap.add_argument("--clock", choices=("exch", "local"), default="exch", help="ages on the exchange times or the receive times")
     ap.add_argument("--nobreak", action="store_true", help="an order resting over the lunch break does not age 11:30-13:00")
+    ap.add_argument("--min-age", type=float, help="leave out fills whose maker age is <= this (seconds), e.g. 0")
     ap.add_argument("--weight", choices=("fill", "qty", "order_first", "order_last"), default="fill",
                     help="mean per fill, weighted by fill quantity, or one value per resting order (its first / last fill)")
     a = ap.parse_args()
@@ -117,7 +121,7 @@ def main() -> None:
     (a.out / "ZZSQ").mkdir(parents=True, exist_ok=True)
     for d in dates:
         try:
-            df = day(d, a.lake, sids, sessions, con, a.clock, a.nobreak, a.weight)
+            df = day(d, a.lake, sids, sessions, con, a.clock, a.nobreak, a.weight, a.min_age)
         except FileNotFoundError as e:
             print(e, file=sys.stderr)
             continue
