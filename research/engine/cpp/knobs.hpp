@@ -53,6 +53,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_SNAP_HOLD", "probe", "<ms>,<sh|sz|all>[,first][,clk][,open]: ring_export moves a snapshot stamped X after the L3 records with exch < X+1 arriving within <ms> (first = stop at the first record with exch >= X+1; clk = the snapshot takes their clocks; open = only the 09:30:00 snapshot)"},
         {"CRUCIBLE_L3_SHIFT", "probe", "<sh_ms>,<sz_ms>: ring_export moves the L3 records receive stamp by that many ms (signed) for the merge only; clocks unchanged"},
         {"CRUCIBLE_PEEK", "probe", "<ms>,<sh|sz|all>: at a scored row X the outputs read a book that ran ahead over the L3 records with exch < X+1 arriving within <ms>"},
+        {"CRUCIBLE_OPEN_ROW", "probe", "<ms>[,all]: the 09:30:00 row is computed just before the first L3 record with exch >= 09:30:01 (or <ms>), the snapshot itself applied on arrival (SH unless all)"},
         {"CRUCIBLE_TABSEEK", "quirk", "local: every family seeks its prior-day tables on the local second (old rule); exch:fam,... or exch:all replaces the exch list (default zzwa,zzal,zzxc,zzqo,zzts)"},
         {"CRUCIBLE_SNAPGATE", "quirk", "local: the zzht / zzeu / zzfe rings admit snapshots by the local second (the old rule); exch:eu,ht,fe picks the rings on the exchange second (default all three)"},
         {"CRUCIBLE_TIE", "quirk", "snap: a snapshot sorts before the tick records of its receive stamp (also read by export.py / lake.py)"},

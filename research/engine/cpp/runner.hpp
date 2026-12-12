@@ -1069,6 +1069,58 @@ struct stock_runner {
         }();
         return c;
     }
+    // probe CRUCIBLE_OPEN_ROW=<ms>[,sh|all]: the row of the snapshot stamped 09:30:00 is computed later, just before the
+    // stock's first L3 record with exch >= 09:30:01 (or the next snapshot, or <ms> of local time after it), while the snapshot
+    // itself is applied on arrival. PM's open row counts records arriving 0.4-1.5 s after the snapshot (zzor / zzyj, 601788
+    // 1204), yet holding the snapshot itself breaks zzbo / zzba / zzow2 / zzfq / zzro all day (SNAP_HOLD ,open grid). The
+    // deferred row is handed out by take_pending() after the feed call that flushed it.
+    struct open_row_t {
+        double cap_s = -1;
+        bool all = false;
+    };
+    static const open_row_t& open_row_cfg() {
+        static const open_row_t c = [] {
+            open_row_t o;
+            const char* e = std::getenv("CRUCIBLE_OPEN_ROW");
+            if (!e || !*e) return o;
+            o.cap_s = std::atof(e) / 1e3;
+            o.all = std::strstr(e, "all") != nullptr;
+            return o;
+        }();
+        return c;
+    }
+    bool open_row_mkt() const { return open_row_cfg().all || (st.sid >= 600000 && st.sid < 700000); }
+    bool pend = false, pend_ready = false;
+    event pend_e{};
+    std::vector<double> pend_buf;
+    void open_flush() {
+        pend_buf.assign(cx.rec_len, 0.0);
+        write_row(pend_e, pend_buf.data());
+        pend = false;
+        pend_ready = true;
+    }
+    // the deferred open row, once (true when it was copied into out)
+    bool take_pending(double* out) {
+        if (!pend_ready) return false;
+        if (out) std::memcpy(out, pend_buf.data(), pend_buf.size() * sizeof(double));
+        pend_ready = false;
+        return true;
+    }
+    // one scored row: the outputs as of now, stamped with e's clocks
+    void write_row(const event& e, double* row_out) {
+        const bool peeked = peek_on && peek_row(e);
+        mark_values(st, cnt, all.data(), e.t, sodv, &cx.plan);
+        if (peeked) std::swap(st.book, peek);  // back: the main book goes on in arrival order
+        const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
+        double* w = row_out;
+        std::memcpy(w, &sid64, 8);
+        w[1] = e.s;
+        w[2] = e.t;
+        w[3] = e.lsod;
+        w += 4;
+        for (int c : cx.col_at) *w++ = c >= 0 ? all[static_cast<std::size_t>(c)] : qnan;
+        if (cx.o.grade_path) cx.grader.row(sid64, e.s, row_out + 4, cx.col_at);
+    }
     const event* day_ = nullptr;
     std::size_t n_day_ = 0;
     hob peek;
@@ -1226,6 +1278,8 @@ struct stock_runner {
         // probe CRUCIBLE_END_SH / CRUCIBLE_END_SZ = <local second of day>: order, trade and cancel records that arrive
         // after it are not handled (PM's probes: no SH record after about 14:57:00 local, no SZ record after about
         // 15:00:00; docs/specs/BOOK.md). Snapshots and index records still are; CRUCIBLE_END_SNAP=1 drops snapshots too.
+        if (pend && (e.kind == 0 || (e.kind >= 1 && e.kind <= 3 && e.s >= 34201.0) || e.lsod > pend_e.lsod + open_row_cfg().cap_s))
+            open_flush();  // CRUCIBLE_OPEN_ROW: the open row, as of just before this event
         if (e.lsod > end_cut && ((e.kind >= 1 && e.kind <= 3) || (cx.end_snap && e.kind == 0))) return false;
         const std::int64_t lat_t0 = g_lat ? now_ns() : 0;
         std::int64_t lat_row = 0;
@@ -1363,21 +1417,15 @@ struct stock_runner {
             if (bin <= row_bin) row_ok = false;
             else row_bin = bin;
         }
+        if (row_ok && open_row_cfg().cap_s >= 0 && !pend && std::floor(e.s) == 34200.0 && open_row_mkt()) {
+            pend = true;  // CRUCIBLE_OPEN_ROW: the open row is computed later (open_flush), the snapshot itself is applied now
+            pend_e = e;
+            row_ok = false;
+        }
         if (row_ok) {
             const std::int64_t row_t0 = g_prof || g_lat ? now_ns() : 0;
-            const bool peeked = peek_on && peek_row(e);
-            mark_values(st, cnt, all.data(), e.t, sodv, &cx.plan);
-            if (peeked) std::swap(st.book, peek);  // back: the main book goes on in arrival order
+            write_row(e, row_out);
             if (g_lat) lat_row = now_ns() - row_t0;
-            const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
-            double* w = row_out;
-            std::memcpy(w, &sid64, 8);
-            w[1] = e.s;
-            w[2] = e.t;
-            w[3] = e.lsod;
-            w += 4;
-            for (int c : cx.col_at) *w++ = c >= 0 ? all[static_cast<std::size_t>(c)] : qnan;
-            if (cx.o.grade_path) cx.grader.row(sid64, e.s, row_out + 4, cx.col_at);
             if (g_prof) prof_local().row_ns += now_ns() - row_t0;
         }
         if (g_lat) {  // the row's own bookkeeping (copying into the output) counts with the event: it is not factor work
@@ -1394,6 +1442,7 @@ struct stock_runner {
 
     // The tail: the marks no event reached, then the day-end state as JSON ("{}" under --no-state). Once.
     std::string finish() {
+        if (pend) open_flush();  // CRUCIBLE_OPEN_ROW: a still-deferred open row (take_pending after finish)
         if (peek_on) peek_rows_total += n_peeked;
         if (g_prof) prof_local().all_ns += now_ns() - stock_t0;
         for (; j < cx.nm; ++j) mark_values(st, cnt, mrow + j * cx.nk, cx.o.marks[j], sodv);

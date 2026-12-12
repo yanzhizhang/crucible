@@ -116,9 +116,12 @@ int main(int argc, char** argv) {
             }
             stock_runner run(ctx, day->sid, day, n_day);
             double* rp = rbuf.data();
-            for (std::size_t i = 0; i < n_day; ++i)
+            for (std::size_t i = 0; i < n_day; ++i) {
                 if (run.feed(day[i], rp) && o.rows_out) rp += rec_len;
+                if (run.take_pending(rp) && o.rows_out) rp += rec_len;  // CRUCIBLE_OPEN_ROW: the deferred open row
+            }
             out[r] = run.finish();
+            if (run.take_pending(rp) && o.rows_out) rp += rec_len;
             if (nm) mout[r] = std::move(run.mout);
             if (o.rows_out && rp != rbuf.data()) {
                 std::lock_guard<std::mutex> g(rows_mu);

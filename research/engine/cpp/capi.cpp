@@ -186,6 +186,7 @@ CE_API std::int64_t ce_feed(ce_stock* s, const event* ev, std::int64_t n, double
         for (; i < n; ++i) {
             if (want && ev[i].kind == 0 && k >= cap_rows) break;  // only a snapshot can write a row
             if (s->run.feed(ev[i], want ? rows + static_cast<std::size_t>(k) * len : nullptr)) ++k;
+            if (want && k < cap_rows && s->run.take_pending(rows + static_cast<std::size_t>(k) * len)) ++k;  // CRUCIBLE_OPEN_ROW
         }
         if (n_done) *n_done = i;
         return k;
