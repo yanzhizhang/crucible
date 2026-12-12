@@ -22,9 +22,10 @@
 namespace eng {
 
 // PM keeps the zzuc resting-size sum (aos_s) in an int32 that wraps at 2^31 (000002 1201: bin0 crosses 2^31 at 13:09 and bin2 at
-// 13:41, exactly where zzuc.d and zzuc.c / .f go wrong and flip sign; relay 2026-12-12). CRUCIBLE_AOS_INT32=1 emulates the wrap.
+// 13:41, exactly where zzuc.d and zzuc.c / .f go wrong and flip sign; relay 2026-12-12). The wrap is the default (7 days: 1201
+// 29392 -> 23960, nothing worse); CRUCIBLE_AOS_INT32=0 keeps the 64-bit sum (PM_QUIRKS 33).
 inline bool aos_wrap() {
-    static const bool v = [] { const char* e = std::getenv("CRUCIBLE_AOS_INT32"); return e && *e == '1'; }();
+    static const bool v = [] { const char* e = std::getenv("CRUCIBLE_AOS_INT32"); return !(e && *e == '0'); }();
     return v;
 }
 inline double wrap_int32(double x) {  // two's-complement wrap of an integer-valued double

@@ -54,7 +54,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_ZZPK_SEED | probe | all / nod / ema / 0: what zzpk restores from the .jz (open) |
 | CRUCIBLE_ZZYJ | probe | prior / lunch: zzyj probes (open: the 11:30 row) |
 | CRUCIBLE_ZZUC_DUMP | probe | 1: zzuc.a..c = day-so-far mean rested order size (both / asks / bids), d..f = sd |
-| CRUCIBLE_AOS_INT32 | probe | 1: the zzuc resting-size sum (aos_s) wraps as an int32 at 2^31, as PM's does (000002 1201: zzuc.d wrong from 13:09 and .c / .f from 13:41, exactly where the sums cross 2^31) |
+| CRUCIBLE_AOS_INT32 | quirk | 0 keeps the 64-bit sum; default 1: the zzuc resting-size sum (aos_s) wraps as an int32 at 2^31, as PM's does (000002 1201: zzuc.d wrong from 13:09 and .c / .f from 13:41, exactly where the sums cross 2^31) |
 | CRUCIBLE_ZZFQ_DUMP | probe | 1: zzfq outputs = the raw V sums (ZZGW field candidates), no table / divisor |
 | CRUCIBLE_ZZHI_DUMP | probe | 1: zzhi a..f = raw mean / median resting size (both / asks / bids), zzpp a..c = raw level order counts; rest 0 |
 | CRUCIBLE_ZZWA_DUMP | probe | 1: zzwa a..d = ask_q / Q, bid_q / Q, ask_q / (fs - Q), bid_q / (fs - Q); e..k = ask_q, bid_q, Q, fs, ask amount, bid amount, A |
