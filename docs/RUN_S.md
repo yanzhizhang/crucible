@@ -112,8 +112,8 @@ Decisions pending
 Checks not done
 - Replay against PM's day: same signals in, compare order time / side / size with PM's `place_order` lines. The day logs
   of 1201-1209 from the production box are being copied to 97 (`/work/pm224_logs/<D>`) for this (2026-12-10).
-- For research the strategy will run under a mock host that implements only the plugin interface, not the real chrono
-  process (2026-12-10). Not built.
+- For research the strategy runs under a mock host that implements only the plugin interface, not the real chrono
+  process: see MOCK_HOST.md (run on synthetic data only so far).
 - Branches no log row has reached: ALG 9.
 
 Not read
