@@ -131,7 +131,11 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   better tree-0 split), not a separate label. Correlation keeps rising as N shrinks (0.25M yuan, ~12 s median: P .183 / .232 /
   .307 / .291), which again reflects the alpha's decay, so N itself is NOT pinned by these tests. Working label: VWAP over a short
   volume-clock horizon (~0.25-1M yuan) / mid(t) - 1, capped at 14:57, one rule for all sessions. The final arbiter is a retrain:
-  train on the candidates and compare each model's predictions with PM's alpha. The horizon may be shorter than 1 min (finer scan
+  train on the candidates and compare each model's predictions with PM's alpha.
+  RETRAIN ARBITER (2026-12-12; PM's own captured 209 inputs, 300 trees with PM's params, train 5 days / test 2, score =
+  corr(prediction, PM's replay alpha) on the held-out days): the volume-clock labels beat the fixed-time ones decisively (s1 .36 vs
+  .24 / .10 for 60 / 120 s; s2 .53 vs .41 / .31), so the label IS a volume clock. 0.25M vs 1M yuan: s1 / s2 favour 0.25M by
+  .03-.04, s3 / s4 favour 1M by .01-.02; a seed / split noise reference and 0.05M / 0.1M / 0.5M are running to settle N. The horizon may be shorter than 1 min (finer scan
   queued); s4 holds its correlation to 30 min (a close-anchored label is possible). Label `fwd_vwap_return` implements it.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
