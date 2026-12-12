@@ -83,7 +83,7 @@ struct zzyj : family {
         const bool band = !std::isnan(hi) && !std::isnan(lo) && t > 0;
         // order age = now - the order's time, both on the local wall clock (lunch included), back from the lunch-free trading
         // clock: ZZAG grade J samples (same field o+0x10)
-        // probe CRUCIBLE_ZZYJ_AGE=local|exch: an order that arrived in the break (trading clock clamped at 7200) is aged from its true
+        // CRUCIBLE_ZZYJ_AGE (default local; clamp = old): an order that arrived in the break (trading clock clamped at 7200) is aged from its true
         // local arrival (local) or its exchange stamp (exch), not from 11:30:00.000 (hob.hpp ord_wall)
         static const int age_mode = age_mode_of("CRUCIBLE_ZZYJ_AGE");
         auto wall_o = [&](const book_flat::ord& od) { return ord_wall(od, age_mode); };

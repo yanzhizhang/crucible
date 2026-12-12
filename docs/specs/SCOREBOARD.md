@@ -61,6 +61,9 @@ numbers in docs/PERF.md.
 - Prior-day table seeks: zzwa, zzal, zzxc, zzqo, zzts on the row's EXCHANGE second; zzdw, zzhi, zzfq, zzuc on the local one
   (daytab.hpp tab_seek; e5f1269: 40 golden columns added, none lost). An SH snapshot stamped xx:x4:59 arrives after the
   5-minute edge in local time.
+- Order ages (zzyj, zzag, zzie): an order that arrived during the lunch break is aged from its true local arrival, not from
+  the trading clock's 11:30:00 clamp (hob.hpp ord_wall; 7 days: 174060 -> 118384 missed cells, zzag2 and zzyj nearly closed).
+- The zzht / zzeu / zzfe snapshot rings admit snapshots by the exchange second (PM_QUIRKS 32).
 - SH L3 records of one stock and one exchange time in biz_index order; PM forgets an order the queue-ahead drop removed
   (a3a8d53).
 - ZZOE: c is the level the order came to REST on (a best-own order rests at its side's best, a market order nowhere).

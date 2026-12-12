@@ -529,12 +529,14 @@ inline double ord_wall(const book_flat::ord& od, int mode) {
     if (mode && od.t >= 7200 && od.ls > 41400.0 && od.ls < 46800.0) return mode == 1 ? od.ls - 34200.0 : od.s - 34200.0;
     return od.t <= 7200 ? od.t : od.t + 5400;
 }
-// mode from an env knob: "local" 1, "exch" 2, else 0; an unset family knob falls back to CRUCIBLE_BREAK_AGE (all families)
+// Age mode from an env knob: "local" 1 (the default; PM ages from the true arrival, the clamp was ours), "exch" 2, "clamp" 0 (the engine's earlier rule). An unset
+// family knob (CRUCIBLE_ZZYJ_AGE / _ZZAG_AGE / _ZZIE_AGE) falls back to CRUCIBLE_BREAK_AGE. 7 days (relay, 2026-12-12): zzyj and
+// zzag2 nearly closed, zzie unchanged, nothing worse; 174060 -> 118384 missed cells.
 inline int age_mode_of(const char* knob) {
     const char* e = std::getenv(knob);
     if (!e) e = std::getenv("CRUCIBLE_BREAK_AGE");
-    const std::string v(e ? e : "");
-    return v == "local" ? 1 : v == "exch" ? 2 : 0;
+    const std::string v(e ? e : "local");
+    return v == "clamp" ? 0 : v == "exch" ? 2 : 1;
 }
 
 // Session helpers on the exchange second of day (tickaudit base/Session.h).

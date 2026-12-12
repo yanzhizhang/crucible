@@ -24,7 +24,7 @@
 namespace eng {
 
 struct zzie : family {
-    // CRUCIBLE_ZZIE_AGE=local|exch (or CRUCIBLE_BREAK_AGE): an order that arrived in the break is aged from its true local arrival /
+    // CRUCIBLE_ZZIE_AGE (or CRUCIBLE_BREAK_AGE; default local, neutral for zzie on 7 days): an order that arrived in the break is aged from its true local arrival /
     // exchange stamp, not 11:30:00 (hob.hpp ord_wall); otherwise lso(t) exactly as before (same rounding)
     static double ie_lso(const book_flat::ord& q) {
         static const int m = age_mode_of("CRUCIBLE_ZZIE_AGE");

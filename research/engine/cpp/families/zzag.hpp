@@ -56,7 +56,7 @@ struct zzag_term {
             thread_local std::vector<double> b[2];
             return b;
         }
-        // CRUCIBLE_ZZAG_AGE=local|exch: break-time arrivals aged from their true local arrival / exchange stamp (hob.hpp ord_wall)
+        // CRUCIBLE_ZZAG_AGE (default local; clamp = old): break-time arrivals aged from their true local arrival / exchange stamp (hob.hpp ord_wall)
         static int age_mode() {
             static const int m = age_mode_of("CRUCIBLE_ZZAG_AGE");
             return m;
