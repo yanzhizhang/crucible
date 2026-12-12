@@ -522,6 +522,20 @@ struct book_flat {
     }
 };
 
+// An order's arrival on the local wall clock since 09:30 (lunch included), for order ages. The trading clock t is clamped at
+// 7200 for arrivals in the break; mode 1 takes such an order's true local arrival (ls), mode 2 its exchange stamp, mode 0 the
+// clamped 11:30:00.000. zzyj: mode 1 is PM's rule (1208: misses 10882 -> 134, exch 18360).
+inline double ord_wall(const book_flat::ord& od, int mode) {
+    if (mode && od.t >= 7200 && od.ls > 41400.0 && od.ls < 46800.0) return mode == 1 ? od.ls - 34200.0 : od.s - 34200.0;
+    return od.t <= 7200 ? od.t : od.t + 5400;
+}
+// mode from an env knob: "local" 1, "exch" 2, else 0
+inline int age_mode_of(const char* knob) {
+    const char* e = std::getenv(knob);
+    const std::string v(e ? e : "");
+    return v == "local" ? 1 : v == "exch" ? 2 : 0;
+}
+
 // Session helpers on the exchange second of day (tickaudit base/Session.h).
 inline bool hob_cont(double s) { return (s >= 34200 && s < 41400) || (s >= 46800 && s < 53820); }
 

@@ -56,22 +56,25 @@ struct zzag_term {
             thread_local std::vector<double> b[2];
             return b;
         }
+        // CRUCIBLE_ZZAG_AGE=local|exch: break-time arrivals aged from their true local arrival / exchange stamp (hob.hpp ord_wall)
+        static int age_mode() {
+            static const int m = age_mode_of("CRUCIBLE_ZZAG_AGE");
+            return m;
+        }
         void moments(const book_flat& F, double now) {
-            auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
             for (const auto& od : F.o[hob::ask]) {
-                const double x = now - wall(od.t);
+                const double x = now - ord_wall(od, age_mode());
                 all.add(x);
                 ak.add(x);
             }
             for (const auto& od : F.o[hob::bid]) {
-                const double x = now - wall(od.t);
+                const double x = now - ord_wall(od, age_mode());
                 all.add(x);
                 bd.add(x);
             }
             done = true;
         }
         void bands(const book_flat& F, double now1) {
-            auto wall = [](double x) { return x <= 7200 ? x : x + 5400; };
             const double sd = ssq(all.var);
             lo = all.mean - sd;
             hi = all.mean + sd;
@@ -83,7 +86,7 @@ struct zzag_term {
                 double old = 0, mid = 0, y = 0;
                 for (std::size_t k = 0; k < L.size(); ++k) {
                     for (std::uint32_t i = L[k].b; i < L[k].e; ++i) {
-                        const double x = now1 - wall(O[i].t);
+                        const double x = now1 - ord_wall(O[i], age_mode());
                         if (x > hi) old += 1.0;
                         else if (x < lo) y += 1.0;
                         else mid += 1.0;

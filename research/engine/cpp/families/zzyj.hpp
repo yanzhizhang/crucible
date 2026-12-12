@@ -83,14 +83,10 @@ struct zzyj : family {
         const bool band = !std::isnan(hi) && !std::isnan(lo) && t > 0;
         // order age = now - the order's time, both on the local wall clock (lunch included), back from the lunch-free trading
         // clock: ZZAG grade J samples (same field o+0x10)
-        auto wall0 = [](double x) { return x <= 7200 ? x : x + 5400; };
         // probe CRUCIBLE_ZZYJ_AGE=local|exch: an order that arrived in the break (trading clock clamped at 7200) is aged from its true
-        // local arrival (local) or its exchange stamp (exch), not from 11:30:00.000 (601601 1208: zzyj drifts from 7e-7 at 13:00)
-        static const int age_mode = [] { const char* e = std::getenv("CRUCIBLE_ZZYJ_AGE"); const std::string v(e ? e : ""); return v == "local" ? 1 : v == "exch" ? 2 : 0; }();
-        auto wall_o = [&](const book_flat::ord& od) {
-            if (age_mode && od.t >= 7200 && od.ls > 41400.0 && od.ls < 46800.0) return age_mode == 1 ? od.ls - 34200.0 : od.s - 34200.0;
-            return wall0(od.t);
-        };
+        // local arrival (local) or its exchange stamp (exch), not from 11:30:00.000 (hob.hpp ord_wall)
+        static const int age_mode = age_mode_of("CRUCIBLE_ZZYJ_AGE");
+        auto wall_o = [&](const book_flat::ord& od) { return ord_wall(od, age_mode); };
         // now = the row's own local second since 09:30 (lunch included, no clamp): the lunch-clamped wall(t) held rows just after
         // 11:30 at 7200 (P1, 7 days: every zzyj*.a / .c halves or better, nothing worse; the exchange second is far worse)
         const double now = tp.ev_lsod - 34200.0;
