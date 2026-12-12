@@ -57,7 +57,7 @@ struct hob_node {
     double total[2] = {0, 0};
     std::int64_t last = 0;  // last trade price (ticks)
     long n_orders = 0, n_fills = 0, n_cancels = 0;
-    double ev_s = 0;  // exchange second of the record being applied (hob_flat CRUCIBLE_BOOK_AHEAD=cont; unused here)
+    double ev_s = 0;  // exchange second of the record being applied (the trade-price level drop, continuous session only)
     double now_s = 0;  // exchange second of the stock's latest event (the "now" of a slot-7 walk)
     double snap_bid = 0, snap_ask = 0;  // the latest snapshot's bid1 / ask1 price (CRUCIBLE_BESTOWN_SNAP)
     // ZZAA slot 4 (docs/specs/ZZAA.md): per side (0 = buy, 1 = sell) all-day cancelled qty, count and resting-time sum
@@ -133,21 +133,24 @@ struct hob_node {
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
             const std::string x(e ? e : "");
-            return x == "off" ? 0 : x == "px" ? 2 : 1;
+            return x == "off" ? 0 : x == "px" ? 2 : x == "own" ? 1 : 6;
         }();
         return v;
     }
-    void drop_ahead(const order& x) {
+    // default (cont): a continuous-session trade (exch 09:30-14:57) whose price is not X's resting price also drops the
+    // queue in the TRADE price's level, the whole level when X is not in it (PM_QUIRKS 34; 002384 1201, 300122 1208)
+    void drop_ahead(const order& x, std::int64_t at_px = 0) {
+        const std::int64_t lpx = at_px > 0 ? at_px : x.px;
         level* l = nullptr;
         if (x.buy) {
-            if (auto it = bids.find(x.px); it != bids.end()) l = &it->second;
-        } else if (auto it = asks.find(x.px); it != asks.end()) l = &it->second;
+            if (auto it = bids.find(lpx); it != bids.end()) l = &it->second;
+        } else if (auto it = asks.find(lpx); it != asks.end()) l = &it->second;
         if (!l) return;
         for (std::int64_t no : l->q) {
             if (no == x.no) break;
             auto o = orders.find(no);
             if (o == orders.end() || !o->second.in_book) continue;  // a stale entry
-            if (o->second.px != x.px) continue;  // an entry whose order now rests at another price (300122 1208: 20429270 at 14.34)
+            if (o->second.px != lpx) continue;  // an entry whose order now rests at another price (300122 1208: 20429270 at 14.34)
             order& y = o->second;
             total[y.buy ? bid : ask] -= y.rem;
             l->qty -= y.rem;
@@ -363,7 +366,8 @@ struct hob_node {
         const double q = std::min(qty, o.rem);
         o.rem -= q;
         if (o.in_book) {
-            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px)) drop_ahead(o);
+            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px) || am == 6) drop_ahead(o);
+            if (ahead_mode() == 6 && px != o.px && ev_s >= 34200 && ev_s < 53820) drop_ahead(o, px);
             rec_ctx = 1;
             reduce(o, q, o.rem <= 1e-9);
             rec_ctx = 0;

@@ -79,6 +79,11 @@ numbers in docs/PERF.md.
   zzyj.c, zzyj2.c.
 - SH L3 records of one stock and one exchange time in biz_index order; PM forgets an order the queue-ahead drop removed
   (a3a8d53).
+- Queue-ahead drop off the order's price (PM_QUIRKS 34): a continuous-session trade that names an order at a price other than
+  its resting price also clears the trade price's level (CRUCIBLE_BOOK_AHEAD default cont, 8309ce2; 7 days vs base1212l:
+  1201 23,960 -> 6,818, 1208 24,271 -> 9,410, other days unchanged, no column worse, no golden12 cell lost, 54 newly exact).
+  Market orders: PM sweeps at arrival exactly as we do; the exchange rests ~1.1k counterparty-best remainders a day that both
+  books sweep away (defer / touch / phantom / lazy all refuted).
 - ZZOE: c is the level the order came to REST on (a best-own order rests at its side's best, a market order nowhere).
 - ZZBT: the level at the price counts on both sides of the lookup; h = log(q / P).
 - ZZBS: the window is [s, k - 1) whatever the samplers have filled.

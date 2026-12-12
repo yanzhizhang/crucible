@@ -182,3 +182,12 @@ depend on CED at all (identical to 1e-12 with and without it), so the state chai
 per day later. Between chained days the seed is the previous engine_<D>.json.gz with these 14 day keys set to 0 (strip14e.py on
 the intranet, the INPUTS.md list): zzqj.v, zzqj.tpv, zzvm.c.v, zzvm.c.tpv, zzpk.high, zzpk.low, zzpk.open, zzvx.high, zzvx.low,
 zzxu.high, zzxu.low, zzmh.hm, zzeg.c.high, zzeg.c.low.
+
+Dry run on our chain (2026-12-12, CED-free; matrices from the engine at 270ba21). Train 0901-1030 (38 days), test 1102-1130
+(21 days), 25k rows per day per session; labels vc50k (s1 / s2) and ak1 = 1 x the stock's same-day median 60 s turnover (s3 /
+s4); PM's model_s{s} parameters, 300 trees, seed 7; 28 columns dropped as empty or constant (CED / Barra-fed zzpe, zzzl,
+zzzl2, zzfb, zzfb2, parts of zzwa, and zzel.b, zzja, zzal.f, zzoe, zzso, zzlf). Nov corr(pred, label): s1 .344, s2 .400,
+s3 .293, s4 .375 (per-day medians .348 / .396 / .289 / .380). On PM's inputs (2-day test, vc50k) the same booster gave .364 /
+.393 / .44 / .469: s1 / s2 are on par despite the missing columns, s3 / s4 lower (different label and test span). Top gain
+everywhere: zzeu2, zzel.a, zzro2.a, zzeu, zzbt.b / zzef. Labels for 59 days take ~4 min, training ~3 min. Real training waits
+for the CED / Barra source (the user's decision).

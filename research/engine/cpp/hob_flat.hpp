@@ -557,7 +557,7 @@ struct hob_flat {
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
             const std::string x(e ? e : "");
-            return x == "off" ? 0 : x == "px" ? 2 : x == "trade" ? 3 : x == "both" ? 4 : x == "bo" ? 5 : x == "cont" ? 6 : 1;
+            return x == "off" ? 0 : x == "px" ? 2 : x == "trade" ? 3 : x == "both" ? 4 : x == "bo" ? 5 : x == "own" ? 1 : 6;
         }();
         return v;
     }
