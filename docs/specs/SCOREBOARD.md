@@ -15,7 +15,8 @@ in git; this file holds the current state only.
 - Per column (grade.py and `engine --grade` write the same grade_<D>.tsv, checked byte for byte by grade_parity.py):
   exact = float32(engine) == PM (the capture is float32); close = |d| <= 1e-9 max(1, |PM|); max / median |d|;
   pearson / spearman (average-rank ties) over the rows where both are finite.
-- Session map (from PM's rows): s1 09:30-09:40, s2 09:40-10:00, s3 10:00-14:30, s4 14:30-close; alpha = mean of 3 fits
+- Session map (from PM's rows): s1 to 09:40:00, s2 to 10:00:00, s3 to 14:30:00, s4 to the close, a row exactly on a cut in
+  the earlier session (1208 / 1209: all cut rows within 1e-9 that way); alpha = mean of 3 fits
   of the session's model (research/pm_capture/alpha_cmp.py).
 - Golden freeze (research/pm_daily/golden_check.py): the columns exact on every row both sides have are frozen per day; a
   new grade that drops one fails. PM rows with no engine row are counted separately.
@@ -37,17 +38,18 @@ Count of the 209 model columns per trading day. "source" = the rings both sides 
 No column is below .99 on any day. Since that grade: zzbt2.h is exact on the rows both sides have (802f48e, h = log(q / P)
 divided as PM does); zzoe and zzeg2 are at .9999+ (923b83d, 4ac037b).
 
-Golden freeze -- columns exact on EVERY row both sides have, and PM rows the engine has no row for:
+Golden freeze -- columns exact on EVERY row both sides have (golden5, base1212e at e5f1269, 2026-12-12), missed cells
+over all 209 columns, and PM rows the engine has no row for:
 
-| day | columns exact on every shared row | PM rows with no engine row |
-|---|---|---|
-| 1201 | 126 | 40 |
-| 1202 | 136 | 26 |
-| 1203 | 137 | 56 |
-| 1204 | 144 | 45 |
-| 1207 | 130 | 53 |
-| 1208 | 97 | 64 |
-| 1209 | 122 | 65 |
+| day | columns exact on every shared row | missed cells | PM rows with no engine row |
+|---|---|---|---|
+| 1201 | 145 | 44780 | 40 |
+| 1202 | 151 | 13614 | 26 |
+| 1203 | 151 | 16981 | 56 |
+| 1204 | 149 | 22479 | 45 |
+| 1207 | 151 | 9223 | 53 |
+| 1208 | 111 | 42654 | 64 |
+| 1209 | 132 | 33938 | 65 |
 
 Speed: the bit-identical speedups 50d0bb7 (one walk per side per row) and de37cfc (incremental flat book) are verified;
 numbers in docs/PERF.md.
@@ -56,6 +58,11 @@ numbers in docs/PERF.md.
 - One-sided book of a stock locked at its limit: PM_QUIRKS 28. A cancel that does not find its order: PM_QUIRKS 29.
   ZZEG2's channel on an ex-rights / dividend day: PM_QUIRKS 27, 30.
 - A snapshot and a tick record with one receive stamp: the tick first (ring_export.cpp; CRUCIBLE_TIE=snap is the old order).
+- Prior-day table seeks: zzwa, zzal, zzxc, zzqo, zzts on the row's EXCHANGE second; zzdw, zzhi, zzfq, zzuc on the local one
+  (daytab.hpp tab_seek; e5f1269: 40 golden columns added, none lost). An SH snapshot stamped xx:x4:59 arrives after the
+  5-minute edge in local time.
+- SH L3 records of one stock and one exchange time in biz_index order; PM forgets an order the queue-ahead drop removed
+  (a3a8d53).
 - ZZOE: c is the level the order came to REST on (a best-own order rests at its side's best, a market order nowhere).
 - ZZBT: the level at the price counts on both sides of the lookup; h = log(q / P).
 - ZZBS: the window is [s, k - 1) whatever the samplers have filled.
