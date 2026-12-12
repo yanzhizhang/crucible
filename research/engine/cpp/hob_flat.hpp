@@ -910,6 +910,13 @@ struct hob_flat {
                 }
                 return;
             }
+        }
+        // probe CRUCIBLE_MKT_PRICED=norest: a MARKET order whose record carries a price > 0 does not rest its remainder (000002
+        // 1201 zzho: PM's cancel of it finds nothing; 000988 1202 zzso: PM's post-order mid ignores it -- both priced market buys
+        // at the limit with the ask side empty, which ours rested at the 1e6 market price)
+        static const bool mkt_norest = [] { const char* e = std::getenv("CRUCIBLE_MKT_PRICED"); return e && std::string(e) == "norest"; }();
+        if (mkt_norest && type == market && px_yuan > 0) return;
+        if (o.px > 0 && cross_now) {
             if (type == market && mkt_touch()) {  // held: rests at its last trade price (first level by default) unless cancelled
                 pend.no = no, pend.px = mk_last, pend.o = o, pend.phantom = false;
                 return;
