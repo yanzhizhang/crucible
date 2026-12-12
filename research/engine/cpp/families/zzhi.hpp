@@ -108,7 +108,7 @@ struct zzhi_term {
         take(hob::bid, s2);
         s3.v.assign(s1.v.begin(), s1.v.end());
         s3.v.insert(s3.v.end(), s2.v.begin(), s2.v.end());
-        const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
+        const double now = tab_seek("zzhi", tp.ev_lsod, tp.book.now_s);  // table seek on the local second (rec+0x18; TABLES.md); CRUCIBLE_TABSEEK
         int k = 0;  // fi: the six field indices, looked up once per stock (zzhi::fields)
         auto f = [&](const char*) { const int fx = fi[k++]; return tv ? tv->at(tp.sid, fx, now) : qnan; };
         const double ab = f("ab"), a = f("a"), b = f("b"), ef = f("ef"), e = f("e"), ff = f("f");
@@ -151,7 +151,7 @@ struct zzpp_term {
         const int nl = (nlvl == 0 && zzhi_dump()) ? -1 : nlvl;  // the dump reads lvlId 0 as all levels
         tp.book.levels(hob::ask, nl, [&](double, double, int cnt, const hob::level&) { da += cnt; });
         tp.book.levels(hob::bid, nl, [&](double, double, int cnt, const hob::level&) { db += cnt; });
-        const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
+        const double now = tab_seek("zzhi", tp.ev_lsod, tp.book.now_s);  // table seek on the local second (rec+0x18; TABLES.md); CRUCIBLE_TABSEEK
         double F[6];
         const char* nm[6] = {"ab", "a", "b", "cd", "c", "d"};
         for (int i = 0; i < 6; ++i) F[i] = tq ? tq->at(tp.sid, tq->field(nm[i]), now) : qnan;

@@ -39,7 +39,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_SNAP_HOLD | probe | <ms>,<sh / sz / all>[,first][,clk]: ring_export moves a snapshot stamped X after the L3 records with exch < X+1 arriving within <ms> (first = stop at the first record with exch >= X+1; clk = the snapshot takes their clocks) |
 | CRUCIBLE_L3_SHIFT | probe | <sh_ms>,<sz_ms>: ring_export moves the L3 records receive stamp by that many ms (signed, + = later) for the merge only; clocks unchanged |
 | CRUCIBLE_PEEK | probe | <ms>,<sh / sz / all>: at a scored row X the outputs read a book that ran ahead over the L3 records with exch < X+1 arriving within <ms> (event hooks, clocks and the main book keep arrival order) |
-| CRUCIBLE_TABSEEK | probe | exch[:fam,...]: these families (default zzwa,zzal; also zzxc, zzdw, zzqo) seek their prior-day tables on the row's exchange second instead of the local one |
+| CRUCIBLE_TABSEEK | probe | exch[:fam,... or :all]: these families (default zzwa,zzal; also zzxc zzdw zzqo zzhi zzfq zzts; all = every one, zzuc excluded: exch refuted there) seek their prior-day tables on the row's exchange second instead of the local one |
 | CRUCIBLE_TIE | quirk | snap: a snapshot sorts before the tick records of its receive stamp (also read by export.py / lake.py) |
 | CRUCIBLE_DECAY_T | probe | floor / ceil / round / floor1: the time the Ema read-out decays to |
 | CRUCIBLE_ZZIE | probe | zzie probes (open) |

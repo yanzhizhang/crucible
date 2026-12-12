@@ -62,6 +62,7 @@ inline double tab_seek(const char* fam, double local_s, double exch_s) {
         if (!e || std::string(e).rfind("exch", 0) != 0) return o;
         const char* c = std::strchr(e, ':');
         std::string list = c ? std::string(c + 1) : std::string("zzwa,zzal");
+        if (list == "all") list = "zzwa,zzal,zzxc,zzdw,zzqo,zzhi,zzfq,zzts";  // every slot-7 table seek but zzuc (exch refuted there)
         for (std::size_t a = 0, b; a <= list.size(); a = b + 1) {
             b = list.find(',', a);
             if (b == std::string::npos) b = list.size();
