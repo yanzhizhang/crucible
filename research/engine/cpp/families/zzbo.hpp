@@ -65,6 +65,17 @@ struct zzbo : family {
         if (side > 0) ss -= tp.trade_vol;
         else if (side < 0) sb -= tp.trade_vol;
     }
+    // probe CRUCIBLE_ZZBO_NEG for a negative ratio (300394 1209 bin 7: S_b < 0, the first miss): unset = signed cbrt;
+    // pow = pow(x, 1/3) -> NaN, so the Ema push is skipped; zero = 0; abs = cbrt(|x|)
+    static double croot(double x) {
+        static const int m = [] {
+            const char* e = std::getenv("CRUCIBLE_ZZBO_NEG");
+            const std::string v(e ? e : "");
+            return v == "pow" ? 1 : v == "zero" ? 2 : v == "abs" ? 3 : 0;
+        }();
+        if (x >= 0 || m == 0) return std::cbrt(x);
+        return m == 1 ? std::nan("") : m == 2 ? 0.0 : std::cbrt(-x);
+    }
     static double depth(const tape& tp, hob::side_t sd, int n) {
         double d = 0;
         tp.book.levels(sd, n, [&](double, double q, int, const hob::level&) { d += q; });
@@ -81,8 +92,8 @@ struct zzbo : family {
             x2 = sb;
         } else {
             const double da = depth(tp, hob::ask, nlvl), db = depth(tp, hob::bid, nlvl);
-            x1 = da <= 0 ? 0.0 : std::cbrt(ss / da);
-            x2 = db <= 0 ? 0.0 : std::cbrt(sb / db);
+            x1 = da <= 0 ? 0.0 : croot(ss / da);
+            x2 = db <= 0 ? 0.0 : croot(sb / db);
         }
         const double te = clock2(t);
         // trace: t local bin S_s S_b D_ask D_bid x1 x2 (D = -1 when nlvl == 0)

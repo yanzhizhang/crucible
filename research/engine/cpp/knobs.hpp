@@ -46,6 +46,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_MKT_QUIET", "probe", "REFUTED 2026-12-12 (no effect). 1: with CRUCIBLE_MKT=defer / touch, a rested market remainder sits in the levels but stays out of the rest-size (aos) and cancel stats"},
         {"CRUCIBLE_REST_EDIT", "probe", "<no>:x | <no>:c[:qty],...: count ONE order differently in aff / aos (x = its rest not counted; c = a fully crossed order counted as resting qty)"},
         {"CRUCIBLE_ZZBS_B", "probe", "free: zzbs / zzbs2 b = log(P / D[argmax V]) even when no cell has notional yet"},
+        {"CRUCIBLE_ZZBO_NEG", "probe", "pow | zero | abs: zzbo cube root of a negative S / D (default signed cbrt); pow = NaN = push skipped"},
         {"CRUCIBLE_TRACE_MKT", "trace", "1: one stderr MKTX line per market order cross (levels, qty taken, last price; honours TRACE_SIDS)"},
         {"CRUCIBLE_BOOK_PURGE", "quirk", "off | trade: the purge of emptied levels (PM_QUIRKS 22)"},
         {"CRUCIBLE_END_SH", "quirk", "second of day: PM's Shanghai end-of-day cut (PM_QUIRKS 26)"},
