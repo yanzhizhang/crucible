@@ -470,8 +470,9 @@ int main(int argc, char** argv) {
         }
         std::fprintf(stderr, "SH runs put in biz_index order: %zu\n", moved);
     }
-    // probe CRUCIBLE_SNAP_HOLD=<ms>[,sh|sz|all[,first]]: a snapshot stamped second X moves after the stock's L3 records with exch time
-    // < X+1 that arrive within <ms> after it (not past the next snapshot), and takes the last one's clocks. 601916 1209 09:34:59
+    // probe CRUCIBLE_SNAP_HOLD=<ms>,<sh|sz|all>[,first][,clk]: a snapshot stamped second X moves after the stock's L3 records with exch
+    // time < X+1 that arrive within <ms> after it (not past the next snapshot); it keeps its own clocks (,clk: takes the last
+    // passed record's -- that shifts every Ema and broke whole days, grid 2026-12-12). 601916 1209 09:34:59
     // and 601698 1207 09:39:59: PM's book-derived columns hold an order that arrives 131 / 179 ms after the snapshot (relay,
     // 2026-12-12). Default market sh.
     if (const char* e = std::getenv("CRUCIBLE_SNAP_HOLD"); e && *e) {
@@ -479,9 +480,9 @@ int main(int argc, char** argv) {
         const std::size_t cm = spec.find(',');
         const int64_t hold_ns = static_cast<int64_t>(std::atof(spec.substr(0, cm).c_str()) * 1e6);
         std::string mk = cm == std::string::npos ? "sh" : spec.substr(cm + 1);
-        // ",first" (third token): stop at the first L3 record with exch >= X+1 (the exchange clock has passed X), <ms> only caps
-        bool first = false;
-        if (const std::size_t c2 = mk.find(','); c2 != std::string::npos) first = mk.substr(c2 + 1) == "first", mk = mk.substr(0, c2);
+        // further tokens: first = stop at the first L3 record with exch >= X+1 (<ms> only caps); clk = take the clocks
+        const bool first = mk.find(",first") != std::string::npos, clk = mk.find(",clk") != std::string::npos;
+        if (const std::size_t c2 = mk.find(','); c2 != std::string::npos) mk = mk.substr(0, c2);
         auto in_mkt = [&](int16_t m) { return mk == "all" || (mk == "sh" && m == mkt_sse) || (mk == "sz" && m == mkt_szse); };
         std::size_t held = 0, passed = 0;
         for (std::size_t i = 0; i < evs.size(); ++i) {
@@ -499,10 +500,12 @@ int main(int argc, char** argv) {
             passed += last - i;
             std::rotate(evs.begin() + static_cast<std::ptrdiff_t>(i), evs.begin() + static_cast<std::ptrdiff_t>(i) + 1,
                         evs.begin() + static_cast<std::ptrdiff_t>(last) + 1);
-            ev_key& sn = evs[last];  // the snapshot, now after the records it waited for: their clocks, so time stays monotone
-            sn.ls = evs[last - 1].ls;
-            sn.e.t = evs[last - 1].e.t;
-            sn.e.lsod = evs[last - 1].e.lsod;
+            if (clk) {  // the snapshot, now after the records it waited for, takes their clocks
+                ev_key& sn = evs[last];
+                sn.ls = evs[last - 1].ls;
+                sn.e.t = evs[last - 1].e.t;
+                sn.e.lsod = evs[last - 1].e.lsod;
+            }
             ++held;
             i = last;
         }
