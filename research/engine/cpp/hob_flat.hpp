@@ -30,6 +30,7 @@ struct hob_flat {
         std::int64_t no = 0, px = 0;  // px in 1e-4 yuan ticks
         double qty = 0, rem = 0;
         double t = 0, s = 0;
+        double ls = 0;  // arrival local second of day (unclamped; CRUCIBLE_ZZYJ_AGE)
         bool buy = false, in_book = false;
     };
 
@@ -721,7 +722,7 @@ struct hob_flat {
         }
         return k;
     }
-    void add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cross_now) {
+    void add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cross_now, double ls = 0) {
         ++n_orders;
         aff.clear();
         pre_k = buy ? count_inside(bid, px_yuan, false) : count_inside(ask, px_yuan, true);
@@ -736,6 +737,7 @@ struct hob_flat {
         o.buy = buy;
         o.t = t;
         o.s = s;
+        o.ls = ls;
         const std::int64_t mkt = buy ? ticks(1e6) : 1;
         o.px = type == market ? mkt : type == best_own ? (best(buy ? bid : ask) > 0 ? best(buy ? bid : ask) : mkt) : ticks(px_yuan);
         if (o.px > 0 && cross_now) {

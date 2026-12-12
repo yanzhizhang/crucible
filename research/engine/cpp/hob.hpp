@@ -28,6 +28,7 @@ struct hob_node {
         std::int64_t no = 0, px = 0;  // px in 1e-4 yuan ticks
         double qty = 0, rem = 0;
         double t = 0, s = 0;          // arrival: trading clock of local receipt, exchange second of day
+        double ls = 0;                // arrival local second of day (unclamped; CRUCIBLE_ZZYJ_AGE)
         bool buy = false, in_book = false;
     };
     struct level {
@@ -258,7 +259,7 @@ struct hob_node {
         }
         return k;
     }
-    void add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cross_now) {
+    void add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cross_now, double ls = 0) {
         ++n_orders;
         aff.clear();
         pre_k = buy ? count_inside(bids, px_yuan, false) : count_inside(asks, px_yuan, true);
@@ -273,6 +274,7 @@ struct hob_node {
         o.buy = buy;
         o.t = t;
         o.s = s;
+        o.ls = ls;
         // type 1 (market) rides the limit path at a fixed price: buy 1e6 (0x176488), sell 1e-6 (0x176490; kept here as one
         // tick, the smallest price the tick grid holds); type 2 (best own) = the own side's best, or the market price when
         // the own side is empty
@@ -445,7 +447,7 @@ namespace eng {
 // book (and one hash lookup per order) once per term: same orders, same order, so every sum is accumulated identically.
 struct book_flat {
     struct ord {
-        double t, s, rem;  // arrival trading clock (local), arrival exchange second, remaining qty
+        double t, s, rem, ls;  // arrival trading clock (local), arrival exchange second, remaining qty, arrival local second
     };
     struct lvl {
         double px, qty;  // yuan, level qty
@@ -489,14 +491,14 @@ struct book_flat {
                 if (incremental()) {
                     seg& c = cache[static_cast<std::size_t>(&lv - bk.lv.data())];
                     if (reuse && c.ver == lv.ver) O.insert(O.end(), prev[sd].begin() + c.b, prev[sd].begin() + c.e);
-                    else bk.queue(lv, [&](const hob::order& od) { O.push_back({od.t, od.s, od.rem}); });
+                    else bk.queue(lv, [&](const hob::order& od) { O.push_back({od.t, od.s, od.rem, od.ls}); });
                     x.e = static_cast<std::uint32_t>(O.size());
                     c = seg{lv.ver, x.b, x.e};
                     L.push_back(x);
                     return;
                 }
 #endif
-                bk.queue(lv, [&](const hob::order& od) { O.push_back({od.t, od.s, od.rem}); });
+                bk.queue(lv, [&](const hob::order& od) { O.push_back({od.t, od.s, od.rem, od.ls}); });
                 x.e = static_cast<std::uint32_t>(O.size());
                 L.push_back(x);
             });

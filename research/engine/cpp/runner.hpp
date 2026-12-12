@@ -379,7 +379,7 @@ inline void book_event(hob& b, const event& e) {
     else if (e.kind == 2 && e.f[3] == 2) b.cancel(no(e.f[2]), e.f[0], e.s);
     else if (e.kind == 2 && e.f[3] == 1 && e.f[1] != 0) {
         const int type = e.f[4] == 1 ? hob::market : e.f[4] == 3 ? hob::best_own : hob::limit;
-        b.add(no(e.f[2]), e.price, e.f[0], e.f[1] > 0, type, e.t, e.s, e.s >= 34200);  // the cross gate: exchange tod >= 09:30:00
+        b.add(no(e.f[2]), e.price, e.f[0], e.f[1] > 0, type, e.t, e.s, e.s >= 34200, e.lsod);  // the cross gate: exchange tod >= 09:30:00
     }
 }
 
