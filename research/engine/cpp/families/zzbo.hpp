@@ -96,13 +96,14 @@ struct zzbo : family {
             x2 = db <= 0 ? 0.0 : croot(sb / db);
         }
         const double te = clock2(t);
-        // trace: t local bin S_s S_b D_ask D_bid x1 x2 (D = -1 when nlvl == 0)
-        {
-            const double da = nlvl == 0 ? -1.0 : depth(tp, hob::ask, nlvl), db = nlvl == 0 ? -1.0 : depth(tp, hob::bid, nlvl);
-            ptrace_().row("zzbo", "bin", tp.sid, {t, tp.ev_lsod, static_cast<double>(kl), ss, sb, da, db, x1, x2});
-        }
         e1.update(te, x1);
         e2.update(te, x2);
+        // trace: t local bin S_s S_b D_ask D_bid x1 x2 e2.sum e2.wgt (after this push; D = -1 when nlvl == 0). PM's pushed x2 at
+        // this bin = PM's zzbo.b x e2.wgt - (e2.sum - x2) (research/pm_daily/zzbo_backout.py)
+        {
+            const double da = nlvl == 0 ? -1.0 : depth(tp, hob::ask, nlvl), db = nlvl == 0 ? -1.0 : depth(tp, hob::bid, nlvl);
+            ptrace_().row("zzbo", "bin", tp.sid, {t, tp.ev_lsod, static_cast<double>(kl), ss, sb, da, db, x1, x2, e2.s, e2.w});
+        }
         ss = sb = 0;
     }
     static std::vector<std::string> out_names() {
