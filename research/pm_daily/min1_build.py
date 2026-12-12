@@ -127,6 +127,11 @@ def indices(con: duckdb.DuckDBPyConnection, date: int, lake: Path) -> pl.DataFra
     out = _grid(last, base).with_columns((pl.col("vol") - pl.col("v0")).alias("cumVol"), (pl.col("amt") - pl.col("a0")).alias("cumTo"))
     out = out.with_columns([pl.col(c).forward_fill().over("sid", "mkt") for c in ("cumVol", "cumTo")])
     out = out.with_columns([pl.when(pl.col("label") <= OPEN).then(None).otherwise(pl.col(c)).alias(c) for c in ("cumVol", "cumTo")])
+    # 14:58-15:00 hold 14:57, as the stock totals (close auction excluded)
+    ref = out.filter(pl.col("label") == L1457).select("sid", "mkt", pl.col("cumVol").alias("_v"), pl.col("cumTo").alias("_t"))
+    out = out.join(ref, on=["sid", "mkt"], how="left").with_columns(
+        pl.when(pl.col("label") > L1457).then(pl.col("_v")).otherwise(pl.col("cumVol")).alias("cumVol"),
+        pl.when(pl.col("label") > L1457).then(pl.col("_t")).otherwise(pl.col("cumTo")).alias("cumTo"))
     return out.select("sid", "mkt", "label", "cumVol", "cumTo", "lastTradePrice")
 
 
