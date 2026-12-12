@@ -971,9 +971,11 @@ struct engine_ctx {
                     if (!pat.empty()) pats.push_back(pat);
             }
             // a CRUCIBLE_EXR_KEYS pattern may carry a scaling prefix: "sq:" = x r^2 (variances, sums of squares), "log:" = + log r (log
-            // prices); none = x r (prices, ranges, price x volume sums)
+            // prices), "logw:" = + wgt x log r for the .sum of an Ema of log price (wgt = the paired .wgt key; zzbd.pEmaS / pEmaT);
+            // none = x r (prices, ranges, price x volume sums)
             std::vector<std::size_t> cols;  // the seed columns the patterns name
-            std::vector<int> mode;          // per column: 1 = x r, 2 = x r^2, 3 = + log r
+            std::vector<int> mode;          // per column: 1 = x r, 2 = x r^2, 3 = + log r, 4 = + wgt log r
+            std::vector<std::size_t> wcol;  // per column: the paired .wgt column (mode 4), else npos
             std::size_t k_last = seed_keys().size();
             for (std::size_t k = 0; k < seed_keys().size(); ++k) {
                 const std::string& key = seed_keys()[k];
@@ -981,12 +983,20 @@ struct engine_ctx {
                 for (std::string pat : pats) {
                     int md = 1;
                     if (pat.rfind("sq:", 0) == 0) md = 2, pat = pat.substr(3);
+                    else if (pat.rfind("logw:", 0) == 0) md = 4, pat = pat.substr(5);
                     else if (pat.rfind("log:", 0) == 0) md = 3, pat = pat.substr(4);
                     if (pat.empty()) continue;
                     const bool pre = pat.back() == '*';
                     if (pre ? key.compare(0, pat.size() - 1, pat, 0, pat.size() - 1) == 0 : key == pat) {
                         cols.push_back(k);
                         mode.push_back(md);
+                        std::size_t wk = std::string::npos;
+                        if (md == 4 && key.size() > 4 && key.compare(key.size() - 4, 4, ".sum") == 0) {
+                            const std::string wn = key.substr(0, key.size() - 4) + ".wgt";
+                            for (std::size_t q = 0; q < seed_keys().size(); ++q)
+                                if (seed_keys()[q] == wn) wk = q;
+                        }
+                        wcol.push_back(wk);
                         break;
                     }
                 }
@@ -1009,7 +1019,10 @@ struct engine_ctx {
                     const std::size_t k = cols[c];
                     if (k >= it->second.size()) continue;
                     double& v = it->second[k];
-                    v = mode[c] == 2 ? v * ratio * ratio : mode[c] == 3 ? v + std::log(ratio) : v * ratio;
+                    if (mode[c] == 4) {  // + wgt log r: the Ema's mean moves by log r
+                        if (wcol[c] < it->second.size()) v += it->second[wcol[c]] * std::log(ratio);
+                    } else
+                        v = mode[c] == 2 ? v * ratio * ratio : mode[c] == 3 ? v + std::log(ratio) : v * ratio;
                 }
                 // the previous days' channel (chan.bin, zzeg2's start) moves to the new base too: PM's zzeg2 on 601816 1203
                 // starts from 5.25909 / 5.11136 = 5.34 / 5.19 x 65/66 (probe). CRUCIBLE_EXR_CHAN=0 leaves it.
