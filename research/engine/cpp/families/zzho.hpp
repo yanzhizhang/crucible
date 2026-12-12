@@ -84,7 +84,7 @@ struct zzho : family {
             ptrace_().row(t.name.c_str(), sb ? (cancel ? "bc" : "bo") : (cancel ? "sc" : "so"), tp.sid,
                           {clk, x, static_cast<double>(tp.book.pre_k), static_cast<double>(tp.book.pre_ko), static_cast<double>(tp.book.pre_kw),
                            p, tp.book.cx_hit ? 1.0 : 0.0, tp.ev_lsod,
-                           hob::yuan(tp.book.best(buy ? hob::bid : hob::ask))});  // t x k_own_better k_opp_inside k_own_worse price cx_hit local own-best-after
+                           hob::yuan(tp.book.best(buy ? hob::bid : hob::ask)), e.s, e.w});  // t x k_own_better k_opp_inside k_own_worse price cx_hit local own-best-after ema-sum ema-wgt
         }
     }
     void on_order(const tape& tp, double t, double, double price, double, double side) {
