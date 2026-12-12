@@ -61,6 +61,8 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_ZZOR_GATE | probe | <exch second of day>: zzor counts order sizes from this exchange second instead of from trading clock >= 0 (the end stays t_max) |
 | CRUCIBLE_ZZYJ_AGE | probe | local / exch: zzyj ages an order that arrived during the break (trading clock clamped at 7200) from its true local arrival / its exchange stamp instead of 11:30:00.000 |
 | CRUCIBLE_ZZAG_AGE | probe | local / exch: zzag ages an order that arrived during the break from its true local arrival / its exchange stamp instead of 11:30:00.000 (hob.hpp ord_wall) |
+| CRUCIBLE_BREAK_AGE | probe | local / exch: the break-time age rule for every family whose own *_AGE knob is unset (zzyj, zzag, zzie) |
+| CRUCIBLE_ZZIE_AGE | probe | local / exch: zzie ages an order that arrived in the break from its true local arrival / its exchange stamp, not 11:30:00 |
 | CRUCIBLE_TRACE_OUT | trace | file: one line per Ema push of the traced families |
 | CRUCIBLE_TRACE_SIDS | trace | sid,...: the stocks traced |
 | CRUCIBLE_TRACE_NO | trace | no,...: a stderr line per fill / cancel of these order numbers (table, book, rem, h2) |

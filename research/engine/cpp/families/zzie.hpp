@@ -24,6 +24,13 @@
 namespace eng {
 
 struct zzie : family {
+    // CRUCIBLE_ZZIE_AGE=local|exch (or CRUCIBLE_BREAK_AGE): an order that arrived in the break is aged from its true local arrival /
+    // exchange stamp, not 11:30:00 (hob.hpp ord_wall); otherwise lso(t) exactly as before (same rounding)
+    static double ie_lso(const book_flat::ord& q) {
+        static const int m = age_mode_of("CRUCIBLE_ZZIE_AGE");
+        if (m && q.t >= 7200 && q.ls > 41400.0 && q.ls < 46800.0) return m == 1 ? q.ls : q.s;
+        return q.t <= 7200 ? 34200 + q.t : 46800 + (q.t - 7200);
+    }
     struct term {
         std::string name;
         int nlvl = -1;
@@ -110,7 +117,6 @@ struct zzie : family {
     }
     double* outputs(double* o, const tape& tp, double t) const {
         if (xc_on) xc_call(tp, t);
-        auto lso = [](double tc) { return tc <= 7200 ? 34200 + tc : 46800 + (tc - 7200); };  // trading clock -> second of day
         // Slot 7's two times (as ZZAG): the FIRST, the snapshot's exchange second, goes straight into the ZZQI seeks (Lo, Hi);
         // the SECOND, the row's local receive second, is what the ages are measured to. Seeking the thresholds on the local
         // second read the next minute's row for a snapshot that arrives after a minute edge it was stamped before: zzie*.c
@@ -137,7 +143,7 @@ struct zzie : family {
                 for (std::size_t k = 0; k < L.size(); ++k) {
                     for (std::uint32_t i = L[k].b; i < L[k].e; ++i) {
                         const auto& q = O[i];
-                        const double age = now - lso(q.t);  // local second of day at both ends
+                        const double age = now - ie_lso(q);  // local second of day at both ends (lso; CRUCIBLE_ZZIE_AGE)
                         if (age < lo) yn += 1.0, yq += q.rem;
                         else if (age > hi) on += 1.0, oq += q.rem;
                         else mn += 1.0, mq += q.rem;
@@ -158,7 +164,7 @@ struct zzie : family {
                     for (int sd = 0; sd < 2; ++sd) {
                         const hob::side_t sx = sd == 0 ? hob::ask : hob::bid;
                         const auto& O = F.o[sx];
-                        for (std::uint32_t i = 0, e = F.end(sx, z.nlvl); i < e; ++i) ages.push_back(now - lso(O[i].t));
+                        for (std::uint32_t i = 0, e = F.end(sx, z.nlvl); i < e; ++i) ages.push_back(now - ie_lso(O[i]));
                     }
                 const std::size_t n = ages.size();
                 if (dump >= 2) {

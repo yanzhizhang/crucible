@@ -75,6 +75,8 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_ZZOR_GATE", "probe", "<exch sod>: zzor counts order sizes from this exchange second instead of trading clock >= 0"},
         {"CRUCIBLE_ZZYJ_AGE", "probe", "local | exch: zzyj ages an order that arrived in the break from its true local arrival / its exchange stamp, not 11:30:00"},
         {"CRUCIBLE_ZZAG_AGE", "probe", "local | exch: zzag ages an order that arrived in the break from its true local arrival / its exchange stamp, not 11:30:00"},
+        {"CRUCIBLE_BREAK_AGE", "probe", "local | exch: the break-time age rule for every family whose own *_AGE knob is unset (zzyj, zzag, zzie)"},
+        {"CRUCIBLE_ZZIE_AGE", "probe", "local | exch: zzie ages an order that arrived in the break from its true local arrival / its exchange stamp, not 11:30:00"},
         // traces and dumps
         {"CRUCIBLE_TRACE_OUT", "trace", "file: one line per Ema push of the traced families"},
         {"CRUCIBLE_TRACE_SIDS", "trace", "sid,...: the stocks traced"},

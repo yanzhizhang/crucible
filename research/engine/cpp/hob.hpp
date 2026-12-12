@@ -529,9 +529,10 @@ inline double ord_wall(const book_flat::ord& od, int mode) {
     if (mode && od.t >= 7200 && od.ls > 41400.0 && od.ls < 46800.0) return mode == 1 ? od.ls - 34200.0 : od.s - 34200.0;
     return od.t <= 7200 ? od.t : od.t + 5400;
 }
-// mode from an env knob: "local" 1, "exch" 2, else 0
+// mode from an env knob: "local" 1, "exch" 2, else 0; an unset family knob falls back to CRUCIBLE_BREAK_AGE (all families)
 inline int age_mode_of(const char* knob) {
     const char* e = std::getenv(knob);
+    if (!e) e = std::getenv("CRUCIBLE_BREAK_AGE");
     const std::string v(e ? e : "");
     return v == "local" ? 1 : v == "exch" ? 2 : 0;
 }
