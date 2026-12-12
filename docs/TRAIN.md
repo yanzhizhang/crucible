@@ -199,3 +199,11 @@ Ablation (2026-12-12): the s3 / s4 gap is the label, not the inputs. corr(pred, 
 - our chain, vc50k (Nov test): s3 .432, s4 .475 = the arbiter's; with ak1 .293 / .375.
 So our engine's matrices train as well as PM's captured inputs in all four sessions. ak1 is harder to predict but tracks PM's
 alpha slightly better (.661 / .681 vs .654 / .645). Caveat: PM's-input numbers rest on a 2-day test.
+
+Correction (2026-12-12): PM's own tk5m 202612 boosters (3 fits x 4 sessions, 2,000 trees) put 26.6 / 23.5 / 11.6 / 12.2 % of
+split gain (s1..s4) on those 28 columns, every one used in every session. CED / Barra / dsod-fed: 22.7 / 19.5 / 10.2 / 10.4 %
+(Barra exposures zzpe.a-e, SRisk zzel.b, PBeta + adjusted D-1..D-3 prices zzzl / zzzl2, dsod freeshare zzwa.c-g / j, EOD zzja).
+The ablation above cannot see them: they are start-of-day constants per stock, so a 5-day train / 2-day test learns no
+cross-day structure from them. So the drop-28 result does NOT say CED / Barra are unneeded at PM's scale. Also, zzfb.b and
+zzfb2.a (no sod input; zzfb2.a ranks #3 / #4 in s1 / s2) are null in our chain for an engine reason still to find; zzso, zzlf,
+zzal.f, zzoe read PM's hstats samplers (ZZDS30 / ZZDS / ZZAC), under 0.5 % each.
