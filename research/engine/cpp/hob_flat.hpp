@@ -739,6 +739,11 @@ struct hob_flat {
         }
         return k;
     }
+    static bool early_net() {
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_H3"); return e && std::string(e) == "net"; }();
+        return v;
+    }
+    std::unordered_map<std::int64_t, double> early_;  // CRUCIBLE_H3=net: qty filled before the order's own record arrived
     // probe CRUCIBLE_REST_EDIT=<no>:x | <no>:c[:qty],...: change how ONE order's arrival is counted (aff / aos), nothing else.
     // x = its rest is not counted; c = a fully crossed order is counted as resting qty (default its order qty) at its price
     static std::pair<char, double> rest_edit(std::int64_t no) {
@@ -824,6 +829,16 @@ struct hob_flat {
         pre_kw = buy ? count_worse(bid, px_yuan, false) : count_worse(ask, px_yuan, true);
         if (no <= 0 || qty <= 0) return;
         if (orders.count(no)) return;
+        // CRUCIBLE_H3=net: trades that named this order arrived BEFORE it (300394 1209: a fill 954 ns ahead of its order, the only
+        // such record in 7 days); they already took from the resting side, so the order crosses / rests only what is left
+        if (early_net() && !early_.empty()) {
+            const auto it = early_.find(no);
+            if (it != early_.end()) {
+                qty -= it->second;
+                early_.erase(it);
+                if (qty <= 1e-9) return;
+            }
+        }
         order o;
         o.no = no;
         o.qty = o.rem = qty;
@@ -970,6 +985,7 @@ struct hob_flat {
         auto* h = h2.find(no);
         if (!it && !h) {  // a fill whose number is in neither the table nor h2: dropped (CRUCIBLE_TRACE_UNMATCHED prints it)
             ++n_unmatched;
+            if (early_net()) early_[no] += qty;  // CRUCIBLE_H3=net: remembered, so the order arriving later crosses only the rest
             if (trace_unmatched(px))
                 std::fprintf(stderr, "UNMATCHED sid=%d no=%lld px=%.4f qty=%g\n", sid, static_cast<long long>(no), yuan(px), qty);
             return;

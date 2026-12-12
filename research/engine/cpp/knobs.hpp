@@ -67,7 +67,8 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_TABSEEK", "quirk", "local: every family seeks its prior-day tables on the local second (old rule); exch:fam,... or exch:all replaces the exch list (default zzwa,zzal,zzxc,zzqo,zzts)"},
         {"CRUCIBLE_SNAPGATE", "quirk", "local: the zzht / zzeu / zzfe rings admit snapshots by the local second (the old rule); exch:eu,ht,fe picks the rings on the exchange second (default all three)"},
         {"CRUCIBLE_TIE", "quirk", "snap: a snapshot sorts before the tick records of its receive stamp (also read by export.py / lake.py)"},
-        {"CRUCIBLE_SZ_TIE", "probe", "seq: SZ trade / order / cancel records with one receive ns sort by ApplSeqNum, not kind; all: SH (biz_index) too (ring_export, lake.py)"},
+        {"CRUCIBLE_SZ_TIE", "probe", "NO EFFECT 2026-12-13 (no same-ns L3 ties in 7 days). seq: SZ trade / order / cancel records with one receive ns sort by ApplSeqNum, not kind; all: SH (biz_index) too (ring_export, lake.py)"},
+        {"CRUCIBLE_H3", "probe", "net: an order whose own trades arrived before it crosses / rests only the unfilled rest"},
         // open probes: columns still under investigation
         {"CRUCIBLE_DECAY_T", "probe", "floor | ceil | round | floor1: the time the Ema read-out decays to"},
         {"CRUCIBLE_ZZIE", "probe", "zzie probes (open)"},
