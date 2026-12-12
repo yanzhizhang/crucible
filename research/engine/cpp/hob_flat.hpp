@@ -20,6 +20,7 @@
 #include <numeric>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace eng {
@@ -729,6 +730,28 @@ struct hob_flat {
         }
         return k;
     }
+    // probe CRUCIBLE_REST_EDIT=<no>:x | <no>:c[:qty],...: change how ONE order's arrival is counted (aff / aos), nothing else.
+    // x = its rest is not counted; c = a fully crossed order is counted as resting qty (default its order qty) at its price
+    static std::pair<char, double> rest_edit(std::int64_t no) {
+        static const std::vector<std::pair<std::int64_t, std::pair<char, double>>> v = [] {
+            std::vector<std::pair<std::int64_t, std::pair<char, double>>> o;
+            const char* e = std::getenv("CRUCIBLE_REST_EDIT");
+            for (const char* p = e; p && *p;) {
+                char* q = nullptr;
+                const long long n = std::strtoll(p, &q, 10);
+                char m = 0;
+                double x = 0;
+                if (q && *q == ':') m = q[1], q += 2;
+                if (q && *q == ':') x = std::strtod(q + 1, &q);
+                if (n > 0 && m) o.push_back({n, {m, x}});
+                p = q && *q == ',' ? q + 1 : nullptr;
+            }
+            return o;
+        }();
+        for (const auto& x : v)
+            if (x.first == no) return x.second;
+        return {0, 0.0};
+    }
     // probe CRUCIBLE_MKT=defer: a market order does not cross at arrival; its own trade records reduce the makers, and what is
     // left when the next unrelated record arrives rests at its last trade price (no cancel record = counterparty-best rest)
     static bool mkt_defer() {
@@ -850,7 +873,14 @@ struct hob_flat {
                 pend.o.rem = o.qty;
                 return;
             }
-            if (o.rem <= 1e-9) return;
+            if (o.rem <= 1e-9) {
+                if (const auto ed = rest_edit(no); ed.first == 'c') {  // probe: count this fully crossed order as a rest
+                    const double q = ed.second > 0 ? ed.second : o.qty;
+                    aos(buy ? 2 : 1, q);
+                    aff.push_back({buy, q, yuan(o.px)});
+                }
+                return;
+            }
             if (type == market && mkt_touch()) {  // held: rests at its last trade price (first level by default) unless cancelled
                 pend.no = no, pend.px = mk_last, pend.o = o, pend.phantom = false;
                 return;
@@ -861,14 +891,15 @@ struct hob_flat {
         if (slot_.px > 0) {
             enter(si);
             if (watched(slot_.px)) lvl_log.push_back({1.0, static_cast<double>(no), slot_.qty, slot_.rem, slot_.buy ? 1.0 : 0.0, yuan(slot_.px)});
-            aos(slot_.buy ? 2 : 1, slot_.rem);
+            const bool skip_rest = rest_edit(no).first == 'x';  // probe CRUCIBLE_REST_EDIT=<no>:x
+            if (!skip_rest) aos(slot_.buy ? 2 : 1, slot_.rem);
             rest_no = static_cast<double>(no), rest_px = yuan(slot_.px), rest_qty = slot_.qty, rest_rem = slot_.rem, rest_buy = slot_.buy ? 1.0 : 0.0;
             // CRUCIBLE_TRACE_AOS=<shares>: a stderr line per order that rests with at least that many shares (honours CRUCIBLE_TRACE_SIDS)
             static const double trace_aos = [] { const char* e = std::getenv("CRUCIBLE_TRACE_AOS"); return e && *e ? std::atof(e) : -1.0; }();
             if (trace_aos > 0 && slot_.rem >= trace_aos && trace_unmatched_sid_ok())
                 std::fprintf(stderr, "AOS sid=%d s=%.3f no=%lld px=%.4f qty=%g rem=%g buy=%d type=%d aos_on=%d\n", sid, now_s, static_cast<long long>(no),
                              yuan(slot_.px), slot_.qty, slot_.rem, slot_.buy ? 1 : 0, type, aos_on ? 1 : 0);
-            aff.push_back({slot_.buy, slot_.rem, yuan(slot_.px)});
+            if (!skip_rest) aff.push_back({slot_.buy, slot_.rem, yuan(slot_.px)});
         }
     }
     // CRUCIBLE_TRACE_NO=<no,no,...>: trace line (stderr) per fill / cancel of these order numbers: what, no, qty, in_table,
