@@ -1,0 +1,106 @@
+# TRAIN -- the tk5m training skeleton
+
+`research/train/` trains and runs LightGBM ensembles in the shape of PM's tk5m models (`PM_DATA.md` section 7), so a
+real training run needs a panel and a config only. It has been run on synthetic data only.
+
+| file | what it is |
+|---|---|
+| `train_tk5m.py` | panel + featFile + TOML config -> `<out>/<tag>/lgb/<prefix><k>/model_<session>.txt`, featFile copy, `manifest.json` |
+| `predict_tk5m.py` | a model folder (ours or PM's) + panel -> alpha parquet in PM's shape |
+| `labels.py` | the label registry |
+| `tk5m_example.toml` | an example config with every key |
+| `test_train_tk5m.py` | tests on a synthetic panel (pytest, or run the file itself) |
+
+## Shape reproduced
+
+- Sessions by exchange time of day, PM's map by default: s1 before 09:40, s2 before 10:00, s3 before 14:30, s4 after.
+  A row at a cut belongs to the later session; a row before the first cut goes to s1. Each session model is trained
+  on its own rows only.
+- N fits per session (default 3, folders `livev1_fit1..3`), each with its own seeds; prediction = mean of the row's
+  session fits, computed by `research/pm_capture/alpha_cmp.py`'s `ens` (sum in fit order, divided by N).
+- Parameters: PM's block (`research/pm_factors/pm_lgb_params.json`), its 0 / 1 booleans passed as false / true, then
+  the config's overrides, then the fit's seeds (`seeds = "pm"`: PM's six seeds per fit).
+- Feature names `Column_0 ..` in featFile order (`Column_i` = featFile data line i, read by
+  `research/engine/matrix.py`'s `feature_names`). Inputs are float32 in training and prediction; NaN takes the default
+  branch.
+
+## Config keys (TOML)
+
+| key | meaning | default |
+|---|---|---|
+| `columns.date / sid / exch / local` | panel column names: YYYYMMDD, stock id, exchange second of day, local second of day | `date`, `sid`, `s`, `lsod` |
+| `window.start`, `window.end` | inclusive date range of panel dates | all |
+| `window.asof`, `window.days` | the `days` latest panel dates before `asof` (overrides start / end) | - |
+| `window.skip` | dates left out | `[]` |
+| `sample.tod` | exchange second-of-day ranges `[lo, hi)` kept for training | continuous trading to 14:57 |
+| `sample.subsample`, `sample.seed` | share of rows kept, seeded draw | 1.0, 0 |
+| `sample.min_rows_per_session` | fewer rows in any session x fit stops the run | 1000 |
+| `sessions.names`, `sessions.cuts` | session names in time order and the exchange-time cuts between them | PM's map |
+| `fits.prefix` | fit folder name prefix | `livev1_fit` |
+| `fits.seeds` | `"pm"`, or a list of ints (LightGBM `seed`), or a list of six-int lists | `"pm"` |
+| `fits.row_subsample`, `fits.row_seeds` | below 1: each fit draws its own rows | 1.0 |
+| `lgb.params_file` | parameter JSON (a `params` table or a flat one) | PM's |
+| `lgb.params` | overrides, e.g. `num_iterations`, `num_threads` | none |
+| `lgb.save_trees` | trees written per file (0 = all) | 0 |
+| `label.name` + parameters | the label, below | required |
+
+CLI overrides: `--set key.path=<TOML value>`, repeatable.
+
+## Label registry
+
+A label function gets the panel (sorted by date, sid, exchange time), the column names, the index series and its
+parameters, and returns one float64 per row; NaN rows are not trained on. A new definition is one function in
+`labels.py` decorated with `@register("name")`. The label is computed on the whole window before the time-of-day
+filter and subsample. Forward values come from a search on (date, sid, clock), never a row shift.
+
+| name | value |
+|---|---|
+| `fwd_return` | price at t + h over price at t |
+| `fwd_mean_return` | mean price over (t, t + h] over price at t |
+| `fwd_return_xs` | `fwd_return` minus its cross-sectional mean per (date, `bucket_s` bucket of exchange time) |
+
+Parameters common to all:
+
+| key | meaning |
+|---|---|
+| `price` | panel column of the row's price (mid or last) |
+| `horizon_s` / `horizon_rows` | horizon in seconds on the clock, or rows of the same (date, sid); exactly one |
+| `units` | `ret`, `bp`, `log` |
+| `clip` | c (to [-c, c]) or [lo, hi], in the output units, applied last |
+| `clock` | `trading` (lunch removed, a horizon spans the break) or `session` (no label when the horizon leaves the morning) |
+| `day_end` | no label past this exchange second of day; default 14:57:00 |
+| `max_stale_s` | no label when the as-of price is older than this before the target |
+| `hedge.index_col` / `hedge.index_file` | index price: a panel column (the series is its distinct (date, time) values) or a parquet (`index_date_col`, `index_time_col`, `index_price_col`) |
+| `hedge.method`, `hedge.beta` | `diff` (stock - index) or `beta` (stock - beta x index; `beta` a number or `ols` per sid over the window) |
+
+## Commands
+
+```bash
+uv run python research/train/train_tk5m.py --panel <parquet or dir> --featfile <lgb_fn_v1_209_cte.csv> \
+    --config research/train/tk5m_example.toml --tag <tag> --out data/models [--set lgb.params.num_threads=16]
+uv run python research/train/predict_tk5m.py --panel <parquet> --models data/models/<tag> --out alpha.parquet
+uv run python research/train/predict_tk5m.py --panel matrix_<D>.parquet --models <models>/tk5m/<YYYYMM> \
+    --featfile <models>/lgb_fn_v1_209_cte.csv --out alpha_<D>.parquet     # PM's folder, prefix livev1_fit
+uv run python -m pytest research/train/test_train_tk5m.py -q              # or: uv run python research/train/test_train_tk5m.py
+```
+
+The panel may be an engine `matrix_<D>.parquet` for prediction (date and exchange time are derived from `src_epoch`).
+The alpha parquet has PM's columns `sid, date, src_epoch, rec_epoch, alpha` (`--with-session` adds `session`) and is
+read by `alpha_cmp.py --alpha` and by `lake_to_md.py signals ... --symbol-col sid --local-col rec_epoch --exch-col
+src_epoch --value-col alpha --time-unit s --date-col date`.
+
+## Not known / not matched
+
+- TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
+  (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
+  training config is read. `tk5m_example.toml` carries a placeholder.
+- PM's training window, sample filters and subsample are unknown; the three generations' date ranges are not read.
+- Session boundary side: which session a row exactly at 09:40:00 / 10:00:00 / 14:30:00 uses is unverified;
+  `alpha_cmp.py` prints each session's time range on PM's own rows and can settle it.
+- PM's fit1 and fit3 share seeds and training ranges but differ; with `seeds = "pm"`, the same rows and
+  `deterministic`, our fit1 and fit3 come out byte-identical. The cause of PM's difference is unknown.
+- PM's files hold 2000 trees while its block says `num_iterations` 3000 (saved at a chosen iteration, custom metric);
+  the example config trains 2000. The selection rule is unknown.
+- Files are written by the installed LightGBM (`version=v4`); PM's are `v3`; predict_tk5m.py loads both with the installed LightGBM.
+- The ensemble formula (sum / N in fit order) is alpha_cmp's; `grade.py` searches the exact form per run.
+- No panel builder yet: joining a label price (mid / last) and an index series to the engine matrix is not built.

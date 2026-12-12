@@ -1,0 +1,52 @@
+# tk5m training config (research/train/train_tk5m.py); every key is listed in docs/TRAIN.md.
+# Omitted keys take the defaults in train_tk5m.DEFAULTS (PM's sessions, fits and parameter block).
+
+[columns]
+date = "date"   # YYYYMMDD
+sid = "sid"
+exch = "s"      # exchange second of day (Beijing)
+local = "lsod"  # local second of day
+
+[window]
+asof = 20270101  # train on the `days` latest panel dates before this day
+days = 60
+skip = []        # dates to leave out, e.g. [20261111]
+# or a fixed range instead of asof / days:
+# start = 20260901
+# end = 20261231
+
+[sample]
+tod = [[34200, 41400], [46800, 53820]]  # exchange second-of-day ranges [lo, hi) kept for training
+subsample = 1.0                          # share of rows kept (seeded draw)
+seed = 0
+min_rows_per_session = 1000
+
+[sessions]
+names = ["s1", "s2", "s3", "s4"]
+cuts = [34800, 36000, 52200]  # 09:40, 10:00, 14:30 exchange time; a row at a cut belongs to the later session
+
+[fits]
+prefix = "livev1_fit"  # folder names <prefix>1 .. <prefix>N
+seeds = "pm"           # PM's six seeds per fit (3 fits); or [1, 2, 3] (LightGBM seed) or six-int lists
+row_subsample = 1.0    # < 1: each fit draws its own rows with row_seeds
+row_seeds = []
+
+[lgb]
+params_file = ""  # "" = research/pm_factors/pm_lgb_params.json
+save_trees = 0    # trees written per file; 0 = all trained
+
+[lgb.params]      # overrides of the parameter block
+num_iterations = 2000
+
+# TODO(label): the real tk5m label is unknown until PM's training config is read. Placeholder below.
+[label]
+name = "fwd_return"
+price = "mid"
+horizon_s = 300
+units = "bp"
+clip = 500
+clock = "trading"
+
+[label.hedge]
+index_col = "idx_hs300"
+method = "diff"
