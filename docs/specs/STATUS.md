@@ -96,6 +96,8 @@ with a missed row on some day):
   scoring on any bid1 / ask1 price move catches all of them but adds 1.5-2k rows a day; no snapshot field (raw ring fields
   included), L3 count, book-vs-snapshot or arrival-phase feature separates PM-scored from PM-skipped. The choice is
   DETERMINISTIC: 224's live run and 97's replay score the identical row set on 1207 and 1208, PM-only rows included.
+  PARKED (alpha gate, 1208): with the R2 superset rule PM's 64 extra rows have |alpha - PM| <= 3.3e-5, and the STAR stocks'
+  alpha error is unchanged (p99 1.6e-4 either way), so the rule does not matter for the alpha.
 - The 13:00 ring cluster (zzeu, zzfe, zzyg, zzwj, zzht): misses for one ring length after 13:00. The gate cuts are
   right (the morning end, the ring-only morning end and the afternoon start were all refuted, L2-L4); what the morning
   snapshots in the ring hold is open.
