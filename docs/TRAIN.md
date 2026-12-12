@@ -233,3 +233,9 @@ only CSI 2000 reaches 3.785 in December); SRisk 8.59 / 110.1 and LIQUIDTY 3.82 l
 reaches back before December. A full-size retrain needs our engine over those 3,962 names and their prior-day tables: PM's
 hstats on 97 cover HS300 only, so the tables for the rest come from our own builder (build_hstats.py).
 base1212n (60bb1e6, zzbs fix default): 7 days 61,182 -> 59,559 missed cells, nothing worse; golden14 frozen (1,160 pairs).
+Window end: PM's 202612 boosters (model_s1..s4.txt) have mtime 2026-10-22 09:18; if that is the fit date, the ~74-day window
+is ~early July to ~10-21. That lies inside 97's per-symbol feitu v3 TDF zips (/data/share/feitu_v3_tdf, 0601-1113) but not
+inside the lake's merged feitu days (0901-1113). The 48 BJ names have no tick source on 97 and are skipped (~1.2 %).
+Wide-universe smoke run (1113, 3,909 of the 3,914 non-BJ names, engine 60bb1e6): rc 0, 532 s, peak RSS 161 GB with
+CRUCIBLE_DUCKDB_MEM=400GB (the 48 GB default runs out of memory); no family crashes or goes all-NaN on STAR / ChiNext; the
+constant columns are the hstats-fed ones outside HS300 and the CED-fed ones (no CED that day).
