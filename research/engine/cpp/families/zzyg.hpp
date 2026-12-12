@@ -10,6 +10,9 @@
 #pragma once
 
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -125,6 +128,17 @@ struct zzyg : family {
         for (const auto& e : tp.book.aff) {
             if (e.buy) qb += e.q * e.px, cnb += 1, vb += e.q, dayb += 1;
             else qs += e.q * e.px, cns += 1, vs += e.q, days += 1;
+        }
+        // probe CRUCIBLE_ZZQO_TRACE=<sid>:<lsod0>:<lsod1>: one stderr line per order record of that stock in the local window
+        // (price, qty, side, what rested, the day counts after it)
+        static const double zt[3] = {[] { const char* e = std::getenv("CRUCIBLE_ZZQO_TRACE"); return e ? std::atof(e) : -1.0; }(),
+                                     [] { const char* e = std::getenv("CRUCIBLE_ZZQO_TRACE"); const char* c = e ? std::strchr(e, ':') : nullptr; return c ? std::atof(c + 1) : 0.0; }(),
+                                     [] { const char* e = std::getenv("CRUCIBLE_ZZQO_TRACE"); const char* c = e ? std::strchr(e, ':') : nullptr; c = c ? std::strchr(c + 1, ':') : nullptr; return c ? std::atof(c + 1) : 0.0; }()};
+        if (zt[0] > 0 && tp.sid == static_cast<std::int32_t>(zt[0]) && tp.ev_lsod >= zt[1] && tp.ev_lsod <= zt[2]) {
+            double rb = 0, rs = 0;
+            for (const auto& e : tp.book.aff) (e.buy ? rb : rs) += e.q;
+            std::fprintf(stderr, "ZZQOTRACE sid=%d lsod=%.6f t=%.6f px=%.4f vol=%g side=%g type=%d n_aff=%zu rested_b=%g rested_s=%g dayb=%g days=%g c=%g\n",
+                         tp.sid, tp.ev_lsod, t, price, vol, side, tp.order_type, tp.book.aff.size(), rb, rs, dayb, days, dayb - days);
         }
     }
     static std::vector<std::string> out_names() {
