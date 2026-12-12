@@ -57,6 +57,7 @@ struct hob_node {
     double total[2] = {0, 0};
     std::int64_t last = 0;  // last trade price (ticks)
     long n_orders = 0, n_fills = 0, n_cancels = 0;
+    double ev_s = 0;  // exchange second of the record being applied (hob_flat CRUCIBLE_BOOK_AHEAD=cont; unused here)
     double now_s = 0;  // exchange second of the stock's latest event (the "now" of a slot-7 walk)
     double snap_bid = 0, snap_ask = 0;  // the latest snapshot's bid1 / ask1 price (CRUCIBLE_BESTOWN_SNAP)
     // ZZAA slot 4 (docs/specs/ZZAA.md): per side (0 = buy, 1 = sell) all-day cancelled qty, count and resting-time sum

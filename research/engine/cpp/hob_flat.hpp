@@ -552,11 +552,12 @@ struct hob_flat {
         return sids.empty() || std::find(sids.begin(), sids.end(), sid) != sids.end();
     }
     std::int32_t sid = 0;  // the stock, for traces only
+    double ev_s = 0;       // exchange second of the record being applied (CRUCIBLE_BOOK_AHEAD=cont)
     static int ahead_mode() {  // as hob.hpp
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
             const std::string x(e ? e : "");
-            return x == "off" ? 0 : x == "px" ? 2 : x == "trade" ? 3 : x == "both" ? 4 : x == "bo" ? 5 : 1;
+            return x == "off" ? 0 : x == "px" ? 2 : x == "trade" ? 3 : x == "both" ? 4 : x == "bo" ? 5 : x == "cont" ? 6 : 1;
         }();
         return v;
     }
@@ -986,8 +987,10 @@ struct hob_flat {
         const double q = std::min(qty, o.rem);
         o.rem -= q;
         if (o.in_book) {
-            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px) || am == 4 || am == 5) drop_ahead(o);
-            if (const int am = ahead_mode(); ((am == 3 || am == 4) || (am == 5 && o.bo)) && px != o.px) drop_ahead(o, px);
+            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px) || am == 4 || am == 5 || am == 6) drop_ahead(o);
+            // cont: the trade-price level drop for any maker resting off the trade price, continuous-session trades only
+            const bool cont = ev_s >= 34200 && ev_s < 53820;
+            if (const int am = ahead_mode(); ((am == 3 || am == 4) || (am == 5 && o.bo) || (am == 6 && cont)) && px != o.px) drop_ahead(o, px);
             else if (am == 3) drop_ahead(o);
             rec_ctx = 1;
             reduce(o, q, o.rem <= 1e-9);
