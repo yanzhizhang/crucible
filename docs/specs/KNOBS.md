@@ -33,7 +33,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_END_SZ | quirk | second of day: PM's Shenzhen end-of-day cut (PM_QUIRKS 26) |
 | CRUCIBLE_EXR | quirk | 0: no ex-rights rescale of the carried state (PM_QUIRKS 27) |
 | CRUCIBLE_EXR_CHAN | quirk | 0: the previous days' channel is not rescaled on an ex-rights day |
-| CRUCIBLE_EXR_KEYS | quirk | pat / pat / ... separated by "|": extra carried keys (exact or prefix*) the ex-rights rescale touches (a pattern may start with sq: for x r^2 or log: for + log r) |
+| CRUCIBLE_EXR_KEYS | quirk | patterns separated by a vertical bar: extra carried keys (exact or prefix*) the ex-rights rescale touches (a pattern may start with sq: for x r^2 or log: for + log r) |
 | CRUCIBLE_ONE_SIDE | quirk | 0: the engine's old one-sided book handling (PM_QUIRKS 28) |
 | CRUCIBLE_ZZHO | quirk | cx1 / probes: zzho cancel handling (PM_QUIRKS 29) |
 | CRUCIBLE_SH_SEQ | probe | 0: ring_export keeps the receive order of SH L3 records of one exchange time (default: biz_index order) |
