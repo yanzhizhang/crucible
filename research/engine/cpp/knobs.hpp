@@ -78,7 +78,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_ZZUC_DUMP", "probe", "1: zzuc.a..c = day-so-far mean rested order size (both / asks / bids), d..f = sd"},
         {"CRUCIBLE_AOS_INT32", "quirk", "0: keep the zzuc resting-size sum (aos_s) in 64 bits; default 1 wraps it as an int32 at 2^31, as PM (PM_QUIRKS 33)"},
         {"CRUCIBLE_ZZFQ_DUMP", "probe", "1: zzfq outputs = the raw V sums (ZZGW field candidates), no table / divisor"},
-        {"CRUCIBLE_ZZHI_DUMP", "probe", "1: zzhi a..f = raw mean / median resting size (both / asks / bids), zzpp a..c = raw level order counts; rest 0"},
+        {"CRUCIBLE_ZZHI_DUMP", "probe", "1: zzhi a..f = raw mean / median resting size (both / asks / bids), g..l = sd / IQR of the sizes (both / asks / bids), zzpp a..c = raw level order counts; rest 0"},
         {"CRUCIBLE_ZZWA_DUMP", "probe", "1: zzwa a..d = ask_q / Q, bid_q / Q, ask_q / (fs - Q), bid_q / (fs - Q); e..k = ask_q, bid_q, Q, fs, ask amount, bid amount, A"},
         {"CRUCIBLE_ZZDW_DUMP", "probe", "1: zzdw = the raw total resting bid order count at the latest bin"},
         {"CRUCIBLE_ZZIE_DUMP", "probe", "1: zzie terms a / b / c = mean / median / sd of resting-order ages (s) in their levels; 2: p25 / p50 / p75; 3: p10 / p90 / p95; 4 / 5 / 6: a / b / c = both / asks / bids of the mean / sd / p90 (ZZQI ab a b, cd c d, m)"},

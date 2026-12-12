@@ -114,9 +114,26 @@ struct zzhi_term {
         const double ab = f("ab"), a = f("a"), b = f("b"), ef = f("ef"), e = f("e"), ff = f("f");
         const double mb = s3.mean(), ma = s1.mean(), mbid = s2.mean();
         const double db = s3.median(), da = s1.median(), dbid = s2.median();
-        if (zzhi_dump()) {  // CRUCIBLE_ZZHI_DUMP: the raw mean / median sizes (ZZVC ab a b / ef e f candidates), rest 0
+        if (zzhi_dump()) {  // CRUCIBLE_ZZHI_DUMP: the raw mean / median sizes (ZZVC ab a b / ef e f), then sd and IQR (cd c d candidates)
             for (double x : {mb, ma, mbid, db, da, dbid}) *o++ = x;
-            for (int i = 0; i < 6; ++i) *o++ = 0.0;
+            // columns g..l: sd of the sizes, then p75 - p25 (lower order statistics), each both / asks / bids
+            auto sd = [](const sorted_hist& h) {
+                const std::size_t n = h.v.size();
+                if (n == 0) return 0.0;
+                double m = 0, q = 0;
+                for (auto x : h.v) m += x, q += static_cast<double>(x) * x;
+                m /= static_cast<double>(n);
+                return std::sqrt(std::max(0.0, q / static_cast<double>(n) - m * m));
+            };
+            auto iqr = [](const sorted_hist& h) {
+                std::vector<std::int32_t> v(h.v.begin(), h.v.end());
+                if (v.empty()) return 0.0;
+                std::sort(v.begin(), v.end());
+                const double n1 = static_cast<double>(v.size() - 1);
+                return static_cast<double>(v[static_cast<std::size_t>(0.75 * n1)] - v[static_cast<std::size_t>(0.25 * n1)]);
+            };
+            for (const sorted_hist* h : {&s3, &s1, &s2}) *o++ = sd(*h);
+            for (const sorted_hist* h : {&s3, &s1, &s2}) *o++ = iqr(*h);
             return;
         }
         auto r = [](double num, double den) {
