@@ -124,7 +124,14 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   while raw returns differ 2-4x across sessions: the label is very likely normalized (vol-normalized or clipped per cross-section).
   `compute()` takes `vol_norm` = {price, ret_s, window_s} and `winsor_mad` = k (+ `winsor_bucket_s`) as post-steps for any label.
   A third explanation of the flat scale is a VOLUME-CLOCK horizon ("tk5m" = until 5M traded?): `horizon_turnover` = N with
-  `turnover_col` ends the label when the stock's cumulative turnover / volume has grown by N. Being tested on the intranet. The horizon may be shorter than 1 min (finer scan
+  `turnover_col` ends the label when the stock's cumulative turnover / volume has grown by N.
+  Passes 6-7 (7 days): the volume clock gives the flattest session profile (VWAP over the next 1M yuan: CV .143 vs .32 for time
+  windows); relative-to-ADV N is never better than absolute N; capping s4 at 14:57 (no closing auction) helps s4 (P .309 vs .295
+  at 1M). The std / implied ratio stays 2.1-2.9 in s1-s3 and 1.7-1.9 in s4 at every N, so s4's gap is on the implied side (a
+  better tree-0 split), not a separate label. Correlation keeps rising as N shrinks (0.25M yuan, ~12 s median: P .183 / .232 /
+  .307 / .291), which again reflects the alpha's decay, so N itself is NOT pinned by these tests. Working label: VWAP over a short
+  volume-clock horizon (~0.25-1M yuan) / mid(t) - 1, capped at 14:57, one rule for all sessions. The final arbiter is a retrain:
+  train on the candidates and compare each model's predictions with PM's alpha. The horizon may be shorter than 1 min (finer scan
   queued); s4 holds its correlation to 30 min (a close-anchored label is possible). Label `fwd_vwap_return` implements it.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's

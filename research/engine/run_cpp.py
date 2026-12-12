@@ -269,7 +269,7 @@ def main() -> None:
             prev_channel(str(a.date), sids, a.chan_hist, a.catalog)
         n_chan = write_chan(chan, work / "chan.bin")
     n_eg = 0
-    if a.lake and os.environ.get("CRUCIBLE_EG_OPEN", "0") == "1":  # zzeg's open channel the day after an ex-date (lake.eg_open)
+    if a.lake and os.environ.get("CRUCIBLE_EG_OPEN", "1") == "1":  # zzeg's open channel the day after an ex-date (lake.eg_open; default on)
         n_eg = write_chan(L.eg_open(str(a.date), sids, a.snap_source, a.lake), work / "egopen.bin")
         print(f"{a.date}: CRUCIBLE_EG_OPEN: {n_eg} stocks the day after an ex-date", flush=True)
     t1 = time.perf_counter()

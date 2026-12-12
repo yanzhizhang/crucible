@@ -42,6 +42,7 @@ Rescaled (x r), each confirmed by the columns it closes on the ex-rights stock, 
 | zzxo.last, zzxo.r.* | included, effect not isolated |
 | zzab.r.sum, zzab2.r.sum | zzab2 (all of its ex-day cells: 601816 1203, 300999 1208, 300124 / 300832 1209; 2026-12-12) |
 | zzba.p.sum AND zzba.r.sum | zzba (all its ex-day cells; 2026-12-12: each alone is worse, the two together exact) |
+| (the day after an ex-date) zzeg's open channel | zzeg: min / max(seed, yesterday's exchange high / low x r) at the open, PM's double adjustment of the ex-day's own bar (lake.eg_open, CRUCIBLE_EG_OPEN, default on; 601816 1204 exact) |
 
 Not rescaled (doing so costs rows): zzmh.r.* (the drawdown average is a ratio), zzeg.c.high, zzeg.c.rEma.sum, zzvm.c.re.sum (zzvm
 worse on every ex day). No effect either way (2026-12-12 grid): zzsa / zzsa2.r, zzeb.p, zztx.r, zzui.r / .k, zzqj.r, zzvm2.c.re, zzzs.c / .h,
