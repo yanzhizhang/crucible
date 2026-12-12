@@ -97,8 +97,11 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
 - PM's training window, sample filters and subsample are unknown; the three generations' date ranges are not read.
 - Session boundary side: which session a row exactly at 09:40:00 / 10:00:00 / 14:30:00 uses is unverified;
   `alpha_cmp.py` prints each session's time range on PM's own rows and can settle it.
-- PM's fit1 and fit3 share seeds and training ranges but differ; with `seeds = "pm"`, the same rows and
-  `deterministic`, our fit1 and fit3 come out byte-identical. The cause of PM's difference is unknown.
+- PM's fit1 and fit3 share seeds and training ranges but differ: PM trained with `deterministic` 0 and `num_threads` 70
+  (pm_lgb_params.json), so the difference is multithread non-determinism. With `seeds = "pm"`, the same rows and
+  `deterministic`, our fit1 and fit3 come out byte-identical. PM's fits cannot be reproduced file for file.
+- Acceptance for training is therefore statistical: our fit vs PM's fit must sit within PM's own fit-vs-fit spread per
+  session (fit1 vs fit3 = thread noise only; fit2 adds the seed), measured in the predict-parity run on the intranet.
 - PM's files hold 2000 trees while its block says `num_iterations` 3000 (saved at a chosen iteration, custom metric);
   the example config trains 2000. The selection rule is unknown.
 - Files are written by the installed LightGBM (`version=v4`); PM's are `v3`; predict_tk5m.py loads both with the installed LightGBM.
