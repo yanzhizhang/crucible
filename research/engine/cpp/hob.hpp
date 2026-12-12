@@ -106,6 +106,7 @@ struct hob_node {
     }
     int rec_ctx = 0;  // what is reducing right now: 0 an order-time cross, 1 a trade record, 2 a cancel record
     long n_purged = 0;
+    std::int32_t sid = 0;  // the stock, for traces only (as hob_flat)
     // When a TRADE record reduces a resting order X, PM's book drops every order queued AHEAD of X in X's own level, with
     // its quantity: the fill implies they are gone. They stay known by number, as in purge_better. It bites only when X is
     // not at the head, which the days seen show for one case: X is a best-own order that PM priced at its side's best while

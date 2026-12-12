@@ -1048,6 +1048,7 @@ struct stock_runner {
     // CRUCIBLE_PREFAULT sizing reads it.
     stock_runner(engine_ctx& ctx, std::int32_t sid, const event* day = nullptr, std::size_t n_day = 0) : cx(ctx), st(ctx.rules) {
         st.sid = sid;
+        st.book.sid = sid;  // for the book's own traces (CRUCIBLE_TRACE_UNMATCHED + CRUCIBLE_TRACE_SIDS)
 #ifdef CRUCIBLE_HOB_FLAT
         if (cx.prefault) {  // the book sized for the day: every order record, the price band around the pre-close
             std::size_t n_ord = 0;
