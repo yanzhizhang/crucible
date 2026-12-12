@@ -128,6 +128,7 @@ def universe(date: int, snap_src: str, lake: Path = LAKE) -> list[int]:
 
 
 INDEX_CODE = 399300  # CSI 300 (ZZZL's index R for the HS300 universe)
+AMT_CODES = (399300, 399905)  # ZZFB slot 6: the SZ copies of CSI 300 / CSI 500 (ring_export amt_codes)
 
 
 def load_events(date: int, sids: list[int], stop: float, snap_src: str = "datayes", local_src: str = "datayes",
@@ -203,6 +204,19 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
                         f"NULL::DOUBLE AS sq FROM read_parquet('{qi}') x CROSS JOIN want w "
                         f"WHERE x.securityId = {index} AND lastIdx <> {ABSENT} AND {L} <= {stop!r}")
         print(f"{date}: index {index} from {qi} (receive stamp {ls_ix.split('(')[-1].split(',')[0]})", flush=True)
+        # ZZFB slot 6 index amounts, as ring_export lays them out: price 0, f0 = cumulative turnover (yuan), f1 = the code,
+        # f2 = the level, f3 = 2 (SZ); zzfb reads the SZ CSI 300 / CSI 500 copies only
+        if "totalValue" in cols:
+            codes = ", ".join(str(c) for c in AMT_CODES)
+            parts_ix.append(f"SELECT w.sid::INT AS sid, {SZSE}::SMALLINT AS mkt, 4::SMALLINT AS kind, ({B.tc(L)})::DOUBLE AS t, "
+                            f"{S}::DOUBLE AS s, {L}::DOUBLE AS lsod, {ls_ix} AS ls, 0.0::DOUBLE AS price, {f('totalValue', 1e4)} AS f0, "
+                            f"x.securityId::DOUBLE AS f1, {f('lastIdx', 1e6)} AS f2, 2.0::DOUBLE AS f3, "
+                            + ", ".join(f"0.0::DOUBLE AS f{i}" for i in range(4, 9)) + ", NULL::DOUBLE AS sq "
+                            f"FROM read_parquet('{qi}') x CROSS JOIN want w WHERE x.securityId IN ({codes}) "
+                            f"AND (totalValue <> {ABSENT} OR lastIdx <> {ABSENT}) AND {L} <= {stop!r}")
+            print(f"{date}: index amounts {codes} from {qi}", flush=True)
+        else:
+            print(f"{date}: szse_index has no totalValue: no index amount events (zzfb.b / zzfb2.a will be empty)", flush=True)
     elif index is not None:
         print(f"{date}: no merged szse_index in the lake: no index events", flush=True)
     sql = " UNION ALL ".join(parts_ix + [
