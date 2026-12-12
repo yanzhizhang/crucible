@@ -106,7 +106,11 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   monotonically with the horizon (5-min mid: .002 / .046 / .105 / .161), mid and last returns are weaker, hedging barely matters,
   and the label spread (p5 / p95 about +-1e-3 to +-3e-3) fits a fraction. PROVISIONAL: a fast-decaying alpha ranks the
   shortest horizon best whatever it was trained on, so the correlation shows the decay, not the label; the discriminating test
-  is SCALE (the booster-implied label std per session vs each candidate's std: 1 vs 5 min differ by about sqrt(5)), queued. The horizon may be shorter than 1 min (finer scan
+  is SCALE. Fine scan with the scale test (7 days): the tick windows (VWAP over 3-10 s) correlate best but the alpha would explain
+  33-73 % of their variance, implausible for a trained target; candidates with a sane R^2 (.01-.05) and the slope closest to 1 are
+  minute-scale: s1-s3 the lagged VWAP over (t+60 s, t+120 s] (slope .47 / .63 / .80), s4 a TO-CLOSE return (close / last(t) - 1 or
+  the 14:57-close VWAP, slope 1.03, R^2 .018). Working read: a minute-scale forward return in s1-s3 (1, 2 or 5 min open; "tk5m"
+  may mean 5-min bars, `to = "bar:300"`) and a close-anchored label in s4 (`to = "close"`). The horizon may be shorter than 1 min (finer scan
   queued); s4 holds its correlation to 30 min (a close-anchored label is possible). Label `fwd_vwap_return` implements it.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's

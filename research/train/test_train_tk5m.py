@@ -294,6 +294,15 @@ def test_label_vwap() -> None:
     assert np.isclose(y[7], (420 - 200) / (20 - 10) / 20 - 1)
 
 
+def test_label_to_close_and_bar() -> None:
+    """'to': close = the day end (14:57:00 by default), bar:<s> = the end of the current trading-clock bar."""
+    y = lab(name="fwd_return", to="close")
+    assert np.isclose(y[4], 16 / 14 - 1)  # 14:56:00 -> the 14:57:00 row
+    assert np.isnan(y[6])  # the row at the close has no forward
+    y = lab(name="fwd_return", to="bar:300")
+    assert np.isclose(y[0], 12 / 10 - 1)  # 11:29:00 (trading 7140) -> bar end 7200 = 13:00:00
+
+
 def test_label_mean_and_xs() -> None:
     """The window mean over (t, t + h]; the cross-sectional variant has zero mean per bucket."""
     y = lab(name="fwd_mean_return", horizon_s=60)

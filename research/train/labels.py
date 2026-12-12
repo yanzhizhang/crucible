@@ -157,12 +157,27 @@ def targets(panel: pl.DataFrame, c: Cols, p: dict[str, Any]) -> Targets:
     s = panel[c.exch].to_numpy().astype(np.float64)
     clock = p.get("clock", "trading")
     day_end = float(p.get("day_end", DAY_END))
-    if ("horizon_s" in p) == ("horizon_rows" in p):
-        raise ValueError("label: give exactly one of horizon_s, horizon_rows")
+    if sum(k in p for k in ("horizon_s", "horizon_rows", "to")) != 1:
+        raise ValueError("label: give exactly one of horizon_s, horizon_rows, to")
     cl = trading_clock(s) if clock == "trading" else s
     if clock not in ("trading", "session"):
         raise ValueError(f"label clock {clock!r}: expected trading or session")
     in_day = _in_day(s, day_end)
+    if (
+        "to" in p
+    ):  # "close" = the day end; "bar:<s>" = the end of the current <s>-second bar of the trading clock
+        if clock != "trading":
+            raise ValueError("label 'to' needs the trading clock")
+        end = trading_clock(np.array([day_end]))[0]
+        to = str(p["to"])
+        if to == "close":
+            c1 = np.full_like(cl, end)
+        elif to.startswith("bar:"):
+            w = float(to[4:])
+            c1 = np.minimum((np.floor(cl / w) + 1.0) * w, end)
+        else:
+            raise ValueError(f"label to {to!r}: expected close or bar:<seconds>")
+        return Targets(cl, c1, in_day & (c1 > cl), in_day, None)
     if "horizon_s" in p:
         h = float(p["horizon_s"])
         c1 = cl + h
