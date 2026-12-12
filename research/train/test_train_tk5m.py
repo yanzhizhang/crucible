@@ -273,6 +273,27 @@ def test_label_units_clip_hedge() -> None:
     assert np.isclose(h[0], 0.2 - 0.5 * 0.02)
 
 
+def test_label_vwap() -> None:
+    """VWAP over (t, t + h] from cumulative amount / volume against mid(t); a window with no volume is NaN."""
+    p = tiny().with_columns(
+        pl.Series("cv", [100.0, 200, 300, 300, 400, 500, 600, 10, 20]),
+        pl.Series("ca", [1000.0, 2100, 3300, 3300, 4700, 6200, 7800, 200, 420]),
+    )
+    spec = {
+        "name": "fwd_vwap_return",
+        "price": "mid",
+        "horizon_s": 60,
+        "cum_amount": "ca",
+        "cum_volume": "cv",
+    }
+    y = L.compute(p, L.Cols(), spec)
+    assert np.isclose(
+        y[0], (3300 - 1000) / (300 - 100) / 10 - 1
+    )  # 11:29:00 -> 13:00:00 on the trading clock
+    assert np.isnan(y[2])  # 13:00:00 -> 13:01:00 (46830 holds no new volume): no trade, no VWAP
+    assert np.isclose(y[7], (420 - 200) / (20 - 10) / 20 - 1)
+
+
 def test_label_mean_and_xs() -> None:
     """The window mean over (t, t + h]; the cross-sectional variant has zero mean per bucket."""
     y = lab(name="fwd_mean_return", horizon_s=60)

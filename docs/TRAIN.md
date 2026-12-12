@@ -101,6 +101,11 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   Divided by the bagging fraction (0.9) and by each session's rows per day on 1208 (HS300: s1 59801, s2 118799, s3 1042477,
   s4 160107), the training sets are worth 988 / 479 / 49 / 310 such days: not one window for all sessions. PM samples per
   session to a near-equal size (s3 thinned about 20x relative to s1), whatever the universe and window are.
+- Label scan (7 days, PM's replay alpha vs candidate forward returns, 2026-12-12): the best candidate in every session is the
+  1-minute VWAP return, VWAP over (t, t + 1 min] / mid(t) - 1 (Spearman s1 .108, s2 .148, s3 .238, s4 .267); the correlation falls
+  monotonically with the horizon (5-min mid: .002 / .046 / .105 / .161), mid and last returns are weaker, hedging barely matters,
+  and the label spread (p5 / p95 about +-1e-3 to +-3e-3) fits a fraction. The horizon may be shorter than 1 min (finer scan
+  queued); s4 holds its correlation to 30 min (a close-anchored label is possible). Label `fwd_vwap_return` implements it.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
   training config is read. `tk5m_example.toml` carries a placeholder.

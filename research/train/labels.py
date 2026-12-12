@@ -292,6 +292,42 @@ def fwd_mean_return(panel: pl.DataFrame, c: Cols, index: Series | None, **p: Any
     return _clip(_forward(panel, c, p, "mean", index), p.get("clip"))
 
 
+@register("fwd_vwap_return")
+def fwd_vwap_return(panel: pl.DataFrame, c: Cols, index: Series | None, **p: Any) -> np.ndarray:
+    """VWAP over (t, t + h] from cumulative amount / volume, against ``price`` at t (optionally index-hedged).
+
+    ``cum_amount`` / ``cum_volume`` name the panel's cumulative turnover and volume columns. The best match to PM's alpha on
+    all four sessions (7 days, 2026-12-12) is this label at h = 1 min against mid(t); hedging barely matters. An index hedge
+    uses the index's point return over the same horizon (an index has no volume).
+    """
+    if "price" not in p or "cum_amount" not in p or "cum_volume" not in p:
+        raise ValueError("fwd_vwap_return: 'price', 'cum_amount' and 'cum_volume' are required")
+    tg = targets(panel, c, p)
+    g = _groups(panel, c)
+    m = tg.in_day
+    stale = p.get("max_stale_s")
+    amt = panel[p["cum_amount"]].to_numpy().astype(np.float64)
+    vol = panel[p["cum_volume"]].to_numpy().astype(np.float64)
+    a1 = Series(g[m], tg.c0[m], amt[m]).asof(g, tg.c1, stale)
+    v1 = Series(g[m], tg.c0[m], vol[m]).asof(g, tg.c1, stale)
+    p0 = panel[p["price"]].to_numpy().astype(np.float64)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        vwap = (a1 - amt) / (v1 - vol)
+        y = to_units(vwap / p0, p.get("units", "ret"))
+    hedge = p.get("hedge")
+    if hedge:
+        if index is None:
+            raise ValueError("hedge given but no index series")
+        dg = _date_ids(panel[c.date].to_numpy(), np.unique(panel[c.date].to_numpy()))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            x = to_units(
+                index.asof(dg, tg.c1, stale) / index.asof(dg, tg.c0, stale), p.get("units", "ret")
+            )
+        y = _apply_hedge(panel, c, y, x, hedge)
+    y = np.where(tg.valid & (p0 > 0) & (v1 > vol) & np.isfinite(y), y, np.nan)
+    return _clip(y, p.get("clip"))
+
+
 @register("fwd_return_xs")
 def fwd_return_xs(panel: pl.DataFrame, c: Cols, index: Series | None, **p: Any) -> np.ndarray:
     """``fwd_return`` minus its cross-sectional mean per (date, ``bucket_s`` bucket of exchange time)."""
