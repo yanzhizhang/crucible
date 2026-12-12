@@ -741,7 +741,7 @@ struct hob_flat {
         return k;
     }
     static bool early_net() {
-        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_H3"); return e && std::string(e) == "net"; }();
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_H3"); return !(e && std::string(e) == "off"); }();  // default net (SZ)
         return v;
     }
     std::unordered_map<std::int64_t, double> early_;  // CRUCIBLE_H3=net: qty filled / cancelled before the order's own record arrived
@@ -869,6 +869,7 @@ struct hob_flat {
         std::int64_t mk_last = 0;
         int mk_lv = 0;
         const double mk_q0 = o.rem;
+        const bool opp_empty_at_arrival = best(buy ? ask : bid) <= 0;  // before the cross (CRUCIBLE_MKT_PRICED=empty)
         if (o.px > 0 && cross_now) {
             const side_t opp = buy ? ask : bid;
             for (;;) {
@@ -914,8 +915,14 @@ struct hob_flat {
         // probe CRUCIBLE_MKT_PRICED=norest: a MARKET order whose record carries a price > 0 does not rest its remainder (000002
         // 1201 zzho: PM's cancel of it finds nothing; 000988 1202 zzso: PM's post-order mid ignores it -- both priced market buys
         // at the limit with the ask side empty, which ours rested at the 1e6 market price)
-        static const bool mkt_norest = [] { const char* e = std::getenv("CRUCIBLE_MKT_PRICED"); return e && std::string(e) == "norest"; }();
-        if (mkt_norest && type == market && px_yuan > 0) return;
+        // =empty: only when the opposite side was EMPTY at arrival (nothing to cross; the exchange cancels such a remainder at once,
+        // whatever the subtype). Plain norest is refuted: ~75 % of priced remainders rest and later trade as maker (97 census)
+        static const int mkt_norest = [] {
+            const char* e = std::getenv("CRUCIBLE_MKT_PRICED");
+            const std::string v(e ? e : "");
+            return v == "norest" ? 1 : v == "empty" ? 2 : 0;
+        }();
+        if (mkt_norest && type == market && px_yuan > 0 && (mkt_norest == 1 || opp_empty_at_arrival)) return;
         if (o.px > 0 && cross_now) {
             if (type == market && mkt_touch()) {  // held: rests at its last trade price (first level by default) unless cancelled
                 pend.no = no, pend.px = mk_last, pend.o = o, pend.phantom = false;

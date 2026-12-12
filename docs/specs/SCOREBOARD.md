@@ -79,6 +79,8 @@ numbers in docs/PERF.md.
   zzyj.c, zzyj2.c.
 - SH L3 records of one stock and one exchange time in biz_index order; PM forgets an order the queue-ahead drop removed
   (a3a8d53).
+- An SZ order whose own fill (or cancel) reached us before its order record crosses / rests only the rest (CRUCIBLE_H3 net,
+  SZ only; 300394 1209: a fill 954 ns ahead of its order, the only one in 7 days; 55,901 -> 52,260, golden15 kept).
 - zzbs / zzbs2: a trade-notional bin with no trade yet counts 0, and b is computed without the least-traded guard (60bb1e6;
   1209 zzbs2.b 1,631 -> 98). zzho: the cancel of a priced SZ market order pushes 0.9 (PM_QUIRKS 35; 7 days 59,559 -> 55,901,
   zzho / zzho2 only, golden14 kept).
