@@ -85,7 +85,7 @@ struct zzie : family {
             for (double& x : xc_out) x = 0.0;
             return;
         }
-        const double f1 = txc->at(tp.sid, f_q, tp.ev_lsod), f2 = txc->at(tp.sid, f_n, tp.ev_lsod);  // table seek on the local second (rec+0x18; TABLES.md)
+        const double sk = tab_seek("zzxc", tp.ev_lsod, tp.book.now_s), f1 = txc->at(tp.sid, f_q, sk), f2 = txc->at(tp.sid, f_n, sk);  // table seek on the local second (rec+0x18; TABLES.md)
         auto dv = [](double a, double b) { return b == 0 ? 0.0 : a / b; };
         xc_out[0] = cb - cs;
         // b = the qty difference over F1 (exact). c = the AMOUNT imbalance (Ab - As) / (Ab + As): 1204 exact .47 -> .9999

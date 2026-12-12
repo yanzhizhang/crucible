@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -50,6 +51,28 @@ struct day_table {
         return it->second[row_at(now) * fields.size() + static_cast<std::size_t>(f)];
     }
 };
+
+// probe CRUCIBLE_TABSEEK=exch[:fam,fam,...]: the named families (default zzwa,zzal) seek their prior-day tables on the row's
+// EXCHANGE second instead of the local one. 601916 1209 09:34:59 / 601698 1207 09:39:59 / 601225 1208 09:59:59: the SH snapshot
+// arrives just after the 5-minute boundary in local time, and PM's zzwa / zzal there equal our book over the PREVIOUS bin's table.
+inline double tab_seek(const char* fam, double local_s, double exch_s) {
+    static const std::vector<std::string> fams = [] {
+        std::vector<std::string> o;
+        const char* e = std::getenv("CRUCIBLE_TABSEEK");
+        if (!e || std::string(e).rfind("exch", 0) != 0) return o;
+        const char* c = std::strchr(e, ':');
+        std::string list = c ? std::string(c + 1) : std::string("zzwa,zzal");
+        for (std::size_t a = 0, b; a <= list.size(); a = b + 1) {
+            b = list.find(',', a);
+            if (b == std::string::npos) b = list.size();
+            if (b > a) o.push_back(list.substr(a, b - a));
+        }
+        return o;
+    }();
+    for (const auto& f : fams)
+        if (f == fam) return exch_s;
+    return local_s;
+}
 
 // Yesterday's carried values (run_cpp --prev -> seed.bin): one global key list, a vector per stock.
 inline std::vector<std::string>& seed_keys() {

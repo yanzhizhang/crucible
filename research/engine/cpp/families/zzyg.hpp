@@ -166,7 +166,7 @@ struct zzyg : family {
                 qb = qs = cnb = cns = vb = vs = 0;
                 return o;
             }
-            const double f = tqo ? tqo->at(tp.sid, fqo, tp.ev_lsod) : std::nan("");  // yesterday's ZZQO 'q' at the current time
+            const double f = tqo ? tqo->at(tp.sid, fqo, tab_seek("zzqo", tp.ev_lsod, tp.book.now_s)) : std::nan("");  // yesterday's ZZQO 'q' at the current time
             *o++ = on ? cnb - cns : 0.0;
             *o++ = on ? dv(cnb - cns, cnb + cns) : 0.0;
             *o++ = on ? dayb - days : 0.0;

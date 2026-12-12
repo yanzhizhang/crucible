@@ -35,7 +35,7 @@ struct zzdw : family {
         double v = 0;  // total resting bid order count (the level counts summed over the whole bid side)
         tp.book.levels(hob::bid, -1, [&](double, double, int cnt, const hob::level&) { v += cnt; });
         last_v = v;
-        const double f = thl ? thl->at(tp.sid, f_n, tp.ev_lsod) : qnan;
+        const double f = thl ? thl->at(tp.sid, f_n, tab_seek("zzdw", tp.ev_lsod, tp.book.now_s)) : qnan;
         e.update(t, v - f);
     }
     static std::vector<std::string> out_names() {

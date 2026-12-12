@@ -71,7 +71,7 @@ struct zzal : family {
             for (int i = 0; i < 8; ++i) *o++ = 0.0;
             return o;
         }
-        const double now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
+        const double now = tab_seek("zzal", tp.ev_lsod, tp.book.now_s);  // table seek on the local second (rec+0x18; TABLES.md); CRUCIBLE_TABSEEK
         const double an = tal ? tal->at(tp.sid, f_an, now) : qnan, bn = tal ? tal->at(tp.sid, f_bn, now) : qnan;
         const double da = tal ? tal->at(tp.sid, f_da, now) : qnan, db = tal ? tal->at(tp.sid, f_db, now) : qnan;
         const double mb = tds ? tds->at(tp.sid, f_mb, now) : qnan;

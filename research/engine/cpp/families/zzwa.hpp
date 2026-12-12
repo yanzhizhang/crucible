@@ -101,7 +101,7 @@ struct zzwa : family {
         });
         double A = sa, Q = sq;
         if (ta > sa) A = ta, Q = tq;
-        const double fs = tp.wa_fs, now = tp.ev_lsod;  // table seek on the local second (rec+0x18; TABLES.md)
+        const double fs = tp.wa_fs, now = tab_seek("zzwa", tp.ev_lsod, tp.book.now_s);  // table seek on the local second (rec+0x18; TABLES.md); CRUCIBLE_TABSEEK
         // CRUCIBLE_ZZWA_DUMP=1: a..d = the raw ratios the table fields divide (aq bq an bn candidates)
         if (zzwa_dump()) {
             const double fq0 = fs - Q;
