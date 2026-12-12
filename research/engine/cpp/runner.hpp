@@ -1077,6 +1077,8 @@ struct stock_runner {
     struct open_row_t {
         double cap_s = -1;
         bool all = false;
+        bool snap_only = false;  // ",snap": flush only at the next snapshot (or the cap)
+        int l3n = 0;             // ",l3n=N": flush after the stock's Nth L3 record since the snapshot (or the next snapshot / cap)
     };
     static const open_row_t& open_row_cfg() {
         static const open_row_t c = [] {
@@ -1085,12 +1087,15 @@ struct stock_runner {
             if (!e || !*e) return o;
             o.cap_s = std::atof(e) / 1e3;
             o.all = std::strstr(e, "all") != nullptr;
+            o.snap_only = std::strstr(e, "snap") != nullptr;
+            if (const char* q = std::strstr(e, "l3n=")) o.l3n = std::atoi(q + 4);
             return o;
         }();
         return c;
     }
     bool open_row_mkt() const { return open_row_cfg().all || (st.sid >= 600000 && st.sid < 700000); }
     bool pend = false, pend_ready = false;
+    int pend_l3 = 0;  // L3 records of the stock since the deferred snapshot
     event pend_e{};
     std::vector<double> pend_buf;
     void open_flush() {
@@ -1278,8 +1283,14 @@ struct stock_runner {
         // probe CRUCIBLE_END_SH / CRUCIBLE_END_SZ = <local second of day>: order, trade and cancel records that arrive
         // after it are not handled (PM's probes: no SH record after about 14:57:00 local, no SZ record after about
         // 15:00:00; docs/specs/BOOK.md). Snapshots and index records still are; CRUCIBLE_END_SNAP=1 drops snapshots too.
-        if (pend && (e.kind == 0 || (e.kind >= 1 && e.kind <= 3 && e.s >= 34201.0) || e.lsod > pend_e.lsod + open_row_cfg().cap_s))
-            open_flush();  // CRUCIBLE_OPEN_ROW: the open row, as of just before this event
+        if (pend) {  // CRUCIBLE_OPEN_ROW: flush the open row as of just before this event when its trigger fires
+            const auto& oc = open_row_cfg();
+            const bool l3 = e.kind >= 1 && e.kind <= 3;
+            bool fire = e.kind == 0 || e.lsod > pend_e.lsod + oc.cap_s;
+            if (!oc.snap_only) fire = fire || (oc.l3n > 0 ? (l3 && pend_l3 >= oc.l3n) : (l3 && e.s >= 34201.0));
+            if (fire) open_flush();
+            else if (l3) ++pend_l3;
+        }
         if (e.lsod > end_cut && ((e.kind >= 1 && e.kind <= 3) || (cx.end_snap && e.kind == 0))) return false;
         const std::int64_t lat_t0 = g_lat ? now_ns() : 0;
         std::int64_t lat_row = 0;
@@ -1419,6 +1430,7 @@ struct stock_runner {
         }
         if (row_ok && open_row_cfg().cap_s >= 0 && !pend && std::floor(e.s) == 34200.0 && open_row_mkt()) {
             pend = true;  // CRUCIBLE_OPEN_ROW: the open row is computed later (open_flush), the snapshot itself is applied now
+            pend_l3 = 0;
             pend_e = e;
             row_ok = false;
         }
