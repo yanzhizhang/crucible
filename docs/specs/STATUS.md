@@ -19,7 +19,7 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZAA | near-miss | zzag.hpp | all-day cancel counts off by 1-3 from one event: 300122 1208 (book queue-ahead drop, probe CRUCIBLE_BOOK_AHEAD=nobo), 002384 1207 (open) |
 | ZZAB | solved | zzab_pm.hpp | |
 | ZZAG | near-miss | zzag.hpp | zzag.c / .a fixed at the 09:30:00 row (af031df: 0-4 rows a day left); zzag2: the 11:30 lunch boundary |
-| ZZAL | near-miss | zzal.hpp | 601916 at 09:30 on 1209 |
+| ZZAL | near-miss | zzal.hpp | SH bar-end rows (601916 1209 09:34:59, 601698 1207 09:39:59, 601225 1208 09:59:59): PM's book at row X holds L3 records with exch < X+1 that arrive after the snapshot; probe CRUCIBLE_SNAP_HOLD (02c8c40 / 61d8c7c) in grading |
 | ZZAV | solved | outs.hpp | |
 | ZZBA | solved | zzba.hpp | |
 | ZZBO | solved | zzbo.hpp | |
@@ -28,7 +28,7 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZCB | solved | zzcb.hpp, decoded.hpp | |
 | ZZDW | solved | zzdw.hpp | |
 | ZZEF | solved | zzef.hpp | |
-| ZZEG | near-miss | zzeg_pm.hpp | zzeg, zzeg2: the first ten minutes; .9999+ otherwise (4ac037b) |
+| ZZEG | near-miss | zzeg_pm.hpp | zzeg ~1e-5 from 09:30 on ex-rights stock-days (601816 1203, 300999 1208, 300124 / 300832 1209) and the day after (601816 1204); the full rescale (EX_RIGHTS.md) is best of the variants tried |
 | ZZEL | solved | research/engine/sod.py | |
 | ZZEU | near-miss | outs.hpp | the 13:00 afternoon open |
 | ZZFB | solved | zzfb_out.hpp | day-end state differs from PM's dump (SCOREBOARD, State grade) |
@@ -60,7 +60,7 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZPP | solved | zzhi.hpp | |
 | ZZPZ | near-miss | zzpz.hpp | zzpz.b / d on a few STAR / high-price stocks (688506, 600519, 688072 ...) from mid-morning |
 | ZZQF | solved | zzqf.hpp | |
-| ZZQO | near-miss | zzyg.hpp | zzqo.a / b / e / f off by one order on STAR stocks (688506, 688082); zzqo.c 300122 1208 |
+| ZZQO | near-miss | zzyg.hpp | zzqo.a / b / e / f off by one order on STAR stocks (688506, 688082); zzqo.c 300122 1208: off by one rested order in 11:12:00-03 (input equals raw; probe CRUCIBLE_ZZQO_TRACE, 9337558) |
 | ZZRB | solved | zzrb.hpp | |
 | ZZRG | solved | zzrg.hpp | |
 | ZZRI | solved | zzri.hpp | |
@@ -73,10 +73,10 @@ Engine files are under research/engine/cpp/families/ unless noted. Families list
 | ZZUP | solved | zzup.hpp | |
 | ZZVM | solved | outs.hpp (state: zzvm.hpp) | |
 | ZZVX | solved | zzvx_pm.hpp | |
-| ZZWA | near-miss | zzwa.hpp | 601916 at 09:30 on 1209 |
+| ZZWA | near-miss | zzwa.hpp | as ZZAL (SH bar-end rows, CRUCIBLE_SNAP_HOLD in grading) |
 | ZZWF | solved | zzwf.hpp | |
 | ZZWJ | near-miss | zzwj.hpp | the 13:00 ring cluster; zzwj.a-c on the same STAR stocks as ZZPZ |
-| ZZXC | near-miss | zzie.hpp | 601916 at 09:30 on 1209 |
+| ZZXC | near-miss | zzie.hpp | as ZZAL (SH bar-end rows, CRUCIBLE_SNAP_HOLD in grading) |
 | ZZXO | solved | zzxo.hpp | |
 | ZZXT | solved | zzxt.hpp | |
 | ZZXU | solved | zzxu_pm.hpp | |
@@ -95,6 +95,10 @@ with a missed row on some day):
 - The 13:00 ring cluster (zzeu, zzfe, zzyg, zzwj, zzht): misses for one ring length after 13:00. The gate cuts are
   right (the morning end, the ring-only morning end and the afternoon start were all refuted, L2-L4); what the morning
   snapshots in the ring hold is open.
+- SH snapshot timing (2026-12-12): at an SSE row stamped X, PM's book-derived columns hold every L3 record with exch < X+1,
+  also those arriving up to ~180 ms after the snapshot (601916 1209, 601698 1207). Probe CRUCIBLE_SNAP_HOLD in grading.
+- 600183 1209: the 65.80 bid left at the open is order 280216 (A 128700 at 09:30:00.010, raw fully filled by 09:30:03);
+  its level shrinks by another path than fill(no). TRACE_PX trace running.
 - One-day stock events: 300122 1208 (a best-own order filled at the back of its level; the queue-ahead drop removed 15
   live orders), 002384 1207 (one cancel counted differently), 601698 1207, 601916, 600183.
 - STAR / high-price stocks across days (688506, 688082, 688072, 600519): one order counted differently per event.
