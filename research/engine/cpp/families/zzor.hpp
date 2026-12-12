@@ -49,13 +49,12 @@ struct zzor : family {
     }
     static double imb(double a, double b) { return (a + b) == 0 ? 0.0 : (b - a) / (a + b); }
     double* outputs(double* o, const tape& tp, double t) const {
-        // n == 0 -> 0 / 0 = NaN, as PM's empty running stats. Probe CRUCIBLE_ZZOR_EMPTY=zero: with no order counted the stats are
-        // mean 0, var 0 instead, so every resting order is "above" (at the 09:30:00 row PM's zzor.a / zzor2.a are nonzero where
-        // ours are 0; deferring the row did not change them)
+        // With no order counted PM's stats are mean 0, var 0, so every resting order is "above" (7 days: every 09:30:00 cell of zzor.a /
+        // zzor2.a fixed, nothing worse; this overrules the 2026-12-02 asm reading of a NaN band). CRUCIBLE_ZZOR_EMPTY=nan = the old 0 / 0
         static const bool empty_zero = [] {
             const char* e = std::getenv("CRUCIBLE_ZZOR_EMPTY");
             if (!e) e = std::getenv("CRUCIBLE_EMPTY_STATS");
-            return e && std::string(e) == "zero";
+            return !(e && std::string(e) == "nan");  // default zero: PM's 601788 1204 09:30:00 = float32(-20/37), the count imbalance
         }();
         const double var = (empty_zero && n == 0) ? 0.0 : ssq / n - mean * mean;
         const double sd = std::copysign(std::sqrt(std::fabs(var)), var);

@@ -128,12 +128,12 @@ struct zzyj : family {
             }
             double all[2] = {0, 0}, below[2] = {0, 0}, in[2] = {0, 0}, above[2] = {0, 0};  // [0] asks, [1] bids
             double bhi = hi, blo = lo;
-            // probe CRUCIBLE_ZZYJ_EMPTY=zero (or CRUCIBLE_EMPTY_STATS=zero): a live-band term with no weight yet uses the band 0 -+ 0
-            // (every order above), not ZZUG's; zzyj.c / .d / 2.a / 2.c miss only at the 09:30:00 row
+            // A live-band term with no weight yet uses the band 0 -+ 0 (every order above), not ZZUG's (7 days: zzyj.c / 2.c open cells
+            // fixed, nothing worse). CRUCIBLE_ZZYJ_EMPTY (or CRUCIBLE_EMPTY_STATS) = zugss restores the ZZUG band
             static const bool yj_empty_zero = [] {
                 const char* e = std::getenv("CRUCIBLE_ZZYJ_EMPTY");
                 if (!e) e = std::getenv("CRUCIBLE_EMPTY_STATS");
-                return e && std::string(e) == "zero";
+                return !(e && (std::string(e) == "zugss" || std::string(e) == "nan"));
             }();
             const bool own_band = z.hl > 0 && (z.e1.w != 0 || yj_empty_zero);
             if (own_band) {  // hl > 0: the live band m1 -+ m2 replaces ZZUG (no weight yet: ZZUG, unverified)

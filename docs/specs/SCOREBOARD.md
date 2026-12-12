@@ -64,6 +64,9 @@ numbers in docs/PERF.md.
 - Order ages (zzyj, zzag, zzie): an order that arrived during the lunch break is aged from its true local arrival, not from
   the trading clock's 11:30:00 clamp (hob.hpp ord_wall; 7 days: 174060 -> 118384 missed cells, zzag2 and zzyj nearly closed).
 - The zzht / zzeu / zzfe snapshot rings admit snapshots by the exchange second (PM_QUIRKS 32).
+- Empty running stats (zzor; zzyj's live-band terms): before the first observation PM's band is 0 -+ 0, so every resting order is
+  "above" (601788 1204 09:30:00: float32(-20/37), the order-count imbalance); fixes every 09:30:00 cell of zzor.a, zzor2.a,
+  zzyj.c, zzyj2.c.
 - SH L3 records of one stock and one exchange time in biz_index order; PM forgets an order the queue-ahead drop removed
   (a3a8d53).
 - ZZOE: c is the level the order came to REST on (a best-own order rests at its side's best, a market order nowhere).
