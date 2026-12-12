@@ -733,6 +733,11 @@ struct hob_flat {
         static const bool v = [] { const char* e = std::getenv("CRUCIBLE_MKT"); return e && std::string(e) == "defer"; }();
         return v;
     }
+    // probe CRUCIBLE_MKT=touch: a market order crosses only the opposite best level at arrival, the rest is held like defer
+    static bool mkt_touch() {
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_MKT"); return e && std::string(e) == "touch"; }();
+        return v;
+    }
     struct pend_t {
         std::int64_t no = 0, px = 0;
         order o;
@@ -798,6 +803,7 @@ struct hob_flat {
                 slot& rs = orders.pool[nd[ni].slot];
                 order& r = rs.second;
                 const std::int64_t rno = rs.first;
+                if (type == market && mkt_touch() && mk_last > 0 && lv[bl].px != mk_last) break;  // touch: first level only
                 const double m = std::min(o.rem, r.rem);
                 if (lv[bl].px != mk_last) mk_last = lv[bl].px, ++mk_lv;
                 h2.ref(rno) += m;
@@ -811,6 +817,10 @@ struct hob_flat {
                 std::fprintf(stderr, "MKTX sid=%d s=%.3f no=%lld buy=%d qty=%g taken=%g levels=%d last_px=%.4f rem=%g\n", sid, now_s,
                              static_cast<long long>(no), buy ? 1 : 0, o.qty, mk_q0 - o.rem, mk_lv, mk_last > 0 ? yuan(mk_last) : 0.0, o.rem);
             if (o.rem <= 1e-9) return;
+            if (type == market && mkt_touch()) {  // held: rests at its last trade price (first level by default) unless cancelled
+                pend.no = no, pend.px = mk_last, pend.o = o;
+                return;
+            }
         }
         const std::int32_t si = orders.emplace(no, o);
         order& slot_ = orders.pool[si].second;
@@ -852,8 +862,13 @@ struct hob_flat {
     void fill(std::int64_t no, std::int64_t px, double qty) {
         if (no <= 0) return;
         trace_ev("fill_before", no, qty);
-        if (pend.no == no) {
-            pend.o.rem -= qty, pend.px = px;
+        if (pend.no == no) {  // the held market order's own trade: first net its arrival cross (touch), then the remainder
+            if (auto* h = h2.find(no)) {
+                const double k = std::min(qty, h->v);
+                h->v -= k, qty -= k;
+                if (h->v <= 1e-9) h2.erase(h);
+            }
+            if (qty > 1e-9) pend.o.rem -= qty, pend.px = px;
             return;
         }
         slot* it = orders.find(no);
