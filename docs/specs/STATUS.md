@@ -92,6 +92,10 @@ Open across families, from the miss inventory (2026-12-12; /work/crucible_data/m
 with a missed row on some day):
 - PM-only rows, 26-65 a day: all are price-only snapshots (amount, volume, a1q, b1q unchanged; a1 or b1 moved). PM
   scores ~3 % of such snapshots, and no field of the snapshot separates them (rule #21 holds; CRUCIBLE_ROW_L1PX refuted).
+  2026-12-12: every PM-only row (227 on 1204-1209) is one of our skipped snapshots (fingerprint exact on 60 golden columns);
+  scoring on any bid1 / ask1 price move catches all of them but adds 1.5-2k rows a day; no snapshot field (raw ring fields
+  included), L3 count, book-vs-snapshot or arrival-phase feature separates PM-scored from PM-skipped. The choice is
+  DETERMINISTIC: 224's live run and 97's replay score the identical row set on 1207 and 1208, PM-only rows included.
 - The 13:00 ring cluster (zzeu, zzfe, zzyg, zzwj, zzht): misses for one ring length after 13:00. The gate cuts are
   right (the morning end, the ring-only morning end and the afternoon start were all refuted, L2-L4); what the morning
   snapshots in the ring hold is open.
