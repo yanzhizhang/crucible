@@ -521,6 +521,11 @@ struct hob_flat {
     }
     int rec_ctx = 0;
     long n_purged = 0;
+    long n_unmatched = 0;  // fills that found no order and no h2 entry
+    static bool trace_unmatched() {
+        static const bool v = std::getenv("CRUCIBLE_TRACE_UNMATCHED") != nullptr;
+        return v;
+    }
     static int ahead_mode() {  // as hob.hpp
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
@@ -779,6 +784,12 @@ struct hob_flat {
         trace_ev("fill_before", no, qty);
         slot* it = orders.find(no);
         auto* h = h2.find(no);
+        if (!it && !h) {  // a fill whose number is in neither the table nor h2: dropped (CRUCIBLE_TRACE_UNMATCHED prints it)
+            ++n_unmatched;
+            if (trace_unmatched())
+                std::fprintf(stderr, "UNMATCHED no=%lld px=%.4f qty=%g\n", static_cast<long long>(no), yuan(px), qty);
+            return;
+        }
         if (!it) {
             if (h) {
                 h->v -= qty;

@@ -69,6 +69,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_TRACE_OUT", "trace", "file: one line per Ema push of the traced families"},
         {"CRUCIBLE_TRACE_SIDS", "trace", "sid,...: the stocks traced"},
         {"CRUCIBLE_TRACE_NO", "trace", "no,...: a stderr line per fill / cancel of these order numbers (table, book, rem, h2)"},
+        {"CRUCIBLE_TRACE_UNMATCHED", "trace", "1: a stderr line per fill whose number is in neither the order table nor h2"},
         {"CRUCIBLE_BOOK_DUMP", "trace", "sid:exch_sod,...: our top 10 levels per side at that stock's first snapshot >= the time (stderr)"},
         {"CRUCIBLE_TRACE_PX", "trace", "all | price: book level trace"},
         {"CRUCIBLE_TRACE_T0", "trace", "trading clock: trace from"},
