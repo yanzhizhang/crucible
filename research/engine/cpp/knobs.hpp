@@ -75,6 +75,8 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_ZZQO_TRACE", "trace", "<sid>:<lsod0>:<lsod1>: one stderr line per order record of that stock in the local window (rested qty, zzqo.c day counts)"},
         {"CRUCIBLE_ZZOR_GATE", "probe", "<exch sod>: zzor counts order sizes from this exchange second instead of trading clock >= 0"},
         {"CRUCIBLE_ZZOR_EMPTY", "probe", "zero: zzor with no order counted uses mean 0, var 0 (every resting order above) instead of the NaN band (all inside)"},
+        {"CRUCIBLE_EMPTY_STATS", "probe", "zero: the empty-stats rule for every family whose own *_EMPTY knob is unset (zzor, zzyj)"},
+        {"CRUCIBLE_ZZYJ_EMPTY", "probe", "zero: a zzyj live-band term with no weight yet uses the band 0 +- 0 (every order above) instead of ZZUG's"},
         {"CRUCIBLE_ZZYJ_AGE", "quirk", "clamp | exch | local (default): how zzyj ages an order that arrived in the break; unset = CRUCIBLE_BREAK_AGE"},
         {"CRUCIBLE_ZZAG_AGE", "quirk", "clamp | exch | local (default): how zzag ages an order that arrived in the break; unset = CRUCIBLE_BREAK_AGE"},
         {"CRUCIBLE_BREAK_AGE", "quirk", "clamp | exch | local (default): break-time arrivals aged from their true local arrival (zzyj, zzag, zzie); clamp = 11:30:00, the old rule"},

@@ -52,7 +52,11 @@ struct zzor : family {
         // n == 0 -> 0 / 0 = NaN, as PM's empty running stats. Probe CRUCIBLE_ZZOR_EMPTY=zero: with no order counted the stats are
         // mean 0, var 0 instead, so every resting order is "above" (at the 09:30:00 row PM's zzor.a / zzor2.a are nonzero where
         // ours are 0; deferring the row did not change them)
-        static const bool empty_zero = [] { const char* e = std::getenv("CRUCIBLE_ZZOR_EMPTY"); return e && std::string(e) == "zero"; }();
+        static const bool empty_zero = [] {
+            const char* e = std::getenv("CRUCIBLE_ZZOR_EMPTY");
+            if (!e) e = std::getenv("CRUCIBLE_EMPTY_STATS");
+            return e && std::string(e) == "zero";
+        }();
         const double var = (empty_zero && n == 0) ? 0.0 : ssq / n - mean * mean;
         const double sd = std::copysign(std::sqrt(std::fabs(var)), var);
         const double lo = mean - sd, hi = mean + sd;

@@ -128,9 +128,16 @@ struct zzyj : family {
             }
             double all[2] = {0, 0}, below[2] = {0, 0}, in[2] = {0, 0}, above[2] = {0, 0};  // [0] asks, [1] bids
             double bhi = hi, blo = lo;
-            const bool own_band = z.hl > 0 && z.e1.w != 0;
+            // probe CRUCIBLE_ZZYJ_EMPTY=zero (or CRUCIBLE_EMPTY_STATS=zero): a live-band term with no weight yet uses the band 0 -+ 0
+            // (every order above), not ZZUG's; zzyj.c / .d / 2.a / 2.c miss only at the 09:30:00 row
+            static const bool yj_empty_zero = [] {
+                const char* e = std::getenv("CRUCIBLE_ZZYJ_EMPTY");
+                if (!e) e = std::getenv("CRUCIBLE_EMPTY_STATS");
+                return e && std::string(e) == "zero";
+            }();
+            const bool own_band = z.hl > 0 && (z.e1.w != 0 || yj_empty_zero);
             if (own_band) {  // hl > 0: the live band m1 -+ m2 replaces ZZUG (no weight yet: ZZUG, unverified)
-                const double m1 = z.e1.s / z.e1.w, m2 = z.e2.w != 0 ? z.e2.s / z.e2.w : 0.0;
+                const double m1 = z.e1.w != 0 ? z.e1.s / z.e1.w : 0.0, m2 = z.e2.w != 0 ? z.e2.s / z.e2.w : 0.0;
                 bhi = m1 + m2;
                 blo = m1 - m2;
             }
