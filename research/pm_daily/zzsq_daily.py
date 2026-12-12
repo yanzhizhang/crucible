@@ -8,7 +8,8 @@ is a fill whose maker order has no add record that day.
 
 --clock local takes both times from the merged rows' first_local_ns (the session gate stays on exchange time); --nobreak
 takes the 11:30-13:00 gap out of the age of an order placed in the morning and filled in the afternoon; --weight qty
-weights each fill by its quantity (SZ lastQty, SH qty) instead of one per fill.
+weights each fill by its quantity (SZ lastQty, SH qty) instead of one per fill; --weight order_first / order_last counts each
+resting order once, at the age of its first / last fill (n_* then count orders).
 
 Output, build_hstats.py's daily layout: <out>/ZZSQ/<YYYYMMDD>.parquet, columns sid (int code), label (PM's one I label,
 --label), ab, a, b, n_ab, n_a, n_b (fill counts, for checks).
@@ -53,6 +54,13 @@ def day(date: int, lake: Path, sids: list[int] | None, sessions: tuple, con: duc
 
     gate = " OR ".join(f"(s >= {lo} AND s < {hi})" for lo, hi in sessions)
 
+    # order_first / order_last: one value per resting order, its age at its first / last fill in the session gate
+    if weight in ("order_first", "order_last"):
+        pick = "arg_min" if weight == "order_first" else "arg_max"
+        per_order = (f"SELECT sid, pside, {pick}(age, xn) AS age, 1.0 AS q FROM f0 WHERE {gate} GROUP BY sid, mno, pside")
+    else:
+        per_order = f"SELECT * FROM f0 WHERE {gate}"
+
     def mean(cond: str) -> str:  # per fill, or weighted by the fill's quantity
         if weight == "qty":
             return f"sum(age * q) FILTER (WHERE {cond}) / sum(q) FILTER (WHERE {cond})"
@@ -63,19 +71,20 @@ def day(date: int, lake: Path, sids: list[int] | None, sessions: tuple, con: duc
            WHERE stream LIKE '%_stock' {want}),
     zt AS (SELECT securityId AS sid, {zt_t} AS tn, transactTimeNs AS xn, lastQty::DOUBLE AS q, bidApplSeqNum AS bno, offerApplSeqNum AS ano FROM read_parquet('{st}')
            WHERE stream LIKE '%_stock' AND execType = 'F' {want}),
-    zf AS (SELECT zt.sid, {sod('zt.xn')} AS s, zt.q, {age('zt', 'zo')} AS age, CASE WHEN zt.bno < zt.ano THEN 'b' ELSE 'a' END AS pside
+    zf AS (SELECT zt.sid, LEAST(zt.bno, zt.ano) AS mno, zt.xn, {sod('zt.xn')} AS s, zt.q, {age('zt', 'zo')} AS age, CASE WHEN zt.bno < zt.ano THEN 'b' ELSE 'a' END AS pside
            FROM zt JOIN zo ON zo.sid = zt.sid AND zo.no = LEAST(zt.bno, zt.ano)),
     ho AS (SELECT securityId AS sid, CASE flag WHEN 'S' THEN sellOrderNo ELSE buyOrderNo END AS no, {sh_t} AS tn
            FROM read_parquet('{sh}') WHERE stream LIKE '%_stock' AND type = 'A' {want}),
     ht AS (SELECT securityId AS sid, {sh_t} AS tn, tickTimeNs AS xn, qty::DOUBLE AS q, buyOrderNo AS bno, sellOrderNo AS ano FROM read_parquet('{sh}')
            WHERE stream LIKE '%_stock' AND type = 'T' {want}),
-    hf AS (SELECT ht.sid, {sod('ht.xn')} AS s, ht.q, {age('ht', 'ho')} AS age, CASE WHEN ht.bno < ht.ano THEN 'b' ELSE 'a' END AS pside
+    hf AS (SELECT ht.sid, LEAST(ht.bno, ht.ano) AS mno, ht.xn, {sod('ht.xn')} AS s, ht.q, {age('ht', 'ho')} AS age, CASE WHEN ht.bno < ht.ano THEN 'b' ELSE 'a' END AS pside
            FROM ht JOIN ho ON ho.sid = ht.sid AND ho.no = LEAST(ht.bno, ht.ano)),
-    f AS (SELECT * FROM zf UNION ALL SELECT * FROM hf)
+    f0 AS (SELECT * FROM zf UNION ALL SELECT * FROM hf),
+    f AS ({per_order})
     SELECT sid::INT AS sid,
            {mean('TRUE')} AS ab, {mean("pside = 'a'")} AS a, {mean("pside = 'b'")} AS b,
            count(*) AS n_ab, count(*) FILTER (WHERE pside = 'a') AS n_a, count(*) FILTER (WHERE pside = 'b') AS n_b
-    FROM f WHERE {gate} GROUP BY sid ORDER BY sid
+    FROM f GROUP BY sid ORDER BY sid
     """
     return con.sql(q).pl()
 
@@ -91,7 +100,8 @@ def main() -> None:
     ap.add_argument("--all-day", action="store_true", help="keep fills outside continuous trading too")
     ap.add_argument("--clock", choices=("exch", "local"), default="exch", help="ages on the exchange times or the receive times")
     ap.add_argument("--nobreak", action="store_true", help="an order resting over the lunch break does not age 11:30-13:00")
-    ap.add_argument("--weight", choices=("fill", "qty"), default="fill", help="mean per fill, or weighted by the fill's quantity")
+    ap.add_argument("--weight", choices=("fill", "qty", "order_first", "order_last"), default="fill",
+                    help="mean per fill, weighted by fill quantity, or one value per resting order (its first / last fill)")
     a = ap.parse_args()
     if ".." in a.dates:
         lo, hi = a.dates.split("..")

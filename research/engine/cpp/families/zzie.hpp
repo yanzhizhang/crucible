@@ -156,15 +156,18 @@ struct zzie : family {
         // levels, both sides, one per order (ZZQI candidates); 0 before the open
         // =2: a / b / c = p25 / p50 / p75 of the ages; =3: p10 / p90 / p95 (lower order statistic, no interpolation)
         static const int dump = [] { const char* e = std::getenv("CRUCIBLE_ZZIE_DUMP"); return e ? std::atoi(e) : 0; }();
-        // =4 / 5 / 6: per side, ZZQI's per-side fields: a / b / c = both sides / bids / asks of the mean (4, ZZQI ab a b), the sd
-        // (5, cd c d) or the p90 (6, m candidates) of the resting ages over the term's first lvlId levels (local clock, as above)
+        // =4 / 5 / 6: ZZQI's per-side fields: a / b / c = both sides / ASKS / BIDS (PM's table order, 97 scan 2026-12-12: mean3 of
+        // these on zzie's levels gives ZZQI ab a b at ratio 1.0000, spearman .9998+) of the mean (4: ab a b), the sd (5: cd c d) or
+        // a percentile (6: m = both sides' p90; CRUCIBLE_ZZIE_DUMP_Q = another percentile, for s) of the resting ages over the
+        // term's first lvlId levels (local clock, as above)
         if (dump >= 4 && dump <= 6) {
-            thread_local std::vector<double> ag[3];  // [0] both, [1] bids, [2] asks
+            thread_local std::vector<double> ag[3];  // [0] both, [1] asks, [2] bids
+            static const double q = [] { const char* e = std::getenv("CRUCIBLE_ZZIE_DUMP_Q"); return e && *e ? std::atof(e) / 100.0 : 0.9; }();
             for (const auto& z : ts) {
                 for (auto& v : ag) v.clear();
                 if (t > 0)
                     for (int k = 1; k <= 2; ++k) {
-                        const hob::side_t sx = k == 1 ? hob::bid : hob::ask;
+                        const hob::side_t sx = k == 1 ? hob::ask : hob::bid;
                         const auto& O = F.o[sx];
                         for (std::uint32_t i = 0, e = F.end(sx, z.nlvl); i < e; ++i) {
                             const double a = now - ie_lso(O[i]);
@@ -177,7 +180,7 @@ struct zzie : family {
                     double r = 0;
                     if (n > 0 && dump == 6) {
                         std::sort(v.begin(), v.end());
-                        r = v[static_cast<std::size_t>(0.9 * static_cast<double>(n - 1))];
+                        r = v[static_cast<std::size_t>(q * static_cast<double>(n - 1))];
                     } else if (n > 0) {
                         double mu = 0, sq = 0;
                         for (double a : v) mu += a, sq += a * a;
