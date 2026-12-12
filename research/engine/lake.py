@@ -37,8 +37,9 @@ from export import EVENT_DTYPE, LEVEL_N, LEVEL_W
 # them over (ring_export.cpp); CRUCIBLE_TIE=snap restores kind order, the snapshot first.
 TIE_KIND = "kind" if __import__("os").environ.get("CRUCIBLE_TIE") == "snap" else "CASE WHEN kind = 0 THEN 3.5 ELSE kind END"
 # CRUCIBLE_SZ_TIE=seq (as ring_export): SZ trade / order / cancel records of one receive stamp sort by ApplSeqNum, not kind
-if __import__("os").environ.get("CRUCIBLE_SZ_TIE") == "seq":
-    TIE_KIND = f"CASE WHEN mkt = 3554 AND kind BETWEEN 1 AND 3 THEN 1 ELSE {TIE_KIND} END"
+if __import__("os").environ.get("CRUCIBLE_SZ_TIE") in ("seq", "all"):
+    _mk = "mkt IN (3553, 3554)" if __import__("os").environ.get("CRUCIBLE_SZ_TIE") == "all" else "mkt = 3554"
+    TIE_KIND = f"CASE WHEN {_mk} AND kind BETWEEN 1 AND 3 THEN 1 ELSE {TIE_KIND} END"
 
 LAKE = Path("/work/tickaudit_lake")
 SSE, SZSE = 3553, 3554

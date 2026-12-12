@@ -458,11 +458,18 @@ int main(int argc, char** argv) {
     // probe CRUCIBLE_SZ_TIE=seq: SZ trade / order / cancel records of one stock with the SAME receive ns go in ApplSeqNum order,
     // not kind order (300394 1209 34342.1389: trade 2422683 sorted before its own order 2422682, so the order's arrival cross took
     // the 100 shares its fill had already taken; the bid queue stayed 100 short until zzbo's bin push)
-    static const bool sz_seq = [] { const char* e = std::getenv("CRUCIBLE_SZ_TIE"); return e && std::string(e) == "seq"; }();
+    // CRUCIBLE_SZ_TIE=all: SH trade / order records (biz_index) too. Ties only ever compare records of one stock (sid sorts
+    // first), i.e. one channel, so the sequence numbers are comparable
+    static const int sz_seq = [] {
+        const char* e = std::getenv("CRUCIBLE_SZ_TIE");
+        const std::string v(e ? e : "");
+        return v == "seq" ? 1 : v == "all" ? 2 : 0;
+    }();
     std::stable_sort(evs.begin(), evs.end(), [](const ev_key& a, const ev_key& b) {
         if (a.e.sid != b.e.sid) return a.e.sid < b.e.sid;
         if (a.ls != b.ls) return a.ls < b.ls;
-        if (sz_seq && a.e.mkt == mkt_szse && b.e.mkt == mkt_szse && a.e.kind >= 1 && a.e.kind <= 3 && b.e.kind >= 1 && b.e.kind <= 3 && a.sq != b.sq)
+        if (sz_seq && a.e.mkt == b.e.mkt && (a.e.mkt == mkt_szse || (sz_seq == 2 && a.e.mkt == mkt_sse)) && a.e.kind >= 1 &&
+            a.e.kind <= 3 && b.e.kind >= 1 && b.e.kind <= 3 && a.sq != b.sq)
             return a.sq < b.sq;
         if (tick_first) {  // rank: trade 1, order 2, cancel 3, snapshot 3.5, index 4
             const int ra = a.e.kind == 0 ? 7 : a.e.kind * 2, rb = b.e.kind == 0 ? 7 : b.e.kind * 2;

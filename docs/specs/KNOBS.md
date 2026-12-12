@@ -54,7 +54,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_TABSEEK | quirk | local: every family seeks its prior-day tables on the local second (the old rule); exch:fam,... or exch:all replaces the list of families on the exchange second (default zzwa, zzal, zzxc, zzqo, zzts; zzdw, zzhi, zzfq, zzuc stay local) |
 | CRUCIBLE_SNAPGATE | quirk | local: the zzht, zzeu, zzfe rings admit snapshots by the local second (the old rule); exch:eu,ht,fe picks which rings use the exchange second (default: all three) |
 | CRUCIBLE_TIE | quirk | snap: a snapshot sorts before the tick records of its receive stamp (also read by export.py / lake.py) |
-| CRUCIBLE_SZ_TIE | probe | seq: SZ trade / order / cancel records of one stock with the same receive ns sort by ApplSeqNum instead of kind (trade first). 300394 1209 34342.1389: a trade sorted before its own order, whose arrival cross took the 100 shares again; one bid was 100 short until zzbo.c (2,881 cells), zzro / zzro2 and an 11-cell group read it |
+| CRUCIBLE_SZ_TIE | probe | all: SH trade / order records by biz_index as well. seq: SZ trade / order / cancel records of one stock with the same receive ns sort by ApplSeqNum instead of kind (trade first). 300394 1209 34342.1389: a trade sorted before its own order, whose arrival cross took the 100 shares again; one bid was 100 short until zzbo.c (2,881 cells), zzro / zzro2 and an 11-cell group read it |
 | CRUCIBLE_DECAY_T | probe | floor / ceil / round / floor1: the time the Ema read-out decays to |
 | CRUCIBLE_ZZIE | probe | zzie probes (open) |
 | CRUCIBLE_ZZXC | probe | zzxc probes (open: zzxc e / f) |
