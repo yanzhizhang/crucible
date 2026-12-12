@@ -496,11 +496,15 @@ int main(int argc, char** argv) {
         std::string mk = cm == std::string::npos ? "sh" : spec.substr(cm + 1);
         // further tokens: first = stop at the first L3 record with exch >= X+1 (<ms> only caps); clk = take the clocks
         const bool first = mk.find(",first") != std::string::npos, clk = mk.find(",clk") != std::string::npos;
+        // ",open": only the snapshot stamped 09:30:00 is held (PM's open row counts records arriving 0.4-1.5 s after it: zzor,
+        // zzyj; 601788 1204)
+        const bool open_only = mk.find(",open") != std::string::npos;
         if (const std::size_t c2 = mk.find(','); c2 != std::string::npos) mk = mk.substr(0, c2);
         auto in_mkt = [&](int16_t m) { return mk == "all" || (mk == "sh" && m == mkt_sse) || (mk == "sz" && m == mkt_szse); };
         std::size_t held = 0, passed = 0;
         for (std::size_t i = 0; i < evs.size(); ++i) {
             if (evs[i].e.kind != 0 || !in_mkt(evs[i].e.mkt)) continue;
+            if (open_only && std::floor(evs[i].e.s) != 34200.0) continue;
             const double x1 = std::floor(evs[i].e.s) + 1.0;
             std::size_t last = i;
             for (std::size_t j = i + 1; j < evs.size() && evs[j].e.sid == evs[i].e.sid && evs[j].ls <= evs[i].ls + hold_ns; ++j) {

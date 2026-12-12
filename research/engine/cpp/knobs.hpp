@@ -50,7 +50,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_ONE_SIDE", "quirk", "0: the engine's old one-sided book handling (PM_QUIRKS 28)"},
         {"CRUCIBLE_ZZHO", "quirk", "cx1 | probes: zzho cancel handling (PM_QUIRKS 29)"},
         {"CRUCIBLE_SH_SEQ", "probe", "0: ring_export keeps the receive order of SH L3 records of one exchange time (default: biz_index order)"},
-        {"CRUCIBLE_SNAP_HOLD", "probe", "<ms>,<sh|sz|all>[,first][,clk]: ring_export moves a snapshot stamped X after the L3 records with exch < X+1 arriving within <ms> (first = stop at the first record with exch >= X+1; clk = the snapshot takes their clocks)"},
+        {"CRUCIBLE_SNAP_HOLD", "probe", "<ms>,<sh|sz|all>[,first][,clk][,open]: ring_export moves a snapshot stamped X after the L3 records with exch < X+1 arriving within <ms> (first = stop at the first record with exch >= X+1; clk = the snapshot takes their clocks; open = only the 09:30:00 snapshot)"},
         {"CRUCIBLE_L3_SHIFT", "probe", "<sh_ms>,<sz_ms>: ring_export moves the L3 records receive stamp by that many ms (signed) for the merge only; clocks unchanged"},
         {"CRUCIBLE_PEEK", "probe", "<ms>,<sh|sz|all>: at a scored row X the outputs read a book that ran ahead over the L3 records with exch < X+1 arriving within <ms>"},
         {"CRUCIBLE_TABSEEK", "quirk", "local: every family seeks its prior-day tables on the local second (old rule); exch:fam,... or exch:all replaces the exch list (default zzwa,zzal,zzxc,zzqo,zzts)"},
