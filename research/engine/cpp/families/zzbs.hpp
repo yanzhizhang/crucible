@@ -129,6 +129,10 @@ struct zzbs : family {
             x.a = std::log(p / dmin);
             x.b = dmax == 0 ? 0.0 : std::log(p / dmax);
         }
+        // probe CRUCIBLE_ZZBS_B=free: b = log(P / D[argmax V]) even when no cell has notional yet (601186 1209 09:30:13: flat
+        // window 5.76, V all 0, P 5.77; PM's zzbs2.b = log(5.77 / 5.76) where ours stayed 0 until a trade landed)
+        static const bool b_free = [] { const char* e = std::getenv("CRUCIBLE_ZZBS_B"); return e && std::string(e) == "free"; }();
+        if (b_free && imin < 0 && dmax != 0) x.b = std::log(p / dmax);
         // trace: k m s window-length lo hi i_min i_max V[i_min] V[i_max] D[i_min] D[i_max] P a b
         ptrace_().row(x.name.c_str(), "out", sid_, {static_cast<double>(k), static_cast<double>(m), static_cast<double>(s0), static_cast<double>(X.size()), lo, hi,
                                                   static_cast<double>(imin), static_cast<double>(imax), imin >= 0 ? V[imin] : 0.0, V[imax], dmin, dmax, p, x.a, x.b});
