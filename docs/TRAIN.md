@@ -135,7 +135,10 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   RETRAIN ARBITER (2026-12-12; PM's own captured 209 inputs, 300 trees with PM's params, train 5 days / test 2, score =
   corr(prediction, PM's replay alpha) on the held-out days): the volume-clock labels beat the fixed-time ones decisively (s1 .36 vs
   .24 / .10 for 60 / 120 s; s2 .53 vs .41 / .31), so the label IS a volume clock. 0.25M vs 1M yuan: s1 / s2 favour 0.25M by
-  .03-.04, s3 / s4 favour 1M by .01-.02; a seed / split noise reference and 0.05M / 0.1M / 0.5M are running to settle N. The horizon may be shorter than 1 min (finer scan
+  .03-.04, s3 / s4 favour 1M by .01-.02; a seed / split noise reference and 0.05M / 0.1M / 0.5M are running to settle N.
+  Full table (3 splits, seeds 7 / 11): seed noise |dP| <= .007; the best N depends on the SESSION beyond noise and on all 3
+  splits: s1 / s2 the smallest N (50-100k yuan, still flat at 50k), s3 500k-1M, s4 1M (t60 close behind). That fits a horizon
+  scaled by each stock's activity per session; k x the stock's median 60-s turnover in the session is being tested. The horizon may be shorter than 1 min (finer scan
   queued); s4 holds its correlation to 30 min (a close-anchored label is possible). Label `fwd_vwap_return` implements it.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
