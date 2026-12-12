@@ -122,7 +122,9 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   CORRECTION: the implied stds above (3.3e-3 / 1.4e-3 / 6.3e-4 / 9.0e-4) were the UNWEIGHTED leaf spread, dominated by small extreme
   leaves. Weighted by leaf count (tree 0, / lr): s1 3.39e-4, s2 2.58e-4, s3 2.49e-4, s4 3.08e-4, nearly flat (1.10 : .84 : .81 : 1)
   while raw returns differ 2-4x across sessions: the label is very likely normalized (vol-normalized or clipped per cross-section).
-  `compute()` takes `vol_norm` = {price, ret_s, window_s} and `winsor_mad` = k (+ `winsor_bucket_s`) as post-steps for any label. The horizon may be shorter than 1 min (finer scan
+  `compute()` takes `vol_norm` = {price, ret_s, window_s} and `winsor_mad` = k (+ `winsor_bucket_s`) as post-steps for any label.
+  A third explanation of the flat scale is a VOLUME-CLOCK horizon ("tk5m" = until 5M traded?): `horizon_turnover` = N with
+  `turnover_col` ends the label when the stock's cumulative turnover / volume has grown by N. Being tested on the intranet. The horizon may be shorter than 1 min (finer scan
   queued); s4 holds its correlation to 30 min (a close-anchored label is possible). Label `fwd_vwap_return` implements it.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's

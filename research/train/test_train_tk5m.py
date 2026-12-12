@@ -303,6 +303,20 @@ def test_label_to_close_and_bar() -> None:
     assert np.isclose(y[0], 12 / 10 - 1)  # 11:29:00 (trading 7140) -> bar end 7200 = 13:00:00
 
 
+def test_label_turnover_horizon() -> None:
+    """horizon_turnover: the target is the first row whose cumulative turnover reaches this row's + N, inside the day."""
+    p = tiny().with_columns(pl.Series("ca", [1000.0, 2100, 3300, 3300, 4700, 6200, 7800, 200, 420]))
+    y = L.compute(
+        p,
+        L.Cols(),
+        {"name": "fwd_return", "price": "mid", "horizon_turnover": 2000, "turnover_col": "ca"},
+    )
+    assert np.isclose(y[0], 12 / 10 - 1)  # 1000 + 2000 -> first >= 3000 is the 3300 row
+    assert np.isclose(y[3], 15 / 13 - 1)  # 3300 + 2000 -> 6200
+    assert np.isnan(y[6])  # no turnover left in the day
+    assert np.isnan(y[7])  # sid 2: 200 + 2000 never reached
+
+
 def test_label_post_steps() -> None:
     """winsor_mad keeps every value within median +- k MAD of its (date, bucket) cross-section; vol_norm is scale-free."""
     p = synth_panel().filter(pl.col("date") == DATES[0])

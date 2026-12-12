@@ -152,20 +152,55 @@ class Targets:
     row: np.ndarray | None  # target row index for a row horizon
 
 
+def _turnover_targets(
+    panel: pl.DataFrame, c: Cols, p: dict[str, Any], cl: np.ndarray, in_day: np.ndarray
+) -> Targets:
+    """Return the volume-clock targets: the first row whose cumulative turnover / volume reaches this row's + N.
+
+    ``turnover_col`` names the cumulative turnover or volume column, N = ``horizon_turnover``; none when the day (or the
+    morning, under the session clock) ends first. Return variance scales with traded volume, so such a label has a
+    near-constant std across sessions.
+    """
+    if "turnover_col" not in p:
+        raise ValueError(
+            "label: horizon_turnover needs 'turnover_col' (a cumulative turnover or volume column)"
+        )
+    n = float(p["horizon_turnover"])
+    cum = panel[p["turnover_col"]].to_numpy().astype(np.float64)
+    g = _groups(panel, c)
+    idx = np.arange(len(cum))
+    # rows are sorted by (date, sid, exch) and cum is non-decreasing within a group: search each group's slice
+    starts = np.r_[0, np.flatnonzero(np.diff(g)) + 1]
+    ends = np.r_[starts[1:], len(g)]
+    j = np.full(len(cum), -1, dtype=np.int64)
+    for a, b in zip(starts, ends, strict=True):
+        seg = np.maximum.accumulate(np.nan_to_num(cum[a:b], nan=-np.inf))
+        j[a:b] = a + np.searchsorted(seg, seg + n, side="left")
+    ok = (j < len(cum)) & (j >= 0)
+    jc = np.clip(j, 0, len(cum) - 1)
+    ok &= (g[jc] == g) & in_day[jc] & np.isfinite(cum) & (jc > idx)
+    s = panel[c.exch].to_numpy().astype(np.float64)
+    if p.get("clock", "trading") == "session":
+        ok &= (s[jc] <= MORNING_END) == (s <= MORNING_END)
+    return Targets(cl, cl[jc], in_day & ok, in_day, jc)
+
+
 def targets(panel: pl.DataFrame, c: Cols, p: dict[str, Any]) -> Targets:
     """Compute the forward target of every row from the horizon / clock / day_end parameters."""
     s = panel[c.exch].to_numpy().astype(np.float64)
     clock = p.get("clock", "trading")
     day_end = float(p.get("day_end", DAY_END))
-    if sum(k in p for k in ("horizon_s", "horizon_rows", "to")) != 1:
-        raise ValueError("label: give exactly one of horizon_s, horizon_rows, to")
+    keys = ("horizon_s", "horizon_rows", "to", "horizon_turnover")
+    if sum(k in p for k in keys) != 1:
+        raise ValueError(f"label: give exactly one of {', '.join(keys)}")
     cl = trading_clock(s) if clock == "trading" else s
     if clock not in ("trading", "session"):
         raise ValueError(f"label clock {clock!r}: expected trading or session")
     in_day = _in_day(s, day_end)
-    if (
-        "to" in p
-    ):  # "close" = the day end; "bar:<s>" = the end of the current <s>-second bar of the trading clock
+    if "horizon_turnover" in p:
+        return _turnover_targets(panel, c, p, cl, in_day)
+    # "to": "close" = the day end; "bar:<s>" = the end of the current <s>-second bar of the trading clock
+    if "to" in p:
         if clock != "trading":
             raise ValueError("label 'to' needs the trading clock")
         end = trading_clock(np.array([day_end]))[0]
