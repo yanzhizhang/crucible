@@ -224,3 +224,12 @@ User, 2026-12-12: "pm, mostly use all feitu v3 data" -- PM's training set is (mo
 which explains the ~59 M s1 rows (wide universe and / or long window). Our chain is built from the DataYes lake for HS300
 only; matching PM's size means running the engine over feitu v3's stocks and days. The feature_infos fingerprint (model
 min / max of the stock-level day constants) is the check on which stocks / days that covers.
+
+PM's training universe (2026-12-12, user + 97 check): the union of the nine broad indices in index_universe (SSE 50, CSI 300,
+CSI A500, CSI 500, CSI 1000, CSI 2000, CNI 300, CNI 1000, CNI 2000). PM's runtime stock list CEDxr4d/index/<D>.nc holds
+exactly 3,962 stocks (1,749 SH, 2,165 SZ, 48 BJ) on 1130-1209, every one with a weight in at least one index. With s1's
+~295k stock-days that is ~74 trading days (~3.5 months). The booster's extremes agree and need CSI 2000 (LIQUIDTY max 3.82:
+only CSI 2000 reaches 3.785 in December); SRisk 8.59 / 110.1 and LIQUIDTY 3.82 lie outside every December value, so the window
+reaches back before December. A full-size retrain needs our engine over those 3,962 names and their prior-day tables: PM's
+hstats on 97 cover HS300 only, so the tables for the rest come from our own builder (build_hstats.py).
+base1212n (60bb1e6, zzbs fix default): 7 days 61,182 -> 59,559 missed cells, nothing worse; golden14 frozen (1,160 pairs).
