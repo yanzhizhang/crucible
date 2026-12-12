@@ -51,6 +51,12 @@ over all 209 columns, and PM rows the engine has no row for:
 | 1208 | 111 | 42654 | 64 |
 | 1209 | 132 | 33938 | 65 |
 
+Alpha (1208, base1212h, PM's tk5m models through research/train predict, vs PM's no-dumpCp replay alpha): p99 |d| 1.2e-13;
+PM's own captured inputs give the same; all our feature misses together add 3 rows > 1e-4. PM's 224 LIVE alpha (qd_alpha) differs
+from that replay on the same row set: 42726 rows > 1e-4, large at 09:30 and decaying through 10:00, persistent all day on a
+few stocks, small bumps at 13:00 and 14:50 (an open / carried-state difference between PM's live and replay runs; cause open,
+needs live-side state from 224).
+
 Speed: the bit-identical speedups 50d0bb7 (one walk per side per row) and de37cfc (incremental flat book) are verified;
 numbers in docs/PERF.md.
 
