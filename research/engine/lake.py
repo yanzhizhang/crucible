@@ -264,6 +264,47 @@ def day_hl(date: str, sids: list[int], lake: Path = LAKE) -> pl.DataFrame | None
     return df
 
 
+def eg_open(date: str, sids: list[int], snap_src: str, lake: Path = LAKE) -> dict[int, tuple[float, float]]:
+    """sid -> (high x r, low x r) of yesterday's exchange high / low, for the stocks whose yesterday was an ex-rights day.
+
+    r = yesterday's preClosePx / the day before's last price. At the open of the day after an ex-date PM's zzeg channel is
+    min / max(the seed, yesterday's bar x r): the ex-day's own, already post-ex bar is adjusted AGAIN (601816 1204 exact,
+    300999 1209 unchanged; relay prototype 2026-12-12). For the engine's --eg-open (CRUCIBLE_EG_OPEN)."""
+    days = sorted(p.name[4:] for p in (lake / "tick" / "XSHG" / SNAP_STREAM["sse_snap"]).glob("day=*") if p.name[4:] < date)
+    if not days:
+        days = sorted(p.name[4:] for p in (lake / "tick" / "sse_snap").glob("day=*") if p.name[4:] < date)
+    if len(days) < 2:
+        return {}
+
+    def day_snap(d: str) -> pl.DataFrame | None:
+        parts = []
+        for t, ps, pre in (("sse_snap", 1e3, 1e3), ("szse_snap", 1e6, 1e4)):
+            src = snap(t, int(d), snap_src, lake)
+            if not src.exists():
+                return None
+            parts.append(f"""SELECT securityId::INT AS sid, arg_max(highPx, timeNs) / {ps} AS h, arg_max(lowPx, timeNs) / {ps} AS l,
+                arg_min(preClosePx, timeNs) / {pre} AS pc, arg_max(lastPx, timeNs) / {ps} AS last
+                FROM read_parquet('{src}') WHERE stream LIKE '%_stock' AND lastPx > 0 GROUP BY 1""")
+        con = duckdb.connect()
+        con.register("want", pl.DataFrame({"sid": sids}))
+        df = con.sql(f"SELECT x.* FROM ({' UNION ALL '.join(parts)}) x JOIN want w USING (sid)").pl()
+        con.close()
+        return df
+
+    y, yy = day_snap(days[-1]), day_snap(days[-2])
+    if y is None or yy is None:
+        return {}
+    j = y.join(yy.select("sid", pl.col("last").alias("prev_last")), on="sid")
+    out = {}
+    for sid, h, lo, pc, pl_ in j.select("sid", "h", "l", "pc", "prev_last").iter_rows():
+        if not (pc and pl_ and h and lo) or pc <= 0 or pl_ <= 0:
+            continue
+        r = pc / pl_
+        if abs(r - 1.0) > 5e-4:  # an ex-date (dividends here are 0.5 % and up), not a close / last-trade rounding
+            out[int(sid)] = (h * r, lo * r)
+    return out
+
+
 def chan_factors(date: str, prod: Path | None, n: int = 3) -> list[dict[int, float]] | None:
     """PM's lagged adj_factor per bar of the 3-day channel: [k] multiplies the k-th day back (0 = D-1), None = no scaling.
 

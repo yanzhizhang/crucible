@@ -268,10 +268,14 @@ def main() -> None:
         chan = L.prev_channel(str(a.date), sids, a.lake, a.sod_prod) if a.lake and a.chan_hist == "auto" else \
             prev_channel(str(a.date), sids, a.chan_hist, a.catalog)
         n_chan = write_chan(chan, work / "chan.bin")
+    n_eg = 0
+    if a.lake and os.environ.get("CRUCIBLE_EG_OPEN", "0") == "1":  # zzeg's open channel the day after an ex-date (lake.eg_open)
+        n_eg = write_chan(L.eg_open(str(a.date), sids, a.snap_source, a.lake), work / "egopen.bin")
+        print(f"{a.date}: CRUCIBLE_EG_OPEN: {n_eg} stocks the day after an ex-date", flush=True)
     t1 = time.perf_counter()
     print(f"{a.date}: {len(ev) if ev is not None else 'ring'} events, {len(sids)} stocks wanted, {len(names)} rules, {n_prev} carry seeds, {n_chan} channel rows exported ({t1 - t0:.0f}s)", flush=True)
     cmd = [str(exe), str(work / "events.bin"), str(work / "rules.tsv"), str(work / "state.json"), "--prev", str(work / "prev.bin"),
-           "--threads", str(a.threads)] + (["--no-state"] if a.matrix_only else []) + (["--chan", str(work / "chan.bin")] if n_chan else []) + (["--band", str(work / "band.bin")] if n_band else [])         + (["--levels", str(work / "levels.bin")] if (work / "levels.bin").exists() else [])         + (["--seed", str(work / "seed.bin")] if seed_keys else [])
+           "--threads", str(a.threads)] + (["--no-state"] if a.matrix_only else []) + (["--chan", str(work / "chan.bin")] if n_chan else []) + (["--eg-open", str(work / "egopen.bin")] if n_eg else []) + (["--band", str(work / "band.bin")] if n_band else [])         + (["--levels", str(work / "levels.bin")] if (work / "levels.bin").exists() else [])         + (["--seed", str(work / "seed.bin")] if seed_keys else [])
     marks = mark_grid(a.marks) if a.marks else None
     if marks is not None:
         cmd += ["--marks", ",".join(repr(float(x)) for x in marks), "--marks-out", str(work / "marks.bin")]

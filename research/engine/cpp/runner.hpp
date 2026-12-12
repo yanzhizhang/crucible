@@ -728,6 +728,7 @@ struct run_opts {
     const char* state_out = nullptr;
     const char* prev_path = nullptr;
     const char* chan_path = nullptr;
+    const char* eg_open_path = nullptr;  // --eg-open: zzeg's open channel the day after an ex-date (lake.eg_open, chan.bin format)
     const char* band_path = nullptr;
     const char* levels_path = nullptr;
     const char* sod_path = nullptr;
@@ -756,6 +757,7 @@ struct run_opts {
         for (int i = 4; i < argc; ++i) {
             if (!std::strcmp(argv[i], "--prev") && i + 1 < argc) prev_path = argv[++i];
             else if (!std::strcmp(argv[i], "--chan") && i + 1 < argc) chan_path = argv[++i];
+            else if (!std::strcmp(argv[i], "--eg-open") && i + 1 < argc) eg_open_path = argv[++i];
             else if (!std::strcmp(argv[i], "--band") && i + 1 < argc) band_path = argv[++i];
             else if (!std::strcmp(argv[i], "--levels") && i + 1 < argc) levels_path = argv[++i];
             else if (!std::strcmp(argv[i], "--sod") && i + 1 < argc) sod_path = argv[++i];
@@ -806,6 +808,7 @@ struct engine_ctx {
     std::unique_ptr<compiled_rules> cr;
     std::unordered_map<std::int32_t, std::vector<prev_record>> prev;
     std::unordered_map<std::int32_t, chan_record> chan;
+    std::unordered_map<std::int32_t, chan_record> eg_open;  // --eg-open (CRUCIBLE_EG_OPEN)
     std::unordered_map<std::int32_t, band_record> bandseed;
     std::unordered_map<std::int32_t, std::vector<double>> sod, seeds;
     std::unordered_set<std::int32_t> noseed;
@@ -836,6 +839,7 @@ struct engine_ctx {
         cr = std::make_unique<compiled_rules>(rules);
         prev = read_prev(o.prev_path);
         chan = read_chan(o.chan_path);
+        eg_open = read_chan(o.eg_open_path);
         bandseed = read_band(o.band_path);
         sod = read_sod(o.sod_path);  // sets sod_keys, which mark_keys appends
         sod_key_list() = sod_keys;  // families look their start-of-day inputs up by name (daytab.hpp)
@@ -965,7 +969,8 @@ struct engine_ctx {
                                              "zzpk.open", "zzpk.high", "zzpk.low", "zzpk.p.sum",
                                              "zzvx.high", "zzvx.low", "zzvx.trEmaO.sum", "zzvx.trDEmaO.sum", "zzvx.trEmaD.sum", "zzvx.trDEmaD.sum",
                                              "zzmh.hm", "zzeg.c.low", "zzup.pf.sum", "zzup.ps.sum", "zzhj.c.*", "zzxo.last", "zzxo.r.*",
-                                             "zzab.r.sum", "zzab2.r.sum"};  // zzab: 2026-12-12, zzab2 exact on every ex-rights stock-day
+                                             "zzab.r.sum", "zzab2.r.sum",  // 2026-12-12: zzab2 exact on every ex-rights stock-day
+                                             "zzba.p.sum", "zzba.r.sum"};  // 2026-12-12: zzba exact, only BOTH together (each alone is worse)
             if (const char* x = std::getenv("CRUCIBLE_EXR_KEYS")) {
                 std::istringstream ps(x);
                 for (std::string pat; std::getline(ps, pat, '|');)
@@ -1275,6 +1280,12 @@ struct stock_runner {
             const std::vector<double>* row = sd == cx.seeds.end() ? nullptr : &sd->second;
             if (const double h = seed_of(row, "zzeg.c.high"); h > 0) st.ch_h = h;
             if (const double l = seed_of(row, "zzeg.c.low"); l > 0) st.ch_l = l;
+        }
+        // --eg-open: the day after an ex-date PM opens the zzeg channel at min / max(seed, yesterday's high / low x r), the
+        // ex-day's own post-ex bar adjusted again (601816 1204: low 5.15 x 65/66 = 5.0719697, PM exact)
+        if (auto g = cx.eg_open.find(sid); g != cx.eg_open.end()) {
+            if (!(st.ch_h >= g->second.high)) st.ch_h = g->second.high;
+            if (!(st.ch_l <= g->second.low)) st.ch_l = g->second.low;
         }
         if (auto b = cx.bandseed.find(sid); b != cx.bandseed.end()) {
             st.band_seed[0] = b->second.upper;

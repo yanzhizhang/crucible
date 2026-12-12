@@ -41,8 +41,11 @@ Rescaled (x r), each confirmed by the columns it closes on the ex-rights stock, 
 | zzhj.c.0..15 (the reference prices) | zzhj |
 | zzxo.last, zzxo.r.* | included, effect not isolated |
 | zzab.r.sum, zzab2.r.sum | zzab2 (all of its ex-day cells: 601816 1203, 300999 1208, 300124 / 300832 1209; 2026-12-12) |
+| zzba.p.sum AND zzba.r.sum | zzba (all its ex-day cells; 2026-12-12: each alone is worse, the two together exact) |
 
-Not rescaled (doing so costs rows): zzmh.r.* (the drawdown average is a ratio), zzba.p.sum, zzeg.c.high, zzeg.c.rEma.sum.
+Not rescaled (doing so costs rows): zzmh.r.* (the drawdown average is a ratio), zzeg.c.high, zzeg.c.rEma.sum, zzvm.c.re.sum (zzvm
+worse on every ex day). No effect either way (2026-12-12 grid): zzsa / zzsa2.r, zzeb.p, zztx.r, zzui.r / .k, zzqj.r, zzvm2.c.re, zzzs.c / .h,
+zzhx.uEma / dEma, the tpv sums, zzbd.pEmaS / T (logw). The day after an ex-date: zzeg's open channel, see CRUCIBLE_EG_OPEN.
 No effect either way: zzeg.c.span. zzxu.p.sum must go together with zzxu.a.sum: alone it costs zzxu.a about 200 rows.
 Not involved: zzvm / zzqj volume and amount sums.
 
