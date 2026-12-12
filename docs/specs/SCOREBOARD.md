@@ -51,6 +51,10 @@ over all 209 columns, and PM rows the engine has no row for:
 | 1208 | 111 | 42654 | 64 |
 | 1209 | 132 | 33938 | 65 |
 
+Alpha vs PM's no-dumpCp replay, route fixed (a row on a session cut belongs to the earlier session), 1201-1208: PM's captured inputs
+reproduce it on every day (max ~1e-12, 0 rows > 1e-4); ours p99 1.2-1.5e-13, rows > 1e-4 per day 88 / 1 / 33 / 30 / 3 / 3
+(1201: 000002 14:51-14:56, zzuc + zzho; 1203 / 1204 / 1208: the ex-rights zzba / zzeg / zzab2 rows; the 13:00 zzyg / zzwj rows;
+a few zzwa.f-h / zzxc.a-d rows).
 Alpha (1208, base1212h, PM's tk5m models through research/train predict, vs PM's no-dumpCp replay alpha): p99 |d| 1.2e-13;
 PM's own captured inputs give the same; all our feature misses together add 3 rows > 1e-4. PM's 224 LIVE alpha (qd_alpha) differs
 from that replay on the same row set: 42726 rows > 1e-4, large at 09:30 and decaying through 10:00, persistent all day on a

@@ -92,6 +92,12 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
 
 ## Not known / not matched
 
+- Label facts read from the boosters (tk5m 202612 livev1_fit1, 2026-12-12): boost_from_average 1, learning_rate 0.03, label_column
+  empty. Tree 0's leaf-count-weighted mean (the training label's mean) is s1 -1.21e-4, s2 -1.28e-5, s3 -4.84e-6, s4 -2.60e-5, and
+  the leaf spread of trees 1-9 / 0.03 is about s1 3.3e-3, s2 1.4e-3, s3 6.3e-4, s4 9.0e-4: the label is a FRACTION (not bp), near
+  zero mean (demeaned or hedged), most volatile at the open. Training rows per session (tree-0 leaf counts) are s1 53.2M, s2
+  51.2M, s3 45.6M, s4 44.7M: near equal despite very different session lengths, so each session's training set is sampled to
+  a similar size (sample.* knobs).
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
   training config is read. `tk5m_example.toml` carries a placeholder.
