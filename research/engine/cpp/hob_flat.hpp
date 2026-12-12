@@ -225,6 +225,7 @@ struct hob_flat {
         const double x = static_cast<double>(static_cast<std::int32_t>(q));
         aos_s[k] += x; aos_n[k] += 1.0; aos_s[0] += x; aos_n[0] += 1.0;
         aos_q[k] += x * x; aos_q[0] += x * x;
+        if (aos_wrap()) aos_s[k] = wrap_int32(aos_s[k]), aos_s[0] = wrap_int32(aos_s[0]);
     }
     struct cx_info {
         bool buy = false;

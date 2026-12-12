@@ -21,6 +21,16 @@
 
 namespace eng {
 
+// PM keeps the zzuc resting-size sum (aos_s) in an int32 that wraps at 2^31 (000002 1201: bin0 crosses 2^31 at 13:09 and bin2 at
+// 13:41, exactly where zzuc.d and zzuc.c / .f go wrong and flip sign; relay 2026-12-12). CRUCIBLE_AOS_INT32=1 emulates the wrap.
+inline bool aos_wrap() {
+    static const bool v = [] { const char* e = std::getenv("CRUCIBLE_AOS_INT32"); return e && *e == '1'; }();
+    return v;
+}
+inline double wrap_int32(double x) {  // two's-complement wrap of an integer-valued double
+    return static_cast<double>(static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::int64_t>(x))));
+}
+
 struct hob_node {
     enum side_t { bid = 0, ask = 1 };
     enum ord_t { limit = 0, market = 1, best_own = 2 };
@@ -61,6 +71,7 @@ struct hob_node {
         const double x = static_cast<double>(static_cast<std::int32_t>(q));
         aos_s[k] += x; aos_n[k] += 1.0; aos_s[0] += x; aos_n[0] += 1.0;
         aos_q[k] += x * x; aos_q[0] += x * x;
+        if (aos_wrap()) aos_s[k] = wrap_int32(aos_s[k]), aos_s[0] = wrap_int32(aos_s[0]);
     }
     struct cx_info {
         bool buy = false;
