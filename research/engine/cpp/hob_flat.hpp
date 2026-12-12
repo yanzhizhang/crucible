@@ -557,6 +557,7 @@ struct hob_flat {
     }
     std::int32_t sid = 0;  // the stock, for traces only
     double ev_s = 0;       // exchange second of the record being applied (CRUCIBLE_BOOK_AHEAD=cont)
+    int ev_mkt = 0;        // market of the record being applied (lake.py: 3553 SH, 3554 SZ)
     static int ahead_mode() {  // as hob.hpp
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
@@ -829,7 +830,8 @@ struct hob_flat {
         pre_kw = buy ? count_worse(bid, px_yuan, false) : count_worse(ask, px_yuan, true);
         if (no <= 0 || qty <= 0) return;
         if (orders.count(no)) return;
-        // CRUCIBLE_H3=net: trades that named this order arrived BEFORE it (300394 1209: a fill 954 ns ahead of its order, the only
+        // CRUCIBLE_H3=net, SZ only (an SH taker's 'A' record follows its trades by design, carrying only the remainder, so netting
+        // there counts every SH aggressive fill twice: 195.6M misses): trades that named this order arrived BEFORE it (300394 1209: a fill 954 ns ahead of its order, the only
         // such record in 7 days); they already took from the resting side, so the order crosses / rests only what is left
         if (early_net() && !early_.empty()) {
             const auto it = early_.find(no);
@@ -985,7 +987,7 @@ struct hob_flat {
         auto* h = h2.find(no);
         if (!it && !h) {  // a fill whose number is in neither the table nor h2: dropped (CRUCIBLE_TRACE_UNMATCHED prints it)
             ++n_unmatched;
-            if (early_net()) early_[no] += qty;  // CRUCIBLE_H3=net: remembered, so the order arriving later crosses only the rest
+            if (early_net() && ev_mkt == 3554) early_[no] += qty;  // CRUCIBLE_H3=net (SZ only): the order arriving later crosses only the rest
             if (trace_unmatched(px))
                 std::fprintf(stderr, "UNMATCHED sid=%d no=%lld px=%.4f qty=%g\n", sid, static_cast<long long>(no), yuan(px), qty);
             return;
@@ -1060,7 +1062,7 @@ struct hob_flat {
         }
         if (!it) {
             // CRUCIBLE_H3=net: a cancel for an order not seen yet is remembered like an early fill (the order rests only the rest)
-            if (!seen && early_net() && left > 0) early_[no] += left;
+            if (!seen && early_net() && ev_mkt == 3554 && left > 0) early_[no] += left;
             return;
         }
         order& o = it->second;

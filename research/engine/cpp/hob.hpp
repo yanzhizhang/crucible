@@ -57,6 +57,7 @@ struct hob_node {
     double total[2] = {0, 0};
     std::int64_t last = 0;  // last trade price (ticks)
     long n_orders = 0, n_fills = 0, n_cancels = 0;
+    int ev_mkt = 0;   // market of the record being applied (hob_flat CRUCIBLE_H3; unused here)
     double ev_s = 0;  // exchange second of the record being applied (the trade-price level drop, continuous session only)
     double now_s = 0;  // exchange second of the stock's latest event (the "now" of a slot-7 walk)
     double snap_bid = 0, snap_ask = 0;  // the latest snapshot's bid1 / ask1 price (CRUCIBLE_BESTOWN_SNAP)

@@ -1378,6 +1378,7 @@ struct stock_runner {
             st.book.aos_on = (34200 <= e.lsod && e.lsod <= 41400) || (46800 <= e.lsod && e.lsod <= 53820);  // AOS 0x7e210 gate
             const double an0 = st.book.aos_n[0];
             st.book.ev_s = e.s;
+            st.book.ev_mkt = e.mkt;
             book_event(st.book, e);
             // trace, one row per order that came to rest (AOS push): local exch number buy price qty rested
             // trace, the watched price level(s) (CRUCIBLE_TRACE_PX = <yuan> | all, inside CRUCIBLE_TRACE_T0 .. _T1 local
