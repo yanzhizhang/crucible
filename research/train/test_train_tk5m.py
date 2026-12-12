@@ -303,6 +303,26 @@ def test_label_to_close_and_bar() -> None:
     assert np.isclose(y[0], 12 / 10 - 1)  # 11:29:00 (trading 7140) -> bar end 7200 = 13:00:00
 
 
+def test_label_post_steps() -> None:
+    """winsor_mad keeps every value within median +- k MAD of its (date, bucket) cross-section; vol_norm is scale-free."""
+    p = synth_panel().filter(pl.col("date") == DATES[0])
+    base = {"name": "fwd_return", "price": "mid", "horizon_s": 60}
+    y = L.compute(p, L.Cols(), {**base, "winsor_mad": 3})
+    raw = L.compute(p, L.Cols(), base)
+    df = pl.DataFrame({"s": p["s"], "r": raw, "y": y}).filter(pl.col("r").is_not_nan())
+    st = df.group_by("s").agg(
+        pl.col("r").median().alias("m"),
+        (pl.col("r") - pl.col("r").median()).abs().median().alias("mad"),
+        (pl.col("y") - pl.col("r").median()).abs().max().alias("dev"),
+    )
+    assert (st["dev"] <= 3 * st["mad"] + 1e-15).all()
+    v = {**base, "vol_norm": {"price": "mid", "ret_s": 60, "window_s": 600}}
+    a = L.compute(p, L.Cols(), v)
+    b = L.compute(p.with_columns(pl.col("mid") * 2.0), L.Cols(), v)
+    assert np.isfinite(a).sum() > 0
+    assert np.allclose(a, b, equal_nan=True, rtol=1e-9, atol=0)
+
+
 def test_label_mean_and_xs() -> None:
     """The window mean over (t, t + h]; the cross-sectional variant has zero mean per bucket."""
     y = lab(name="fwd_mean_return", horizon_s=60)

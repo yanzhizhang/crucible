@@ -363,14 +363,67 @@ def is_sorted(panel: pl.DataFrame, c: Cols) -> bool:
     return bool(ok.all())
 
 
+def _winsor_mad(
+    panel: pl.DataFrame, c: Cols, y: np.ndarray, k: float, bucket_s: float
+) -> np.ndarray:
+    """Clip to median +- k x MAD per cross-section (date, ``bucket_s`` bucket of exchange time); NaN stays NaN."""
+    b = np.floor(panel[c.exch].to_numpy() / bucket_s)
+    df = pl.DataFrame({"d": panel[c.date], "b": b, "y": y}).with_columns(pl.col("y").fill_nan(None))
+    med = pl.col("y").median().over("d", "b")
+    mad = (pl.col("y") - med).abs().median().over("d", "b")
+    out = (
+        df.select(pl.col("y").clip(med - k * mad, med + k * mad))
+        .to_series()
+        .fill_null(np.nan)
+        .to_numpy()
+    )
+    return np.where(np.isfinite(y), out, np.nan)
+
+
+def _vol_norm(panel: pl.DataFrame, c: Cols, y: np.ndarray, v: dict[str, Any]) -> np.ndarray:
+    """Divide by the stock's trailing std of ``ret_s`` log returns of ``price`` over the last ``window_s`` (trading clock)."""
+    px = panel[v.get("price", "mid")].to_numpy().astype(np.float64)
+    ret_s, window_s = float(v.get("ret_s", 60)), float(v.get("window_s", 1800))
+    g = _groups(panel, c)
+    cl = trading_clock(panel[c.exch].to_numpy().astype(np.float64))
+    ok = np.isfinite(px) & (px > 0)
+    ser = Series(g[ok], cl[ok], np.log(px[ok]))
+    with np.errstate(invalid="ignore"):
+        r = ser.asof(g, cl, None) - ser.asof(g, cl - ret_s, None)
+    fin = np.isfinite(r)
+    r1 = Series(g[fin], cl[fin], r[fin])
+    r2 = Series(g[fin], cl[fin], r[fin] ** 2)
+    m1 = r1.window_mean(g, cl - window_s, cl)
+    m2 = r2.window_mean(g, cl - window_s, cl)
+    var = m2 - m1 * m1
+    # no estimate where the window holds no real variation: for returns var ~ E[r^2] (the mean is small), so a var below 1e-6 E[r^2]
+    # is prefix-sum cancellation on a flat price, not volatility
+    sd = np.where(var > 1e-6 * m2 + 1e-30, np.sqrt(np.maximum(var, 0.0)), np.nan)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(sd > 0, y / sd, np.nan)
+
+
 def compute(panel: pl.DataFrame, c: Cols, spec: dict[str, Any]) -> np.ndarray:
-    """Run the label named by ``spec['name']`` with the rest of ``spec`` as its parameters."""
+    """Run the label named by ``spec['name']`` with the rest of ``spec`` as its parameters.
+
+    Optional post-steps for any label (the booster-implied label scale is nearly flat across sessions while raw returns differ
+    2-4x, so PM's label is likely normalized): ``vol_norm`` = {price, ret_s, window_s} divides by the stock's trailing return
+    std; then ``winsor_mad`` = k clips to median +- k MAD per (date, ``winsor_bucket_s``) cross-section.
+    """
     spec = dict(spec)
     name = spec.pop("name", None)
+    vol = spec.pop("vol_norm", None)
+    wk = spec.pop("winsor_mad", None)
+    wb = float(spec.pop("winsor_bucket_s", 3.0))
     if not is_sorted(panel, c):
         raise ValueError("label: panel must be sorted by (date, sid, exch)")
     if name not in LABELS:
         raise ValueError(f"label {name!r}: registered are {sorted(LABELS)}")
     hedge = spec.get("hedge")
     index = _index_series(panel, c, hedge, spec.get("clock", "trading")) if hedge else None
-    return LABELS[name](panel, c, index, **spec)
+    y = LABELS[name](panel, c, index, **spec)
+    if vol:
+        y = _vol_norm(panel, c, y, dict(vol))
+    if wk is not None:
+        y = _winsor_mad(panel, c, y, float(wk), wb)
+    return y

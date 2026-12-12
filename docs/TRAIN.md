@@ -118,7 +118,11 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   Pass 4 (grid of VWAP(t+a, t+b] / mid(t), 7 days): correlation peaks at (0, 60] in every session and decays with b; no single
   window matches the booster-implied std in all sessions (std / implied ~1 needs b ~150-180 s in s1, ~60 s in s2, < 60 s in s3, ~120 s
   in s4). The implied std (leaf spread / lr) is a LOWER bound (between-leaf variance only), so the criterion is a CONSTANT ratio
-  across sessions, not a ratio of 1. Candidates queued: a per-cross-section winsorized return, a vol-normalized return. The horizon may be shorter than 1 min (finer scan
+  across sessions, not a ratio of 1. Candidates queued: a per-cross-section winsorized return, a vol-normalized return.
+  CORRECTION: the implied stds above (3.3e-3 / 1.4e-3 / 6.3e-4 / 9.0e-4) were the UNWEIGHTED leaf spread, dominated by small extreme
+  leaves. Weighted by leaf count (tree 0, / lr): s1 3.39e-4, s2 2.58e-4, s3 2.49e-4, s4 3.08e-4, nearly flat (1.10 : .84 : .81 : 1)
+  while raw returns differ 2-4x across sessions: the label is very likely normalized (vol-normalized or clipped per cross-section).
+  `compute()` takes `vol_norm` = {price, ret_s, window_s} and `winsor_mad` = k (+ `winsor_bucket_s`) as post-steps for any label. The horizon may be shorter than 1 min (finer scan
   queued); s4 holds its correlation to 30 min (a close-anchored label is possible). Label `fwd_vwap_return` implements it.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
