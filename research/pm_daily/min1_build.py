@@ -10,9 +10,11 @@ ZZZL reads midPriceLastValid and the index lastTradePrice, ZZJA dollarVolumeTota
   - midPriceLastValid: that snapshot; both sides -> mid, one side -> that side, neither -> 0;
   - volumeTotal / dollarVolumeTotal: snapshot day totals minus the opening auction (the last snapshot before 09:30:00), NaN
     through 09:30, carried over minutes without a snapshot; 13:00 = 11:30; 14:58-15:00 hold 14:57;
-  - index cumVol / cumTo: cumulative minus the value at 09:30; index lastTradePrice: the last record inside the minute.
+  - index cumVol / cumTo: cumulative minus the value at 09:30, NaN through 09:30; index lastTradePrice: the last record inside
+    the minute.
 Built here: volumeTotal, dollarVolumeTotal, lastTradePrice, ask / bid price and size, midPriceLastValid (not tradesTotal /
-close), and the three index fields. The SH index price scale (lastIdx / 1e5) is unverified until --compare-pm-index agrees.
+close), and the three index fields. Checked on 97 against PM's 1201 cubes: lastTradePrice, midPriceLastValid, volumeTotal
+and the index price exact; dollarVolumeTotal within 1e-6 (exact .56-.61); index scales as in indices().
 
 Output: <out>/min1/date=D/stock.parquet and index.parquet: sid, mkt (1 SH, 2 SZ), label (seconds of day), fields.
 
@@ -105,8 +107,11 @@ def indices(con: duckdb.DuckDBPyConnection, date: int, lake: Path) -> pl.DataFra
             continue
         cols = duckdb.sql(f"DESCRIBE SELECT * FROM read_parquet('{p}')").pl()["column_name"].to_list()
         codes = ", ".join(str(c) for c, m in INDEX if m == mkt)
+        # 97 vs PM (1201): price SH / 1e5, SZ / 1e6 (exact); cumVol SH / 1e5, SZ / 1e2; cumTo SH / 1e5, SZ / 1e4
         px = f"lastIdx / {1e6 if mkt == 2 else 1e5!r}"
-        vol, amt = ("totalVolume" if "totalVolume" in cols else "NULL"), ("totalValue" if "totalValue" in cols else "NULL")
+        vs, as_ = (1e5, 1e5) if mkt == 1 else (1e2, 1e4)
+        vol = f"totalVolume / {vs!r}" if "totalVolume" in cols else "NULL"
+        amt = f"totalValue / {as_!r}" if "totalValue" in cols else "NULL"
         parts.append(con.sql(
             f"SELECT securityId::BIGINT AS sid, {mkt}::BIGINT AS mkt, ((timeNs / 1e9 + 28800) % 86400) AS sec, timeNs AS tn, "
             f"(CASE WHEN lastIdx = {ABSENT} THEN NULL ELSE {px} END)::DOUBLE AS lastTradePrice, {vol}::DOUBLE AS vol, "
@@ -121,6 +126,7 @@ def indices(con: duckdb.DuckDBPyConnection, date: int, lake: Path) -> pl.DataFra
         pl.col("lastTradePrice", "vol", "amt").last())
     out = _grid(last, base).with_columns((pl.col("vol") - pl.col("v0")).alias("cumVol"), (pl.col("amt") - pl.col("a0")).alias("cumTo"))
     out = out.with_columns([pl.col(c).forward_fill().over("sid", "mkt") for c in ("cumVol", "cumTo")])
+    out = out.with_columns([pl.when(pl.col("label") <= OPEN).then(None).otherwise(pl.col(c)).alias(c) for c in ("cumVol", "cumTo")])
     return out.select("sid", "mkt", "label", "cumVol", "cumTo", "lastTradePrice")
 
 
