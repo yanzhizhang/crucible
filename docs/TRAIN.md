@@ -141,7 +141,9 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   scaled by each stock's activity per session; k x the stock's median 60-s turnover in the session was tested.
   Activity-scaled (k = 0.25-2): no single k wins all sessions. s1 / s2 still prefer the shortest horizons (vc50k / t15 / k = 0.25,
   not bracketed from below yet), s3 / s4 prefer k 0.5-2 (+.03-.05 over fixed N on two of three splits). Open: one short label with
-  smoother alphas in s3 / s4, or a different label per session model. A finer bracket (t5 / t10, vc10k / vc20k, k 0.05 / 0.1) runs. The horizon may be shorter than 1 min (finer scan
+  smoother alphas in s3 / s4, or a different label per session model.
+  Finer bracket (t5 / t10, vc10k / vc20k, k 0.05 / 0.1): s1 peaks at ~10 s / 10k yuan (t5 turns down), s2 keeps rising (decay), s3 /
+  s4 keep preferring long horizons (s4 around k 0.5-1 / 1M yuan). The session dependence in s3 / s4 survives the bracket. The horizon may be shorter than 1 min (finer scan
   queued); s4 holds its correlation to 30 min (a close-anchored label is possible). Label `fwd_vwap_return` implements it.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
