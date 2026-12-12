@@ -104,7 +104,9 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
 - Label scan (7 days, PM's replay alpha vs candidate forward returns, 2026-12-12): the best candidate in every session is the
   1-minute VWAP return, VWAP over (t, t + 1 min] / mid(t) - 1 (Spearman s1 .108, s2 .148, s3 .238, s4 .267); the correlation falls
   monotonically with the horizon (5-min mid: .002 / .046 / .105 / .161), mid and last returns are weaker, hedging barely matters,
-  and the label spread (p5 / p95 about +-1e-3 to +-3e-3) fits a fraction. The horizon may be shorter than 1 min (finer scan
+  and the label spread (p5 / p95 about +-1e-3 to +-3e-3) fits a fraction. PROVISIONAL: a fast-decaying alpha ranks the
+  shortest horizon best whatever it was trained on, so the correlation shows the decay, not the label; the discriminating test
+  is SCALE (the booster-implied label std per session vs each candidate's std: 1 vs 5 min differ by about sqrt(5)), queued. The horizon may be shorter than 1 min (finer scan
   queued); s4 holds its correlation to 30 min (a close-anchored label is possible). Label `fwd_vwap_return` implements it.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
