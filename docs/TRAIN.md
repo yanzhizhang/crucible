@@ -96,13 +96,18 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
   training config is read. `tk5m_example.toml` carries a placeholder.
 - PM's training window, sample filters and subsample are unknown; the three generations' date ranges are not read.
-- PM's fit1 and fit3 share seeds and feature_infos but differ, and single fits agree only at pearson .95-.99 per session
-  (fit1-fit3 no tighter than fit1-fit2; 1208, relay). PM trained with `deterministic` 0 and `num_threads` 70, but that
-  spread is wide for summation noise alone, so per-fit training rows (window, sample, validation split) are likely; open
-  (a leaf_count read is queued). With `seeds = "pm"`, the same rows and `deterministic`, our fit1 and fit3 come out
+- PM's fit1 and fit3 are the same training run twice: the same 111-line parameter block and seeds, and the same bags
+  (the leaf_count sums of trees 0 / 1 / 2 / 3 / 1999 are equal; s3 202612: about 45.55M rows per bag, the bag changes
+  every 2 iterations, ~50.6M rows in all). They differ from tree 0 on (`deterministic` 0, `num_threads` 70), and that
+  thread non-determinism compounds over 2000 trees to single-fit pearson .95-.99 per session (1208 / 1209, relay). fit2
+  differs in its 6 seed keys only. With `seeds = "pm"`, the same rows and `deterministic`, our fit1 and fit3 come out
   byte-identical. PM's fits cannot be reproduced file for file.
 - Acceptance for training is statistical and on the 3-fit MEAN: our ensemble vs PM's ensemble per session, judged against
-  how much PM's own averaging tightens its single fits (measured in the predict-parity run on the intranet).
+  how much PM's own averaging tightens its single fits: PM's 3-fit mean vs each single fit, pearson .993 (s1), .992 (s2),
+  .997 (s3), .979-.994 (s4) on 1208.
+- Predict parity with PM's models on PM's captured rows (1208 / 1209): not bit-exact, p50 |d| 1.5e-14, max 2e-13, the same
+  row by row, single-threaded or batched and for every mean formula; likely PM's LightGBM build vs ours (v3 vs v4).
+  Parked: far below anything the strategy reads.
 - PM's files hold 2000 trees while its block says `num_iterations` 3000 (saved at a chosen iteration, custom metric);
   the example config trains 2000. The selection rule is unknown.
 - Files are written by the installed LightGBM (`version=v4`); PM's are `v3`; predict_tk5m.py loads both with the installed LightGBM.
