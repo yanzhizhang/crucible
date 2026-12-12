@@ -44,7 +44,7 @@ struct zzpz : family {
         }
     }
     void on_snap(const tape& tp, double, double s_ex, double lsod, double) {
-        if (ents.empty() || !outs::ring_gate(lsod, s_ex)) return;  // slot 5 gate on rec+0x20
+        if (ents.empty() || !outs::ring_gate(lsod, s_ex, "zzpz")) return;  // slot 5 gate on rec+0x20
         for (int j = 0; j < 10; ++j) {
             bpx[c][j] = tp.lv_bid_px(j);
             apx[c][j] = tp.lv_ask_px(j);

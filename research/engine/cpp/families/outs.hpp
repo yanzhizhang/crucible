@@ -284,15 +284,19 @@ struct outs : family {
     static double rec20_tod(double, double s) { return s; }
     // the slot-5 ring gate of ZZPZ / ZZYG / ZZWJ (0x1052a0..0x105564, read): tod = (int)rec+0x20 + 8 h mod 1 day (whole
     // seconds), 34199.99999 <= tod < 41550 or 46799.99999 <= tod <= 54150
-    // probe CRUCIBLE_RING_END=<exch sod>: the morning bound of ring_gate (default 41550); 300413 1207 / 988 1208: the 11:31:30 lunch
-    // heartbeat passes at 41550 and zzyg is off by one push at 13:00 (relay ring list)
-    static double ring_end() {
-        static const double v = [] { const char* e = std::getenv("CRUCIBLE_RING_END"); return e && *e ? std::atof(e) : 41550.0; }();
-        return v;
+    // probe CRUCIBLE_RING_END=<exch sod>[:fam,...]: the morning bound of ring_gate (default 41550) for the named families (zzyg, zzpz,
+    // zzwj; all when no list). 300413 1207 / 988 1208: the 11:31:30 lunch heartbeat passes at 41550 and zzyg is off by one push at
+    // 13:00 (relay ring list)
+    static double ring_end(const char* fam) {
+        static const std::string spec = [] { const char* e = std::getenv("CRUCIBLE_RING_END"); return std::string(e ? e : ""); }();
+        if (spec.empty()) return 41550.0;
+        const std::size_t c = spec.find(':');
+        if (c != std::string::npos && spec.find(fam, c) == std::string::npos) return 41550.0;
+        return std::atof(spec.c_str());
     }
-    static bool ring_gate(double lsod, double s) {
+    static bool ring_gate(double lsod, double s, const char* fam) {
         const double tod = std::floor(rec20_tod(lsod, s));
-        return (34199.99999 <= tod && tod < ring_end()) || (46799.99999 <= tod && tod <= 54150);
+        return (34199.99999 <= tod && tod < ring_end(fam)) || (46799.99999 <= tod && tod <= 54150);
     }
     static double rec20_clk(double, double s) { return s < 46800.0 ? s - 34200.0 : s - 39600.0; }
     // The zzht / zzeu / zzfe rings admit a snapshot by its EXCHANGE second against the session window (PM_QUIRKS 32): 600011 1208

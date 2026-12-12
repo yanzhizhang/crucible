@@ -1029,6 +1029,30 @@ struct engine_ctx {
                 static const bool exr_chan = [] { const char* e = std::getenv("CRUCIBLE_EXR_CHAN"); return !(e && *e == '0'); }();
                 if (exr_chan)
                     if (auto c = chan.find(sid); c != chan.end()) c->second.high *= ratio, c->second.low *= ratio;
+                // probe CRUCIBLE_EXR_PREV=<rule>,<rule>,... (exact or prefix*; rule names contain '|', so ',' separates): the prev.bin
+                // Ema seeds of these rules (sum x r; the tagged |c0 rules seed from prev.bin, which the rescale above never touched)
+                static const std::vector<std::string> exr_prev = [] {
+                    std::vector<std::string> o;
+                    const char* e = std::getenv("CRUCIBLE_EXR_PREV");
+                    std::string s(e ? e : "");
+                    for (std::size_t a = 0, b; a < s.size(); a = b + 1) {
+                        b = s.find(',', a);
+                        if (b == std::string::npos) b = s.size();
+                        if (b > a) o.push_back(s.substr(a, b - a));
+                    }
+                    return o;
+                }();
+                if (!exr_prev.empty())
+                    if (auto pv = prev.find(sid); pv != prev.end())
+                        for (auto& rec : pv->second) {
+                            if (rec.rule < 0 || static_cast<std::size_t>(rec.rule) >= rules.size()) continue;
+                            const std::string& rn = rules[static_cast<std::size_t>(rec.rule)].name;
+                            for (const std::string& pat : exr_prev)
+                                if (pat.back() == '*' ? rn.compare(0, pat.size() - 1, pat, 0, pat.size() - 1) == 0 : rn == pat) {
+                                    rec.sum *= ratio;
+                                    break;
+                                }
+                        }
                 ++n_exr;
                 std::fprintf(stderr, "ex-rights: sid %d pre_close / carried close = %.17g, %zu seed keys rescaled\n", sid, ratio, cols.size());
             }
