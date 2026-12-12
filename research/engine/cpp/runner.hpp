@@ -970,15 +970,23 @@ struct engine_ctx {
                 for (std::string pat; std::getline(ps, pat, '|');)
                     if (!pat.empty()) pats.push_back(pat);
             }
+            // a CRUCIBLE_EXR_KEYS pattern may carry a scaling prefix: "sq:" = x r^2 (variances, sums of squares), "log:" = + log r (log
+            // prices); none = x r (prices, ranges, price x volume sums)
             std::vector<std::size_t> cols;  // the seed columns the patterns name
+            std::vector<int> mode;          // per column: 1 = x r, 2 = x r^2, 3 = + log r
             std::size_t k_last = seed_keys().size();
             for (std::size_t k = 0; k < seed_keys().size(); ++k) {
                 const std::string& key = seed_keys()[k];
                 if (key == "zzxu.last") k_last = k;
-                for (const std::string& pat : pats) {
+                for (std::string pat : pats) {
+                    int md = 1;
+                    if (pat.rfind("sq:", 0) == 0) md = 2, pat = pat.substr(3);
+                    else if (pat.rfind("log:", 0) == 0) md = 3, pat = pat.substr(4);
+                    if (pat.empty()) continue;
                     const bool pre = pat.back() == '*';
                     if (pre ? key.compare(0, pat.size() - 1, pat, 0, pat.size() - 1) == 0 : key == pat) {
                         cols.push_back(k);
+                        mode.push_back(md);
                         break;
                     }
                 }
@@ -997,8 +1005,12 @@ struct engine_ctx {
                     }
                 if (!(last > 0) || !(pc > 0) || std::fabs(pc / last - 1.0) <= 1e-6) continue;
                 const double ratio = pc / last;
-                for (const std::size_t k : cols)
-                    if (k < it->second.size()) it->second[k] *= ratio;
+                for (std::size_t c = 0; c < cols.size(); ++c) {
+                    const std::size_t k = cols[c];
+                    if (k >= it->second.size()) continue;
+                    double& v = it->second[k];
+                    v = mode[c] == 2 ? v * ratio * ratio : mode[c] == 3 ? v + std::log(ratio) : v * ratio;
+                }
                 // the previous days' channel (chan.bin, zzeg2's start) moves to the new base too: PM's zzeg2 on 601816 1203
                 // starts from 5.25909 / 5.11136 = 5.34 / 5.19 x 65/66 (probe). CRUCIBLE_EXR_CHAN=0 leaves it.
                 static const bool exr_chan = [] { const char* e = std::getenv("CRUCIBLE_EXR_CHAN"); return !(e && *e == '0'); }();

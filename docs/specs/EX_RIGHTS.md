@@ -52,7 +52,8 @@ The ratio must be the double pre_close / carried close: a 9-digit decimal of it 
 
 ## Probes
 
-- `CRUCIBLE_EXR_KEYS="<pat>|<pat>"` adds key patterns to the list (exact name, or a prefix ending in `*`).
+- `CRUCIBLE_EXR_KEYS="<pat>|<pat>"` adds key patterns to the list (exact name, or a prefix ending in `*`). A pattern may start with
+  `sq:` (the key scales as r^2: variances, sums of squares) or `log:` (adds log r: log prices); otherwise x r.
 - `CRUCIBLE_SEED_SCALE="<sid>:<ratio>:<pat>|..."` rescales chosen keys of one stock by hand (ratio 0 = not carried).
 - `CRUCIBLE_NOSEED=<sid,...>` starts a stock without any carried state. Refuted as PM's behaviour: ZZFB, ZZGH, ZZBA and
   ZZVM clearly use their carried state on the ex-rights stock.
