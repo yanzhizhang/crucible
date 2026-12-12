@@ -54,7 +54,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_L3_SHIFT", "probe", "<sh_ms>,<sz_ms>: ring_export moves the L3 records receive stamp by that many ms (signed) for the merge only; clocks unchanged"},
         {"CRUCIBLE_PEEK", "probe", "<ms>,<sh|sz|all>: at a scored row X the outputs read a book that ran ahead over the L3 records with exch < X+1 arriving within <ms>"},
         {"CRUCIBLE_TABSEEK", "quirk", "local: every family seeks its prior-day tables on the local second (old rule); exch:fam,... or exch:all replaces the exch list (default zzwa,zzal,zzxc,zzqo,zzts)"},
-        {"CRUCIBLE_SNAPGATE", "probe", "exch[:eu,ht,fe]: these outs.hpp rings (default all three) admit a snapshot by its exchange second instead of the local one"},
+        {"CRUCIBLE_SNAPGATE", "quirk", "local: the zzht / zzeu / zzfe rings admit snapshots by the local second (the old rule); exch:eu,ht,fe picks the rings on the exchange second (default all three)"},
         {"CRUCIBLE_TIE", "quirk", "snap: a snapshot sorts before the tick records of its receive stamp (also read by export.py / lake.py)"},
         // open probes: columns still under investigation
         {"CRUCIBLE_DECAY_T", "probe", "floor | ceil | round | floor1: the time the Ema read-out decays to"},

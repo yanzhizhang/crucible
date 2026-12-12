@@ -289,14 +289,14 @@ struct outs : family {
         return (34199.99999 <= tod && tod < 41550) || (46799.99999 <= tod && tod <= 54150);
     }
     static double rec20_clk(double, double s) { return s < 46800.0 ? s - 34200.0 : s - 39600.0; }
-    // probe CRUCIBLE_SNAPGATE=exch[:eu,ht,fe]: the named rings (default all three) admit a snapshot by its EXCHANGE second
-    // against the same window bounds instead of the local one. 600011 1208: the exch gate reproduces PM's zzeu / zzeu2 on all 11
-    // rows 13:00:00-13:00:30 to 1e-12, the local gate none (relay R2 replica, 2026-12-12).
+    // The zzht / zzeu / zzfe rings admit a snapshot by its EXCHANGE second against the session window (PM_QUIRKS 32): 600011 1208
+    // replica exact on 11 rows after 13:00; 7 days (relay, 2026-12-12): zzeu / zzeu2 / zzfe2 to 0 on every day, zzfe and zzht down,
+    // nothing worse, golden5 kept. CRUCIBLE_SNAPGATE=local restores the local gate; =exch:eu,ht,fe picks rings (probe).
     static int snap_gate_mask() {  // bit 1 ht, 2 eu, 4 fe
         static const int m = [] {
             const char* e = std::getenv("CRUCIBLE_SNAPGATE");
-            if (!e || std::string(e).rfind("exch", 0) != 0) return 0;
-            const char* c = std::strchr(e, ':');
+            if (e && std::string(e) == "local") return 0;
+            const char* c = e && std::string(e).rfind("exch", 0) == 0 ? std::strchr(e, ':') : nullptr;
             if (!c) return 7;
             const std::string l(c + 1);
             return (l.find("ht") != std::string::npos ? 1 : 0) | (l.find("eu") != std::string::npos ? 2 : 0) | (l.find("fe") != std::string::npos ? 4 : 0);
