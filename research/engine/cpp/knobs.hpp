@@ -57,7 +57,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_EXR_KEYS", "quirk", "pat|pat|...: extra carried keys (exact or prefix*) the ex-rights rescale touches (prefix sq: = x r^2, log: = + log r, logw: = + wgt x log r for an Ema-of-log .sum)"},
         {"CRUCIBLE_EXR_PREV", "probe", "rule,rule,... (exact or prefix*): on an ex-rights day also rescale these rules prev.bin Ema seeds (sum x r)"},
         {"CRUCIBLE_ONE_SIDE", "quirk", "0: the engine's old one-sided book handling (PM_QUIRKS 28)"},
-        {"CRUCIBLE_ZZHO", "quirk", "cx1 | probes: zzho cancel handling (PM_QUIRKS 29)"},
+        {"CRUCIBLE_ZZHO", "quirk", "cx1 | mkt_cx1 | probes: zzho cancel handling (PM_QUIRKS 29, 35)"},
         {"CRUCIBLE_SH_SEQ", "probe", "0: ring_export keeps the receive order of SH L3 records of one exchange time (default: biz_index order)"},
         {"CRUCIBLE_SNAP_HOLD", "probe", "<ms>,<sh|sz|all>[,first][,clk][,open]: ring_export moves a snapshot stamped X after the L3 records with exch < X+1 arriving within <ms> (first = stop at the first record with exch >= X+1; clk = the snapshot takes their clocks; open = only the 09:30:00 snapshot)"},
         {"CRUCIBLE_L3_SHIFT", "probe", "<sh_ms>,<sz_ms>: ring_export moves the L3 records receive stamp by that many ms (signed) for the merge only; clocks unchanged"},

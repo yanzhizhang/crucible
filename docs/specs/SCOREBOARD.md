@@ -79,6 +79,9 @@ numbers in docs/PERF.md.
   zzyj.c, zzyj2.c.
 - SH L3 records of one stock and one exchange time in biz_index order; PM forgets an order the queue-ahead drop removed
   (a3a8d53).
+- zzbs / zzbs2: a trade-notional bin with no trade yet counts 0, and b is computed without the least-traded guard (60bb1e6;
+  1209 zzbs2.b 1,631 -> 98). zzho: the cancel of a priced SZ market order pushes 0.9 (PM_QUIRKS 35; 7 days 59,559 -> 55,901,
+  zzho / zzho2 only, golden14 kept).
 - Queue-ahead drop off the order's price (PM_QUIRKS 34): a continuous-session trade that names an order at a price other than
   its resting price also clears the trade price's level (CRUCIBLE_BOOK_AHEAD default cont, 8309ce2; 7 days vs base1212l:
   1201 23,960 -> 6,818, 1208 24,271 -> 9,410, other days unchanged, no column worse, no golden12 cell lost, 54 newly exact).

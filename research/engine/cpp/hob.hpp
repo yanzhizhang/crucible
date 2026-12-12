@@ -79,6 +79,8 @@ struct hob_node {
     struct cx_info {
         bool buy = false;
         double px = 0;  // the cancelled order's price (yuan)
+        double rpx = 0;  // its record price (hob_flat fills it; unused in the node book)
+        bool mkt = false;  // it was a market order (hob_flat fills it)
     } last_cx;
     bool cx_hit = false;  // the latest cancel record found its order (last_cx is that order's)
     long cx_hits = 0;  // cancels that hit a live order (ZZSF's slot-4 trigger)

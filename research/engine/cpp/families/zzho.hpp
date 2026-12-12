@@ -25,7 +25,7 @@ struct zzho : family {
     };
     std::vector<term> terms;
     bool k_post = false;
-    bool k_nocx = false, k_cxone = false, k_cxopp = false, k_cxhit = false, k_cx1 = false;
+    bool k_nocx = false, k_cxone = false, k_cxopp = false, k_cxhit = false, k_cx1 = false, k_mcx = true;
     static std::vector<std::string> names() {
         std::vector<std::string> o;
         for (const char* nm : {"zzho", "zzho2"})
@@ -36,7 +36,7 @@ struct zzho : family {
         const char* km = knob("CRUCIBLE_ZZHO");
         const std::string kn(km ? km : "");
         auto has = [&](const char* f) { return kn.find(f) != std::string::npos; };
-        k_nocx = has("nocx"), k_cxone = has("cxone"), k_cxopp = has("cxopp"), k_cxhit = has("cxhit"), k_post = has("post"), k_cx1 = has("cx1");
+        k_nocx = has("nocx"), k_cxone = has("cxone"), k_cxopp = has("cxopp"), k_cxhit = has("cxhit"), k_post = has("post"), k_cx1 = has("cx1"), k_mcx = !has("mkt_cx1");
         for (const auto& n : names()) {
             term t;
             t.name = n;
@@ -77,6 +77,10 @@ struct zzho : family {
         // pushes the constant at 0x17c3b0 = 0.9 (probe, 000975 1204: the 5 such cancels of 20,187 were the day's only
         // pushes that differed from PM, 0.9 against our 1.0). CRUCIBLE_ZZHO=cx1 keeps the old 1.0.
         if (cancel && !(p > 0) && !k_cx1) x = 0.9;
+        // the cancel of a MARKET order whose record carried a price > 0 pushes 0.9 too (PM_QUIRKS 35: PM keeps such an order where
+        // its cancel does not find it; 000002 1201 / 000988 1202, ordType 1 at the limit with the far side empty, rested at the 1e6
+        // market price and cancelled in the same stamp; record price 0 matches as is). CRUCIBLE_ZZHO=mkt_cx1 keeps the old 1.0.
+        if (k_mcx && cancel && tp.book.cx_hit && tp.book.last_cx.mkt && tp.book.last_cx.rpx > 0) x = 0.9;
         const bool sb = cancel && k_cxopp ? !buy : buy;
         for (auto& t : terms) {
             pm_ema& e = sb ? (cancel ? t.bc : t.bo) : (cancel ? t.sc : t.so);

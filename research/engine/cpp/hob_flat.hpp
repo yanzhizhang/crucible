@@ -36,6 +36,8 @@ struct hob_flat {
         bool buy = false, in_book = false;
         bool mkt = false;  // a market order remainder rested by CRUCIBLE_MKT=defer / touch
         bool bo = false;   // a best-own (U) order
+        bool is_mkt = false;  // a market order (SZ ordType 1)
+        double rpx = 0;       // the order record's own price (yuan; a market order's may be 0)
     };
 
     // int64 key (> 0; 0 marks a free cell) -> V. Linear probing, load <= 1/2, erase by shifting back.
@@ -235,6 +237,8 @@ struct hob_flat {
     struct cx_info {
         bool buy = false;
         double px = 0;
+        double rpx = 0;     // the cancelled order's record price (yuan)
+        bool mkt = false;   // it was a market order
     } last_cx;
     bool cx_hit = false;
     long cx_hits = 0;
@@ -828,6 +832,8 @@ struct hob_flat {
         o.s = s;
         o.ls = ls;
         o.bo = type == best_own;
+        o.is_mkt = type == market;
+        o.rpx = px_yuan;
         const std::int64_t mkt = buy ? ticks(1e6) : 1;
         o.px = type == market ? mkt : type == best_own ? (best(buy ? bid : ask) > 0 ? best(buy ? bid : ask) : mkt) : ticks(px_yuan);
         // probe CRUCIBLE_BESTOWN_SNAP=1: a best-own order takes its own side's best from the latest SNAPSHOT (bid1 / ask1), not the
@@ -1018,6 +1024,8 @@ struct hob_flat {
             cx_age[sd] += s - o.s;
             last_cx.buy = o.buy;
             last_cx.px = yuan(o.px);
+            last_cx.rpx = o.rpx;
+            last_cx.mkt = o.is_mkt;
             pre_k = o.buy ? count_inside(bid, yuan(o.px), false) : count_inside(ask, yuan(o.px), true);
             cx_hit = true;
             ++cx_hits;

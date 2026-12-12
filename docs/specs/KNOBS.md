@@ -44,7 +44,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_EXR_KEYS | quirk | patterns separated by a vertical bar: extra carried keys (exact or prefix*) the ex-rights rescale touches (a pattern may start with sq: for x r^2, log: for + log r, or logw: for + wgt x log r on the .sum of an Ema of log price) |
 | CRUCIBLE_EXR_PREV | probe | rule,rule,... (exact or prefix*): on an ex-rights day also rescale the prev.bin Ema seeds of these rules (sum x r; the tagged 'c0' rules seed from prev.bin) |
 | CRUCIBLE_ONE_SIDE | quirk | 0: the engine's old one-sided book handling (PM_QUIRKS 28) |
-| CRUCIBLE_ZZHO | quirk | cx1 / probes: zzho cancel handling (PM_QUIRKS 29) |
+| CRUCIBLE_ZZHO | quirk | cx1 / mkt_cx1 / probes: zzho cancel handling. cx1: a cancel with no price pushes the old 1.0 instead of 0.9 (PM_QUIRKS 29). mkt_cx1: the cancel of a market order whose record carried a price > 0 pushes the old 1.0 instead of 0.9 (PM_QUIRKS 35; the default since 2026-12-12). |
 | CRUCIBLE_SH_SEQ | probe | 0: ring_export keeps the receive order of SH L3 records of one exchange time (default: biz_index order) |
 | CRUCIBLE_SNAP_HOLD | probe | <ms>,<sh / sz / all>[,first][,clk][,open] (open = only the snapshot stamped 09:30:00): ring_export moves a snapshot stamped X after the L3 records with exch < X+1 arriving within <ms> (first = stop at the first record with exch >= X+1; clk = the snapshot takes their clocks) |
 | CRUCIBLE_L3_SHIFT | probe | <sh_ms>,<sz_ms>: ring_export moves the L3 records receive stamp by that many ms (signed, + = later) for the merge only; clocks unchanged |
