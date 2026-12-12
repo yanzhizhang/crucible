@@ -555,13 +555,16 @@ struct hob_flat {
         static const int v = [] {
             const char* e = std::getenv("CRUCIBLE_BOOK_AHEAD");
             const std::string x(e ? e : "");
-            return x == "off" ? 0 : x == "px" ? 2 : 1;
+            return x == "off" ? 0 : x == "px" ? 2 : x == "trade" ? 3 : x == "both" ? 4 : 1;
         }();
         return v;
     }
-    void drop_ahead(const order& x) {  // as hob.hpp: the live orders queued ahead of x in its level leave the book
+    // probe CRUCIBLE_BOOK_AHEAD=trade: the drop runs in the level at the TRADE's price (at_px), not x's resting level; when x
+    // rests elsewhere (a U order priced a tick off) that whole level goes. both = x's level and the trade's level
+    void drop_ahead(const order& x, std::int64_t at_px = 0) {  // as hob.hpp: the live orders queued ahead of x in its level leave the book
         const side_t sd = x.buy ? bid : ask;
-        const std::int32_t li = find_level(sd, x.px);
+        const std::int64_t lpx = at_px > 0 ? at_px : x.px;
+        const std::int32_t li = find_level(sd, lpx);
         if (li < 0) return;
         level& l = lv[li];
         l.ver = ++ver_clock;
@@ -569,7 +572,7 @@ struct hob_flat {
             slot& s = orders.pool[nd[i].slot];
             if (s.first == x.no) break;
             if (!s.present || !s.second.in_book) continue;
-            if (s.second.px != x.px) continue;  // an entry whose order now rests at another price (as hob.hpp)
+            if (s.second.px != lpx) continue;  // an entry whose order now rests at another price (as hob.hpp)
             order& y = s.second;
             total[y.buy ? bid : ask] -= y.rem;
             l.qty -= y.rem;
@@ -981,7 +984,9 @@ struct hob_flat {
         const double q = std::min(qty, o.rem);
         o.rem -= q;
         if (o.in_book) {
-            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px)) drop_ahead(o);
+            if (const int am = ahead_mode(); am == 1 || (am == 2 && px != o.px) || am == 4) drop_ahead(o);
+            if (const int am = ahead_mode(); (am == 3 || am == 4) && px != o.px) drop_ahead(o, px);
+            else if (am == 3) drop_ahead(o);
             rec_ctx = 1;
             reduce(o, q, o.rem <= 1e-9);
             rec_ctx = 0;
