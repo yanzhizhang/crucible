@@ -94,9 +94,13 @@ struct zzbs : family {
             }
         if (s0 < 0 || !(s0 < m - 2)) return;
         std::vector<double> X, Y;
+        // probe CRUCIBLE_ZZBS_Y=zero: a trade-notional bin with no value (NaN) counts as 0, so it cannot poison a cell's V sum
+        // (601186 1209: V[imax] = NaN from the bins before the first trade)
+        static const bool y_zero = [] { const char* e = std::getenv("CRUCIBLE_ZZBS_Y"); return e && std::string(e) == "zero"; }();
         for (long i = s0; i < m - 1; ++i) {
             X.push_back(i <= x.b1.last ? x.b1.v[static_cast<std::size_t>(i)] : x.b1.lastx);
-            Y.push_back(i <= x.b2.last ? x.b2.v[static_cast<std::size_t>(i)] : x.b2.lastx);
+            const double y = i <= x.b2.last ? x.b2.v[static_cast<std::size_t>(i)] : x.b2.lastx;
+            Y.push_back(y_zero && std::isnan(y) ? 0.0 : y);
         }
         double lo = X[0], hi = X[0];
         for (double xi : X) {
