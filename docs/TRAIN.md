@@ -98,6 +98,9 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   zero mean (demeaned or hedged), most volatile at the open. Training rows per session (tree-0 leaf counts) are s1 53.2M, s2
   51.2M, s3 45.6M, s4 44.7M: near equal despite very different session lengths, so each session's training set is sampled to
   a similar size (sample.* knobs).
+  Divided by the bagging fraction (0.9) and by each session's rows per day on 1208 (HS300: s1 59801, s2 118799, s3 1042477,
+  s4 160107), the training sets are worth 988 / 479 / 49 / 310 such days: not one window for all sessions. PM samples per
+  session to a near-equal size (s3 thinned about 20x relative to s1), whatever the universe and window are.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
   training config is read. `tk5m_example.toml` carries a placeholder.
