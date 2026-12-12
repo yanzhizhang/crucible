@@ -114,7 +114,11 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   Pass 3 (7 days): the alpha's cross-sectional std is flat within each 1-min and 5-min bar (+-5 %, no sawtooth), so the label is
   NOT anchored to a bar end; it slides. Bar-type labels still out-correlate (R^2 .15-.52) because they average a ~30-90 s window.
   Working read: a sliding VWAP window of roughly 1-2 min, possibly starting a few seconds after t; a grid over (t+a, t+b] is
-  queued to find where the slope nears 1. The horizon may be shorter than 1 min (finer scan
+  queued to find where the slope nears 1.
+  Pass 4 (grid of VWAP(t+a, t+b] / mid(t), 7 days): correlation peaks at (0, 60] in every session and decays with b; no single
+  window matches the booster-implied std in all sessions (std / implied ~1 needs b ~150-180 s in s1, ~60 s in s2, < 60 s in s3, ~120 s
+  in s4). The implied std (leaf spread / lr) is a LOWER bound (between-leaf variance only), so the criterion is a CONSTANT ratio
+  across sessions, not a ratio of 1. Candidates queued: a per-cross-section winsorized return, a vol-normalized return. The horizon may be shorter than 1 min (finer scan
   queued); s4 holds its correlation to 30 min (a close-anchored label is possible). Label `fwd_vwap_return` implements it.
 - TODO(label): PM's label is unknown. The name tk5m suggests a 5-minute horizon, but the price (mid / last), the hedge
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
