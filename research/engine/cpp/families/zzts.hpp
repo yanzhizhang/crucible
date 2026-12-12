@@ -57,7 +57,7 @@ struct zzts : family {
             *o++ = 0.0;
             return o;
         }
-        const long r = static_cast<long>(tb->row_at(tab_seek("zzts", tp.ev_lsod, tp.book.now_s)));  // CRUCIBLE_TABSEEK
+        const long r = static_cast<long>(tb->row_at(tab_seek("zzts", tp.ev_lsod, tp.book.now_s)));  // the exchange second (daytab.hpp tab_seek)
         const double q = tb->at_row(tp.sid, fq, r);  // one seek, "q" read twice (0x117768..0x1177dd): F1 = F2
         *o++ = (q == 0 || std::isnan(q)) ? 0.0 : (buy - q) / q;
         buy = sell = tot = 0;  // the accumulators restart at every output: BUY is the buy notional since the previous scored row (PM quirk, PM_QUIRKS.md #9)

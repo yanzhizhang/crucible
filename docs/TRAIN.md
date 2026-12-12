@@ -14,7 +14,8 @@ real training run needs a panel and a config only. It has been run on synthetic 
 ## Shape reproduced
 
 - Sessions by exchange time of day, PM's map by default: s1 before 09:40, s2 before 10:00, s3 before 14:30, s4 after.
-  A row at a cut belongs to the later session; a row before the first cut goes to s1. Each session model is trained
+  A row exactly at a cut belongs to the EARLIER session (PM's alpha on 1208: all 574 cut rows within 1e-9 that way, none
+  the other way); a row before the first cut goes to s1. Each session model is trained
   on its own rows only.
 - N fits per session (default 3, folders `livev1_fit1..3`), each with its own seeds; prediction = mean of the row's
   session fits, computed by `research/pm_capture/alpha_cmp.py`'s `ens` (sum in fit order, divided by N).
@@ -95,8 +96,6 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
   (index, beta, or none), the units, the clip and the treatment of the break and the day end are all open until PM's
   training config is read. `tk5m_example.toml` carries a placeholder.
 - PM's training window, sample filters and subsample are unknown; the three generations' date ranges are not read.
-- Session boundary side: which session a row exactly at 09:40:00 / 10:00:00 / 14:30:00 uses is unverified;
-  `alpha_cmp.py` prints each session's time range on PM's own rows and can settle it.
 - PM's fit1 and fit3 share seeds and training ranges but differ: PM trained with `deterministic` 0 and `num_threads` 70
   (pm_lgb_params.json), so the difference is multithread non-determinism. With `seeds = "pm"`, the same rows and
   `deterministic`, our fit1 and fit3 come out byte-identical. PM's fits cannot be reproduced file for file.

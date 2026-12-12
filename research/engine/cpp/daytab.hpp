@@ -52,16 +52,18 @@ struct day_table {
     }
 };
 
-// probe CRUCIBLE_TABSEEK=exch[:fam,fam,...]: the named families (default zzwa,zzal) seek their prior-day tables on the row's
-// EXCHANGE second instead of the local one. 601916 1209 09:34:59 / 601698 1207 09:39:59 / 601225 1208 09:59:59: the SH snapshot
-// arrives just after the 5-minute boundary in local time, and PM's zzwa / zzal there equal our book over the PREVIOUS bin's table.
+// Slot 7 seeks the prior-day tables of zzwa, zzal, zzxc, zzqo and zzts on the row's EXCHANGE second (as zzie's ZZQI seek); an SH
+// snapshot stamped xx:x4:59 arrives after the 5-minute edge in local time (601916 1209 09:34:59, 601698 1207 09:39:59, 601225
+// 1208 09:59:59 exact). Graded 7 days (relay, 2026-12-12): each of the five better alone, no column worse, golden4 0 dropped
+// and 40 newly exact. zzdw, zzhi, zzfq stay on the local second (exch breaks them on ~41.6k-850k rows a day); zzuc too (.39).
+// CRUCIBLE_TABSEEK=local: every family on the local second (the old rule); =exch:fam,... (or :all) replaces the list (probe).
 inline double tab_seek(const char* fam, double local_s, double exch_s) {
     static const std::vector<std::string> fams = [] {
         std::vector<std::string> o;
         const char* e = std::getenv("CRUCIBLE_TABSEEK");
-        if (!e || std::string(e).rfind("exch", 0) != 0) return o;
-        const char* c = std::strchr(e, ':');
-        std::string list = c ? std::string(c + 1) : std::string("zzwa,zzal");
+        if (e && std::string(e) == "local") return o;
+        const char* c = e && std::string(e).rfind("exch", 0) == 0 ? std::strchr(e, ':') : nullptr;
+        std::string list = c ? std::string(c + 1) : std::string("zzwa,zzal,zzxc,zzqo,zzts");
         if (list == "all") list = "zzwa,zzal,zzxc,zzdw,zzqo,zzhi,zzfq,zzts";  // every slot-7 table seek but zzuc (exch refuted there)
         for (std::size_t a = 0, b; a <= list.size(); a = b + 1) {
             b = list.find(',', a);

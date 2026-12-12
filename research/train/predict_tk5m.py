@@ -52,8 +52,12 @@ CST_OFFSET = 28800
 
 
 def route(exch_sod: np.ndarray, cuts: tuple[float, ...] | list[float]) -> np.ndarray:
-    """Return the session index of each row: i such that cuts[i-1] <= t < cuts[i] (half-open, by exchange time)."""
-    return np.searchsorted(np.asarray(cuts, dtype=np.float64), exch_sod, side="right")
+    """Return the session index of each row: i such that cuts[i-1] < t <= cuts[i] (by exchange time).
+
+    A row stamped exactly on a cut belongs to the EARLIER session: PM's alpha on 1208 matches within 1e-9 on all 574 cut
+    rows that way and on none the other way (relay, 2026-12-12).
+    """
+    return np.searchsorted(np.asarray(cuts, dtype=np.float64), exch_sod, side="left")
 
 
 def fit_dirs(lgb_dir: Path, prefix: str) -> list[Path]:

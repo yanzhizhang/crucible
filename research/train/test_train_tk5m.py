@@ -150,9 +150,24 @@ def test_layout() -> None:
 
 
 def test_route_boundaries() -> None:
-    """Rows route by exchange time with half-open sessions; a row at a cut goes to the later session."""
-    t = np.array([34200, 34799.999, 34800, 35999.5, 36000, 52199.99, 52200, 53819, 33000.0])
-    assert P.route(t, P.PM_CUTS).tolist() == [0, 0, 1, 1, 2, 2, 3, 3, 0]
+    """Rows route by exchange time; a row exactly at a cut goes to the EARLIER session (PM's alpha, 1208)."""
+    t = np.array(
+        [
+            34200,
+            34799.999,
+            34800,
+            34800.001,
+            35999.5,
+            36000,
+            36000.5,
+            52199.99,
+            52200,
+            52200.01,
+            53819,
+            33000.0,
+        ]
+    )
+    assert P.route(t, P.PM_CUTS).tolist() == [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 0]
 
 
 def test_mean_equals_manual() -> None:

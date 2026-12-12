@@ -146,7 +146,7 @@ struct zzfq : family {
             for (int i = 0; i < 6; ++i) *o++ = V[i];
             return o;
         }
-        const double st = tab_seek("zzfq", tp.ev_lsod, tp.book.now_s);  // the table is sought on the local stamp; CRUCIBLE_TABSEEK
+        const double st = tab_seek("zzfq", tp.ev_lsod, tp.book.now_s);  // the table is sought on the local stamp (exch breaks zzfq.b / e; daytab.hpp tab_seek)
         const long r = static_cast<long>(tg->row_at(st));
         // trace, tags out0..out5 (the six outputs): local exch row F(row-1) F(row) F(row+1) V divisor buckets
         static const char* tg6[6] = {"out0", "out1", "out2", "out3", "out4", "out5"};
