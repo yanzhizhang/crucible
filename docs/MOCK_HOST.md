@@ -146,6 +146,33 @@ Outputs in `<dir>`:
 For a comparison with PM's `place_order` log lines, the NEW rows of orders.csv (time, symbol, side, px, qty, sig) and
 the `pm order` lines of plugin.log are the ones to join.
 
+## Reconcile with the live chrono log
+
+`reconcile.py` compares a mock run with the chrono log of the same day from 224, where the same plugin ran live. It
+reads only the log's `trk` lines (the script contract of chrono's `core/analytics_core.cpp`; parser copied from
+`chrono/tools/pnl_report.py`, no sht-demo import) and the run dir's `orders.csv` / `summary.txt` / `sig.bin`.
+
+```bash
+uv run python research/strategy/mock_host/reconcile.py --live "<chrono_logs>/*_<D>_*.log" --strategy <id> \
+    --mock <run dir> [--mock-signals <sig.bin>] [--out <dir>]
+```
+
+- Per symbol, mock / live / live - mock, count and qty, all / buy / sell: strategy orders (ORD vs NEW), orders sent
+  (SEND with broker_idx != 0 vs ACK), rejects (REJ + INS_REJ + SEND failed on the spot vs REJECT), cancels sent (CXL
+  vs CANCELED + CXL_REJECT + CXL_LOST), fills (TRD applied > 0, deduped as pnl_report does vs FILL), orders canceled
+  (RPT status 4 vs CANCELED); p50 / p90 of signal -> order and signal -> send (live: SIG recv_ts -> ORD now -> SEND
+  submit by sig; mock: delivery time in sig.bin -> NEW -> ACK, logical time); a TOTAL row.
+- `--strategy` keeps one strategy: REJ / CXL / INS_REJ / RPT carry no strategy and are tied to it through ORD (idx)
+  or SEND (broker_idx), per log file (an intraday restart restarts idx, sig and broker_idx).
+- Rejects are also counted per reason, normalized (account prefix and strategy name dropped, numbers -> `#`), so a
+  rate-limit gap (live `order_rate_exceeded`) shows directly. The live order_rate / trading_window settings are not
+  read (the config is private); the summary shows what the log implies: those reject counts, the most sends (and
+  sends + cancels, one token bucket) of the strategy's account in any 1 s / 100 ms, the span of the sends against the
+  outside_session rejects.
+- Outputs in `--out` (default `<run dir>/reconcile`): `reconcile_symbols.csv`, `reconcile_rejects.csv`,
+  `reconcile_summary.txt` (day totals, latency, reject histogram, inferred settings, the top 20 symbols by the sum
+  of |diff| over the five counts). Tested on synthetic logs only (`test_reconcile.py`).
+
 ## Real data: the lake adapter
 
 `lake_to_md.py` turns tickaudit's lake into the host's two input files (layout in `md.hpp`: a 16-byte header, then
