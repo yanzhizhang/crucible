@@ -215,6 +215,7 @@ struct hob_flat {
     std::int64_t last = 0;
     long n_orders = 0, n_fills = 0, n_cancels = 0;
     double now_s = 0;
+    double snap_bid = 0, snap_ask = 0;  // the latest snapshot's bid1 / ask1 price (CRUCIBLE_BESTOWN_SNAP)
     double cx_qty[2] = {0, 0}, cx_cnt[2] = {0, 0}, cx_age[2] = {0, 0};
     double aos_s[3] = {0, 0, 0}, aos_n[3] = {0, 0, 0};
     double aos_q[3] = {0, 0, 0};  // sums of squared sizes, read only by the CRUCIBLE_ZZUC_DUMP probe
@@ -744,6 +745,13 @@ struct hob_flat {
         o.ls = ls;
         const std::int64_t mkt = buy ? ticks(1e6) : 1;
         o.px = type == market ? mkt : type == best_own ? (best(buy ? bid : ask) > 0 ? best(buy ? bid : ask) : mkt) : ticks(px_yuan);
+        // probe CRUCIBLE_BESTOWN_SNAP=1: a best-own order takes its own side's best from the latest SNAPSHOT (bid1 / ask1), not the
+        // book (002384 1201 / 300122 1208: our book priced the U sell one tick above its fills, and zzqo / zzuc break there)
+        static const bool bo_snap = [] { const char* e = std::getenv("CRUCIBLE_BESTOWN_SNAP"); return e && *e == '1'; }();
+        if (bo_snap && type == best_own) {
+            const double sp = buy ? snap_bid : snap_ask;
+            if (sp > 0) o.px = ticks(sp);
+        }
         if (o.px > 0 && cross_now) {
             const side_t opp = buy ? ask : bid;
             for (;;) {

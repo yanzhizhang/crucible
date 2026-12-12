@@ -28,6 +28,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_DAY_RESET | infra | 1: only for grading against 224's .jz |
 | CRUCIBLE_END_SNAP | infra | 1: the end-of-day cut applies to snapshots too |
 | CRUCIBLE_BOOK_AHEAD | quirk | off: no queue-ahead drop on a trade (PM_QUIRKS 24) |
+| CRUCIBLE_BESTOWN_SNAP | probe | 1: a best-own (U) order takes its own side's best price from the latest snapshot (bid1 / ask1) instead of the book (002384 1201, 300122 1208: zzqo / zzuc break at a U sell the book priced a tick high) |
 | CRUCIBLE_BOOK_PURGE | quirk | off / trade: the purge of emptied levels (PM_QUIRKS 22) |
 | CRUCIBLE_END_SH | quirk | second of day: PM's Shanghai end-of-day cut (PM_QUIRKS 26) |
 | CRUCIBLE_END_SZ | quirk | second of day: PM's Shenzhen end-of-day cut (PM_QUIRKS 26) |

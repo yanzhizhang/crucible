@@ -41,6 +41,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_END_SNAP", "infra", "1: the end-of-day cut applies to snapshots too"},
         // PM behaviour toggles (PM_QUIRKS.md): unset = PM's behaviour
         {"CRUCIBLE_BOOK_AHEAD", "quirk", "off: no queue-ahead drop on a trade (PM_QUIRKS 24)"},
+        {"CRUCIBLE_BESTOWN_SNAP", "probe", "1: a best-own order takes its own side best from the latest snapshot (bid1 / ask1), not the book"},
         {"CRUCIBLE_BOOK_PURGE", "quirk", "off | trade: the purge of emptied levels (PM_QUIRKS 22)"},
         {"CRUCIBLE_END_SH", "quirk", "second of day: PM's Shanghai end-of-day cut (PM_QUIRKS 26)"},
         {"CRUCIBLE_END_SZ", "quirk", "second of day: PM's Shenzhen end-of-day cut (PM_QUIRKS 26)"},

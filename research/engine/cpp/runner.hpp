@@ -1371,6 +1371,7 @@ struct stock_runner {
             st.lv = cx.levels->row(e.f[9]);
             st.lv_w = static_cast<int>(cx.levels->w);
             st.book.now_s = e.s;
+            st.book.snap_bid = e.f[0], st.book.snap_ask = e.f[1];  // bid1 / ask1 price of this snapshot (CRUCIBLE_BESTOWN_SNAP)
             book_dump(st, e.s, e.lsod);
         } else if (e.kind != 4) {  // index records do not touch the stock's book or its clock
             const long hits = st.book.cx_hits;
