@@ -239,3 +239,8 @@ inside the lake's merged feitu days (0901-1113). The 48 BJ names have no tick so
 Wide-universe smoke run (1113, 3,909 of the 3,914 non-BJ names, engine 60bb1e6): rc 0, 532 s, peak RSS 161 GB with
 CRUCIBLE_DUCKDB_MEM=400GB (the 48 GB default runs out of memory); no family crashes or goes all-NaN on STAR / ChiNext; the
 constant columns are the hstats-fed ones outside HS300 and the CED-fed ones (no CED that day).
+Plan for a PM-shaped retrain (2026-12-12, not started): (1) ticks for ~0601-1021 on the 3,914 names; the lake's merged layer
+has feitu stamps only for 0901-1113, so ~0601-0831 must be decoded from /data/share/feitu_v3_tdf by tickaudit; (2) a training
+chain cold-started ~late June to 10-21 on the union; (3) CED / Barra for 0601-1021 from research/ced (Barra repo mounted; the
+daily DB part needs an account on 97); (4) our hstats tables for the union over the same span. The graded 1201-1209 alpha
+comes from boosters fit through ~10-21, i.e. ~6 weeks out of sample; a retrain test should hold out 10-22 onward the same way.
