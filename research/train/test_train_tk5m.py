@@ -483,6 +483,24 @@ def test_per_session_label_and_subsample() -> None:
     assert meta["label_per_session"]["s4"]["horizon_s"] == 120
 
 
+def test_members_filter() -> None:
+    """[sample] members keeps only the rows whose (date, sid) is in the membership table."""
+    st = trained()
+    panel = st["panel"]
+    sids = sorted(panel["sid"].unique().to_list())
+    keep_sid = sids[: max(1, len(sids) // 2)]  # half the stocks, on every window day
+    mem = st["tmp"] / "members.parquet"
+    pl.DataFrame({"date": [d for d in DATES[:3] for _ in keep_sid], "sid": keep_sid * 3}).write_parquet(mem)
+    cfg = config()
+    cfg["sample"]["members"] = str(mem)
+    dst = T.train([st["tmp"] / "panel.parquet"], st["featfile"], cfg, "mem", st["tmp"] / "models")
+    got = json.loads((dst / "manifest.json").read_text())["rows"]["sampled"]
+    base = json.loads((st["dst"] / "manifest.json").read_text())["rows"]["sampled"]
+    assert 0 < got < base
+    m = T.member_mask(panel, cfg["columns"], mem)
+    assert m.sum() == panel.filter(pl.col("sid").is_in(keep_sid) & pl.col("date").is_in(DATES[:3])).height
+
+
 def _run_all() -> int:
     """Self-runner: every test_ function, tmp_path from tempfile; return the failure count."""
     failed = 0

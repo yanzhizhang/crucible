@@ -244,3 +244,9 @@ has feitu stamps only for 0901-1113, so ~0601-0831 must be decoded from /data/sh
 chain cold-started ~late June to 10-21 on the union; (3) CED / Barra for 0601-1021 from research/ced (Barra repo mounted; the
 daily DB part needs an account on 97); (4) our hstats tables for the union over the same span. The graded 1201-1209 alpha
 comes from boosters fit through ~10-21, i.e. ~6 weeks out of sample; a retrain test should hold out 10-22 onward the same way.
+
+Pipeline pieces for the PM-shaped retrain (2026-12-13, tested on synthetic data): research/engine/sod.py reads our research/ced
+Parquet store when CRUCIBLE_CED_STORE is set (barra at D-1, daily_sod at D, p{k} lags; the 28 CED / Barra columns are engine
+outputs, so no join is needed); research/train/build_members.py turns the CED index weights into a per-day (date, sid)
+membership table; train_tk5m's [sample] members keeps only those rows. 1min_src (ZZZL / ZZJA minutes) is not CED and still
+needs a builder from the lake.

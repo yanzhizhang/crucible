@@ -135,6 +135,14 @@ def session_subsample(cfg: dict) -> dict[str, float]:
     return {s: float(over.get(s, cfg["sample"]["subsample"])) for s in cfg["sessions"]["names"]}
 
 
+def member_mask(df: pl.DataFrame, c: dict, path: Path) -> np.ndarray:
+    """Return True for the rows whose (date, sid) is in the membership table ``path`` (Parquet / CSV with date, sid)."""
+    mem = pl.read_parquet(path) if path.suffix == ".parquet" else pl.read_csv(path)
+    mem = mem.select(pl.col("date").cast(pl.Int64), pl.col("sid").cast(pl.Int64)).unique().with_columns(pl.lit(True).alias("_m"))
+    key = df.select(pl.col(c["date"]).cast(pl.Int64).alias("date"), pl.col(c["sid"]).cast(pl.Int64).alias("sid"))
+    return key.join(mem, on=["date", "sid"], how="left", maintain_order="left")["_m"].fill_null(False).to_numpy()
+
+
 def pm_params() -> dict:
     """Return PM's JSON (parameter block, seeds per fit)."""
     return json.loads(PM_PARAMS.read_text())
@@ -253,6 +261,8 @@ def train(
     share = session_subsample(cfg)
     draw = np.random.default_rng(int(smp["seed"])).random(len(t))
     in_tod = tod_mask(t, smp["tod"])
+    if smp.get("members"):  # only a stock's rows on the days it was a member (e.g. the nine-index union, per day)
+        in_tod &= member_mask(df, c, Path(smp["members"]))
     # a row is kept for its own session: that session's label finite, in the tod ranges, under that session's share
     keep = np.zeros(len(t), dtype=bool)
     for i, s in enumerate(sess_names):
