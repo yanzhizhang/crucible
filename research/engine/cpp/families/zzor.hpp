@@ -49,7 +49,11 @@ struct zzor : family {
     }
     static double imb(double a, double b) { return (a + b) == 0 ? 0.0 : (b - a) / (a + b); }
     double* outputs(double* o, const tape& tp, double t) const {
-        const double var = ssq / n - mean * mean;  // n == 0 -> 0 / 0 = NaN, as PM's empty running stats
+        // n == 0 -> 0 / 0 = NaN, as PM's empty running stats. Probe CRUCIBLE_ZZOR_EMPTY=zero: with no order counted the stats are
+        // mean 0, var 0 instead, so every resting order is "above" (at the 09:30:00 row PM's zzor.a / zzor2.a are nonzero where
+        // ours are 0; deferring the row did not change them)
+        static const bool empty_zero = [] { const char* e = std::getenv("CRUCIBLE_ZZOR_EMPTY"); return e && std::string(e) == "zero"; }();
+        const double var = (empty_zero && n == 0) ? 0.0 : ssq / n - mean * mean;
         const double sd = std::copysign(std::sqrt(std::fabs(var)), var);
         const double lo = mean - sd, hi = mean + sd;
         // the row's flat book (hob.hpp book_flat): the same orders hob::levels + hob::queue walk, without a hash lookup each
