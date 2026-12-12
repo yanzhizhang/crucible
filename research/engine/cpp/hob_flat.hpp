@@ -522,9 +522,14 @@ struct hob_flat {
     int rec_ctx = 0;
     long n_purged = 0;
     long n_unmatched = 0;  // fills that found no order and no h2 entry
-    static bool trace_unmatched() {
-        static const bool v = std::getenv("CRUCIBLE_TRACE_UNMATCHED") != nullptr;
-        return v;
+    // CRUCIBLE_TRACE_UNMATCHED: 1 = every unmatched fill, a price in yuan = only fills at that price (takers never rest, so
+    // the unfiltered list is mostly them)
+    static bool trace_unmatched(std::int64_t px) {
+        static const std::int64_t v = [] {
+            const char* e = std::getenv("CRUCIBLE_TRACE_UNMATCHED");
+            return !e ? std::int64_t{0} : std::string(e) == "1" ? std::int64_t{-1} : ticks(std::atof(e));
+        }();
+        return v < 0 || (v > 0 && px == v);
     }
     static int ahead_mode() {  // as hob.hpp
         static const int v = [] {
@@ -786,7 +791,7 @@ struct hob_flat {
         auto* h = h2.find(no);
         if (!it && !h) {  // a fill whose number is in neither the table nor h2: dropped (CRUCIBLE_TRACE_UNMATCHED prints it)
             ++n_unmatched;
-            if (trace_unmatched())
+            if (trace_unmatched(px))
                 std::fprintf(stderr, "UNMATCHED no=%lld px=%.4f qty=%g\n", static_cast<long long>(no), yuan(px), qty);
             return;
         }
