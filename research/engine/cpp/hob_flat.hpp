@@ -743,7 +743,7 @@ struct hob_flat {
         static const bool v = [] { const char* e = std::getenv("CRUCIBLE_H3"); return e && std::string(e) == "net"; }();
         return v;
     }
-    std::unordered_map<std::int64_t, double> early_;  // CRUCIBLE_H3=net: qty filled before the order's own record arrived
+    std::unordered_map<std::int64_t, double> early_;  // CRUCIBLE_H3=net: qty filled / cancelled before the order's own record arrived
     // probe CRUCIBLE_REST_EDIT=<no>:x | <no>:c[:qty],...: change how ONE order's arrival is counted (aff / aos), nothing else.
     // x = its rest is not counted; c = a fully crossed order is counted as resting qty (default its order qty) at its price
     static std::pair<char, double> rest_edit(std::int64_t no) {
@@ -1047,7 +1047,9 @@ struct hob_flat {
             ++cx_hits;
         }
         double left = qty > 0 ? qty : (it ? it->second.rem : 0.0);
+        bool seen = it != nullptr;
         if (auto* h = h2.find(no)) {
+            seen = true;
             if (h->v >= left) {
                 h->v -= left;
                 if (h->v <= 1e-9) h2.erase(h);
@@ -1056,7 +1058,11 @@ struct hob_flat {
             left -= h->v;
             h2.erase(h);
         }
-        if (!it) return;
+        if (!it) {
+            // CRUCIBLE_H3=net: a cancel for an order not seen yet is remembered like an early fill (the order rests only the rest)
+            if (!seen && early_net() && left > 0) early_[no] += left;
+            return;
+        }
         order& o = it->second;
         const double q = std::min(left, o.rem);
         o.rem -= q;
