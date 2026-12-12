@@ -17,6 +17,7 @@ column, 0 before the open (PM's slot 8 gate), and NaN for a stock the file does 
 from __future__ import annotations
 
 import argparse
+import os
 import struct
 import sys
 from pathlib import Path
@@ -60,6 +61,68 @@ TABLE = [
 ]
 
 
+# Our own CED (research/ced, Parquet) in place of PM's CEDxr4d netCDF: CRUCIBLE_CED_STORE = the store root holding
+# <dataset>/date=YYYYMMDD/part.parquet (one row per Wind symbol). Each CEDxr4d file maps to a dataset and a day by CED's read
+# rule: barra (stats / exp) at the previous trading day, daily_sod at D, the p{k} lag files at the k-th trading day before D.
+# The store's own partitions are the trading calendar. Values must match PM's files field for field (research/compare_ced.py).
+CED_STORE = os.environ.get("CRUCIBLE_CED_STORE")
+CED_MAP = {  # PM path template -> (dataset, lag in trading days; "k" = the template's p{k})
+    "CEDxr4d/sod/barra/{D}_stats.nc": ("barra_stats", 1),
+    "CEDxr4d/sod/barra/{D}_exp.nc": ("barra_exp", 1),
+    "CEDxr4d/daily/{D}_SOD.nc": ("daily_sod", 0),
+    "CEDxr4d/daily/p{k}/{D}_SOD.nc": ("daily_sod", "k"),
+    "CEDxr4d/daily/p{k}/{D}_EOD.nc": ("daily_eod", "k"),
+    "CEDxr4d/index/daily_eod/p{k}/{D}.nc": ("index_eod", "k"),
+}
+
+
+def _ced_day(dataset: str, date: int, lag: int) -> str | None:
+    """Return the store's partition day of ``dataset`` lag trading days before ``date`` (0 = date itself), or None."""
+    root = Path(CED_STORE) / dataset
+    days = sorted(p.name[5:] for p in root.glob("date=*") if (p / "part.parquet").exists()) if root.exists() else []
+    if lag == 0:
+        return str(date) if str(date) in days else None
+    before = [d for d in days if d < str(date)]
+    return before[-lag] if len(before) >= lag else None
+
+
+def _ced_frame(tmpl: str, date: int, k: int = 0) -> tuple[Path, object]:
+    """(path, polars frame) of the dataset day a CEDxr4d template stands for, or (path, None)."""
+    import polars as pl
+    dataset, lag = CED_MAP[tmpl]
+    day = _ced_day(dataset, date, k if lag == "k" else lag)
+    p = Path(CED_STORE) / dataset / f"date={day}" / "part.parquet"
+    return p, (pl.read_parquet(p) if day else None)
+
+
+def _code(sym: str) -> int | None:
+    c = str(sym).split(".")[0]
+    return int(c) if c.isdigit() else None
+
+
+def ced_table(tmpl: str, date: int, k: int = 0) -> tuple[Path, dict[int, dict[str, float]] | None]:
+    """_nc_table's shape (code -> field -> value) from our store."""
+    p, df = _ced_frame(tmpl, date, k)
+    if df is None:
+        return p, None
+    cols = [c for c in df.columns if c not in ("symbol", "date")]
+    out = {}
+    for row in df.select(["symbol", *cols]).iter_rows():
+        c = _code(row[0])
+        if c is not None:
+            out[c] = {f: (float(v) if v is not None else float("nan")) for f, v in zip(cols, row[1:], strict=True)}
+    return p, out
+
+
+def ced_cube(tmpl: str, date: int, k: int = 0) -> tuple[Path, tuple[list[str], dict[int, np.ndarray]] | None]:
+    """_raw_cube's shape (V names, code -> x[1, V]) from our store, or None."""
+    p, t = ced_table(tmpl, date, k)
+    if not t:
+        return p, None
+    names = list(next(iter(t.values())))
+    return p, (names, {c: np.array([[kv.get(v, float("nan")) for v in names]]) for c, kv in t.items()})
+
+
 def pm_field(names, var: str) -> str | None:
     """PM's field lookup by name (0x136230 -> 0x8cb60): unordered_map<string, int>::find on the cube's V labels, an EXACT
     match (relay asm read 2026-12-03); a miss is PM's error path."""
@@ -77,6 +140,14 @@ def load(date: int, prod: Path, i_slot: int = 0) -> tuple[list[str], dict[int, l
             p = root / days[-1] / tail if days else root / "MISSING" / tail
         else:
             p = prod / tmpl.format(D=date)
+        if CED_STORE and tmpl in CED_MAP:
+            p, t = ced_table(tmpl, date)
+            if t is not None:
+                tabs[src] = t
+                notes.append(f"{src}: {p} (our CED, {len(t)} stocks)")
+            else:
+                notes.append(f"{src}: MISSING {p} (our CED)")
+            continue
         if p.exists():
             tabs[src] = _nc_table(p, 0 if src.startswith("bar") or src == "ZZDS30" else i_slot)
             notes.append(f"{src}: {p} ({len(tabs[src])} stocks)")
@@ -145,7 +216,11 @@ def zzja_refs(date: int, prod: Path):
     for d in range(1, ZZJA_DAYS + 1):
         pm_, pe = prod / f"1min_src/p{d}/{date}.nc", prod / f"CEDxr4d/daily/p{d}/{date}_EOD.nc"
         mins.append(_raw_cube(pm_) if pm_.exists() else None)
-        eods.append(_raw_cube(pe) if pe.exists() else None)
+        if CED_STORE:
+            pe, cube = ced_cube("CEDxr4d/daily/p{k}/{D}_EOD.nc", date, d)
+            eods.append(cube)
+        else:
+            eods.append(_raw_cube(pe) if pe.exists() else None)
         if mins[-1] is None or eods[-1] is None:
             notes.append(f"zzja p{d}: MISSING {pm_ if mins[-1] is None else pe}")
     keys = [f"zzja.s{n}" for n in range(1, ZZJA_DAYS + 1)]
@@ -194,7 +269,14 @@ def zzzl_refs(date: int, prod: Path, lags: int = 3):
     """(sod keys, sid -> values, the ZZZLM minute table or None, notes). Missing files leave their values NaN."""
     notes, have = [], {}
     def get(name, k=0):
-        pth = prod / ZZZL_FILES[name].format(D=date, k=k)
+        tmpl = ZZZL_FILES[name]
+        if CED_STORE and tmpl in CED_MAP:
+            if (name, k) not in have:
+                pth, cube = ced_cube(tmpl, date, k)
+                notes.append(f"zzzl {name} p{k}: {pth} (our CED)" if cube else f"zzzl {name} p{k}: MISSING {pth} (our CED)")
+                have[(name, k)] = cube
+            return have[(name, k)]
+        pth = prod / tmpl.format(D=date, k=k)
         if not pth.exists():
             notes.append(f"zzzl {name} p{k}: MISSING {pth}")
             return None

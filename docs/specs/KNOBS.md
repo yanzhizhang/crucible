@@ -99,6 +99,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_PREFAULT | perf | 1: prefault the book and buffers |
 | CRUCIBLE_FLAT_INC | perf | 0: rebuild the row's flat book in full (default: unchanged levels copied, same result) |
 | CRUCIBLE_CHAN_ADJ | python | 0: lake.prev_channel leaves the bars unscaled |
+| CRUCIBLE_CED_STORE | python | path of our research/ced store (<dataset>/date=YYYYMMDD/part.parquet): sod.py reads it instead of PM's CEDxr4d netCDF. Mapping (CED's read rule): sod/barra {D}_stats / _exp = barra_stats / barra_exp of the previous trading day; daily/{D}_SOD = daily_sod of D; daily/p{k}/{D}_SOD / _EOD = daily_sod / daily_eod k trading days before D; index/daily_eod/p{k} = index_eod k days before. The store's partitions are the calendar. Values must match PM's field for field (research/compare_ced.py) before a grade relies on it. 1min_src (ZZZL / ZZJA minutes) is not CED and still comes from the prod root |
 | CRUCIBLE_EG_OPEN | python | 0 switches it off (default 1, since 2026-12-12: 601816 1204 zzeg 1756 -> 0, no other stock moves): run_cpp writes egopen.bin (lake.eg_open) and passes --eg-open: the day after an ex-date the zzeg channel opens at min / max(seed, yesterday's exchange high / low x r), PM's double adjustment |
 | CRUCIBLE_ENGINE_BUILD | python | pyengine's build directory |
 | CRUCIBLE_DUCKDB_MEM | python | duckdb memory limit |
