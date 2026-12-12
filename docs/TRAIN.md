@@ -191,3 +191,11 @@ s3 .293, s4 .375 (per-day medians .348 / .396 / .289 / .380). On PM's inputs (2-
 .393 / .44 / .469: s1 / s2 are on par despite the missing columns, s3 / s4 lower (different label and test span). Top gain
 everywhere: zzeu2, zzel.a, zzro2.a, zzeu, zzbt.b / zzef. Labels for 59 days take ~4 min, training ~3 min. Real training waits
 for the CED / Barra source (the user's decision).
+
+Ablation (2026-12-12): the s3 / s4 gap is the label, not the inputs. corr(pred, label) / corr(pred, PM alpha):
+- arbiter (PM's inputs, train 5 / test 2), ak1: s3 .309 / .661, s4 .424 / .681; the same with the 28 CED / Barra-fed columns
+  dropped: .310 / .658, .426 / .682 (no change, so those columns carry no s3 / s4 signal on this test);
+- arbiter, vc50k: .44 / .654, .469 / .645;
+- our chain, vc50k (Nov test): s3 .432, s4 .475 = the arbiter's; with ak1 .293 / .375.
+So our engine's matrices train as well as PM's captured inputs in all four sessions. ak1 is harder to predict but tracks PM's
+alpha slightly better (.661 / .681 vs .654 / .645). Caveat: PM's-input numbers rest on a 2-day test.
