@@ -94,9 +94,9 @@ struct zzbs : family {
             }
         if (s0 < 0 || !(s0 < m - 2)) return;
         std::vector<double> X, Y;
-        // probe CRUCIBLE_ZZBS_Y=zero: a trade-notional bin with no value (NaN) counts as 0, so it cannot poison a cell's V sum
-        // (601186 1209: V[imax] = NaN from the bins before the first trade)
-        static const bool y_zero = [] { const char* e = std::getenv("CRUCIBLE_ZZBS_Y"); return e && std::string(e) == "zero"; }();
+        // a trade-notional bin with no value (NaN, before the first trade) counts as 0 in the cell sums (601186 1209: 1461 -> 0
+        // misses with b below); CRUCIBLE_ZZBS_Y=nan restores the old NaN
+        static const bool y_zero = [] { const char* e = std::getenv("CRUCIBLE_ZZBS_Y"); return !(e && std::string(e) == "nan"); }();
         for (long i = s0; i < m - 1; ++i) {
             X.push_back(i <= x.b1.last ? x.b1.v[static_cast<std::size_t>(i)] : x.b1.lastx);
             const double y = i <= x.b2.last ? x.b2.v[static_cast<std::size_t>(i)] : x.b2.lastx;
@@ -133,9 +133,9 @@ struct zzbs : family {
             x.a = std::log(p / dmin);
             x.b = dmax == 0 ? 0.0 : std::log(p / dmax);
         }
-        // probe CRUCIBLE_ZZBS_B=free: b = log(P / D[argmax V]) even when no cell has notional yet (601186 1209 09:30:13: flat
-        // window 5.76, V all 0, P 5.77; PM's zzbs2.b = log(5.77 / 5.76) where ours stayed 0 until a trade landed)
-        static const bool b_free = [] { const char* e = std::getenv("CRUCIBLE_ZZBS_B"); return e && std::string(e) == "free"; }();
+        // b = log(P / D[argmax V]) even when no cell has notional yet (601186 1209 09:30:13: flat window 5.76, V all 0, P 5.77:
+        // PM's zzbs2.b = log(5.77 / 5.76)); CRUCIBLE_ZZBS_B=guard restores the old a-and-b guard
+        static const bool b_free = [] { const char* e = std::getenv("CRUCIBLE_ZZBS_B"); return !(e && std::string(e) == "guard"); }();
         if (b_free && imin < 0 && dmax != 0) x.b = std::log(p / dmax);
         // trace: k m s window-length lo hi i_min i_max V[i_min] V[i_max] D[i_min] D[i_max] P a b
         ptrace_().row(x.name.c_str(), "out", sid_, {static_cast<double>(k), static_cast<double>(m), static_cast<double>(s0), static_cast<double>(X.size()), lo, hi,
