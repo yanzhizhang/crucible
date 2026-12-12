@@ -6,6 +6,9 @@ of a fill is its older leg: SZ the smaller ApplSeqNum, SH the smaller order numb
 maker order's exchange time. Fills outside --sessions (default continuous trading, exchange seconds) are left out, and so
 is a fill whose maker order has no add record that day.
 
+--clock local takes both times from the merged rows' first_local_ns (the session gate stays on exchange time); --nobreak
+takes the 11:30-13:00 gap out of the age of an order placed in the morning and filled in the afternoon.
+
 Output, build_hstats.py's daily layout: <out>/ZZSQ/<YYYYMMDD>.parquet, columns sid (int code), label (PM's one I label,
 --label), ab, a, b, n_ab, n_a, n_b (fill counts, for checks).
 
@@ -33,27 +36,34 @@ def sod(ns: str) -> str:
     return f"(({ns} / 1e9 + 28800) % 86400)"
 
 
-def day(date: int, lake: Path, sids: list[int] | None, sessions: tuple, con: duckdb.DuckDBPyConnection) -> pl.DataFrame:
-    """One day's per-stock means."""
+def day(date: int, lake: Path, sids: list[int] | None, sessions: tuple, con: duckdb.DuckDBPyConnection,
+        clock: str = "exch", nobreak: bool = False) -> pl.DataFrame:
+    """One day's per-stock means; clock "local" takes both times from first_local_ns, nobreak drops the 11:30-13:00 gap."""
     so, st, sh = (merged(t, date, lake) for t in ("szse_order", "szse_trade", "sse_tick"))
     miss = [str(p) for p in (so, st, sh) if not p.exists()]
     if miss:
         raise FileNotFoundError(f"{date}: no {miss}")
     want = f"AND securityId IN ({', '.join(map(str, sids))})" if sids else ""
+    zt_t, zo_t, sh_t = ("first_local_ns",) * 3 if clock == "local" else ("transactTimeNs", "transactTimeNs", "tickTimeNs")
+    gap = "- (CASE WHEN {m} < 41400 AND {f} >= 46800 THEN 5400 ELSE 0 END)" if nobreak else ""
+
+    def age(f: str, m: str) -> str:
+        return f"(({f}.tn - {m}.tn) / 1e9 {gap.format(f=sod(f + '.tn'), m=sod(m + '.tn'))})"
+
     gate = " OR ".join(f"(s >= {lo} AND s < {hi})" for lo, hi in sessions)
     q = f"""
     WITH
-    zo AS (SELECT securityId AS sid, applSeqNum AS no, transactTimeNs AS tn FROM read_parquet('{so}')
+    zo AS (SELECT securityId AS sid, applSeqNum AS no, {zo_t} AS tn FROM read_parquet('{so}')
            WHERE stream LIKE '%_stock' {want}),
-    zt AS (SELECT securityId AS sid, transactTimeNs AS tn, bidApplSeqNum AS bno, offerApplSeqNum AS ano FROM read_parquet('{st}')
+    zt AS (SELECT securityId AS sid, {zt_t} AS tn, transactTimeNs AS xn, bidApplSeqNum AS bno, offerApplSeqNum AS ano FROM read_parquet('{st}')
            WHERE stream LIKE '%_stock' AND execType = 'F' {want}),
-    zf AS (SELECT zt.sid, {sod('zt.tn')} AS s, (zt.tn - zo.tn) / 1e9 AS age, CASE WHEN zt.bno < zt.ano THEN 'b' ELSE 'a' END AS pside
+    zf AS (SELECT zt.sid, {sod('zt.xn')} AS s, {age('zt', 'zo')} AS age, CASE WHEN zt.bno < zt.ano THEN 'b' ELSE 'a' END AS pside
            FROM zt JOIN zo ON zo.sid = zt.sid AND zo.no = LEAST(zt.bno, zt.ano)),
-    ho AS (SELECT securityId AS sid, CASE flag WHEN 'S' THEN sellOrderNo ELSE buyOrderNo END AS no, tickTimeNs AS tn
+    ho AS (SELECT securityId AS sid, CASE flag WHEN 'S' THEN sellOrderNo ELSE buyOrderNo END AS no, {sh_t} AS tn
            FROM read_parquet('{sh}') WHERE stream LIKE '%_stock' AND type = 'A' {want}),
-    ht AS (SELECT securityId AS sid, tickTimeNs AS tn, buyOrderNo AS bno, sellOrderNo AS ano FROM read_parquet('{sh}')
+    ht AS (SELECT securityId AS sid, {sh_t} AS tn, tickTimeNs AS xn, buyOrderNo AS bno, sellOrderNo AS ano FROM read_parquet('{sh}')
            WHERE stream LIKE '%_stock' AND type = 'T' {want}),
-    hf AS (SELECT ht.sid, {sod('ht.tn')} AS s, (ht.tn - ho.tn) / 1e9 AS age, CASE WHEN ht.bno < ht.ano THEN 'b' ELSE 'a' END AS pside
+    hf AS (SELECT ht.sid, {sod('ht.xn')} AS s, {age('ht', 'ho')} AS age, CASE WHEN ht.bno < ht.ano THEN 'b' ELSE 'a' END AS pside
            FROM ht JOIN ho ON ho.sid = ht.sid AND ho.no = LEAST(ht.bno, ht.ano)),
     f AS (SELECT * FROM zf UNION ALL SELECT * FROM hf)
     SELECT sid::INT AS sid,
@@ -73,6 +83,8 @@ def main() -> None:
     ap.add_argument("--lake", type=Path, default=LAKE)
     ap.add_argument("--sids", type=Path, help="one stock code per line (default: every stock)")
     ap.add_argument("--all-day", action="store_true", help="keep fills outside continuous trading too")
+    ap.add_argument("--clock", choices=("exch", "local"), default="exch", help="ages on the exchange times or the receive times")
+    ap.add_argument("--nobreak", action="store_true", help="an order resting over the lunch break does not age 11:30-13:00")
     a = ap.parse_args()
     if ".." in a.dates:
         lo, hi = a.dates.split("..")
@@ -88,7 +100,7 @@ def main() -> None:
     (a.out / "ZZSQ").mkdir(parents=True, exist_ok=True)
     for d in dates:
         try:
-            df = day(d, a.lake, sids, sessions, con)
+            df = day(d, a.lake, sids, sessions, con, a.clock, a.nobreak)
         except FileNotFoundError as e:
             print(e, file=sys.stderr)
             continue
