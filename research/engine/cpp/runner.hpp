@@ -964,7 +964,8 @@ struct engine_ctx {
             std::vector<std::string> pats = {"zzxu.last", "zzxu.high", "zzxu.low", "zzxu.upper", "zzxu.lower", "zzxu.a.sum", "zzxu.p.sum",
                                              "zzpk.open", "zzpk.high", "zzpk.low", "zzpk.p.sum",
                                              "zzvx.high", "zzvx.low", "zzvx.trEmaO.sum", "zzvx.trDEmaO.sum", "zzvx.trEmaD.sum", "zzvx.trDEmaD.sum",
-                                             "zzmh.hm", "zzeg.c.low", "zzup.pf.sum", "zzup.ps.sum", "zzhj.c.*", "zzxo.last", "zzxo.r.*"};
+                                             "zzmh.hm", "zzeg.c.low", "zzup.pf.sum", "zzup.ps.sum", "zzhj.c.*", "zzxo.last", "zzxo.r.*",
+                                             "zzab.r.sum", "zzab2.r.sum"};  // zzab: 2026-12-12, zzab2 exact on every ex-rights stock-day
             if (const char* x = std::getenv("CRUCIBLE_EXR_KEYS")) {
                 std::istringstream ps(x);
                 for (std::string pat; std::getline(ps, pat, '|');)

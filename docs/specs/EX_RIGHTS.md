@@ -40,6 +40,7 @@ Rescaled (x r), each confirmed by the columns it closes on the ex-rights stock, 
 | zzup.pf.sum, zzup.ps.sum | zzup |
 | zzhj.c.0..15 (the reference prices) | zzhj |
 | zzxo.last, zzxo.r.* | included, effect not isolated |
+| zzab.r.sum, zzab2.r.sum | zzab2 (all of its ex-day cells: 601816 1203, 300999 1208, 300124 / 300832 1209; 2026-12-12) |
 
 Not rescaled (doing so costs rows): zzmh.r.* (the drawdown average is a ratio), zzba.p.sum, zzeg.c.high, zzeg.c.rEma.sum.
 No effect either way: zzeg.c.span. zzxu.p.sum must go together with zzxu.a.sum: alone it costs zzxu.a about 200 rows.
