@@ -1,19 +1,23 @@
-r"""PM's 1min_src minute references from the tickaudit lake, and a check against PM's own file.
+r"""PM's 1min_src minute cubes from the tickaudit lake (docs/PM_DATA.md section 3 rules), and a check against PM's file.
 
-PM's ZZZL / ZZJA read 1min_src/p{k}/<D>.nc: x[S, D, I, V], I = minute with I = 0 = 09:15. Stocks: midPriceLastValid (ZZZL)
-and dollarVolumeTotal (ZZJA, the day-cumulative turnover); the index: lastTradePrice (ZZZL, 399300.SZ). This builds the same
-values for data day D from the lake's snapshots, minute by minute:
-    value at minute k = the last snapshot with second <= 09:15 + 60 (k + 1)   (--edge incl, default)
-                                              <  09:15 + 60 (k + 1)          (--edge excl)
-on the exchange clock (--clock exch, default) or the receive clock (local); a minute with no snapshot carries the previous
-value (midPriceLastValid only from snapshots with both bid1 and ask1 > 0); NaN before the first. --nmin minutes (default 346 =
-09:15 .. 15:00 inclusive). The convention is a guess until --compare-pm agrees with PM's file.
+PM's 1min_src/<D>.nc: x[S, D, I, V], S = bare stock code, I = 257 labels 09:15-11:30 and 13:00-15:00, V = volumeTotal,
+dollarVolumeTotal, tradesTotal, lastTradePrice, askPrice, askSize, bidPrice, bidSize, close, midPriceLastValid. Index file:
+S = 10000000 + code (000300 / 000852 / 000905 SH and 399300 / 399852 / 399905 SZ), V = cumVol, cumTo, lastTradePrice.
+ZZZL reads midPriceLastValid and the index lastTradePrice, ZZJA dollarVolumeTotal. The rules (reproduced on 97 earlier):
+  - snapshots by exchange time; minute L covers (L - 60, L]; 11:30 reads the last snapshot at or before 13:00:00, 15:00 the
+    day's last snapshot;
+  - book fields and lastTradePrice: the last snapshot inside the minute, no carry-forward (an empty minute is NaN);
+  - midPriceLastValid: that snapshot; both sides -> mid, one side -> that side, neither -> 0;
+  - volumeTotal / dollarVolumeTotal: snapshot day totals minus the opening auction (the last snapshot before 09:30:00), NaN
+    through 09:30, carried over minutes without a snapshot; 13:00 = 11:30; 14:58-15:00 hold 14:57;
+  - index cumVol / cumTo: cumulative minus the value at 09:30; index lastTradePrice: the last record inside the minute.
+Built here: volumeTotal, dollarVolumeTotal, lastTradePrice, ask / bid price and size, midPriceLastValid (not tradesTotal /
+close), and the three index fields. The SH index price scale (lastIdx / 1e5) is unverified until --compare-pm-index agrees.
 
-Output: <out>/min1/date=D/stock.parquet (sid, mkt, i, midPriceLastValid, dollarVolumeTotal) and index.parquet (sid, mkt, i,
-lastTradePrice), mkt 1 = SH, 2 = SZ (000001 is both an SZ stock and the SSE index, so keys are code + market).
+Output: <out>/min1/date=D/stock.parquet and index.parquet: sid, mkt (1 SH, 2 SZ), label (seconds of day), fields.
 
-    uv run --extra pm python research/pm_daily/min1_build.py --date 20261201 --out OUT [--sids union.txt] [--lake L]
-        [--clock exch|local] [--edge incl|excl] [--compare-pm PROD/1min_src/p1/20261202.nc]
+    uv run --extra pm python research/pm_daily/min1_build.py --date 20261202 --out OUT [--sids union.txt] [--lake L] \
+        [--compare-pm PROD/1min_src/p1/20261203.nc] [--compare-pm-index PROD/index/1min_src/p1/20261203.nc]
 """
 from __future__ import annotations
 
@@ -29,140 +33,161 @@ import polars as pl
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
 from lake import ABSENT, LAKE, merged, snap
 
-T0 = 9 * 3600 + 15 * 60  # 09:15, minute 0
-SCALE = {1: (1e3, 1e5), 2: (1e6, 1e4)}  # market -> (price, value) fixed-point divisors, as lake.quote
-INDEX_CODES = (399300, 399905)  # the SZ index copies the engine reads
+LABELS = [9 * 3600 + 15 * 60 + 60 * k for k in range(136)] + [13 * 3600 + 60 * k for k in range(121)]  # 257 label seconds
+L1130, L1300, L1457, L1500, OPEN = 11 * 3600 + 1800, 13 * 3600, 14 * 3600 + 57 * 60, 15 * 3600, 9 * 3600 + 1800
+SCALE = {1: (1e3, 1e3, 1e5), 2: (1e6, 1e2, 1e4)}  # market -> (price, qty, value) divisors, as lake.quote
+INDEX = ((300, 1), (852, 1), (905, 1), (399300, 2), (399852, 2), (399905, 2))
+BOOK = ["lastTradePrice", "askPrice", "askSize", "bidPrice", "bidSize", "midPriceLastValid"]
+TOTALS = ["volumeTotal", "dollarVolumeTotal"]
+GRID = pl.DataFrame({"label": LABELS}, schema={"label": pl.Int64})
 
 
-def sod(ns: str) -> str:
-    """CST second of day of a UTC-ns column."""
-    return f"(({ns} / 1e9 + 28800) % 86400)"
+def label_of(sec: pl.Expr) -> pl.Expr:
+    """Label second of a snapshot: the first label >= it ((L - 60, L]); 11:30 takes up to 13:00:00, 15:00 everything after 14:59."""
+    up = (((sec - 9 * 3600 - 15 * 60) / 60).ceil() * 60 + 9 * 3600 + 15 * 60).cast(pl.Int64)
+    return (pl.when(sec <= 9 * 3600 + 14 * 60).then(None)
+            .when((sec > L1130) & (sec <= L1300)).then(pl.lit(L1130, pl.Int64))
+            .when(sec > L1500 - 60).then(pl.lit(L1500, pl.Int64))
+            .otherwise(up))
 
 
-def minute_of(sec: pl.Expr, edge: str) -> pl.Expr:
-    """Minute index a snapshot second belongs to: the first minute whose end it does not pass."""
-    x = (sec - T0) / 60.0
-    return (x.ceil() - 1).cast(pl.Int64) if edge == "incl" else x.floor().cast(pl.Int64)
+def _grid(last: pl.DataFrame, base: pl.DataFrame) -> pl.DataFrame:
+    keys = last.select("sid", "mkt").unique()
+    return keys.join(GRID, how="cross").join(last, on=["sid", "mkt", "label"], how="left").join(
+        base, on=["sid", "mkt"], how="left").sort("sid", "mkt", "label")
 
 
-def grid(df: pl.DataFrame, keys: list[str], cols: list[str], nmin: int) -> pl.DataFrame:
-    """Last value per (keys, minute), carried forward over minutes 0 .. nmin - 1."""
-    last = df.sort([*keys, "_t"]).group_by([*keys, "i"], maintain_order=True).agg([pl.col(c).drop_nulls().last() for c in cols])
-    ids = last.select(keys).unique()
-    full = ids.join(pl.DataFrame({"i": np.arange(nmin, dtype=np.int64)}), how="cross")
-    out = full.join(last, on=[*keys, "i"], how="left").sort([*keys, "i"])
-    return out.with_columns([pl.col(c).forward_fill().over(keys) for c in cols])
-
-
-def build(date: int, lake: Path, src: str, sids: set[tuple[int, int]] | None, clock: str, edge: str, nmin: int) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """(stocks, index) minute frames of one day."""
-    con = duckdb.connect()
-    con.execute(f"SET memory_limit='{os.environ.get('CRUCIBLE_DUCKDB_MEM', '48GB')}'")
+def stocks(con: duckdb.DuckDBPyConnection, date: int, lake: Path, src: str, want: set[tuple[int, int]] | None) -> pl.DataFrame:
+    """Return per (sid, mkt, label) the stock fields."""
     parts = []
     for table, mkt in (("sse_snap", 1), ("szse_snap", 2)):
         p = snap(table, date, src, lake)
         if not p.exists():
             raise FileNotFoundError(f"{date}: no {p}")
-        ps, val = SCALE[mkt]
-        t = "timeNs" if clock == "exch" else "CASE WHEN localNs > 0 THEN localNs ELSE timeNs END"
+        ps, qs, val = SCALE[mkt]
         f = lambda c, s: f"(CASE WHEN {c} = {ABSENT} THEN NULL ELSE {c} / {s!r} END)"  # noqa: E731
         parts.append(con.sql(
-            f"SELECT securityId::BIGINT AS sid, {mkt} AS mkt, {sod(t)} AS sec, {t} AS _t, {f('bid1_price', ps)} AS b1, "
-            f"{f('ask1_price', ps)} AS a1, {f('totalValue', val)} AS tv FROM read_parquet('{p}') WHERE stream LIKE '%_stock'").pl())
+            f"SELECT securityId::BIGINT AS sid, {mkt}::BIGINT AS mkt, ((timeNs / 1e9 + 28800) % 86400) AS sec, timeNs AS tn, "
+            f"{f('lastPx', ps)} AS lastTradePrice, {f('ask1_price', ps)} AS askPrice, {f('ask1_qty', qs)} AS askSize, "
+            f"{f('bid1_price', ps)} AS bidPrice, {f('bid1_qty', qs)} AS bidSize, {f('totalVolume', qs)} AS vol, "
+            f"{f('totalValue', val)} AS amt FROM read_parquet('{p}') WHERE stream LIKE '%_stock'").pl())
     df = pl.concat(parts)
-    if sids:
-        df = df.filter(pl.struct(["sid", "mkt"]).is_in([{"sid": s, "mkt": m} for s, m in sids]))
-    df = df.with_columns(
-        minute_of(pl.col("sec"), edge).alias("i"),
-        pl.when((pl.col("b1") > 0) & (pl.col("a1") > 0)).then((pl.col("b1") + pl.col("a1")) / 2).otherwise(None).alias("midPriceLastValid"),
-        pl.col("tv").alias("dollarVolumeTotal"),
-    ).filter((pl.col("i") >= 0) & (pl.col("i") < nmin))
-    stocks = grid(df, ["sid", "mkt"], ["midPriceLastValid", "dollarVolumeTotal"], nmin)
-    qi = merged("szse_index", date, lake)
-    idx = pl.DataFrame(schema={"sid": pl.Int64, "mkt": pl.Int64, "i": pl.Int64, "lastTradePrice": pl.Float64})
-    if qi.exists():
-        t = "timeNs"
-        raw = con.sql(f"SELECT securityId::BIGINT AS sid, 2 AS mkt, {sod(t)} AS sec, {t} AS _t, "
-                      f"(CASE WHEN lastIdx = {ABSENT} THEN NULL ELSE lastIdx / 1e6 END) AS lastTradePrice FROM read_parquet('{qi}') "
-                      f"WHERE securityId IN ({', '.join(map(str, INDEX_CODES))})").pl()
-        raw = raw.with_columns(minute_of(pl.col("sec"), edge).alias("i")).filter((pl.col("i") >= 0) & (pl.col("i") < nmin))
-        idx = grid(raw, ["sid", "mkt"], ["lastTradePrice"], nmin)
-    return stocks.select("sid", "mkt", "i", "midPriceLastValid", "dollarVolumeTotal"), idx.select("sid", "mkt", "i", "lastTradePrice")
+    if want:
+        df = df.join(pl.DataFrame(sorted(want), schema=["sid", "mkt"], orient="row"), on=["sid", "mkt"], how="semi")
+    b, a = pl.col("bidPrice").fill_null(0), pl.col("askPrice").fill_null(0)
+    df = df.with_columns(label_of(pl.col("sec")).alias("label"),
+                         pl.when((b > 0) & (a > 0)).then((a + b) / 2).when(b > 0).then(b).when(a > 0).then(a)
+                         .otherwise(0.0).alias("midPriceLastValid"))
+    base = df.filter(pl.col("sec") < OPEN).sort("tn").group_by("sid", "mkt").agg(
+        pl.col("vol").last().alias("v0"), pl.col("amt").last().alias("a0"))
+    last = df.filter(pl.col("label").is_not_null()).sort("tn").group_by("sid", "mkt", "label").agg(
+        [pl.col(c).last() for c in [*BOOK, "vol", "amt"]])
+    out = _grid(last, base).with_columns((pl.col("vol") - pl.col("v0").fill_null(0)).alias("volumeTotal"),
+                                         (pl.col("amt") - pl.col("a0").fill_null(0)).alias("dollarVolumeTotal"))
+    out = out.with_columns([pl.col(c).forward_fill().over("sid", "mkt") for c in TOTALS])
+    hold = {L1300: L1130, L1457 + 60: L1457, L1457 + 120: L1457, L1500: L1457}  # 13:00 = 11:30, 14:58-15:00 = 14:57
+    ref = out.filter(pl.col("label").is_in([L1130, L1457])).select("sid", "mkt", pl.col("label").alias("_src"),
+                                                                   *[pl.col(c).alias("_" + c) for c in TOTALS])
+    out = out.with_columns(pl.col("label").replace_strict(hold, default=None, return_dtype=pl.Int64).alias("_src")).join(
+        ref, on=["sid", "mkt", "_src"], how="left")
+    out = out.with_columns([pl.when(pl.col("_src").is_not_null()).then(pl.col("_" + c)).otherwise(pl.col(c)).alias(c) for c in TOTALS])
+    out = out.with_columns([pl.when(pl.col("label") <= OPEN).then(None).otherwise(pl.col(c)).alias(c) for c in TOTALS])
+    return out.select("sid", "mkt", "label", *TOTALS, *BOOK)
 
 
-def compare(stocks: pl.DataFrame, idx: pl.DataFrame, pm_path: Path) -> None:
-    """Print per field: cells joined, exact share, share within rel 1e-6 / 1e-3, median ratio ours / PM, and the minute count."""
+def indices(con: duckdb.DuckDBPyConnection, date: int, lake: Path) -> pl.DataFrame:
+    """Return per (sid, mkt, label) cumVol / cumTo / lastTradePrice of the six indices."""
+    parts = []
+    for table, mkt in (("sse_index", 1), ("szse_index", 2)):
+        p = merged(table, date, lake)
+        if not p.exists():
+            print(f"{date}: no {p}: its indices are left out", file=sys.stderr)
+            continue
+        cols = duckdb.sql(f"DESCRIBE SELECT * FROM read_parquet('{p}')").pl()["column_name"].to_list()
+        codes = ", ".join(str(c) for c, m in INDEX if m == mkt)
+        px = f"lastIdx / {1e6 if mkt == 2 else 1e5!r}"
+        vol, amt = ("totalVolume" if "totalVolume" in cols else "NULL"), ("totalValue" if "totalValue" in cols else "NULL")
+        parts.append(con.sql(
+            f"SELECT securityId::BIGINT AS sid, {mkt}::BIGINT AS mkt, ((timeNs / 1e9 + 28800) % 86400) AS sec, timeNs AS tn, "
+            f"(CASE WHEN lastIdx = {ABSENT} THEN NULL ELSE {px} END)::DOUBLE AS lastTradePrice, {vol}::DOUBLE AS vol, "
+            f"{amt}::DOUBLE AS amt FROM read_parquet('{p}') WHERE securityId IN ({codes})").pl())
+    if not parts:
+        return pl.DataFrame(schema={"sid": pl.Int64, "mkt": pl.Int64, "label": pl.Int64, "cumVol": pl.Float64,
+                                    "cumTo": pl.Float64, "lastTradePrice": pl.Float64})
+    df = pl.concat(parts).with_columns(label_of(pl.col("sec")).alias("label"))
+    base = df.filter(pl.col("sec") <= OPEN).sort("tn").group_by("sid", "mkt").agg(
+        pl.col("vol").last().alias("v0"), pl.col("amt").last().alias("a0"))
+    last = df.filter(pl.col("label").is_not_null()).sort("tn").group_by("sid", "mkt", "label").agg(
+        pl.col("lastTradePrice", "vol", "amt").last())
+    out = _grid(last, base).with_columns((pl.col("vol") - pl.col("v0")).alias("cumVol"), (pl.col("amt") - pl.col("a0")).alias("cumTo"))
+    out = out.with_columns([pl.col(c).forward_fill().over("sid", "mkt") for c in ("cumVol", "cumTo")])
+    return out.select("sid", "mkt", "label", "cumVol", "cumTo", "lastTradePrice")
+
+
+def pm_cube(path: Path, index: bool) -> pl.DataFrame:
+    """Return PM's cube as (sid, [mkt,] label, V, pm); stock S = bare code, index S = 10000000 + code."""
     import h5netcdf
-    with h5netcdf.File(pm_path, "r") as f:
+    with h5netcdf.File(path, "r") as f:
         lab = lambda k: [x.decode() if isinstance(x, bytes) else str(x) for x in np.asarray(f.variables[k][...]).ravel().tolist()]  # noqa: E731
-        S, V = lab("S"), lab("V")
+        S, labs, V = lab("S"), lab("I"), lab("V")
         x = np.asarray(f.variables["x"][...], dtype=np.float64)[:, 0, :, :]
-    print(f"PM {pm_path}: {len(S)} S x {x.shape[1]} I x {V}")
-    idx_codes = [s for s in S if s.split(".")[0].replace(".0", "").isdigit() and int(float(s.split(".")[0])) >= 10000000]
-    print(f"  codes stored as 10000000 + code (indices): {idx_codes[:20]}{' ...' if len(idx_codes) > 20 else ''}; first S: {S[:5]}")
+    secs = [int(h) * 3600 + int(m) * 60 + int(s) for h, m, s in (t.split(":") for t in labs)]
     rows = []
     for a, s in enumerate(S):
-        code, _, ex = s.partition(".")
-        c = int(float(code)) if code.replace(".0", "").isdigit() else None
-        if c is None:
-            continue
-        mkt = 1 if ex.upper().startswith("SH") else 2 if ex.upper().startswith("SZ") else 0
-        if c >= 10000000:  # an index stored as 10000000 + code
-            c, mkt = c % 10000000, 2
-        for v, name in enumerate(V):
-            for i in range(x.shape[1]):
-                rows.append((c, mkt, i, name, x[a, i, v]))
-    pm = pl.DataFrame(rows, schema=["sid", "mkt", "i", "field", "pm"], orient="row")
-    ours = pl.concat([
-        stocks.unpivot(index=["sid", "mkt", "i"], variable_name="field", value_name="ours"),
-        idx.unpivot(index=["sid", "mkt", "i"], variable_name="field", value_name="ours"),
-    ])
-    j = pm.join(ours, on=["sid", "mkt", "i", "field"], how="inner").filter(pl.col("pm").is_not_nan() & pl.col("ours").is_not_null())
-    # phase of minute i (its end second): call auction to 09:25, continuous, lunch, close auction from 14:57
-    end = T0 + 60 * (pl.col("i") + 1)
-    phase = (pl.when(end <= 9 * 3600 + 25 * 60).then(pl.lit("auction"))
-             .when((end > 11 * 3600 + 30 * 60) & (end <= 13 * 3600)).then(pl.lit("lunch"))
-             .when(end > 14 * 3600 + 57 * 60).then(pl.lit("close"))
-             .otherwise(pl.lit("continuous")))
-    j = j.with_columns(phase.alias("phase"))
-    for (name, ph), g in sorted(j.group_by(["field", "phase"]), key=lambda kv: kv[0]):
-        a_, b_ = g["ours"].to_numpy(), g["pm"].to_numpy()
-        rel = np.abs(a_ - b_) / np.maximum(np.maximum(np.abs(a_), np.abs(b_)), 1e-300)
-        rel[a_ == b_] = 0
-        nz = b_ != 0
-        print(f"  {name:20s} {ph:10s} joined {len(a_):8d} exact {np.mean(a_ == b_):.4f} rel1e-6 {np.mean(rel <= 1e-6):.4f} "
-              f"rel1e-3 {np.mean(rel <= 1e-3):.4f} ratio_p50 {np.median(a_[nz] / b_[nz]) if nz.any() else float('nan'):.6f}")
-    pm_only = pm.join(ours, on=["sid", "mkt", "i", "field"], how="anti").filter(pl.col("pm").is_not_nan())
-    print(f"  PM cells we lack: {pm_only.height} ({pm_only.select('sid', 'mkt').n_unique()} keys)")
+        c = int(float(s.split(".")[0]))
+        mkt = next((m for code, m in INDEX if code == c % 10000000), 0) if index else 0
+        for i, sec in enumerate(secs):
+            for v, name in enumerate(V):
+                rows.append((c % 10000000 if index else c, mkt, sec, name, x[a, i, v]))
+    print(f"PM {path.name}: {len(S)} S x {len(labs)} I ({labs[0]}..{labs[-1]}) x {V}" + (f"; S = {S}" if index else ""))
+    return pl.DataFrame(rows, schema=["sid", "mkt", "label", "V", "pm"], orient="row")
+
+
+def compare(ours: pl.DataFrame, pm: pl.DataFrame, index: bool) -> None:
+    """Print per field and phase: cells, NaN agreement, exact (1e-9 rel), within 1e-6 / 1e-3."""
+    keys = ["sid", "mkt", "label", "V"] if index else ["sid", "label", "V"]  # stock S is a bare code
+    long = ours.unpivot(index=["sid", "mkt", "label"], variable_name="V", value_name="ours")
+    j = pm.join(long.drop([] if index else ["mkt"]), on=keys, how="inner")
+    lab = pl.col("label")
+    j = j.with_columns(pl.when(lab <= OPEN).then(pl.lit("<=09:30")).when(lab <= L1130).then(pl.lit("am"))
+                       .when(lab <= L1457).then(pl.lit("pm")).otherwise(pl.lit("close")).alias("phase"))
+    a, b = pl.col("pm"), pl.col("ours")
+    both = a.is_not_nan() & b.is_not_null() & b.is_not_nan()
+    res = j.group_by("V", "phase").agg(
+        pl.len().alias("cells"),
+        (a.is_nan() == (b.is_null() | b.is_nan())).mean().alias("nan_agree"),
+        ((a - b).abs() <= 1e-9 * a.abs().clip(1.0, None)).filter(both).mean().alias("exact"),
+        ((a - b).abs() <= 1e-6 * a.abs().clip(1.0, None)).filter(both).mean().alias("rel1e6"),
+        ((a - b).abs() <= 1e-3 * a.abs().clip(1.0, None)).filter(both).mean().alias("rel1e3"),
+    ).sort("V", "phase")
+    with pl.Config(tbl_rows=-1, tbl_width_chars=200):
+        print(res)
 
 
 def main() -> None:
-    """Build one day, write it, and optionally compare with PM's file."""
+    """Build one data day; optionally compare with PM's stock and index cubes."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--date", type=int, required=True, help="data day D (PM files it as p1 of the next trading day)")
+    ap.add_argument("--date", type=int, required=True, help="data day D (PM: 1min_src/<D>.nc, or p1 of the next trading day)")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--lake", type=Path, default=LAKE)
-    ap.add_argument("--src", default="datayes", help="snapshot source in the lake")
+    ap.add_argument("--src", default="datayes")
     ap.add_argument("--sids", type=Path, help="wind codes, one per line (default: every stock)")
-    ap.add_argument("--clock", choices=("exch", "local"), default="exch")
-    ap.add_argument("--edge", choices=("incl", "excl"), default="incl")
-    ap.add_argument("--nmin", type=int, default=346)
     ap.add_argument("--compare-pm", type=Path)
+    ap.add_argument("--compare-pm-index", type=Path)
     a = ap.parse_args()
-    sids = None
-    if a.sids:
-        sids = set()
-        for w in a.sids.read_text().split():
-            code, _, ex = w.partition(".")
-            sids.add((int(code), 1 if ex.upper() == "SH" else 2))
-    stocks, idx = build(a.date, a.lake, a.src, sids, a.clock, a.edge, a.nmin)
+    want = {(int(w.split(".")[0]), 1 if w.upper().endswith(".SH") else 2) for w in a.sids.read_text().split()} if a.sids else None
+    con = duckdb.connect()
+    con.execute(f"SET memory_limit='{os.environ.get('CRUCIBLE_DUCKDB_MEM', '48GB')}'")
+    st, ix = stocks(con, a.date, a.lake, a.src, want), indices(con, a.date, a.lake)
     d = a.out / "min1" / f"date={a.date}"
     d.mkdir(parents=True, exist_ok=True)
-    stocks.write_parquet(d / "stock.parquet")
-    idx.write_parquet(d / "index.parquet")
-    print(f"{a.date}: {stocks.select('sid', 'mkt').n_unique()} stocks, {idx.select('sid', 'mkt').n_unique()} indices, {a.nmin} minutes -> {d}")
+    st.write_parquet(d / "stock.parquet")
+    ix.write_parquet(d / "index.parquet")
+    print(f"{a.date}: {st.select('sid', 'mkt').n_unique()} stocks, {ix.select('sid', 'mkt').n_unique()} indices, 257 labels -> {d}")
     if a.compare_pm:
-        compare(stocks, idx, a.compare_pm)
+        compare(st, pm_cube(a.compare_pm, False), False)
+    if a.compare_pm_index:
+        compare(ix, pm_cube(a.compare_pm_index, True), True)
 
 
 if __name__ == "__main__":
