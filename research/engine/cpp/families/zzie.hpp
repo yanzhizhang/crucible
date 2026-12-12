@@ -164,11 +164,12 @@ struct zzie : family {
             thread_local std::vector<double> ag[3];  // [0] both, [1] asks, [2] bids
             static const double q = [] { const char* e = std::getenv("CRUCIBLE_ZZIE_DUMP_Q"); return e && *e ? std::atof(e) / 100.0 : 0.9; }();
             // CRUCIBLE_ZZIE_DUMP_PIDX: the order statistic dump 6 takes, of n sorted ages: lower (default) = floor(q (n - 1)),
-            // upper = ceil(q (n - 1)), rank = ceil(q n) - 1 (nearest rank), interp = linear between lower and upper
+            // upper = ceil(q (n - 1)), rank = ceil(q n) - 1 (nearest rank), interp = linear between lower and upper,
+            // floorn = floor(q n), round = round(q (n - 1))
             static const int pidx = [] {
                 const char* e = std::getenv("CRUCIBLE_ZZIE_DUMP_PIDX");
                 const std::string v(e ? e : "");
-                return v == "upper" ? 1 : v == "rank" ? 2 : v == "interp" ? 3 : 0;
+                return v == "upper" ? 1 : v == "rank" ? 2 : v == "interp" ? 3 : v == "floorn" ? 4 : v == "round" ? 5 : 0;
             }();
             for (const auto& z : ts) {
                 for (auto& v : ag) v.clear();
@@ -192,7 +193,9 @@ struct zzie : family {
                         if (pidx == 0) r = v[lo];
                         else if (pidx == 1) r = v[up];
                         else if (pidx == 2) r = v[std::min(n - 1, static_cast<std::size_t>(std::max(0.0, std::ceil(q * static_cast<double>(n)) - 1.0)))];
-                        else r = v[lo] + (h - static_cast<double>(lo)) * (v[up] - v[lo]);
+                        else if (pidx == 3) r = v[lo] + (h - static_cast<double>(lo)) * (v[up] - v[lo]);
+                        else if (pidx == 4) r = v[std::min(n - 1, static_cast<std::size_t>(std::floor(q * static_cast<double>(n))))];
+                        else r = v[std::min(n - 1, static_cast<std::size_t>(std::llround(h)))];
                     } else if (n > 0) {
                         double mu = 0, sq = 0;
                         for (double a : v) mu += a, sq += a * a;
