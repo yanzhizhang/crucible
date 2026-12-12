@@ -98,6 +98,8 @@ def compare(stocks: pl.DataFrame, idx: pl.DataFrame, pm_path: Path) -> None:
         S, V = lab("S"), lab("V")
         x = np.asarray(f.variables["x"][...], dtype=np.float64)[:, 0, :, :]
     print(f"PM {pm_path}: {len(S)} S x {x.shape[1]} I x {V}")
+    idx_codes = [s for s in S if s.split(".")[0].replace(".0", "").isdigit() and int(float(s.split(".")[0])) >= 10000000]
+    print(f"  codes stored as 10000000 + code (indices): {idx_codes[:20]}{' ...' if len(idx_codes) > 20 else ''}; first S: {S[:5]}")
     rows = []
     for a, s in enumerate(S):
         code, _, ex = s.partition(".")
@@ -116,13 +118,22 @@ def compare(stocks: pl.DataFrame, idx: pl.DataFrame, pm_path: Path) -> None:
         idx.unpivot(index=["sid", "mkt", "i"], variable_name="field", value_name="ours"),
     ])
     j = pm.join(ours, on=["sid", "mkt", "i", "field"], how="inner").filter(pl.col("pm").is_not_nan() & pl.col("ours").is_not_null())
-    for name, g in j.group_by("field"):
+    # phase of minute i (its end second): call auction to 09:25, continuous, lunch, close auction from 14:57
+    end = T0 + 60 * (pl.col("i") + 1)
+    phase = (pl.when(end <= 9 * 3600 + 25 * 60).then(pl.lit("auction"))
+             .when((end > 11 * 3600 + 30 * 60) & (end <= 13 * 3600)).then(pl.lit("lunch"))
+             .when(end > 14 * 3600 + 57 * 60).then(pl.lit("close"))
+             .otherwise(pl.lit("continuous")))
+    j = j.with_columns(phase.alias("phase"))
+    for (name, ph), g in sorted(j.group_by(["field", "phase"]), key=lambda kv: kv[0]):
         a_, b_ = g["ours"].to_numpy(), g["pm"].to_numpy()
         rel = np.abs(a_ - b_) / np.maximum(np.maximum(np.abs(a_), np.abs(b_)), 1e-300)
         rel[a_ == b_] = 0
         nz = b_ != 0
-        print(f"  {name[0]:20s} joined {len(a_):8d} exact {np.mean(a_ == b_):.4f} rel1e-6 {np.mean(rel <= 1e-6):.4f} "
+        print(f"  {name:20s} {ph:10s} joined {len(a_):8d} exact {np.mean(a_ == b_):.4f} rel1e-6 {np.mean(rel <= 1e-6):.4f} "
               f"rel1e-3 {np.mean(rel <= 1e-3):.4f} ratio_p50 {np.median(a_[nz] / b_[nz]) if nz.any() else float('nan'):.6f}")
+    pm_only = pm.join(ours, on=["sid", "mkt", "i", "field"], how="anti").filter(pl.col("pm").is_not_nan())
+    print(f"  PM cells we lack: {pm_only.height} ({pm_only.select('sid', 'mkt').n_unique()} keys)")
 
 
 def main() -> None:
