@@ -23,7 +23,7 @@ import duckdb
 import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
-from lake import LAKE, merged  # noqa: E402
+from lake import LAKE, merged
 
 SESSIONS = ((34200.0, 41400.0), (46800.0, 53820.0))  # 09:30-11:30, 13:00-14:57 exchange time
 
