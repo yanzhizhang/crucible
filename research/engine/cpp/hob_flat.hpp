@@ -920,9 +920,10 @@ struct hob_flat {
         static const int mkt_norest = [] {
             const char* e = std::getenv("CRUCIBLE_MKT_PRICED");
             const std::string v(e ? e : "");
-            return v == "norest" ? 1 : v == "empty" ? 2 : 0;
+            return v == "norest" ? 1 : v == "empty" ? 2 : v == "empty_all" ? 3 : 0;
         }();
-        if (mkt_norest && type == market && px_yuan > 0 && (mkt_norest == 1 || opp_empty_at_arrival)) return;
+        // empty_all: the zero-price market orders too (97 census: with the opposite side empty the exchange cancels both at once)
+        if (mkt_norest && type == market && (px_yuan > 0 || mkt_norest == 3) && (mkt_norest == 1 || opp_empty_at_arrival)) return;
         if (o.px > 0 && cross_now) {
             if (type == market && mkt_touch()) {  // held: rests at its last trade price (first level by default) unless cancelled
                 pend.no = no, pend.px = mk_last, pend.o = o, pend.phantom = false;
