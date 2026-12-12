@@ -158,3 +158,11 @@ src_epoch --value-col alpha --time-unit s --date-col date`.
 - Files are written by the installed LightGBM (`version=v4`); PM's are `v3`; predict_tk5m.py loads both with the installed LightGBM.
 - The ensemble formula (sum / N in fit order) is alpha_cmp's; `grade.py` searches the exact form per run.
 - No panel builder yet: joining a label price (mid / last) and an index series to the engine matrix is not built.
+
+## Training data on the intranet (coverage check, 2026-12-12)
+
+For 2026-09-01 .. 12-09 on 97: the DataYes lake (ticks + snapshots) covers every trading day; PM's hstats tables cover every
+day to 1204; PM's seed .jz exists only for 1130-1204 and the CED files only for 1201-1203. So PM-identical engine features
+exist for 3 days. Training at PM's scale (~60 days) needs either copies of PM's daily .jz and CED for Sep-Nov from 224 / 2.23
+(the user's call) or our own chain: a cold start on an early day with the engine's own day-end state as the next seed, plus
+CED built for those days, accepting seed error for the first days.
