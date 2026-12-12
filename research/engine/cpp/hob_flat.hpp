@@ -531,7 +531,10 @@ struct hob_flat {
             return !e ? std::int64_t{0} : std::string(e) == "1" ? std::int64_t{-1} : ticks(std::atof(e));
         }();
         if (!(v < 0 || (v > 0 && px == v))) return false;
-        static const std::vector<std::int32_t> sids = [] {  // CRUCIBLE_TRACE_SIDS, when set, limits it to these stocks
+        return trace_unmatched_sid_ok();
+    }
+    bool trace_unmatched_sid_ok() const {  // CRUCIBLE_TRACE_SIDS, when set, limits the book traces to these stocks
+        static const std::vector<std::int32_t> sids = [] {
             std::vector<std::int32_t> o;
             for (const char* q = std::getenv("CRUCIBLE_TRACE_SIDS"); q && *q;) {
                 o.push_back(static_cast<std::int32_t>(std::strtol(q, nullptr, 10)));
@@ -772,6 +775,11 @@ struct hob_flat {
             if (watched(slot_.px)) lvl_log.push_back({1.0, static_cast<double>(no), slot_.qty, slot_.rem, slot_.buy ? 1.0 : 0.0, yuan(slot_.px)});
             aos(slot_.buy ? 2 : 1, slot_.rem);
             rest_no = static_cast<double>(no), rest_px = yuan(slot_.px), rest_qty = slot_.qty, rest_rem = slot_.rem, rest_buy = slot_.buy ? 1.0 : 0.0;
+            // CRUCIBLE_TRACE_AOS=<shares>: a stderr line per order that rests with at least that many shares (honours CRUCIBLE_TRACE_SIDS)
+            static const double trace_aos = [] { const char* e = std::getenv("CRUCIBLE_TRACE_AOS"); return e && *e ? std::atof(e) : -1.0; }();
+            if (trace_aos > 0 && slot_.rem >= trace_aos && trace_unmatched_sid_ok())
+                std::fprintf(stderr, "AOS sid=%d s=%.3f no=%lld px=%.4f qty=%g rem=%g buy=%d type=%d aos_on=%d\n", sid, now_s, static_cast<long long>(no),
+                             yuan(slot_.px), slot_.qty, slot_.rem, slot_.buy ? 1 : 0, type, aos_on ? 1 : 0);
             aff.push_back({slot_.buy, slot_.rem, yuan(slot_.px)});
         }
     }
