@@ -116,6 +116,25 @@ def load_config(path: Path | None, override: dict | None = None) -> dict:
     return cfg
 
 
+def session_labels(cfg: dict) -> dict[str, dict]:
+    """Label spec per session: [label] with [label.session.<name>] merged on top (absent = the shared spec)."""
+    base = {k: v for k, v in cfg["label"].items() if k != "session"}
+    over = cfg["label"].get("session") or {}
+    horizons = ("horizon_s", "horizon_rows", "to", "horizon_turnover", "horizon_turnover_k")
+    out = {}
+    for s in cfg["sessions"]["names"]:
+        o = over.get(s, {})
+        b = {k: v for k, v in base.items() if not (k in horizons and any(h in o for h in horizons))}  # a session horizon replaces the shared one
+        out[s] = merge(b, o)
+    return out
+
+
+def session_subsample(cfg: dict) -> dict[str, float]:
+    """Row share kept per session: [sample] subsample, or [sample.session_subsample] <name> = share."""
+    over = cfg["sample"].get("session_subsample") or {}
+    return {s: float(over.get(s, cfg["sample"]["subsample"])) for s in cfg["sessions"]["names"]}
+
+
 def pm_params() -> dict:
     """Return PM's JSON (parameter block, seeds per fit)."""
     return json.loads(PM_PARAMS.read_text())
@@ -177,11 +196,13 @@ def read_panel(
     files = [f for p in paths for f in (sorted(p.rglob("*.parquet")) if p.is_dir() else [p])]
     lf = pl.scan_parquet(files)
     have = lf.collect_schema().names()
-    lab = cfg["label"]
-    hedge = lab.get("hedge") or {}
-    need = [c["date"], c["sid"], c["exch"], lab.get("price", "")]
+    need = [c["date"], c["sid"], c["exch"]]
+    for lab in session_labels(cfg).values():  # every session's label inputs
+        need += [lab[k] for k in ("price", "turnover_col", "cum_amount", "cum_volume") if lab.get(k)]
+        hedge = lab.get("hedge") or {}
+        need += [hedge["index_col"]] if "index_col" in hedge else []
+    need = list(dict.fromkeys(need))
     need += [c["local"]] if c["local"] in have else []
-    need += [hedge["index_col"]] if "index_col" in hedge else []
     missing = [k for k in [*need, *names] if k not in have]
     if missing:
         raise SystemExit(f"panel lacks {len(missing)} column(s), e.g. {missing[:5]}")
@@ -217,16 +238,30 @@ def train(
     timing["read_s"] = time.perf_counter() - t0
 
     t1 = time.perf_counter()
-    y = L.compute(df, cols, cfg["label"])
+    specs = session_labels(cfg)
+    ys: dict[str, np.ndarray] = {}  # one label array per distinct spec
+    for spec in specs.values():
+        key = json.dumps(spec, sort_keys=True, default=str)
+        if key not in ys:
+            ys[key] = L.compute(df, cols, spec)
+    y_of = {s: ys[json.dumps(spec, sort_keys=True, default=str)] for s, spec in specs.items()}
     timing["label_s"] = time.perf_counter() - t1
     t = df[c["exch"]].to_numpy().astype(np.float64)
     smp = cfg["sample"]
-    keep = np.isfinite(y) & tod_mask(t, smp["tod"])
-    n_labeled = int(np.isfinite(y).sum())
-    if smp["subsample"] < 1.0:
-        keep &= np.random.default_rng(int(smp["seed"])).random(len(y)) < float(smp["subsample"])
     sess_names, cuts = cfg["sessions"]["names"], cfg["sessions"]["cuts"]
     which = route(t, cuts)
+    share = session_subsample(cfg)
+    draw = np.random.default_rng(int(smp["seed"])).random(len(t))
+    in_tod = tod_mask(t, smp["tod"])
+    # a row is kept for its own session: that session's label finite, in the tod ranges, under that session's share
+    keep = np.zeros(len(t), dtype=bool)
+    for i, s in enumerate(sess_names):
+        m = (which == i) & np.isfinite(y_of[s]) & in_tod
+        keep |= m & (draw < share[s]) if share[s] < 1.0 else m
+    y = np.full(len(t), np.nan)
+    for i, s in enumerate(sess_names):
+        y[which == i] = y_of[s][which == i]
+    n_labeled = int(np.isfinite(y).sum())
     X = df.select(names).to_numpy().astype(np.float32)  # PM's models see float32 values
     del df
 
@@ -270,6 +305,8 @@ def train(
         "lightgbm": lgb.__version__,
         "config": cfg,
         "label": cfg["label"],
+        "label_per_session": specs,
+        "subsample_per_session": share,
         "featfile": {
             "name": featfile.name,
             "n": len(names),

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import atexit
 import inspect
+import json
 import shutil
 import sys
 import tempfile
@@ -315,6 +316,10 @@ def test_label_turnover_horizon() -> None:
     assert np.isclose(y[3], 15 / 13 - 1)  # 3300 + 2000 -> 6200
     assert np.isnan(y[6])  # no turnover left in the day
     assert np.isnan(y[7])  # sid 2: 200 + 2000 never reached
+    # activity-scaled: 60-s bucket turnovers of sid 1 are 1100 / 1200 / 2900 / 1600 -> median 1400, N = 1 x 1400
+    ya = L.compute(p, L.Cols(), {"name": "fwd_return", "price": "mid", "horizon_turnover_k": 1.0, "turnover_col": "ca"})
+    assert np.isclose(ya[0], 12 / 10 - 1)  # 1000 + 1400 -> 3300
+    assert np.isclose(ya[3], 14 / 13 - 1)  # 3300 + 1400 -> 4700
 
 
 def test_label_post_steps() -> None:
@@ -455,6 +460,27 @@ def test_window_and_subsample() -> None:
     except SystemExit as e:
         msg = str(e)
     assert "min_rows_per_session" in msg
+
+
+def test_per_session_label_and_subsample() -> None:
+    """[label.session.<s>] overrides the label for that session only; [sample.session_subsample] thins one session."""
+    st = trained()
+    cfg = config()
+    cfg["label"]["session"] = {"s4": {"horizon_s": 120}}
+    cfg["sample"]["session_subsample"] = {"s3": 0.5}
+    specs = T.session_labels(cfg)
+    assert specs["s4"]["horizon_s"] == 120
+    assert specs["s1"]["horizon_s"] == 60
+    assert "session" not in specs["s1"]
+    assert T.session_subsample(cfg) == {"s1": 1.0, "s2": 1.0, "s3": 0.5, "s4": 1.0}
+    dst = T.train([st["tmp"] / "panel.parquet"], st["featfile"], cfg, "ps", st["tmp"] / "models")
+    meta = json.loads((dst / "manifest.json").read_text())
+    base = json.loads((st["dst"] / "manifest.json").read_text())["rows"]["per_session_fit"]
+    got = meta["rows"]["per_session_fit"]
+    f = next(iter(got["s3"]))
+    assert 0.35 * base["s3"][f] < got["s3"][f] < 0.65 * base["s3"][f]  # about half of s3's rows
+    assert got["s1"][f] == base["s1"][f]  # s1: same label, no thinning
+    assert meta["label_per_session"]["s4"]["horizon_s"] == 120
 
 
 def _run_all() -> int:

@@ -159,22 +159,40 @@ def _turnover_targets(
 
     ``turnover_col`` names the cumulative turnover or volume column, N = ``horizon_turnover``; none when the day (or the
     morning, under the session clock) ends first. Return variance scales with traded volume, so such a label has a
-    near-constant std across sessions.
+    near-constant std across sessions. ``horizon_turnover_k`` = k instead makes N activity-scaled per (date, sid):
+    k x the median turnover per 60-s bucket of exchange time over ``activity_window`` = [lo, hi) seconds of day (default
+    the whole continuous day), the same-day value (a label may look ahead).
     """
     if "turnover_col" not in p:
         raise ValueError(
             "label: horizon_turnover needs 'turnover_col' (a cumulative turnover or volume column)"
         )
-    n = float(p["horizon_turnover"])
     cum = panel[p["turnover_col"]].to_numpy().astype(np.float64)
+    s_all = panel[c.exch].to_numpy().astype(np.float64)
     g = _groups(panel, c)
     idx = np.arange(len(cum))
     # rows are sorted by (date, sid, exch) and cum is non-decreasing within a group: search each group's slice
     starts = np.r_[0, np.flatnonzero(np.diff(g)) + 1]
     ends = np.r_[starts[1:], len(g)]
     j = np.full(len(cum), -1, dtype=np.int64)
+    k = p.get("horizon_turnover_k")
+    lo_w, hi_w = (float(x) for x in p.get("activity_window", (MORNING_START, DAY_END + 1)))
     for a, b in zip(starts, ends, strict=True):
         seg = np.maximum.accumulate(np.nan_to_num(cum[a:b], nan=-np.inf))
+        if k is None:
+            n = float(p["horizon_turnover"])
+        else:  # k x the median 60-s bucket turnover of this stock-day inside the activity window
+            ss = s_all[a:b]
+            inc = np.diff(np.where(np.isfinite(seg), seg, np.nan), prepend=np.nan)
+            m = np.isfinite(inc) & (ss >= lo_w) & (ss < hi_w) & _in_day(ss, DAY_END)
+            if not m.any():
+                continue
+            bk = np.floor(ss[m] / 60.0)
+            u, inv = np.unique(bk, return_inverse=True)
+            per = np.bincount(inv, weights=inc[m], minlength=len(u))
+            n = float(k) * float(np.median(per))
+            if not n > 0:
+                continue
         j[a:b] = a + np.searchsorted(seg, seg + n, side="left")
     ok = (j < len(cum)) & (j >= 0)
     jc = np.clip(j, 0, len(cum) - 1)
@@ -190,14 +208,14 @@ def targets(panel: pl.DataFrame, c: Cols, p: dict[str, Any]) -> Targets:
     s = panel[c.exch].to_numpy().astype(np.float64)
     clock = p.get("clock", "trading")
     day_end = float(p.get("day_end", DAY_END))
-    keys = ("horizon_s", "horizon_rows", "to", "horizon_turnover")
+    keys = ("horizon_s", "horizon_rows", "to", "horizon_turnover", "horizon_turnover_k")
     if sum(k in p for k in keys) != 1:
         raise ValueError(f"label: give exactly one of {', '.join(keys)}")
     cl = trading_clock(s) if clock == "trading" else s
     if clock not in ("trading", "session"):
         raise ValueError(f"label clock {clock!r}: expected trading or session")
     in_day = _in_day(s, day_end)
-    if "horizon_turnover" in p:
+    if "horizon_turnover" in p or "horizon_turnover_k" in p:
         return _turnover_targets(panel, c, p, cl, in_day)
     # "to": "close" = the day end; "bar:<s>" = the end of the current <s>-second bar of the trading clock
     if "to" in p:

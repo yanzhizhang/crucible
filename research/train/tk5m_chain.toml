@@ -1,0 +1,52 @@
+# Full-scale tk5m training on our engine's day chain (docs/TRAIN.md): 0901-1130, PM's shape (4 sessions x 3 fits, 2000
+# trees, PM's parameter block and seeds). Keys not listed take train_tk5m.DEFAULTS.
+#
+# Panel: the chain's matrix_<D>.parquet joined with the label inputs (mid, cumulative turnover). The two label column names
+# below are the ones the intranet label step writes; check them against the panel before the first run.
+
+[columns]
+date = "date"
+sid = "sid"
+exch = "s"
+local = "lsod"
+
+[window]
+start = 20260901
+end = 20261130
+skip = []
+
+[sample]
+tod = [[34200, 41400], [46800, 53820]]
+seed = 0
+min_rows_per_session = 1000
+subsample = 1.0
+# PM's sets are worth 988 / 479 / 49 / 310 HS300-days per session (docs/TRAIN.md); with 59 days, s1 / s2 / s4 keep every row
+# and s3 keeps 49 / 59 of them.
+[sample.session_subsample]
+s3 = 0.83
+
+[fits]
+prefix = "livev1_fit"
+seeds = "pm"
+
+[lgb.params]
+num_iterations = 2000
+
+# s1 / s2: the 50,000-yuan volume clock (best on PM's inputs). s3 / s4: activity-scaled, k = 1 x the stock's same-day median
+# 60-s turnover in its session (best for s3 / s4 on PM's inputs, and closest to PM's alpha). Swap s3 / s4 to the shared label
+# to train the single-label variant.
+[label]
+name = "fwd_return"
+price = "mid"
+turnover_col = "cum_amount"
+horizon_turnover = 50000
+units = "bp"
+clock = "trading"
+
+[label.session.s3]
+horizon_turnover_k = 1.0
+activity_window = [36000, 52200]
+
+[label.session.s4]
+horizon_turnover_k = 1.0
+activity_window = [52200, 53820]

@@ -207,3 +207,10 @@ The ablation above cannot see them: they are start-of-day constants per stock, s
 cross-day structure from them. So the drop-28 result does NOT say CED / Barra are unneeded at PM's scale. Also, zzfb.b and
 zzfb2.a (no sod input; zzfb2.a ranks #3 / #4 in s1 / s2) are null in our chain for an engine reason still to find; zzso, zzlf,
 zzal.f, zzoe read PM's hstats samplers (ZZDS30 / ZZDS / ZZAC), under 0.5 % each.
+
+Full-scale config (2026-12-12): research/train/tk5m_chain.toml, for the chain rerun with index turnover (engine 3f7d06f,
+lake 884a1d3). PM's shape: 4 sessions x 3 fits (PM's seeds), 2,000 trees, PM's parameter block. Labels per session through
+[label.session.<s>] (a session horizon replaces the shared one): vc50k for s1 / s2, activity-scaled for s3 / s4
+(horizon_turnover_k = 1 over the session's own window, labels.py). Rows per session through [sample.session_subsample]:
+every row for s1 / s2 / s4 (PM's 988 / 479 / 310 HS300-days exceed our 59), 0.83 for s3 (49 / 59). The label input column
+names (mid, cum_amount) are to be checked against the intranet panel before the first run.
