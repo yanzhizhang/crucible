@@ -73,18 +73,29 @@ struct scripted final : chrono::strat::strategy {
                   static_cast<long long>(qty));
     calls.push_back(b);
   }
-  void on_error_cancel(const chrono::strat::order_view& v, chrono::strat::cancel_error) noexcept override {
-    calls.push_back("error_cancel " + std::to_string(v.idx));
+  std::function<void(scripted&, const chrono::strat::order_view&, chrono::strat::cancel_error)> on_cancel_err;
+  void on_error_cancel(const chrono::strat::order_view& v, chrono::strat::cancel_error why) noexcept override {
+    calls.push_back("error_cancel " + std::to_string(v.idx) + " " + chrono::strat::cancel_error_name(why));
+    if (on_cancel_err) on_cancel_err(*this, v, why);
   }
   const chrono::strat::position_view* pos(const std::string& s) const { return position(s); }
   const chrono::strat::asset_view& cash_view() const { return asset(); }
 };
 
+// the defaults with strategy id "t" (aggregate init would warn about the members left out)
+mock_host::host_config base_cfg(double capital = 1'000'000.0) {
+  mock_host::host_config c;
+  c.strategy_id = "t";
+  c.capital = capital;
+  return c;
+}
+
 struct fixture {
   scripted s;
   host_t h;
   explicit fixture(double capital = 1'000'000.0, std::vector<mock_host::holding_row> rows = {})
-      : h(mock_host::host_config{"t", capital, {}, 2}) {
+      : fixture(base_cfg(capital), std::move(rows)) {}
+  fixture(mock_host::host_config cfg, std::vector<mock_host::holding_row> rows) : h(std::move(cfg)) {
     h.set_holdings(rows);
     h.attach(&s);
     h.start();
@@ -105,6 +116,8 @@ struct fixture {
 };
 
 const std::string A = "600000.SH";
+
+int64_t at(int64_t hhmmss) { return mock_host::beijing_epoch_ns("20261204", hhmmss); }
 
 }  // namespace
 
@@ -310,7 +323,7 @@ TEST_CASE("the clock and signals: seq from 1, merged after md on a tie, logical 
     }
     void on_lv2(const chrono::lv2&) noexcept override { order.push_back("md"); }
   } s;
-  host_t h(mock_host::host_config{"t", 0.0, {}, 2});
+  host_t h(base_cfg(0.0));
   h.attach(&s);
   h.start();
   std::vector<md_record> md = {book(A, t_open, 10, 100, 10.01, 100)};
@@ -356,6 +369,286 @@ TEST_CASE("synthetic day is deterministic and survives a file round trip") {
   CHECK_THROWS(mock_host::sig_file_source((dir / "md.bin").string()));  // wrong kind
 }
 
+TEST_CASE("trading_window rule: chrono's HHMM [begin, end) on the host clock") {
+  const mock_host::trading_window_rule w("930-1130,1300-1457", 8 * 3600);
+  CHECK(w.ok(0));  // no clock yet passes (chrono: now_ns <= 0)
+  CHECK_FALSE(w.ok(at(92959)));
+  CHECK(w.ok(at(93000)));
+  CHECK(w.ok(at(112959)));
+  CHECK_FALSE(w.ok(at(113000)));  // end is exclusive
+  CHECK_FALSE(w.ok(at(125959)));
+  CHECK(w.ok(at(130000)));
+  CHECK(w.ok(at(145659)));
+  CHECK_FALSE(w.ok(at(145700)));
+  CHECK_FALSE(w.ok(at(150000)));
+  CHECK(mock_host::trading_window_rule("0930-1500", 8 * 3600).ok(at(145900)));  // leading zero, one window
+  CHECK_THROWS_AS(mock_host::trading_window_rule("930-1130,", 8 * 3600), std::invalid_argument);
+  CHECK_THROWS_AS(mock_host::trading_window_rule("1130-930", 8 * 3600), std::invalid_argument);
+  CHECK_THROWS_AS(mock_host::trading_window_rule("930-1160", 8 * 3600), std::invalid_argument);
+  // through the host: a veto is one rejected push; cancels are never window-checked
+  mock_host::host_config c = base_cfg();
+  c.risk.trading_window = true;
+  fixture f(c, {});
+  f.s.on_book = [](scripted& st, const chrono::lv2&) { st.insert_order(A, 100, 10.01, side_type::buy); };
+  f.h.on_md(book(A, at(92500), 10.00, 500, 10.02, 300));  // 09:25:00.010 -> outside
+  f.h.on_md(book(A, at(93000), 10.00, 500, 10.02, 300));  // 09:30:00.010 -> inside, rests
+  f.s.on_book = [](scripted& st, const chrono::lv2&) { CHECK(st.cancel_order(2)); };
+  f.h.on_md(book(A, at(145800), 10.00, 500, 10.02, 300));  // a cancel after 14:57 still goes
+  CHECK(f.h.order(1)->state == order_state::rejected);
+  CHECK(f.h.order(1)->reason == "outside_session (rule 'trading_window')");
+  CHECK(f.h.order(2)->state == order_state::canceled);
+  CHECK(f.h.stats().window_rejects == 1);
+  CHECK(f.s.calls == std::vector<std::string>{"init", "changed 1 rejected", "changed 2 working", "changed 2 canceled"});
+  // off by default: the same 09:25 order is accepted
+  fixture g;
+  g.place_on_next_book(A, 100, 10.01, side_type::buy);
+  g.h.on_md(book(A, at(92500), 10.00, 500, 10.02, 300));
+  CHECK(g.h.order(1)->accepted);
+}
+
+TEST_CASE("order_rate rule: chrono's token bucket, refill on evaluate only, cancels overdraw") {
+  mock_host::order_rate_rule r(1.0, 2);
+  const int64_t t0 = at(93000);
+  CHECK(r.evaluate(t0));  // opens full (burst); the first evaluate only stamps the time
+  r.on_insert();
+  CHECK(r.evaluate(t0));
+  r.on_insert();
+  CHECK_FALSE(r.evaluate(t0));            // 0 tokens
+  CHECK_FALSE(r.evaluate(t0 + sec / 2));  // 0.5
+  CHECK(r.evaluate(t0 + sec));            // 1.0
+  r.on_insert();
+  r.on_cancel();  // a cancel is never asked, it just spends: -1
+  r.on_cancel();  // -2
+  CHECK(r.tokens() == doctest::Approx(-2.0));
+  CHECK_FALSE(r.evaluate(t0 + 3 * sec));  // -2 + 2 = 0
+  CHECK(r.evaluate(t0 + 4 * sec));        // 1
+  CHECK(r.evaluate(t0 + 100 * sec));      // capped at burst
+  CHECK(r.tokens() == doctest::Approx(2.0));
+  CHECK(r.orders() == 3);
+  CHECK(r.cancels() == 2);
+  // rate <= 0 passes everything and spends nothing; burst <= 0 never refills (every order vetoed, as in chrono)
+  mock_host::order_rate_rule off(0.0, 0);
+  CHECK(off.evaluate(t0));
+  off.on_insert();
+  CHECK(off.tokens() == 0.0);
+  mock_host::order_rate_rule dry(5.0, 0);
+  CHECK_FALSE(dry.evaluate(t0));
+  CHECK_FALSE(dry.evaluate(t0 + 100 * sec));
+}
+
+TEST_CASE("order_rate through the host: accepted orders and cancels share the bucket, a cancel is never refused") {
+  mock_host::host_config c = base_cfg();
+  c.risk.order_rate = true;
+  c.risk.max_orders_per_sec = 1.0;
+  c.risk.burst = 2;
+  fixture f(c, {});
+  f.s.on_book = [](scripted& st, const chrono::lv2&) {
+    st.insert_order(A, 100, 10.01, side_type::buy);
+    st.insert_order(A, 100, 10.01, side_type::buy);
+    st.insert_order(A, 100, 10.01, side_type::buy);  // bucket empty
+    st.on_book = nullptr;
+  };
+  f.h.on_md(book(A, t_open, 10.00, 500, 10.02, 300));
+  CHECK(f.h.order(1)->accepted);
+  CHECK(f.h.order(2)->accepted);
+  CHECK(f.h.order(3)->reason == "order_rate_exceeded (rule 'order_rate')");
+  // both cancels go through at 0 tokens and take the bucket to -2
+  f.s.on_book = [](scripted& st, const chrono::lv2&) {
+    CHECK(st.cancel_order(1));
+    CHECK(st.cancel_order(2));
+    st.on_book = nullptr;
+  };
+  f.h.on_md(book(A, t_open + sec / 10, 10.00, 500, 10.02, 300));
+  CHECK(f.h.order(1)->state == order_state::canceled);
+  CHECK(f.h.order(2)->state == order_state::canceled);
+  CHECK(f.h.rate_rule()->tokens() == doctest::Approx(-2.0));
+  // 2.1 s after the first book: -2 + 2.1 = 0.1 < 1 -> vetoed; 3.1 s: 1.1 -> accepted
+  f.place_on_next_book(A, 100, 10.01, side_type::buy);
+  f.h.on_md(book(A, t_open + 21 * sec / 10, 10.00, 500, 10.02, 300));
+  CHECK(f.h.order(4)->state == order_state::rejected);
+  f.place_on_next_book(A, 100, 10.01, side_type::buy);
+  f.h.on_md(book(A, t_open + 31 * sec / 10, 10.00, 500, 10.02, 300));
+  CHECK(f.h.order(5)->accepted);
+  CHECK(f.h.stats().rate_rejects == 2);
+  CHECK(f.h.rate_rule()->orders() == 3);
+  CHECK(f.h.rate_rule()->cancels() == 2);
+  // a rule veto comes after the strategy's own cash check: a buy short of cash reports that, not the rate
+  mock_host::host_config d = c;
+  d.risk.burst = 0;  // every order would be rate-vetoed
+  fixture g(d, {});
+  g.s.on_book = [](scripted& st, const chrono::lv2&) {
+    st.insert_order(A, 1'000'000, 10.01, side_type::buy);
+    st.insert_order(A, 100, 10.01, side_type::buy);
+    st.on_book = nullptr;
+  };
+  g.h.on_md(book(A, t_open, 10.00, 500, 10.02, 300));
+  CHECK(g.h.order(1)->reason.find("buying power short") != std::string::npos);
+  CHECK(g.h.order(2)->reason == "order_rate_exceeded (rule 'order_rate')");
+}
+
+TEST_CASE("cancel reject: not_cancelable, the order keeps working, the cancel stays pending until its timeout") {
+  mock_host::host_config c = base_cfg();
+  c.cancel_fail.reject_every = 1;  // every cancel is rejected
+  c.cancel_fail.ack_timeout_ms = 2000;
+  fixture f(c, {});
+  f.place_on_next_book(A, 1000, 10.01, side_type::buy);
+  f.h.on_md(book(A, t_open, 10.00, 500, 10.02, 300));  // rests
+  bool retried = false;
+  f.s.on_cancel_err = [&](scripted& st, const chrono::strat::order_view& v, chrono::strat::cancel_error why) {
+    CHECK(v.state == order_state::working);
+    if (why == chrono::strat::cancel_error::not_cancelable) CHECK_FALSE(st.cancel_order(v.idx));  // still in flight
+  };
+  f.s.on_book = [&](scripted& st, const chrono::lv2&) {
+    CHECK(st.cancel_order(1));
+    CHECK_FALSE(st.cancel_order(1));
+    st.on_book = nullptr;
+  };
+  f.h.on_md(book(A, t_open + sec, 10.00, 500, 10.02, 300));
+  const auto* o = f.h.order(1);
+  CHECK(o->state == order_state::working);
+  CHECK(o->cancel_in_flight);
+  CHECK(f.s.calls.back() == "error_cancel 1 not_cancelable");
+  CHECK_FALSE(f.s.cancel_order(1));  // pending until the watchdog clears it
+  // the outcome comes as an ordinary report: the order crosses and fills, no further cancel push
+  f.h.on_md(book(A, t_open + 2 * sec, 10.00, 500, 10.01, 400));
+  CHECK(o->filled == 400);
+  f.h.on_md(book(A, t_open + 2 * sec + sec / 2, 10.00, 500, 10.01, 5000));  // before the 3.01 s deadline
+  CHECK(o->state == order_state::filled);
+  f.h.on_md(book(A, t_open + 10 * sec, 10.00, 500, 10.02, 300));  // past the deadline: a finished order is not reported
+  const std::vector<std::string> want = {"init",          "changed 1 working",
+                                         "error_cancel 1 not_cancelable", "trade 1 10.01 400",
+                                         "trade 1 10.01 600", "changed 1 filled"};
+  CHECK(f.s.calls == want);
+  CHECK(f.events() == std::vector<std::string>{"NEW", "ACK", "CXL", "CXL_REJECT", "FILL", "FILL", "FILLED"});
+  CHECK(f.h.stats().cancel_rejects == 1);
+  CHECK(f.h.stats().cancel_timeouts == 0);
+
+  // an order that does not end: after the reject the watchdog (re-armed at the reject) gives timeout, the plugin may
+  // cancel again; here the second cancel goes through (reject every 2nd from now on: cancels 1 and 3 ... are fine)
+  mock_host::host_config d = base_cfg();
+  d.cancel_fail.reject_every = 2;
+  fixture g(d, {});
+  g.place_on_next_book(A, 100, 10.01, side_type::buy);
+  g.h.on_md(book(A, t_open, 10.00, 500, 10.02, 300));  // order 1 rests
+  g.place_on_next_book(A, 100, 10.01, side_type::buy);
+  g.h.on_md(book(A, t_open + sec / 10, 10.00, 500, 10.02, 300));  // order 2 rests
+  g.s.on_book = [](scripted& st, const chrono::lv2&) {
+    CHECK(st.cancel_order(1));  // cancel #1: ok
+    CHECK(st.cancel_order(2));  // cancel #2: rejected
+    st.on_book = nullptr;
+  };
+  g.h.on_md(book(A, t_open + sec, 10.00, 500, 10.02, 300));
+  CHECK(g.h.order(1)->state == order_state::canceled);
+  CHECK(g.h.order(2)->state == order_state::working);
+  g.s.on_cancel_err = [&](scripted& st, const chrono::strat::order_view& v, chrono::strat::cancel_error why) {
+    if (why == chrono::strat::cancel_error::timeout) retried = st.cancel_order(v.idx);  // cancel #3: ok
+  };
+  g.h.on_md(book(A, t_open + 2 * sec + sec / 2, 10.00, 500, 10.02, 300));  // 1.5 s after the reject: nothing yet
+  CHECK_FALSE(retried);
+  g.h.on_md(book(A, t_open + 3 * sec + sec / 10, 10.00, 500, 10.02, 300));  // 2.1 s: timeout -> retry -> canceled
+  CHECK(retried);
+  CHECK(g.h.order(2)->state == order_state::canceled);
+  CHECK(g.h.order(2)->cancel_fails == 1);
+  CHECK(g.events() == std::vector<std::string>{"NEW", "ACK", "NEW", "ACK", "CXL", "CXL", "CANCELED", "CXL_REJECT",
+                                               "CXL_TIMEOUT", "CXL", "CANCELED"});
+  CHECK(g.h.stats().cancels_sent == 3);
+  CHECK(g.h.working_orders() == 0);
+}
+
+TEST_CASE("cancel timeout: no answer, on_error_cancel(timeout) after ack_timeout_ms, then a new cancel may go") {
+  mock_host::host_config c = base_cfg();
+  c.cancel_fail.timeout_symbols = {A};  // every cancel on A is lost
+  c.cancel_fail.ack_timeout_ms = 1500;
+  fixture f(c, {});
+  f.s.on_book = [](scripted& st, const chrono::lv2& q) { st.insert_order(q.symbol, 1000, 10.01, side_type::buy); };
+  f.h.on_md(book(A, t_open, 10.00, 500, 10.02, 300));            // order 1 rests
+  f.h.on_md(book("000001.SZ", t_open, 10.00, 500, 10.02, 300));  // order 2 rests
+  f.s.on_book = [](scripted& st, const chrono::lv2&) {
+    CHECK(st.cancel_order(1));
+    CHECK(st.cancel_order(2));  // another symbol: cancels fine
+    st.on_book = nullptr;
+  };
+  f.h.on_md(book(A, t_open + sec, 10.00, 500, 10.02, 300));  // cancel sent at 1.010 s, deadline 2.510 s
+  CHECK(f.h.order(2)->state == order_state::canceled);
+  CHECK(f.h.order(1)->state == order_state::working);
+  CHECK_FALSE(f.s.cancel_order(1));  // in flight, no answer
+  int timeouts = 0;
+  f.s.on_cancel_err = [&](scripted& st, const chrono::strat::order_view& v, chrono::strat::cancel_error why) {
+    CHECK(why == chrono::strat::cancel_error::timeout);
+    CHECK(v.idx == 1);
+    ++timeouts;
+    CHECK(st.cancel_order(v.idx));  // the plugin may cancel again (lost again here)
+  };
+  f.h.on_md(book(A, t_open + 2 * sec + 4 * sec / 10, 10.00, 500, 10.02, 300));  // 2.41 s: before the deadline
+  CHECK(timeouts == 0);
+  f.h.on_md(book(A, t_open + 2 * sec + 5 * sec / 10, 10.00, 500, 10.02, 300));  // 2.51 s: timeout, re-cancel
+  CHECK(timeouts == 1);
+  CHECK(f.h.order(1)->cancel_in_flight);
+  CHECK(f.h.order(1)->cancel_fails == 2);
+  // a signal also advances the clock and runs the watchdog
+  mock_host::sig_record g{};
+  g.recv_ns = t_open + 4 * sec + 2 * sec / 100;  // 4.02 s >= 2.51 + 1.5
+  mock_host::set_symbol(g.symbol, A);
+  f.h.on_signal(g);
+  CHECK(timeouts == 2);
+  // the order filling while a cancel is lost ends it; the watchdog then stays silent
+  f.s.on_cancel_err = nullptr;
+  f.h.on_md(book(A, t_open + 5 * sec, 10.00, 500, 10.01, 5000));
+  CHECK(f.h.order(1)->state == order_state::filled);
+  f.h.on_md(book(A, t_open + 9 * sec, 10.00, 500, 10.02, 300));
+  CHECK(timeouts == 2);
+  CHECK(f.h.stats().cancel_timeouts == 2);
+  CHECK(f.h.stats().cancel_lost == 3);
+  CHECK(f.h.working_orders() == 0);
+}
+
+TEST_CASE("cancel failure probabilities are seeded and deterministic; first match wins, rejects before timeouts") {
+  const auto fates = [](mock_host::cancel_fail_config cf) {
+    mock_host::host_config c = base_cfg();
+    c.cancel_fail = cf;
+    fixture f(c, {});
+    f.s.on_book = [](scripted& st, const chrono::lv2&) {
+      for (int i = 0; i < 40; ++i) st.insert_order(A, 100, 10.01, side_type::buy);
+      st.on_book = nullptr;
+    };
+    f.h.on_md(book(A, t_open, 10.00, 500, 10.02, 300));
+    f.s.on_book = [](scripted& st, const chrono::lv2&) {
+      for (chrono::strategy_order_idx i = 1; i <= 40; ++i) st.cancel_order(i);
+      st.on_book = nullptr;
+    };
+    f.h.on_md(book(A, t_open + sec, 10.00, 500, 10.02, 300));
+    std::string s;
+    for (const auto& j : f.h.journal())
+      if (std::strcmp(j.event, "CANCELED") == 0) s += 'c';
+      else if (std::strcmp(j.event, "CXL_REJECT") == 0) s += 'r';
+      else if (std::strcmp(j.event, "CXL_LOST") == 0) s += 'l';
+    return s;
+  };
+  mock_host::cancel_fail_config p;
+  p.reject_prob = 0.3;
+  p.timeout_prob = 0.3;
+  p.seed = 42;
+  const std::string a = fates(p);
+  CHECK(a.size() == 40);
+  CHECK(a == fates(p));  // same seed, same fates
+  CHECK(a.find('r') != std::string::npos);
+  CHECK(a.find('l') != std::string::npos);
+  CHECK(a.find('c') != std::string::npos);
+  p.seed = 43;
+  CHECK(fates(p) != a);
+  mock_host::cancel_fail_config every;
+  every.reject_every = 3;
+  every.timeout_every = 2;  // the 6th is both: the reject wins
+  CHECK(fates(every).substr(0, 6) == "clrlcr");
+  mock_host::cancel_fail_config all;
+  all.reject_prob = 1.0;
+  CHECK(fates(all) == std::string(40, 'r'));
+  CHECK(fates({}) == std::string(40, 'c'));  // off by default
+  mock_host::host_config bad = base_cfg();
+  bad.cancel_fail.timeout_prob = 1.5;
+  CHECK_THROWS_AS(host_t{bad}, std::invalid_argument);
+}
+
 #if defined(RUN_S_SO) && defined(RUN_S_DIR)
 namespace {
 
@@ -363,15 +656,18 @@ struct e2e_result {
   std::vector<mock_host::journal_row> journal;
   mock_host::host_stats stats;
   std::size_t working = 0;
+  std::string last_report;  // run_s's last periodic counter line (plugin.log)
 };
 
 // one synthetic day of the real run_s.so: 3 stocks, holding 10000 each, base 5000 (a gap to close)
-e2e_result run_plugin(const std::string& params_json, const std::string& out_name) {
+e2e_result run_plugin(const std::string& params_json, const std::string& out_name,
+                      const std::function<void(mock_host::host_config&)>& tweak = {}) {
   const auto dir = std::filesystem::temp_directory_path() / "mock_host_test" / out_name;
   std::filesystem::create_directories(dir);
   mock_host::host_config cfg;
   cfg.strategy_id = "run_s";
   cfg.capital = 2'000'000.0;
+  if (tweak) tweak(cfg);
   host_t h(cfg);
   std::FILE* log = std::fopen((dir / "plugin.log").string().c_str(), "w");
   h.set_log_file(log);
@@ -402,7 +698,74 @@ e2e_result run_plugin(const std::string& params_json, const std::string& out_nam
                    << h.stats().fills << " canceled " << h.stats().cancels << " working " << h.working_orders()
                    << " plugin warn/error " << h.stats().log_lines[3] << "/" << h.stats().log_lines[4] << " -> "
                    << dir.string());
-  return {h.journal(), h.stats(), h.working_orders()};
+  std::string last;
+  {
+    std::ifstream lf(dir / "plugin.log");
+    for (std::string line; std::getline(lf, line);)
+      if (line.find("cancel_err=") != std::string::npos) last = line;
+  }
+  return {h.journal(), h.stats(), h.working_orders(), last};
+}
+
+// how the plugin answered cancel failures, from the journal: re-cancels after a timeout, cancels per order
+struct cancel_story {
+  std::size_t timeouts = 0, recancel_after_timeout = 0, orders_recanceled = 0, max_cancels_per_order = 0;
+  std::size_t rejects = 0, lost = 0, cxl = 0, canceled = 0, filled_after_failure = 0;
+};
+cancel_story story_of(const std::vector<mock_host::journal_row>& j) {
+  cancel_story s;
+  std::map<chrono::strategy_order_idx, std::size_t> cxl_per_order;
+  std::map<chrono::strategy_order_idx, bool> failed, timed_out;
+  for (const auto& r : j) {
+    const std::string e = r.event;
+    if (e == "CXL") {
+      ++s.cxl;
+      if (++cxl_per_order[r.idx] == 2) ++s.orders_recanceled;
+      if (timed_out[r.idx]) ++s.recancel_after_timeout, timed_out[r.idx] = false;
+    } else if (e == "CXL_REJECT") {
+      ++s.rejects, failed[r.idx] = true;
+    } else if (e == "CXL_LOST") {
+      ++s.lost, failed[r.idx] = true;
+    } else if (e == "CXL_TIMEOUT") {
+      ++s.timeouts, timed_out[r.idx] = true;
+    } else if (e == "CANCELED") {
+      ++s.canceled;
+    } else if (e == "FILLED" && failed[r.idx]) {
+      ++s.filled_after_failure;
+    }
+  }
+  for (const auto& [idx, n] : cxl_per_order) s.max_cancels_per_order = std::max(s.max_cancels_per_order, n);
+  return s;
+}
+
+// cancel failures (every 3rd rejected, ~20 % of the rest lost), a tight order_rate, the default trading_window
+void hostile(mock_host::host_config& c) {
+  c.risk.trading_window = true;
+  c.risk.order_rate = true;
+  c.risk.max_orders_per_sec = 0.05;  // one order or cancel per 20 s on average
+  c.risk.burst = 3;
+  c.cancel_fail.reject_every = 3;
+  c.cancel_fail.timeout_prob = 0.2;
+  c.cancel_fail.seed = 7;
+  c.cancel_fail.ack_timeout_ms = 2000;
+}
+
+void check_hostile(const e2e_result& r, const char* name) {
+  const cancel_story s = story_of(r.journal);
+  MESSAGE(std::string(name) << ": cancels sent " << r.stats.cancels_sent << " rejected " << r.stats.cancel_rejects << " lost "
+               << r.stats.cancel_lost << " timeouts " << r.stats.cancel_timeouts << " canceled " << r.stats.cancels
+               << " | re-cancel after timeout " << s.recancel_after_timeout << " orders cancelled more than once "
+               << s.orders_recanceled << " max cancels/order " << s.max_cancels_per_order
+               << " filled after a failed cancel " << s.filled_after_failure << " | rate rejects "
+               << r.stats.rate_rejects << " window rejects " << r.stats.window_rejects << " cancel_refused "
+               << r.stats.cancel_refused << " | " << r.last_report);
+  CHECK(r.working == 0);             // nothing left working at the end
+  CHECK(r.stats.log_lines[4] == 0);  // no plugin ERROR
+  CHECK(r.stats.log_lines[5] == 0);
+  CHECK(r.stats.cancel_rejects >= 1);
+  CHECK(r.stats.cancel_timeouts >= 1);
+  CHECK(r.stats.rate_rejects >= 1);
+  CHECK(s.timeouts == r.stats.cancel_timeouts);
 }
 
 bool same(const std::vector<mock_host::journal_row>& a, const std::vector<mock_host::journal_row>& b) {
@@ -438,5 +801,26 @@ TEST_CASE("e2e: run_s size_mode pm (PM's code path) with the example config and 
   CHECK(r.stats.orders >= 1);
   CHECK(r.stats.log_lines[4] == 0);  // no ERROR (a missing required key would log ERROR + REFUSED TO START)
   CHECK(same(r.journal, run_plugin(params, "e2e_pm_again").journal));
+}
+
+TEST_CASE("e2e: run_s (fit) under cancel failures, order_rate and trading_window") {
+  const e2e_result r = run_plugin("", "e2e_fit_hostile", hostile);
+  check_hostile(r, "e2e_fit_hostile");
+  CHECK(same(r.journal, run_plugin("", "e2e_fit_hostile_again", hostile).journal));  // seeded: deterministic
+}
+
+TEST_CASE("e2e: run_s (pm) under cancel failures, order_rate and trading_window") {
+  const auto dir = std::filesystem::temp_directory_path() / "mock_host_test";
+  std::filesystem::create_directories(dir);
+  const std::string daily = (dir / "daily.csv").string();
+  {
+    std::ofstream f(daily);
+    f << "symbol,mb,vr,msr\n600000.SH,200,0.02,0.001\n000001.SZ,200,0.02,0.001\n688001.SH,200,0.02,0.001\n";
+  }
+  const std::string params = std::string("{\"size_mode\":\"pm\",\"daily_csv\":\"") + daily + "\",\"alg_cfg\":\"" +
+                             RUN_S_DIR + "/sc.p3.example.json\"}";
+  const e2e_result r = run_plugin(params, "e2e_pm_hostile", hostile);
+  check_hostile(r, "e2e_pm_hostile");
+  CHECK(same(r.journal, run_plugin(params, "e2e_pm_hostile_again", hostile).journal));
 }
 #endif

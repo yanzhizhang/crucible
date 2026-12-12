@@ -4,7 +4,8 @@
 // Plugin -> host: strategy_order_placer::insert_order / cancel (through strategy::insert_order / cancel_order), the
 // log_sink every slog line goes through, and the store_asset / store_position caches the host refreshes.
 // Host -> plugin: initialize, on_position (boot, once per held or base symbol, then on_asset), on_lv2, on_signal,
-// on_order_changed, on_trade_event, on_asset. on_error_cancel is never called: no cancel here can fail.
+// on_order_changed, on_trade_event, on_asset, and on_error_cancel when a cancel fails (cancel_fail_config; off by
+// default). Optional chrono risk rules: trading_window and order_rate (risk_config; off by default).
 //
 // Requests are queued and handled after the plugin's callback returns (chrono: everything goes through the ring), so a
 // plugin is never re-entered from inside its own insert_order / cancel_order.
@@ -30,11 +31,78 @@ struct fee_config {
   double stamp_rate = 0.0;       // sells only
 };
 
+// chrono's risk rules trading_window and order_rate (sht-demo chrono/exec/risk/rules/), both off by default
+struct risk_config {
+  bool trading_window = false;
+  std::string windows = "930-1130,1300-1457";  // chrono risk_config.hpp default_trading_windows; local HHMM, [begin, end)
+  int64_t utc_offset_s = 8 * 3600;              // chrono reads the machine's zone at boot; colo hosts run Beijing time
+  bool order_rate = false;
+  double max_orders_per_sec = 0.0;  // <= 0: the rule passes everything (chrono: same)
+  int32_t burst = 0;                // bucket size and opening tokens; <= 0 never refills (chrono: same)
+};
+
+// broker-side cancel failures, matching chrono's account_gate / strategy_manager; all off by default.
+// A cancel sent to the "broker" is classified once, first match wins: reject_symbols, reject_every, reject_prob, then
+// timeout_symbols, timeout_every, timeout_prob. reject = the broker refuses it (on_error_cancel not_cancelable, the
+// cancel stays in flight until ack_timeout_ms after the reject, then on_error_cancel timeout); timeout = no answer
+// ever (on_error_cancel timeout ack_timeout_ms after the send). Either way the order keeps working and filling.
+struct cancel_fail_config {
+  int64_t ack_timeout_ms = 2000;  // chrono order_watch cancel_ack_timeout_ms default
+  uint64_t reject_every = 0;      // every Nth cancel sent (1-based count of cancels sent) is rejected; 0 = off
+  uint64_t timeout_every = 0;     // every Nth cancel sent gets no answer; 0 = off
+  std::vector<std::string> reject_symbols, timeout_symbols;  // every cancel on these symbols
+  double reject_prob = 0.0, timeout_prob = 0.0;              // seeded draws, only made when > 0
+  uint64_t seed = 1;
+  bool any() const noexcept {
+    return reject_every || timeout_every || !reject_symbols.empty() || !timeout_symbols.empty() || reject_prob > 0.0 ||
+           timeout_prob > 0.0;
+  }
+};
+
 struct host_config {
   std::string strategy_id = "run_s";
   double capital = 0.0;
   fee_config fees;
   int32_t log_floor = 2;  // chrono log levels: 0 trace 1 debug 2 info 3 warn 4 error 5 critical
+  risk_config risk;
+  cancel_fail_config cancel_fail;
+};
+
+// chrono trading_window_rule: ok inside any [begin, end) local HHMM window; a non-positive clock passes
+class trading_window_rule {
+ public:
+  // throws std::invalid_argument on a bad windows string (chrono's config validation rejects it)
+  trading_window_rule(const std::string& windows, int64_t utc_offset_s);
+  bool ok(int64_t now_ns) const noexcept;
+
+ private:
+  struct window {
+    int begin, end;
+  };
+  std::vector<window> windows_;
+  int64_t utc_offset_s_;
+};
+
+// chrono order_rate_rule: a token bucket; evaluate refills and needs >= 1 token, an accepted order and every cancel sent
+// spend one (a cancel never asks and may drive the bucket negative)
+class order_rate_rule {
+ public:
+  order_rate_rule(double max_orders_per_sec, int32_t burst) noexcept
+      : rate_(max_orders_per_sec), burst_(burst), tokens_(static_cast<double>(burst)) {}
+  bool evaluate(int64_t now_ns) noexcept;
+  void on_insert() noexcept;
+  void on_cancel() noexcept;
+  double tokens() const noexcept { return tokens_; }
+  uint64_t orders() const noexcept { return orders_; }
+  uint64_t cancels() const noexcept { return cancels_; }
+
+ private:
+  void refill(int64_t now_ns) noexcept;
+  double rate_;
+  int32_t burst_;
+  double tokens_;
+  int64_t last_refill_ns_ = 0;
+  uint64_t orders_ = 0, cancels_ = 0;
 };
 
 // chrono's holding_csv: symbol,yesterday_qty,today_qty,sellable_qty[,avg_cost]
@@ -69,7 +137,9 @@ struct sim_order {
   uint64_t sig = 0;
   int64_t placed_ns = 0;
   bool accepted = false;          // passed the checks (handled from the queue)
-  bool cancel_in_flight = false;  // a cancel is queued
+  bool cancel_in_flight = false;  // a cancel is queued, or sent and not answered yet (rejected / lost, until its timeout)
+  int64_t cancel_deadline_ns = 0; // cancel watchdog: on_error_cancel(timeout) at this host time if still working
+  uint32_t cancel_fails = 0;      // cancels of this order rejected or lost
   double frozen_cash = 0.0;       // buy: cash held for the leaves
   chrono::strat::order_state state = chrono::strat::order_state::working;
   std::string reason;             // reject reason
@@ -93,7 +163,7 @@ struct position_state {
 // one row of orders.csv
 struct journal_row {
   int64_t ts_ns = 0;
-  const char* event = "";  // NEW REJECT ACK FILL CXL CANCELED FILLED
+  const char* event = "";  // NEW REJECT ACK FILL CXL CXL_REJECT CXL_LOST CXL_TIMEOUT CANCELED FILLED
   chrono::strategy_order_idx idx = 0;
   std::string symbol;
   chrono::side_type side = chrono::side_type::buy;
@@ -108,6 +178,8 @@ struct journal_row {
 struct host_stats {
   uint64_t md = 0, signals = 0, orders = 0, rejects = 0, fills = 0, filled_orders = 0, cancels = 0,
            cancel_refused = 0;
+  uint64_t cancels_sent = 0, cancel_rejects = 0, cancel_lost = 0, cancel_timeouts = 0;  // cancel failures
+  uint64_t window_rejects = 0, rate_rejects = 0;                                      // risk rule vetoes
   uint64_t log_lines[6] = {0, 0, 0, 0, 0, 0};
 };
 
@@ -153,6 +225,7 @@ class mock_host {
   const std::vector<journal_row>& journal() const noexcept { return journal_; }
   const host_stats& stats() const noexcept { return stats_; }
   std::size_t working_orders() const noexcept;
+  const order_rate_rule* rate_rule() const noexcept { return rate_.get(); }
 
   // the plugin log sink calls this
   void log_line(int32_t level, const std::string& text);
@@ -170,6 +243,11 @@ class mock_host {
   void drain();
   void handle_place(sim_order& o);
   void handle_cancel(sim_order& o);
+  enum class cancel_fate { ok, reject, lost };
+  cancel_fate classify_cancel(const sim_order& o);
+  void scan_cancel_timeouts();  // chrono account_gate::scan_timeouts, on the host clock
+  void arm_cancel_watch(sim_order& o);
+  double draw() noexcept;  // seeded uniform [0, 1)
   void reject(sim_order& o, std::string why);
   void match(const md_record& r);
   void fill(sim_order& o, double px, int64_t qty);
@@ -200,6 +278,10 @@ class mock_host {
   bool draining_ = false;
   std::vector<journal_row> journal_;
   host_stats stats_;
+  std::unique_ptr<trading_window_rule> window_;
+  std::unique_ptr<order_rate_rule> rate_;
+  std::multimap<int64_t, chrono::strategy_order_idx> cancel_watch_;  // deadline -> order (stale entries skipped)
+  uint64_t rng_ = 0;
 };
 
 std::string format_ns(int64_t epoch_ns);  // Beijing HH:MM:SS.mmm

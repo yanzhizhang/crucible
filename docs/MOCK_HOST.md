@@ -13,7 +13,7 @@ Plugin contract implemented (both directions, as chrono's strategy_manager does 
 
 | direction | calls |
 |---|---|
-| host -> plugin | `create` through the exported `chrono_plugin` descriptor (dlopen), `initialize`, `on_position` once per held or base symbol in code order then `on_asset` (boot), `on_lv2`, `on_signal`, `on_order_changed`, `on_trade_event`, `on_asset`, and the `store_position` / `store_asset` caches behind `position()` / `asset()` |
+| host -> plugin | `create` through the exported `chrono_plugin` descriptor (dlopen), `initialize`, `on_position` once per held or base symbol in code order then `on_asset` (boot), `on_lv2`, `on_signal`, `on_order_changed`, `on_trade_event`, `on_asset`, `on_error_cancel` (only with cancel failures configured), and the `store_position` / `store_asset` caches behind `position()` / `asset()` |
 | plugin -> host | `strategy_order_placer::insert_order` / `cancel` (through `strategy::insert_order` / `cancel_order`), and the `log_sink` every plugin log line goes through (decoded into `plugin.log`) |
 
 Order life cycle, as chrono reports it to a plugin:
@@ -22,7 +22,8 @@ Order life cycle, as chrono reports it to a plugin:
 - Checks, in chrono's order: the symbol has had a book, a positive price, lot rounding by board (STAR 200 then 1,
   ChiNext 100 / 100, BJ 100 / 1, else 100 / 100; a quantity rounded to 0 is rejected), the board's maximum order size,
   the limit band of the latest book (0 = no band = passes), then the strategy's own account: cash for a buy, T+1
-  sellable for a sell. A failed check is one `on_order_changed(rejected)`, no ack.
+  sellable for a sell, then the optional chrono risk rules (below: order_rate, then trading_window). A failed check is
+  one `on_order_changed(rejected)`, no ack.
 - Accepted: one `on_order_changed(working)` (the ack), then fills, then one terminal push (`filled` / `canceled`). The
   view's `qty` is the quantity asked; the fills count against the rounded quantity.
 - Fill: `on_asset`, then `on_trade_event(idx, px, qty)`; when the order is complete, `on_asset` and
@@ -30,7 +31,55 @@ Order life cycle, as chrono reports it to a plugin:
 - Cancel: `cancel_order` returns false for an unknown or finished order or while a cancel is in flight; otherwise the
   cancel is acked at once (no push) and the order ends with `on_order_changed(canceled)`, `canceled_qty` = the leaves,
   `cancel_time_ns` = the host time. A cancel that arrives after the order filled is dropped silently (chrono pushes
-  nothing for it either).
+  nothing for it either). With cancel failures configured (below) a cancel may instead be rejected or lost.
+
+## Optional chrono behaviour (all off by default)
+
+With none of the options below the host behaves exactly as before (same orders.csv, same tests). All times are the host's
+logical clock, never the wall clock.
+
+**trading_window** (chrono `exec/risk/rules/trading_window.hpp`, windows parsed with chrono's own
+`exec/risk/risk_config.hpp` `parse_time_windows`, included from sht-demo): an order is accepted only when the host time,
+as Beijing local HHMM (chrono reads the machine's zone at boot; the colo hosts run Beijing time), is inside one of the
+windows, each `[begin, end)`. Windows string `930-1130,1300-1457` by default (chrono's `default_trading_windows`); write
+`1300-1500` to allow the close auction. A host time <= 0 passes (chrono: no clock yet). A bad string is a config error
+(the host throws). Cancels are never window-checked. Veto reason: `outside_session (rule 'trading_window')`.
+
+**order_rate** (chrono `exec/risk/rules/order_rate.hpp`): a token bucket of `burst` tokens, full at the start. Checking
+an order refills by `elapsed s x max_orders_per_sec` since the previous check, capped at `burst`, and needs >= 1 token;
+an accepted order spends one (chrono: `on_insert` once the order is sent). A cancel is never checked: each cancel sent
+spends one and may drive the bucket negative, so orders after a burst of cancels wait longer. Only a check refills.
+`max_orders_per_sec <= 0` passes everything; `burst <= 0` with a positive rate never refills, so every order is vetoed
+(as in chrono; the host logs a WARN). Veto reason: `order_rate_exceeded (rule 'order_rate')`. As in chrono's
+`account_gate::check`, the rules run after the strategy's own cash / sellable check, order_rate before trading_window.
+
+**Broker cancel failures** (chrono `strat/strategy_manager.cpp` `on_cancel_rsp` and `exec/account_gate.cpp`
+`on_cancel_rsp` / `scan_timeouts`, plugin side `strat/strategy.hpp` `cancel_error`): each cancel that reaches the
+"broker" (the order is still working) is classified once, first match wins: reject symbols, every Nth (count of cancels
+sent, from 1), reject probability; then the same three for timeouts. The probabilities are seeded draws (splitmix64), made
+only when > 0, so a run is reproducible.
+- reject: the broker refuses the cancel. The order keeps working (and filling); the plugin gets
+  `on_error_cancel(view, not_cancelable)` once; the cancel stays in flight (`cancel_order` returns false) and its
+  watchdog is re-armed at the reject. If the order ends first, the outcome is the ordinary `on_order_changed`; if not,
+  `ack_timeout_ms` after the reject the cancel is cleared and the plugin gets `on_error_cancel(view, timeout)`.
+- timeout: the cancel is lost, no answer ever. `ack_timeout_ms` after the send the cancel is cleared and, if the order
+  still works, the plugin gets `on_error_cancel(view, timeout)` and may `cancel_order` again (a new cancel, classified
+  afresh).
+- The watchdog runs at the start of every book and signal (before matching), as chrono scans on its core sweep; a
+  re-cancel from `on_error_cancel` is handled at once. A finished order never gets `on_error_cancel`.
+- Every cancel sent spends an order_rate token, whatever its fate. Not modelled: a late answer to a lost cancel.
+
+| config (`host_config`) | `mock_host` option | default |
+|---|---|---|
+| `risk.trading_window` + `risk.windows` | `--trading-window W` (`default` = `930-1130,1300-1457`) | off |
+| `risk.utc_offset_s` | - | 28800 (Beijing) |
+| `risk.order_rate` + `risk.max_orders_per_sec` | `--order-rate R` | off |
+| `risk.burst` | `--order-burst N` | 0 |
+| `cancel_fail.reject_every` / `timeout_every` | `--cancel-reject-every N` / `--cancel-timeout-every N` | 0 = off |
+| `cancel_fail.reject_symbols` / `timeout_symbols` | `--cancel-reject-symbols A,B` / `--cancel-timeout-symbols A,B` | none |
+| `cancel_fail.reject_prob` / `timeout_prob` | `--cancel-reject-prob P` / `--cancel-timeout-prob P` | 0 |
+| `cancel_fail.seed` | `--cancel-seed N` | 1 |
+| `cancel_fail.ack_timeout_ms` | `--cancel-ack-timeout-ms N` (chrono `order_watch.cancel_ack_timeout_ms`) | 2000 |
 
 Fill model: far touch, immediate, capped at the touch size. A working buy with price >= ask1 fills min(leaves, ask1
 size) at ask1 on each later book of its symbol, until done; a sell is the mirror at bid1. Orders of one side share the
@@ -52,9 +101,10 @@ same inputs give byte-identical outputs.
 - No queue position: a passive order never fills, however long it rests (a queue model on our order book is planned).
 - Only the first level fills; no walk through the book, no market impact, no fill from trades between two books.
 - No latency between an order and the exchange beyond "the next book of the symbol"; acks and cancels are instant.
-- No broker-side cancel failure, so `on_error_cancel` is never called (run_s's retry path is not exercised).
-- chrono risk rules other than the price band and the lot / size checks: trading window, order rate, daily order count,
-  self-cross, account freeze, price cage are not applied.
+- Cancel failures only when configured, and only the two outcomes above; no insert-side broker reject, no
+  first-report / exchange-confirm timeouts, no broker disconnect.
+- chrono risk rules other than the price band, the lot / size checks and the optional trading_window / order_rate:
+  daily order count, self-cross, account freeze, price cage, fat finger, trading halt are not applied.
 - No intraday restart, no order journal, no `trk` lines; no off-colo signal noise (chrono adds it outside its colo
   hosts).
 - One strategy per run.
@@ -68,7 +118,8 @@ bash research/strategy/mock_host/build.sh
 It builds `run_s.so` from sht-demo, the host and the tests into `/work/crucible_mock_host` (override with `BUILD=`;
 `SHT_DEMO=` when sht-demo is not beside crucible), runs the unit tests and an end-to-end run of the real `run_s.so`
 over a synthetic day (size_mode `fit` with the example config, and size_mode `pm` with the example config and
-sc.p3), one driver run, then the lake converter's tests on synthetic parquet files (`SKIP_PY=1` skips them).
+sc.p3), the same two under cancel failures + order_rate + trading_window, two driver runs (plain, and with those
+options), then the lake converter's tests on synthetic parquet files (`SKIP_PY=1` skips them).
 
 ## Run
 
@@ -86,10 +137,10 @@ Outputs in `<dir>`:
 
 | file | content |
 |---|---|
-| orders.csv | one row per order event: `ts_ns,time,event,idx,symbol,side,px,qty,eff_qty,fill_px,fill_qty,cum_filled,leaves,sig,reason`; events NEW (the plugin's call), REJECT, ACK, FILL, CXL (cancel call), CANCELED, FILLED; `time` is Beijing HH:MM:SS.mmm |
+| orders.csv | one row per order event: `ts_ns,time,event,idx,symbol,side,px,qty,eff_qty,fill_px,fill_qty,cum_filled,leaves,sig,reason`; events NEW (the plugin's call), REJECT, ACK, FILL, CXL (cancel call), CXL_REJECT (broker refused the cancel), CXL_LOST (the cancel will get no answer; the host's decision, not something a plugin sees), CXL_TIMEOUT (`on_error_cancel(timeout)` pushed), CANCELED, FILLED; `time` is Beijing HH:MM:SS.mmm |
 | positions.csv | per symbol at the end: yesterday / today / sold / total / sellable / base, gap = total - base, bought and sold quantity and amount, fees, last mid, PnL marked to the last mid |
 | account.csv | capital, cash, frozen cash, market value, NAV, PnL |
-| summary.txt | counts (books, signals, orders, rejects, fills, cancels, plugin WARN / ERROR lines) and the orders still working |
+| summary.txt | counts (books, signals, orders, rejects, fills, cancels, WARN / ERROR lines -- the host's own reject lines are WARN and counted too) and the orders still working; with the rules on also `risk_window_rejects`, `risk_rate_rejects`, `rate_orders`, `rate_cancels`, `rate_tokens_end`; with cancel failures on `cancels_sent`, `cancel_rejects`, `cancel_lost`, `cancel_timeouts` |
 | plugin.log | every plugin log line at the host time; in size_mode pm one `pm order` line per order with its decision inputs |
 
 For a comparison with PM's `place_order` log lines, the NEW rows of orders.csv (time, symbol, side, px, qty, sig) and

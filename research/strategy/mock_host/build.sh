@@ -25,6 +25,15 @@ printf 'sid,pos_adj\n600000.SH,5000\n000001.SZ,5000\n688001.SH,5000\n' > "$RUN/b
   --holding "$RUN/holding.csv" --base "$RUN/base.csv" --capital 2000000 --out "$RUN" --synthetic --dump-synthetic
 cat "$RUN/summary.txt" | head -12
 
+echo "### driver: the same day with chrono's trading_window + order_rate and broker cancel failures"
+RUN2=$OUT/run_synth_hostile
+mkdir -p "$RUN2"
+"$OUT/build/mock_host" --plugin "$OUT/build/run_s.so" --params "$SHT_DEMO/chrono/cpp/strategy_plugins/run_s/config2_HS300.example.json" \
+  --holding "$RUN/holding.csv" --base "$RUN/base.csv" --capital 2000000 --out "$RUN2" --synthetic \
+  --trading-window default --order-rate 0.05 --order-burst 3 \
+  --cancel-reject-every 3 --cancel-timeout-prob 0.2 --cancel-seed 7
+sed -n '9p;13,$p' "$RUN2/summary.txt"
+
 if [ -z "${SKIP_PY:-}" ]; then
   echo "### lake converter (synthetic parquet) + mock_host over its output"
   UV=$(command -v uv || echo "$HOME/.local/bin/uv")

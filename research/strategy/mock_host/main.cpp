@@ -23,6 +23,20 @@ const char* usage =
     "  --commission-bps X        both sides (default 0)\n"
     "  --stamp-bps X             sells (default 0)\n"
     "  --log-level L             trace|debug|info|warn|error (default info) for DIR/plugin.log\n"
+    "chrono risk rules (off unless given):\n"
+    "  --trading-window W        chrono trading_window: local HHMM windows [begin, end), e.g. 930-1130,1300-1457\n"
+    "                            ('default' = that string)\n"
+    "  --order-rate R            chrono order_rate: R orders+cancels per second, token bucket of --order-burst\n"
+    "  --order-burst N           bucket size and opening tokens (default 0 = never refills, as chrono)\n"
+    "broker cancel failures (off unless given; first match wins, rejects before timeouts):\n"
+    "  --cancel-reject-every N   every Nth cancel sent is rejected (on_error_cancel not_cancelable)\n"
+    "  --cancel-reject-symbols A,B  every cancel on these symbols is rejected\n"
+    "  --cancel-reject-prob P    a cancel is rejected with probability P (seeded)\n"
+    "  --cancel-timeout-every N  every Nth cancel sent gets no answer (on_error_cancel timeout after the ack timeout)\n"
+    "  --cancel-timeout-symbols A,B  every cancel on these symbols gets no answer\n"
+    "  --cancel-timeout-prob P   a cancel gets no answer with probability P (seeded)\n"
+    "  --cancel-ack-timeout-ms N chrono order_watch cancel_ack_timeout_ms (default 2000)\n"
+    "  --cancel-seed N           seed of the probability draws (default 1)\n"
     "synthetic options: --date YYYYMMDD --symbols A,B,C --seed N --interval-ms N --alpha-scale X --signal-prob P\n"
     "                   --start HHMMSS --end HHMMSS --dump-synthetic (writes DIR/md.bin and DIR/sig.bin)\n";
 
@@ -83,6 +97,24 @@ int main(int argc, char** argv) {
     cfg.fees.commission_rate = std::stod(get("commission-bps", "0")) * 1e-4;
     cfg.fees.stamp_rate = std::stod(get("stamp-bps", "0")) * 1e-4;
     cfg.log_floor = level_of(get("log-level", "info"));
+    if (!get("trading-window").empty()) {
+      cfg.risk.trading_window = true;
+      if (get("trading-window") != "default") cfg.risk.windows = get("trading-window");
+    }
+    if (!get("order-rate").empty()) {
+      cfg.risk.order_rate = true;
+      cfg.risk.max_orders_per_sec = std::stod(get("order-rate"));
+      cfg.risk.burst = std::stoi(get("order-burst", "0"));
+    }
+    mock_host::cancel_fail_config& cf = cfg.cancel_fail;
+    cf.reject_every = std::stoull(get("cancel-reject-every", "0"));
+    cf.timeout_every = std::stoull(get("cancel-timeout-every", "0"));
+    cf.reject_symbols = split_list(get("cancel-reject-symbols"));
+    cf.timeout_symbols = split_list(get("cancel-timeout-symbols"));
+    cf.reject_prob = std::stod(get("cancel-reject-prob", "0"));
+    cf.timeout_prob = std::stod(get("cancel-timeout-prob", "0"));
+    cf.ack_timeout_ms = std::stoll(get("cancel-ack-timeout-ms", "2000"));
+    cf.seed = std::stoull(get("cancel-seed", "1"));
 
     std::FILE* log = std::fopen((out + "/plugin.log").c_str(), "w");
     mock_host::mock_host host(cfg);

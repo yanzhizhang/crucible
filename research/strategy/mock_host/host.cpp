@@ -2,6 +2,8 @@
 
 #include <dlfcn.h>
 
+#include <chrono/exec/risk/risk_config.hpp>  // parse_time_windows: chrono's own parser (header-only, std only)
+
 #include <charconv>
 #include <cmath>
 #include <cstring>
@@ -284,6 +286,52 @@ lot_rule lot_rule_of(const std::string& s) noexcept {
   return {100, 100, 1'000'000};
 }
 
+trading_window_rule::trading_window_rule(const std::string& windows, int64_t utc_offset_s)
+    : utc_offset_s_(utc_offset_s) {
+  std::vector<chrono::risk::time_window> w;
+  if (!chrono::risk::parse_time_windows(windows, w))
+    throw std::invalid_argument("trading_window: bad windows '" + windows + "' (want e.g. 930-1130,1300-1457)");
+  for (const auto& x : w) windows_.push_back({x.begin, x.end});
+}
+
+// chrono trading_window_rule::evaluate, with the host clock for chrono::now_ns()
+bool trading_window_rule::ok(int64_t now_ns) const noexcept {
+  if (now_ns <= 0) return true;
+  const int64_t day_s = ((now_ns / 1'000'000'000LL + utc_offset_s_) % 86400 + 86400) % 86400;
+  const int hm = static_cast<int>(day_s / 3600 * 100 + day_s % 3600 / 60);
+  for (const window& w : windows_)
+    if (hm >= w.begin && hm < w.end) return true;
+  return false;
+}
+
+// chrono order_rate_rule::evaluate / refill
+bool order_rate_rule::evaluate(int64_t now_ns) noexcept {
+  if (rate_ <= 0.0) return true;
+  refill(now_ns);
+  return tokens_ >= 1.0;
+}
+
+void order_rate_rule::on_insert() noexcept {
+  ++orders_;
+  if (rate_ <= 0.0) return;
+  tokens_ -= 1.0;
+}
+
+void order_rate_rule::on_cancel() noexcept {
+  ++cancels_;
+  if (rate_ <= 0.0) return;
+  tokens_ -= 1.0;
+}
+
+void order_rate_rule::refill(int64_t now_ns) noexcept {
+  if (burst_ <= 0) return;
+  if (last_refill_ns_ != 0 && now_ns > last_refill_ns_) {
+    const double dt = static_cast<double>(now_ns - last_refill_ns_) * 1.0e-9;
+    tokens_ = std::min(static_cast<double>(burst_), tokens_ + dt * rate_);
+  }
+  if (now_ns > last_refill_ns_) last_refill_ns_ = now_ns;
+}
+
 struct mock_host::plugin {
   void* handle = nullptr;
   const chrono::strat::plugin_descriptor* d = nullptr;
@@ -295,6 +343,13 @@ struct mock_host::plugin {
 };
 
 mock_host::mock_host(host_config cfg) : cfg_(std::move(cfg)) {
+  // config errors throw before the log sink is bound
+  if (cfg_.risk.trading_window) window_ = std::make_unique<trading_window_rule>(cfg_.risk.windows, cfg_.risk.utc_offset_s);
+  if (cfg_.risk.order_rate) rate_ = std::make_unique<order_rate_rule>(cfg_.risk.max_orders_per_sec, cfg_.risk.burst);
+  if (cfg_.cancel_fail.ack_timeout_ms <= 0) throw std::invalid_argument("cancel ack timeout must be > 0 ms");
+  for (const double p : {cfg_.cancel_fail.reject_prob, cfg_.cancel_fail.timeout_prob})
+    if (!(p >= 0.0 && p <= 1.0)) throw std::invalid_argument("cancel failure probabilities must be in [0, 1]");
+  rng_ = cfg_.cancel_fail.seed;
   placer_ = std::make_shared<forward_placer>(this);
   sink_ = std::make_unique<host_sink>(this, cfg_.log_floor);
   chrono::infra::bound_sink = sink_.get();
@@ -371,6 +426,23 @@ void mock_host::attach(chrono::strat::strategy* s, const std::string& params_jso
 
 void mock_host::start() {
   if (!s_) throw std::runtime_error("mock_host::start: no strategy");
+  if (window_) log_line(2, "mock_host: risk trading_window windows '" + cfg_.risk.windows + "'");
+  if (rate_) {
+    log_line(2, "mock_host: risk order_rate max_orders_per_sec " + num(cfg_.risk.max_orders_per_sec) + " burst " +
+                    std::to_string(cfg_.risk.burst));
+    if (cfg_.risk.max_orders_per_sec > 0.0 && cfg_.risk.burst <= 0)
+      log_line(3, "mock_host: order_rate burst <= 0 never refills: every order will be vetoed (as in chrono)");
+  }
+  if (cfg_.cancel_fail.any()) {
+    const cancel_fail_config& c = cfg_.cancel_fail;
+    std::string syms;
+    for (const auto& s : c.reject_symbols) syms += " reject:" + s;
+    for (const auto& s : c.timeout_symbols) syms += " timeout:" + s;
+    log_line(2, "mock_host: cancel failures on: ack_timeout_ms " + std::to_string(c.ack_timeout_ms) + " reject_every " +
+                    std::to_string(c.reject_every) + " timeout_every " + std::to_string(c.timeout_every) +
+                    " reject_prob " + num(c.reject_prob) + " timeout_prob " + num(c.timeout_prob) + " seed " +
+                    std::to_string(c.seed) + syms);
+  }
   s_->initialize();
   // chrono strategy_manager::push_positions: held or base symbols in code order, then the asset
   for (const auto& [sym, p] : pos_) {
@@ -404,6 +476,7 @@ void mock_host::run(md_source& md, sig_source& sig) {
 
 void mock_host::on_md(const md_record& r) {
   now_ = std::max(now_, md_time(r));
+  scan_cancel_timeouts();
   ++stats_.md;
   const std::string sym = symbol_of(r.symbol);
   book_line& b = books_[sym];
@@ -435,6 +508,7 @@ void mock_host::on_md(const md_record& r) {
 
 void mock_host::on_signal(const sig_record& r) {
   now_ = std::max(now_, r.recv_ns);
+  scan_cancel_timeouts();
   ++stats_.signals;
   chrono::signal g;
   g.md_ts_ns = r.md_ts_ns;
@@ -510,22 +584,35 @@ void mock_host::handle_place(sim_order& o) {
   if (m.down_limit > 0.0 && o.px < m.down_limit - eps)
     return reject(o, "price " + num(o.px) + " below down limit " + num(m.down_limit));
   position_state& p = pos(o.symbol);
-  if (o.side == chrono::side_type::buy) {
-    const double notional = o.px * static_cast<double>(eff);
-    const double need = notional + fee_of(true, notional);
+  const bool buy = o.side == chrono::side_type::buy;
+  const double notional = o.px * static_cast<double>(eff);
+  const double need = notional + fee_of(true, notional);
+  if (buy) {
     const double room = cash_ - frozen_cash_;
     if (need > room + 1e-9) {
       const int64_t cap = room > 0 ? static_cast<int64_t>(room / (o.px * (1.0 + cfg_.fees.commission_rate))) : 0;
       return reject(o, "buying power short, capacity=" + std::to_string(cap) + " (strategy '" + cfg_.strategy_id + "' own share)");
     }
+  } else if (p.sellable() < eff) {
+    return reject(o, "T+1 sellable short, capacity=" + std::to_string(p.sellable()) + " (strategy '" + cfg_.strategy_id +
+                         "' own share)");
+  }
+  // chrono account_gate::check runs the rule_chain after the capacity checks; chain order: order_rate, trading_window
+  if (rate_ && !rate_->evaluate(now_)) {
+    ++stats_.rate_rejects;
+    return reject(o, "order_rate_exceeded (rule 'order_rate')");
+  }
+  if (window_ && !window_->ok(now_)) {
+    ++stats_.window_rejects;
+    return reject(o, "outside_session (rule 'trading_window')");
+  }
+  if (buy) {
     o.frozen_cash = need;
     frozen_cash_ += need;
   } else {
-    if (p.sellable() < eff)
-      return reject(o, "T+1 sellable short, capacity=" + std::to_string(p.sellable()) + " (strategy '" + cfg_.strategy_id +
-                           "' own share)");
     p.pending_sell += eff;
   }
+  if (rate_) rate_->on_insert();  // chrono: rule_chain::on_insert once the order is sent
   o.eff_qty = eff;
   o.accepted = true;
   live_[o.symbol].push_back(o.idx);
@@ -546,8 +633,34 @@ void mock_host::reject(sim_order& o, std::string why) {
 }
 
 void mock_host::handle_cancel(sim_order& o) {
+  if (o.finished()) {  // ended before the cancel arrived: chrono pushes nothing for it either
+    o.cancel_in_flight = false;
+    return;
+  }
+  // the cancel goes to the broker: chrono account_gate::cancel_clorder -> rule_chain::on_cancel (never vetoed)
+  ++stats_.cancels_sent;
+  if (rate_) rate_->on_cancel();
+  const cancel_fate fate = cfg_.cancel_fail.any() ? classify_cancel(o) : cancel_fate::ok;
+  if (fate == cancel_fate::reject) {
+    // chrono account_gate::on_cancel_rsp with an error: the order lives on, the cancel stays pending, the watchdog is
+    // re-armed, the plugin hears not_cancelable once
+    ++o.cancel_fails;
+    ++stats_.cancel_rejects;
+    record("CXL_REJECT", o);
+    log_line(2, "mock_host: cancel of order " + std::to_string(o.idx) + " " + o.symbol + " rejected by the broker");
+    arm_cancel_watch(o);
+    if (s_) s_->on_error_cancel(project(o), chrono::strat::cancel_error::not_cancelable);
+    return;
+  }
+  if (fate == cancel_fate::lost) {
+    // no answer will ever come: only the watchdog (scan_cancel_timeouts) frees the order for another cancel
+    ++o.cancel_fails;
+    ++stats_.cancel_lost;
+    record("CXL_LOST", o);
+    arm_cancel_watch(o);
+    return;
+  }
   o.cancel_in_flight = false;
-  if (o.finished()) return;  // ended before the cancel arrived: chrono pushes nothing for it either
   const int64_t leaves = o.leaves();
   if (o.side == chrono::side_type::buy) {
     frozen_cash_ -= o.frozen_cash;
@@ -564,6 +677,51 @@ void mock_host::handle_cancel(sim_order& o) {
   record("CANCELED", o);
   push_book(o.symbol);
   if (s_) s_->on_order_changed(project(o));
+}
+
+mock_host::cancel_fate mock_host::classify_cancel(const sim_order& o) {
+  const cancel_fail_config& c = cfg_.cancel_fail;
+  const auto has = [&](const std::vector<std::string>& v) { return std::find(v.begin(), v.end(), o.symbol) != v.end(); };
+  const uint64_t n = stats_.cancels_sent;  // this cancel's 1-based number
+  if (has(c.reject_symbols) || (c.reject_every && n % c.reject_every == 0) || (c.reject_prob > 0.0 && draw() < c.reject_prob))
+    return cancel_fate::reject;
+  if (has(c.timeout_symbols) || (c.timeout_every && n % c.timeout_every == 0) ||
+      (c.timeout_prob > 0.0 && draw() < c.timeout_prob))
+    return cancel_fate::lost;
+  return cancel_fate::ok;
+}
+
+void mock_host::arm_cancel_watch(sim_order& o) {
+  o.cancel_deadline_ns = now_ + cfg_.cancel_fail.ack_timeout_ms * 1'000'000;
+  cancel_watch_.emplace(o.cancel_deadline_ns, o.idx);
+}
+
+// chrono account_gate::scan_timeouts: a cancel with no answer by its deadline is cleared and, if the order still works,
+// reported as on_error_cancel(timeout); the plugin may cancel again (handled at once, before this event's own work)
+void mock_host::scan_cancel_timeouts() {
+  while (!cancel_watch_.empty() && cancel_watch_.begin()->first <= now_) {
+    const auto [deadline, idx] = *cancel_watch_.begin();
+    cancel_watch_.erase(cancel_watch_.begin());
+    sim_order& o = orders_[idx - 1];
+    if (!o.cancel_in_flight || o.cancel_deadline_ns != deadline) continue;  // stale entry
+    o.cancel_in_flight = false;
+    o.cancel_deadline_ns = 0;
+    if (o.finished()) continue;  // a terminal report dropped the watchdog in chrono: nothing to push
+    ++stats_.cancel_timeouts;
+    record("CXL_TIMEOUT", o);
+    log_line(2, "mock_host: cancel of order " + std::to_string(o.idx) + " " + o.symbol + " got no answer in " +
+                    std::to_string(cfg_.cancel_fail.ack_timeout_ms) + " ms -- it may be canceled again");
+    if (s_) s_->on_error_cancel(project(o), chrono::strat::cancel_error::timeout);
+    drain();
+  }
+}
+
+double mock_host::draw() noexcept {
+  uint64_t z = (rng_ += 0x9E3779B97F4A7C15ULL);  // splitmix64
+  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+  z ^= z >> 31;
+  return static_cast<double>(z >> 11) * 0x1.0p-53;
 }
 
 void mock_host::match(const md_record& r) {
@@ -766,6 +924,17 @@ void mock_host::write_outputs(const std::string& dir) const {
                static_cast<unsigned long long>(stats_.cancels), static_cast<unsigned long long>(stats_.cancel_refused),
                working_orders(), static_cast<unsigned long long>(stats_.log_lines[3]),
                static_cast<unsigned long long>(stats_.log_lines[4]), static_cast<unsigned long long>(stats_.log_lines[5]));
+  if (window_ || rate_)
+    std::fprintf(f, "risk_window_rejects %llu\nrisk_rate_rejects %llu\n",
+                 static_cast<unsigned long long>(stats_.window_rejects), static_cast<unsigned long long>(stats_.rate_rejects));
+  if (rate_)
+    std::fprintf(f, "rate_orders %llu\nrate_cancels %llu\nrate_tokens_end %s\n",
+                 static_cast<unsigned long long>(rate_->orders()), static_cast<unsigned long long>(rate_->cancels()),
+                 num(rate_->tokens()).c_str());
+  if (cfg_.cancel_fail.any())
+    std::fprintf(f, "cancels_sent %llu\ncancel_rejects %llu\ncancel_lost %llu\ncancel_timeouts %llu\n",
+                 static_cast<unsigned long long>(stats_.cancels_sent), static_cast<unsigned long long>(stats_.cancel_rejects),
+                 static_cast<unsigned long long>(stats_.cancel_lost), static_cast<unsigned long long>(stats_.cancel_timeouts));
   for (const sim_order& o : orders_)
     if (!o.finished())
       std::fprintf(f, "working %llu %s %s %s qty %lld filled %lld\n", static_cast<unsigned long long>(o.idx),
