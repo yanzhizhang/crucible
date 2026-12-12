@@ -1044,6 +1044,67 @@ struct stock_runner {
     double end_cut = 1e300;
     std::int64_t stock_t0 = 0;
 
+    static inline std::atomic<long> peek_rows_total{0};  // rows read from the peek book, all stocks (main.cpp prints it)
+    // probe CRUCIBLE_PEEK=<ms>,<sh|sz|all>: at a scored row stamped X the outputs read a second book that has run ahead over the
+    // stock's L3 records with exch < X+1 arriving within <ms> (stopping at the first one with exch >= X+1 or at the next
+    // snapshot); the families' event hooks, clocks and the main book keep arrival order. The peek book takes the same records in
+    // the same order, only earlier, so it never rolls back. 601916 / 601698 / 600183 / 300122: PM's book at row X looks
+    // exch-time complete (relay, 2026-12-12).
+    struct peek_cfg_t {
+        double cap_s = -1;
+        int mkt = 1;  // 1 sh, 2 sz, 3 all
+    };
+    static const peek_cfg_t& peek_cfg() {
+        static const peek_cfg_t c = [] {
+            peek_cfg_t o;
+            const char* e = std::getenv("CRUCIBLE_PEEK");
+            if (!e || !*e) return o;
+            const std::string s(e);
+            const std::size_t cm = s.find(',');
+            o.cap_s = std::atof(s.substr(0, cm).c_str()) / 1e3;
+            const std::string m = cm == std::string::npos ? "sh" : s.substr(cm + 1);
+            o.mkt = m == "all" ? 3 : m == "sz" ? 2 : 1;
+            return o;
+        }();
+        return c;
+    }
+    const event* day_ = nullptr;
+    std::size_t n_day_ = 0;
+    hob peek;
+    std::size_t pk = 0;  // the next record of day_ the peek book takes
+    bool peek_on = false;
+    long n_peeked = 0;
+    // brings the peek book up to and past the row's event; true when it differs from the main book (then it is swapped in)
+    bool peek_row(const event& e) {
+        if (&e < day_ || &e >= day_ + n_day_) return false;
+        const std::size_t idx = static_cast<std::size_t>(&e - day_);
+        auto take = [&](const event& f) {
+            if (f.kind >= 1 && f.kind <= 3 && !(f.lsod > end_cut)) {
+                book_event(peek, f);
+                peek.lvl_log.clear();  // traces are the main book's
+            }
+        };
+        for (; pk <= idx; ++pk) take(day_[pk]);  // catch up with the main book (the row's own snapshot included)
+        const double x1 = std::floor(e.s) + 1.0, cap = e.lsod + peek_cfg().cap_s;
+        bool ahead = false;
+        for (; pk < n_day_; ++pk) {
+            const event& f = day_[pk];
+            if (f.lsod > cap || f.kind == 0) break;
+            if (f.kind >= 1 && f.kind <= 3) {
+                if (f.s >= x1) break;
+                take(f);
+                ahead = true;
+            }
+        }
+        if (!ahead) {  // nothing late: the peek book equals the main book's records; read the main one
+            return false;
+        }
+        ++n_peeked;
+        std::swap(st.book, peek);
+        st.book.now_s = e.s;
+        return true;
+    }
+
     // day / n_day: the stock's whole day when it is known up front (the batch program); only the flat book's
     // CRUCIBLE_PREFAULT sizing reads it.
     stock_runner(engine_ctx& ctx, std::int32_t sid, const event* day = nullptr, std::size_t n_day = 0) : cx(ctx), st(ctx.rules) {
@@ -1141,6 +1202,13 @@ struct stock_runner {
         }
         all.resize(cx.want_rows ? cx.nk : 0);
         end_cut = st.sid >= 600000 && st.sid < 700000 ? cx.end_sh : cx.end_sz;  // 6xxxxx = Shanghai
+        day_ = day;
+        n_day_ = n_day;
+        if (peek_cfg().cap_s >= 0 && day) {
+            const bool sh = st.sid >= 600000 && st.sid < 700000;
+            peek_on = peek_cfg().mkt == 3 || (peek_cfg().mkt == 1) == sh;
+            if (peek_on) peek = st.book;  // the empty (prefaulted) book: it takes every L3 record itself
+        }
         stock_t0 = g_prof ? now_ns() : 0;
     }
     stock_runner(const stock_runner&) = delete;
@@ -1276,7 +1344,9 @@ struct stock_runner {
         }
         if (row_ok) {
             const std::int64_t row_t0 = g_prof || g_lat ? now_ns() : 0;
+            const bool peeked = peek_on && peek_row(e);
             mark_values(st, cnt, all.data(), e.t, sodv, &cx.plan);
+            if (peeked) std::swap(st.book, peek);  // back: the main book goes on in arrival order
             if (g_lat) lat_row = now_ns() - row_t0;
             const std::int64_t sid64 = e.sid;  // the record's first 8 bytes are an int64, not a double
             double* w = row_out;
@@ -1303,6 +1373,7 @@ struct stock_runner {
 
     // The tail: the marks no event reached, then the day-end state as JSON ("{}" under --no-state). Once.
     std::string finish() {
+        if (peek_on) peek_rows_total += n_peeked;
         if (g_prof) prof_local().all_ns += now_ns() - stock_t0;
         for (; j < cx.nm; ++j) mark_values(st, cnt, mrow + j * cx.nk, cx.o.marks[j], sodv);
         return cx.o.no_state ? std::string("{}") : dump(st, cx.rules);

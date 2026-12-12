@@ -149,6 +149,7 @@ int main(int argc, char** argv) {
     work(0);
     for (auto& t : pool) t.join();
     std::fprintf(stderr, "rule Emas seeded: %zu over %zu stocks (%zu rules, %zu seed keys)\n", ctx.n_rule_seeded.load(), ctx.n_rule_stocks.load(), ctx.rules.size(), seed_keys().size());
+    if (std::getenv("CRUCIBLE_PEEK")) std::fprintf(stderr, "CRUCIBLE_PEEK: %ld rows read the peek book\n", eng::stock_runner::peek_rows_total.load());
     if (g_lat) {
         lat_tot.ev.print("event");
         lat_tot.row.print("row");
