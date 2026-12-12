@@ -727,8 +727,30 @@ struct hob_flat {
         }
         return k;
     }
+    // probe CRUCIBLE_MKT=defer: a market order does not cross at arrival; its own trade records reduce the makers, and what is
+    // left when the next unrelated record arrives rests at its last trade price (no cancel record = counterparty-best rest)
+    static bool mkt_defer() {
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_MKT"); return e && std::string(e) == "defer"; }();
+        return v;
+    }
+    struct pend_t {
+        std::int64_t no = 0, px = 0;
+        order o;
+    } pend;
+    void flush_pending() {
+        if (pend.no == 0) return;
+        const std::int64_t no = pend.no;
+        pend.no = 0;
+        if (pend.o.rem <= 1e-9 || pend.px <= 0 || orders.count(no)) return;
+        order o = pend.o;
+        o.px = pend.px;
+        const std::int32_t si = orders.emplace(no, o);
+        enter(si);
+        aos(o.buy ? 2 : 1, o.rem);
+    }
     void add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cross_now, double ls = 0) {
         ++n_orders;
+        flush_pending();
         aff.clear();
         pre_k = buy ? count_inside(bid, px_yuan, false) : count_inside(ask, px_yuan, true);
         pre_state(buy, px_yuan);
@@ -752,6 +774,15 @@ struct hob_flat {
             const double sp = buy ? snap_bid : snap_ask;
             if (sp > 0) o.px = ticks(sp);
         }
+        if (type == market && cross_now && mkt_defer()) {
+            pend.no = no, pend.px = 0, pend.o = o;
+            return;
+        }
+        // CRUCIBLE_TRACE_MKT=1: one stderr line per market order's order-time cross (price levels and qty taken; honours TRACE_SIDS)
+        static const bool trace_mkt = [] { const char* e = std::getenv("CRUCIBLE_TRACE_MKT"); return e && *e == '1'; }();
+        std::int64_t mk_last = 0;
+        int mk_lv = 0;
+        const double mk_q0 = o.rem;
         if (o.px > 0 && cross_now) {
             const side_t opp = buy ? ask : bid;
             for (;;) {
@@ -768,6 +799,7 @@ struct hob_flat {
                 order& r = rs.second;
                 const std::int64_t rno = rs.first;
                 const double m = std::min(o.rem, r.rem);
+                if (lv[bl].px != mk_last) mk_last = lv[bl].px, ++mk_lv;
                 h2.ref(rno) += m;
                 h2.ref(no) += m;
                 r.rem -= m;
@@ -775,6 +807,9 @@ struct hob_flat {
                 reduce(r, m, r.rem <= 1e-9);
                 if (r.rem <= 1e-9) orders.erase(&rs);
             }
+            if (trace_mkt && type == market && trace_unmatched_sid_ok())
+                std::fprintf(stderr, "MKTX sid=%d s=%.3f no=%lld buy=%d qty=%g taken=%g levels=%d last_px=%.4f rem=%g\n", sid, now_s,
+                             static_cast<long long>(no), buy ? 1 : 0, o.qty, mk_q0 - o.rem, mk_lv, mk_last > 0 ? yuan(mk_last) : 0.0, o.rem);
             if (o.rem <= 1e-9) return;
         }
         const std::int32_t si = orders.emplace(no, o);
@@ -817,6 +852,10 @@ struct hob_flat {
     void fill(std::int64_t no, std::int64_t px, double qty) {
         if (no <= 0) return;
         trace_ev("fill_before", no, qty);
+        if (pend.no == no) {
+            pend.o.rem -= qty, pend.px = px;
+            return;
+        }
         slot* it = orders.find(no);
         auto* h = h2.find(no);
         if (!it && !h) {  // a fill whose number is in neither the table nor h2: dropped (CRUCIBLE_TRACE_UNMATCHED prints it)
@@ -853,6 +892,8 @@ struct hob_flat {
     }
     void cancel(std::int64_t no, double qty, double s) {
         ++n_cancels;
+        if (pend.no != 0 && pend.no == no) pend.no = 0;  // a cancel record for the deferred remainder: it never rests
+        flush_pending();
         if (no > 0) trace_ev("cancel_before", no, qty);
         aff.clear();
         cx_hit = false;
@@ -896,6 +937,7 @@ struct hob_flat {
     void trade(std::int64_t buy_no, std::int64_t sell_no, double px_yuan, double qty) {
         ++n_fills;
         aff.clear();
+        if (pend.no != 0 && pend.no != buy_no && pend.no != sell_no) flush_pending();
         const std::int64_t px = ticks(px_yuan);
         fill(buy_no, px, qty);
         fill(sell_no, px, qty);

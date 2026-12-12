@@ -29,6 +29,8 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_END_SNAP | infra | 1: the end-of-day cut applies to snapshots too |
 | CRUCIBLE_BOOK_AHEAD | quirk | off: no queue-ahead drop on a trade (PM_QUIRKS 24) |
 | CRUCIBLE_BESTOWN_SNAP | probe | 1: a best-own (U) order takes its own side's best price from the latest snapshot (bid1 / ask1) instead of the book (002384 1201, 300122 1208: zzqo / zzuc break at a U sell the book priced a tick high); REFUTED 2026-12-12 (5.6-10.2M missed cells a day: the snapshot best is wrong for the bulk of U orders) |
+| CRUCIBLE_MKT | probe | defer: a market order does not cross at arrival; its own trade records take the makers, and the remainder rests at its last trade price when the next unrelated record arrives, unless a cancel record for it comes first (stream-decidable counterparty-best; 002384 1201 12269882, 300122 1208 20408978) |
+| CRUCIBLE_TRACE_MKT | trace | 1: one stderr MKTX line per market order order-time cross: levels crossed, qty taken, last price, remainder (honours CRUCIBLE_TRACE_SIDS) |
 | CRUCIBLE_BOOK_PURGE | quirk | off / trade: the purge of emptied levels (PM_QUIRKS 22) |
 | CRUCIBLE_END_SH | quirk | second of day: PM's Shanghai end-of-day cut (PM_QUIRKS 26) |
 | CRUCIBLE_END_SZ | quirk | second of day: PM's Shenzhen end-of-day cut (PM_QUIRKS 26) |

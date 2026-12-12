@@ -42,6 +42,8 @@ inline const knob_entry* knob_table(std::size_t& n) {
         // PM behaviour toggles (PM_QUIRKS.md): unset = PM's behaviour
         {"CRUCIBLE_BOOK_AHEAD", "quirk", "off: no queue-ahead drop on a trade (PM_QUIRKS 24)"},
         {"CRUCIBLE_BESTOWN_SNAP", "probe", "1: a best-own order takes its own side best from the latest snapshot (bid1 / ask1), not the book; REFUTED 2026-12-12: millions of misses, the snapshot best is wrong for the bulk of U orders"},
+        {"CRUCIBLE_MKT", "probe", "defer: a market order does not cross at arrival; its own trade records take the makers and the remainder rests at its last trade price unless a cancel record follows"},
+        {"CRUCIBLE_TRACE_MKT", "trace", "1: one stderr MKTX line per market order cross (levels, qty taken, last price; honours TRACE_SIDS)"},
         {"CRUCIBLE_BOOK_PURGE", "quirk", "off | trade: the purge of emptied levels (PM_QUIRKS 22)"},
         {"CRUCIBLE_END_SH", "quirk", "second of day: PM's Shanghai end-of-day cut (PM_QUIRKS 26)"},
         {"CRUCIBLE_END_SZ", "quirk", "second of day: PM's Shenzhen end-of-day cut (PM_QUIRKS 26)"},
