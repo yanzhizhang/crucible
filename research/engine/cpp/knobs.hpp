@@ -42,7 +42,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         // PM behaviour toggles (PM_QUIRKS.md): unset = PM's behaviour
         {"CRUCIBLE_BOOK_AHEAD", "quirk", "off: no queue-ahead drop on a trade (PM_QUIRKS 24)"},
         {"CRUCIBLE_BESTOWN_SNAP", "probe", "1: a best-own order takes its own side best from the latest snapshot (bid1 / ask1), not the book; REFUTED 2026-12-12: millions of misses, the snapshot best is wrong for the bulk of U orders"},
-        {"CRUCIBLE_MKT", "probe", "defer | touch. touch: crosses only the opposite best level at arrival, the rest is held as in defer; defer: a market order does not cross at arrival; its own trade records take the makers and the remainder rests at its last trade price unless a cancel record follows"},
+        {"CRUCIBLE_MKT", "probe", "defer | touch | phantom. phantom: full sweep at arrival as today; what its own trades leave unfilled with no cancel record rests quietly (levels only) at its last trade price; touch: crosses only the opposite best level at arrival, the rest is held as in defer; defer: a market order does not cross at arrival; its own trade records take the makers and the remainder rests at its last trade price unless a cancel record follows"},
         {"CRUCIBLE_MKT_QUIET", "probe", "1: with CRUCIBLE_MKT=defer / touch, a rested market remainder sits in the levels but stays out of the rest-size (aos) and cancel stats"},
         {"CRUCIBLE_TRACE_MKT", "trace", "1: one stderr MKTX line per market order cross (levels, qty taken, last price; honours TRACE_SIDS)"},
         {"CRUCIBLE_BOOK_PURGE", "quirk", "off | trade: the purge of emptied levels (PM_QUIRKS 22)"},

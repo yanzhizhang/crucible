@@ -739,21 +739,31 @@ struct hob_flat {
         static const bool v = [] { const char* e = std::getenv("CRUCIBLE_MKT"); return e && std::string(e) == "touch"; }();
         return v;
     }
+    // probe CRUCIBLE_MKT=phantom: the order-time cross is the full sweep exactly as today (table, h2, stats); a market order
+    // whose own trade records then leave part of it unfilled, with no cancel record, rests that part at its last trade price
+    // in the price levels only (quiet: no aos, no cancel stats), and its stale taker h2 is dropped so later maker fills reach it
+    static bool mkt_phantom() {
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_MKT"); return e && std::string(e) == "phantom"; }();
+        return v;
+    }
     struct pend_t {
         std::int64_t no = 0, px = 0;
         order o;
+        bool phantom = false;
     } pend;
     void flush_pending() {
         if (pend.no == 0) return;
         const std::int64_t no = pend.no;
         pend.no = 0;
         if (pend.o.rem <= 1e-9 || pend.px <= 0 || orders.count(no)) return;
+        if (pend.phantom)
+            if (auto* h = h2.find(no)) h2.erase(h);
         order o = pend.o;
         o.px = pend.px;
-        o.mkt = true;
+        o.mkt = pend.phantom || mkt_quiet();  // quiet: out of aos and the cancel stats
         const std::int32_t si = orders.emplace(no, o);
         enter(si);
-        if (!mkt_quiet()) aos(o.buy ? 2 : 1, o.rem);
+        if (!o.mkt) aos(o.buy ? 2 : 1, o.rem);
     }
     // probe CRUCIBLE_MKT_QUIET=1: a rested market remainder sits in the levels but not in the rest-size (aos) or cancel stats
     static bool mkt_quiet() {
@@ -787,7 +797,7 @@ struct hob_flat {
             if (sp > 0) o.px = ticks(sp);
         }
         if (type == market && cross_now && mkt_defer()) {
-            pend.no = no, pend.px = 0, pend.o = o;
+            pend.no = no, pend.px = 0, pend.o = o, pend.phantom = false;
             return;
         }
         // CRUCIBLE_TRACE_MKT=1: one stderr line per market order's order-time cross (price levels and qty taken; honours TRACE_SIDS)
@@ -823,9 +833,14 @@ struct hob_flat {
             if (trace_mkt && type == market && trace_unmatched_sid_ok())
                 std::fprintf(stderr, "MKTX sid=%d s=%.3f no=%lld buy=%d qty=%g taken=%g levels=%d last_px=%.4f rem=%g\n", sid, now_s,
                              static_cast<long long>(no), buy ? 1 : 0, o.qty, mk_q0 - o.rem, mk_lv, mk_last > 0 ? yuan(mk_last) : 0.0, o.rem);
+            if (type == market && mkt_phantom() && o.rem <= 1e-9) {  // held with its full size: own trades decide what is left
+                pend.no = no, pend.px = 0, pend.o = o, pend.phantom = true;
+                pend.o.rem = o.qty;
+                return;
+            }
             if (o.rem <= 1e-9) return;
             if (type == market && mkt_touch()) {  // held: rests at its last trade price (first level by default) unless cancelled
-                pend.no = no, pend.px = mk_last, pend.o = o;
+                pend.no = no, pend.px = mk_last, pend.o = o, pend.phantom = false;
                 return;
             }
         }
@@ -869,6 +884,14 @@ struct hob_flat {
     void fill(std::int64_t no, std::int64_t px, double qty) {
         if (no <= 0) return;
         trace_ev("fill_before", no, qty);
+        if (pend.no == no && pend.phantom) {  // phantom: h2 nets exactly as in base, the held size tracks every own trade
+            if (auto* h = h2.find(no)) {
+                h->v -= qty;
+                if (h->v <= 1e-9) h2.erase(h);
+            }
+            pend.o.rem -= qty, pend.px = px;
+            return;
+        }
         if (pend.no == no) {  // the held market order's own trade: first net its arrival cross (touch), then the remainder
             if (auto* h = h2.find(no)) {
                 const double k = std::min(qty, h->v);
@@ -922,7 +945,7 @@ struct hob_flat {
         pre_k = 0;
         if (no <= 0) return;
         slot* it = orders.find(no);
-        if (it && !(it->second.mkt && mkt_quiet())) {
+        if (it && !it->second.mkt) {
             const order& o = it->second;
             const double q = qty > 0 ? std::min(qty, o.rem) : o.rem;
             const int sd = o.buy ? 0 : 1;
