@@ -32,6 +32,7 @@ struct hob_flat {
         double t = 0, s = 0;
         double ls = 0;  // arrival local second of day (unclamped; CRUCIBLE_ZZYJ_AGE)
         bool buy = false, in_book = false;
+        bool mkt = false;  // a market order remainder rested by CRUCIBLE_MKT=defer / touch
     };
 
     // int64 key (> 0; 0 marks a free cell) -> V. Linear probing, load <= 1/2, erase by shifting back.
@@ -749,9 +750,15 @@ struct hob_flat {
         if (pend.o.rem <= 1e-9 || pend.px <= 0 || orders.count(no)) return;
         order o = pend.o;
         o.px = pend.px;
+        o.mkt = true;
         const std::int32_t si = orders.emplace(no, o);
         enter(si);
-        aos(o.buy ? 2 : 1, o.rem);
+        if (!mkt_quiet()) aos(o.buy ? 2 : 1, o.rem);
+    }
+    // probe CRUCIBLE_MKT_QUIET=1: a rested market remainder sits in the levels but not in the rest-size (aos) or cancel stats
+    static bool mkt_quiet() {
+        static const bool v = [] { const char* e = std::getenv("CRUCIBLE_MKT_QUIET"); return e && *e == '1'; }();
+        return v;
     }
     void add(std::int64_t no, double px_yuan, double qty, bool buy, int type, double t, double s, bool cross_now, double ls = 0) {
         ++n_orders;
@@ -915,7 +922,7 @@ struct hob_flat {
         pre_k = 0;
         if (no <= 0) return;
         slot* it = orders.find(no);
-        if (it) {
+        if (it && !(it->second.mkt && mkt_quiet())) {
             const order& o = it->second;
             const double q = qty > 0 ? std::min(qty, o.rem) : o.rem;
             const int sd = o.buy ? 0 : 1;
