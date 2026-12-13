@@ -22,8 +22,8 @@ import lake as L  # noqa: E402
 
 def read_sids(p: Path) -> list[int]:
     if p.suffix == ".parquet":
-        return sorted({int(x) for x in pl.read_parquet(p)["sid"].to_list()})
-    return sorted({int(x) for x in p.read_text().split()})
+        return sorted({int(float(x)) for x in pl.read_parquet(p)["sid"].to_list()})  # PM tables store sid as a float
+    return sorted({int(float(x)) for x in p.read_text().split()})
 
 
 def main() -> None:

@@ -67,7 +67,7 @@ def size_lists(df: pl.DataFrame, key: list[str]) -> dict[tuple, np.ndarray]:
 
 
 def pm_table(pm: Path, fam: str, d: int) -> tuple[pl.DataFrame, list[str], str | None]:
-    df = pl.read_parquet(pm / fam / str(d) / "samplerR.parquet")
+    df = pl.read_parquet(pm / fam / str(d) / "samplerR.parquet").with_columns(pl.col("sid").cast(pl.Int64))  # PM stores sid as float
     qcols = [c for c in df.columns if re.fullmatch(r"(as|ps|ab|pb|bs)\.q\d+", c)]
     other = [c for c, t in df.schema.items() if t.is_float() and c not in qcols]
     bar = other[0] if fam == "ZZAC" and other else None
@@ -94,7 +94,7 @@ def main() -> None:
     key = group_key(fam)
     pm0, qcols, _ = pm_table(a.pm, fam, tables[0])
     qs = sorted({int(c.split(".q")[1]) / 100 for c in qcols})
-    sids = sorted({int(x) for x in pm0["sid"].to_list()})
+    sids = sorted({int(x) for x in pm0["sid"].to_list()})  # cast to Int64 in pm_table
     groups = sorted({c.split(".")[0] for c in qcols})
     print(f"{fam}: raw days {days[0]}..{days[-1]} ({len(days)}), tables {tables[0]}..{tables[-1]} ({len(tables)}), "
           f"quantiles {qs}, groups {groups}", flush=True)
