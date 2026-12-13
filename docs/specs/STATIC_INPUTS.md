@@ -121,6 +121,13 @@ The same reading is expected for the other median-type tables (ZZXC q / n, ZZMS 
 
 ## 1. Time tables (hstats samplerS / samplerSS, netCDF x(S, D, I, V))
 
+Our builders (2026-12-13, the 9-index union, 0901-1209, research/pm_daily/hstats_{snap,trade,dump}_daily.py + zzds_daily /
+zzsq_daily, then build_hstats.py), checked against PM's HS300 tables on 1201-1204: ZZXC q / n exact .94 / .93 (1e-3 .97);
+ZZTS q exact .91-.93; ZZMS q / n ratio .993 / 1.0003 / 1.011, spearman 1.0000; ZZAL an / bn ratio .995 / 1.000 / 1.002;
+ZZSQ ratio p50 .977-.982, spearman .992-.998; ZZDS o / h / l / c / ms exact, vr ratio .9996; ZZHL n 1.14-1.19x high with a
+time-of-day trend (PM has SZ values: not the snapshot field), parked. Engine-dump families (ZZQO / ZZQI / ZZUG / ZZVC /
+ZZGW) come from four matrix-only dump runs per day (r1 QO+UC+HI+FQ+IE=4, r2 IE=5, r3 IE=6 Q=10, r4 IE=6).
+
 General rule (PM_DATA.md section 5): I = 5-minute bars labelled by their end (09:35 .. 11:30, 13:05 .. 15:00); each cell =
 the median over the last 22 trading days of a per-(stock, bar) daily value; SSE ticks timed by receive time - 25 ms, SZSE
 by exchange time; the opening auction is left out of trade flows; flows come from the trade stream.
