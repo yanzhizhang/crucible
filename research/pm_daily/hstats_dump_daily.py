@@ -22,7 +22,8 @@ Candidates outside the default list (compare each with PM's table named in brack
     ZZWA aq bq an bn       zzwa.a-d at the label (r5) [ZZWA]; ZZWAM the same, mean over the bar (prev label, label]
     ZZVCSD cd c d          zzhi2.g-i: sd of the resting sizes in the first lvlId levels, both / asks / bids [ZZVC]
     ZZVCIQR cd c d         zzhi2.j-l: p75 - p25 of the same sizes [ZZVC]
-A stock with no row at or before a label gets NaN there. Labels: a template's I labels (--template FAM=path); default
+A stock with no row at or before a label gets NaN there. --clock lsod matches labels on the local receive second instead
+of the exchange second; --lag x reads at the last row <= label + x (timing probes). Labels: a template's I labels (--template FAM=path); default
 5-minute ends for ZZQO, every minute 09:30-11:30 / 13:01-15:00 for the rest, 15:00:00 for ZZUGSS.
 Output: <out>/<FAM>/<D>.parquet (sid, label, fields), build_hstats.py's --daily-dir layout.
 
@@ -59,6 +60,7 @@ SPEC: dict[str, list[tuple[str, str, str]]] = {
 }
 EXTRA_NAN = {"ZZUGSS": ("s", "m"), "ZZVC": ("cd", "c", "d")}
 SUM = {"ZZQO"}
+CLOCK, LAG = "s", 0.0  # set by --clock / --lag
 MEAN = {"ZZWAM"}
 DEFAULT = ("ZZQI", "ZZUG", "ZZUGSS", "ZZVC", "ZZGW")  # ZZQO: hstats_order_daily.py
 
@@ -80,7 +82,12 @@ def read_run(dump: Path, run: str, date: int, cols: list[str]) -> pl.DataFrame |
     miss = [c for c in cols if c not in have]
     if miss:
         print(f"WARNING {date}: {p} has no {miss}: NaN", file=sys.stderr)
-    return pl.read_parquet(p, columns=["sid", "s", *[c for c in cols if c in have]]).sort("sid", "s", maintain_order=True)
+    # CLOCK picks the row time the labels are matched on (s = exchange, lsod = local receive); LAG x reads each label at
+    # the last row with time <= label + x
+    df = pl.read_parquet(p, columns=["sid", CLOCK, *[c for c in cols if c in have]])
+    if CLOCK != "s":
+        df = df.rename({CLOCK: "s"})
+    return df.with_columns(pl.col("s") - LAG).sort("sid", "s", maintain_order=True)
 
 
 def at_labels(df: pl.DataFrame, col: str, lab: np.ndarray, how: str) -> pl.DataFrame:
@@ -143,7 +150,11 @@ def main() -> None:
     ap.add_argument("--families", default=",".join(DEFAULT))
     ap.add_argument("--template", action="append", default=[], help="FAM=path.nc: the table's I labels")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--clock", choices=("s", "lsod"), default="s", help="row time the labels are matched on")
+    ap.add_argument("--lag", type=float, default=0.0, help="read each label at the last row with time <= label + lag (s)")
     a = ap.parse_args()
+    global CLOCK, LAG
+    CLOCK, LAG = a.clock, a.lag
     tmpl = dict(t.split("=", 1) for t in a.template)
     for f in [f for f in a.families.split(",") if f]:
         if f not in SPEC:
