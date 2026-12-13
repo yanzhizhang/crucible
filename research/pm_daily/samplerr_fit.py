@@ -8,7 +8,8 @@ the bar column = the one float column that is not a quantile (its sorted values 
 Our sizes are full populations (no sampling), so a right candidate shows as ratio p50 ~ 1 and a high spearman, not exact.
 Candidates, each with lag 0 (days through D) and 1 (through D-1):
   session   all = every record; cont = exchange second in [09:30, 11:30) or [13:00, 14:57)
-  qmethod   numpy quantile method: linear, lower, higher, nearest, midpoint
+  qmethod   numpy quantile method: linear, lower, higher, nearest, midpoint, hazen, weibull, median_unbiased, inverted_cdf,
+            averaged_inverted_cdf
   over days day; medN (per-day quantiles, median over N days, even N = mean of the two middle); meanN; poolN (one quantile
             over the sizes of the last N days pooled)
 Prints the top candidates per field by spearman, with ratio p05 / p50 / p95, exact share and cells.
@@ -24,7 +25,7 @@ import polars as pl
 
 KINDS = {"as": 0, "ps": 1, "ab": 2, "pb": 3}
 SIDES = {"as": -1, "bs": 1}
-METHODS = ("linear", "lower", "higher", "nearest", "midpoint")
+METHODS = ("linear", "lower", "higher", "nearest", "midpoint", "hazen", "weibull", "median_unbiased", "inverted_cdf", "averaged_inverted_cdf")
 BARS = np.array([34200.0 + 300 * k for k in range(1, 25)] + [46800.0 + 300 * k for k in range(1, 25)])
 
 
