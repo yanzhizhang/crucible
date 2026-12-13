@@ -136,6 +136,13 @@ part is the day value's definition, not the rule. ZZVC e / ef / f and ZZQO q imp
 "about 22". ZZHL from the engine's whole-bid-side count (zzdw, CRUCIBLE_ZZDW_DUMP): 0901 ratio p50 1.087, spearman .966.
 PM's ZZVC cd / c / d are finite (median ~4,500 vs ab ~1,250); candidates zzhi2.g-i (sd) / j-l (IQR) in the fit.
 
+ZZQO q from the lake (2026-12-14, research/pm_daily/hstats_order_daily.py, defaults): each order's resting remainder (SH
+add qty; SZ orderQty - its aggressor fills) binned by its own time (SH receive - 25 ms, SZ exchange), med22, PM's 300
+sids, full window 0901-1012: exact .26-.27, rel 1e-3 .46-.47, ratio p05 / p50 / p95 1.000 / 1.001 / 1.021, spearman
+.997-.998 on 1008 / 1009 / 1012 (the engine-row dump sum: exact .027, spearman .969). SZ market orders, the 25 ms shift
+and the call period change nothing measurable. The worst 1 % is three SH stocks (601059, 601238, 601995), every label,
+~2-3 % low. ZZQO's day value comes from this builder, not from the r1 dump.
+
 General rule (PM_DATA.md section 5): I = 5-minute bars labelled by their end (09:35 .. 11:30, 13:05 .. 15:00); each cell =
 the median over the last 22 trading days of a per-(stock, bar) daily value; SSE ticks timed by receive time - 25 ms, SZSE
 by exchange time; the opening auction is left out of trade flows; flows come from the trade stream.

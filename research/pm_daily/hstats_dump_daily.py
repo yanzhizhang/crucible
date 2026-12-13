@@ -8,7 +8,8 @@ family columns, one row per scored row:
     r4  ZZIE_DUMP=6 (default q .9) + ZZDW_DUMP  (zzie.a: p90 = ZZQI m; zzdw: whole bid side order count)
     r5  CRUCIBLE_ZZWA_DUMP=1             (zzwa.a-d: ask_q / Q, bid_q / Q, ask_q / (fs - Q), bid_q / (fs - Q))
 Rules (docs/specs/STATIC_INPUTS.md section 1; the over-days step is build_hstats.py's):
-    ZZQO q                 sum of zzqo.a over the bar's rows, bar (prev label, label] on exchange time
+    ZZQO q                 sum of zzqo.a over the bar's rows, bar (prev label, label] on exchange time; superseded by
+                           hstats_order_daily.py (bins by each order's own time: spearman .998 vs .969)
     ZZQI ab a b cd c d s m the value at the label (last row with s <= label) of zzie (term zzie, not zzie2..5): r1 a-c,
                            r2 a-c, r3 a, r4 a
     ZZUG ab a b cd c d     zzuc.a-f at the label (day-so-far mean / sd of the rested order sizes)
@@ -59,7 +60,7 @@ SPEC: dict[str, list[tuple[str, str, str]]] = {
 EXTRA_NAN = {"ZZUGSS": ("s", "m"), "ZZVC": ("cd", "c", "d")}
 SUM = {"ZZQO"}
 MEAN = {"ZZWAM"}
-DEFAULT = ("ZZQO", "ZZQI", "ZZUG", "ZZUGSS", "ZZVC", "ZZGW")
+DEFAULT = ("ZZQI", "ZZUG", "ZZUGSS", "ZZVC", "ZZGW")  # ZZQO: hstats_order_daily.py
 
 
 def default_labels(fam: str) -> list[float]:
