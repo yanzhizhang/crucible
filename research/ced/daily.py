@@ -36,6 +36,7 @@ are missing are skipped with a WARNING (``strict=True`` raises).
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Iterator
 
 import numpy as np
@@ -145,6 +146,7 @@ class DailySQL:
                 t.S_INFO_WINDCODE AS wind_code,
                 t.CHANGE_DT       AS change_dt,
                 t.ANN_DT          AS ann_dt,
+                CONVERT(char(8), t.OPDATE, 112) AS op_dt,
                 {vals}
             FROM dbo.{table} t
             WHERE t.CHANGE_DT <= '{end}' AND t.ANN_DT <= '{end}' {valid.replace("IS_VALID", "t.IS_VALID")}
@@ -154,10 +156,12 @@ class DailySQL:
                         BETWEEN '{lo}' AND '{end}' {valid})
         """
         df = db.read_sql(sql, what=table)
-        cols = ["wind_code", "change_dt", "ann_dt", "eff_dt", *value_sql]
+        cols = ["wind_code", "change_dt", "ann_dt", "eff_dt", "op_dt", *value_sql]
         if df.empty:
             return pd.DataFrame(columns=cols)
-        for c in ("wind_code", "change_dt", "ann_dt"):
+        if "op_dt" not in df:
+            df["op_dt"] = ""
+        for c in ("wind_code", "change_dt", "ann_dt", "op_dt"):
             df[c] = df[c].fillna("").astype(str).str.strip()
         for c in value_sql:
             df[c] = pd.to_numeric(df[c], errors="coerce")
@@ -368,7 +372,7 @@ def _load_share_sources(lo: str, end: str) -> list:
         except Exception:
             log.error("SOD: fetching %s failed, %s keep the T-1 derivative-indicator values", what,
                       "/".join(cols), exc_info=True)
-            df = pd.DataFrame(columns=["wind_code", "change_dt", "ann_dt", "eff_dt", *cols])
+            df = pd.DataFrame(columns=["wind_code", "change_dt", "ann_dt", "eff_dt", "op_dt", *cols])
         out.append((df, cols, what))
     return out
 
@@ -394,6 +398,29 @@ def _with_ipo_rows(base_df: pd.DataFrame, ipo: pd.DataFrame, date: str) -> pd.Da
     return pd.concat([base_df, rows])
 
 
+def _opdate_margin() -> int | None:
+    """CRUCIBLE_CED_OPDATE_M: unset = OPDATE ignored; 'inf' = a record counts only once loaded (OPDATE < T); an
+    integer m = loaded before T OR effective at least m trading days before T (OPDATE is the LAST touch, so old records
+    revised later must not drop out of a backfill)."""
+    v = os.environ.get("CRUCIBLE_CED_OPDATE_M", "").strip()
+    if not v:
+        return None
+    return -1 if v == "inf" else int(v)
+
+
+def _visible_pre_open(src: pd.DataFrame, date: str, m: int) -> pd.Series:
+    """Records PM's pre-open file can see on T: OPDATE (date part) < T, or (m >= 0) effective m+ trading days before T.
+    PM holds the previous record in 80 / 87 share diffs on 1201-1203, all with OPDATE >= T (relay 2026-12-13)."""
+    op = src["op_dt"].astype(str)
+    vis = (op != "") & (op < date)
+    if m >= 0:
+        cut = date
+        for _ in range(m):
+            cut = calendar.prev(cut)
+        vis |= src["eff_dt"] < cut if m > 0 else False
+    return vis
+
+
 def _with_shares_asof(base_df: pd.DataFrame, sources: list, prev_d: str, date: str) -> pd.DataFrame:
     """Switch T-1 shares to T's values where a change becomes effective in (T-1, T].
 
@@ -407,6 +434,8 @@ def _with_shares_asof(base_df: pd.DataFrame, sources: list, prev_d: str, date: s
         if src.empty or out.empty:
             continue
         known = src[(src["change_dt"] <= date) & (src["ann_dt"] <= date)]
+        if (m := _opdate_margin()) is not None and "op_dt" in known:
+            known = known[_visible_pre_open(known, date, m)]
         asof = known.sort_values(["wind_code", "change_dt", "ann_dt"]).drop_duplicates("wind_code", keep="last")
         take = (asof["eff_dt"] > prev_d) | asof["wind_code"].isin(first_day)
         asof = asof[take & asof["wind_code"].isin(out.index)].set_index("wind_code")

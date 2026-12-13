@@ -245,3 +245,16 @@ def test_hist_default_stops_at_latest_eod_day(monkeypatch):
     assert store.dates("daily_eod") == ["20260429"]  # 0430 / 0506 are past the latest EOD day
     row = store.read_day("daily_eod", "20260429").iloc[0]
     assert row["ret_o_pc"] == 1.0  # listing day: 1.0 as CED / PM write it, not open / IPO price
+
+
+def test_visible_pre_open_opdate_margin(monkeypatch):
+    days = ["20261127", "20261130", "20261201", "20261202"]
+    monkeypatch.setattr(calendar, "prev", lambda d: days[days.index(d) - 1])
+    src = pd.DataFrame({"eff_dt": ["20261201", "20261127", "20261130"],
+                        "op_dt": ["20261201", "20261202", "20261130"]})
+    assert daily._visible_pre_open(src, "20261202", -1).tolist() == [True, False, True]  # loaded before T only
+    assert daily._visible_pre_open(src, "20261202", 2).tolist() == [True, True, True]  # 1127 is 2+ trading days old
+    monkeypatch.setenv("CRUCIBLE_CED_OPDATE_M", "inf")
+    assert daily._opdate_margin() == -1
+    monkeypatch.delenv("CRUCIBLE_CED_OPDATE_M")
+    assert daily._opdate_margin() is None
