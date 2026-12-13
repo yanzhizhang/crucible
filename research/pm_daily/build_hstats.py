@@ -54,10 +54,10 @@ RULES: dict[str, dict[str, str]] = {
     "ZZVC": dict.fromkeys(("ef", "e", "f", "ab", "a", "b"), "med22"),
     "ZZSQ": dict.fromkeys(("ab", "a", "b"), "mean3"),
     "ZZGW": dict.fromkeys(("qab", "qa", "qb", "nab", "na", "nb"), "mean3"),
-    "ZZQI": dict.fromkeys(("ab", "a", "b", "c", "cd", "d", "s", "m"), "mean3"),  # s, m: mean3 for now
+    "ZZQI": dict.fromkeys(("ab", "a", "b", "c", "cd", "d", "s", "m"), "mean3"),  # 0901-0930 fit: spearman .998-.999, r50 1.000
     "ZZUG": dict.fromkeys(("ab", "a", "b", "cd", "c", "d"), "mean3"),
     "ZZHL": {"n": "mean3"},
-    "ZZUGSS": dict.fromkeys(("ab", "cd", "s", "m", "a", "c", "b", "d"), "day"),
+    "ZZUGSS": dict.fromkeys(("ab", "cd", "s", "m", "a", "c", "b", "d"), "mean3"),  # 0901-0930 fit: mean3 L0 beats day on every field
 }
 OUTPUT = {"ZZUGSS": ("ZZUG", "samplerSS.nc")}  # input family -> (output folder, file name); default (FAM, samplerS.nc)
 
