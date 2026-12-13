@@ -6,6 +6,7 @@ family columns, one row per scored row:
     r2  ZZIE_DUMP=5                     (zzie.a-c: sd, both / asks / bids)
     r3  ZZIE_DUMP=6, ZZIE_DUMP_Q=10      (zzie.a: p10 of both sides' ages = ZZQI s)
     r4  ZZIE_DUMP=6 (default q .9) + ZZDW_DUMP  (zzie.a: p90 = ZZQI m; zzdw: whole bid side order count)
+    r5  CRUCIBLE_ZZWA_DUMP=1             (zzwa.a-d: ask_q / Q, bid_q / Q, ask_q / (fs - Q), bid_q / (fs - Q))
 Rules (docs/specs/STATIC_INPUTS.md section 1; the over-days step is build_hstats.py's):
     ZZQO q                 sum of zzqo.a over the bar's rows, bar (prev label, label] on exchange time
     ZZQI ab a b cd c d s m the value at the label (last row with s <= label) of zzie (term zzie, not zzie2..5): r1 a-c,
@@ -16,6 +17,10 @@ Rules (docs/specs/STATIC_INPUTS.md section 1; the over-days step is build_hstats
     ZZGW qab qa qb nab na nb  zzfq.a-f at the label (raw V; qa / na are 2x off in the earlier fit: field mapping open)
     ZZHL n                 zzdw at the label (r4): the candidate replacing hstats_snap_daily.py's SH-only snapshot field;
                            only with --families ZZHL (write it to its own --out to compare the two)
+Candidates outside the default list (compare each with PM's table named in brackets):
+    ZZWA aq bq an bn       zzwa.a-d at the label (r5) [ZZWA]; ZZWAM the same, mean over the bar (prev label, label]
+    ZZVCSD cd c d          zzhi2.g-i: sd of the resting sizes in the first lvlId levels, both / asks / bids [ZZVC]
+    ZZVCIQR cd c d         zzhi2.j-l: p75 - p25 of the same sizes [ZZVC]
 A stock with no row at or before a label gets NaN there. Labels: a template's I labels (--template FAM=path); default
 5-minute ends for ZZQO, every minute 09:30-11:30 / 13:01-15:00 for the rest, 15:00:00 for ZZUGSS.
 Output: <out>/<FAM>/<D>.parquet (sid, label, fields), build_hstats.py's --daily-dir layout.
@@ -45,16 +50,22 @@ SPEC: dict[str, list[tuple[str, str, str]]] = {
     "ZZUGSS": [("r1", f"zzuc.{c}", f) for c, f in zip("abcdef", ("ab", "a", "b", "cd", "c", "d"))],
     "ZZVC": [("r1", f"zzhi2.{c}", f) for c, f in zip("abcdef", ("ab", "a", "b", "ef", "e", "f"))],
     "ZZGW": [("r1", f"zzfq.{c}", f) for c, f in zip("abcdef", ("qab", "qa", "qb", "nab", "na", "nb"))],
-    "ZZHL": [("r4", "zzdw", "n")],  # the engine book's whole-bid-side order count (CRUCIBLE_ZZDW_DUMP in r4); not in the default list
+    "ZZHL": [("r4", "zzdw", "n")],
+    "ZZWA": [("r5", f"zzwa.{c}", f) for c, f in zip("abcd", ("aq", "bq", "an", "bn"))],
+    "ZZWAM": [("r5", f"zzwa.{c}", f) for c, f in zip("abcd", ("aq", "bq", "an", "bn"))],
+    "ZZVCSD": [("r1", f"zzhi2.{c}", f) for c, f in zip("ghi", ("cd", "c", "d"))],
+    "ZZVCIQR": [("r1", f"zzhi2.{c}", f) for c, f in zip("jkl", ("cd", "c", "d"))],  # the engine book's whole-bid-side order count (CRUCIBLE_ZZDW_DUMP in r4); not in the default list
 }
 EXTRA_NAN = {"ZZUGSS": ("s", "m"), "ZZVC": ("cd", "c", "d")}
 SUM = {"ZZQO"}
+MEAN = {"ZZWAM"}
+DEFAULT = ("ZZQO", "ZZQI", "ZZUG", "ZZUGSS", "ZZVC", "ZZGW")
 
 
 def default_labels(fam: str) -> list[float]:
     if fam == "ZZUGSS":
         return [54000.0]
-    if fam in SUM:
+    if fam in SUM or fam in MEAN:
         return [34200.0 + 300 * k for k in range(1, 25)] + [46800.0 + 300 * k for k in range(1, 25)]
     return [34200.0 + 60 * k for k in range(121)] + [46860.0 + 60 * k for k in range(120)]
 
@@ -72,8 +83,8 @@ def read_run(dump: Path, run: str, date: int, cols: list[str]) -> pl.DataFrame |
 
 
 def at_labels(df: pl.DataFrame, col: str, lab: np.ndarray, how: str) -> pl.DataFrame:
-    """sid, label index k, value: the last row with s <= label ("last"), the day's last row ("final"), or the sum over the
-    bar (prev, label] ("sum")."""
+    """sid, label index k, value: the last row with s <= label ("last"), the day's last row ("final"), or the sum / mean over
+    the bar (prev, label] ("sum" / "mean"; an empty bar's mean is NaN)."""
     sid = df["sid"].to_numpy()
     s = df["s"].to_numpy().astype(np.float64)
     v = df[col].cast(pl.Float64).fill_null(np.nan).to_numpy() if col in df.columns else np.full(len(s), np.nan)
@@ -83,10 +94,13 @@ def at_labels(df: pl.DataFrame, col: str, lab: np.ndarray, how: str) -> pl.DataF
         ss, vv = s[a:b], v[a:b]
         if how == "final":
             val = np.full(len(lab), vv[-1] if len(vv) else np.nan)
-        elif how == "sum":
+        elif how in ("sum", "mean"):
             j = np.searchsorted(lab, ss, side="left")  # the bar (lab[j-1], lab[j]] holding each row
             ok = j < len(lab)
             val = np.bincount(j[ok], weights=np.nan_to_num(vv[ok]), minlength=len(lab))[: len(lab)]
+            if how == "mean":
+                cnt = np.bincount(j[ok], minlength=len(lab))[: len(lab)]
+                val = np.where(cnt > 0, val / np.maximum(cnt, 1), np.nan)
         else:
             i = np.searchsorted(ss, lab, side="right") - 1
             val = np.where(i >= 0, vv[np.maximum(i, 0)], np.nan)
@@ -100,7 +114,7 @@ def at_labels(df: pl.DataFrame, col: str, lab: np.ndarray, how: str) -> pl.DataF
 
 def build(date: int, dump: Path, fam: str, labels: list[float]) -> pl.DataFrame:
     lab = np.asarray(sorted(labels), dtype=np.float64)
-    how = "sum" if fam in SUM else ("final" if fam == "ZZUGSS" else "last")
+    how = "sum" if fam in SUM else "mean" if fam in MEAN else ("final" if fam == "ZZUGSS" else "last")
     runs: dict[str, pl.DataFrame | None] = {}
     for run in sorted({r for r, _, _ in SPEC[fam]}):
         runs[run] = read_run(dump, run, date, [c for r, c, _ in SPEC[fam] if r == run])
@@ -124,8 +138,8 @@ def build(date: int, dump: Path, fam: str, labels: list[float]) -> pl.DataFrame:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--date", type=int, required=True)
-    ap.add_argument("--dump", type=Path, required=True, help="dir holding r1 / r2 / r3 / r4 / <D>.parquet")
-    ap.add_argument("--families", default=",".join(k for k in SPEC if k != "ZZHL"))
+    ap.add_argument("--dump", type=Path, required=True, help="dir holding r1 .. r5 / <D>.parquet")
+    ap.add_argument("--families", default=",".join(DEFAULT))
     ap.add_argument("--template", action="append", default=[], help="FAM=path.nc: the table's I labels")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
