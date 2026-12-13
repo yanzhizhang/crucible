@@ -250,3 +250,12 @@ Parquet store when CRUCIBLE_CED_STORE is set (barra at D-1, daily_sod at D, p{k}
 outputs, so no join is needed); research/train/build_members.py turns the CED index weights into a per-day (date, sid)
 membership table; train_tk5m's [sample] members keeps only those rows. 1min_src (ZZZL / ZZJA minutes) is not CED and still
 needs a builder from the lake.
+
+Source rule and chains (user, 2026-12-13): market data = 97's feitu where it exists (0601-1113), DataYes only on days
+without it (1114 on, the graded 1201-1209 included); no PM .mp feed, no other vendor. The engine reads merged ticks with
+--local-source feitu and feitu snapshots (0901: 0 rows without local_feitu). Chain A: cold start 0901 on feitu, DataYes
+from 1116 (logged "CA SOURCE BOUNDARY"), through 1209 -- the interim train (0901-1021) / test (1022+) set. Chain B: cold
+start 0601 once the summer decode lands, through 0831, then A rerun on its state: the final chain for the PM-shaped window.
+Static inputs per day on the same source: ZZDS / ZZMS / ZZAL / ZZHL / ZZXC / ZZTS / 1min from the producers, ZZQO / ZZQI /
+ZZUG / ZZVC / ZZGW from the r1-r4 dump runs on the chain (hstats_dump_daily.py); ZZSQ is on exchange times (source-free).
+The DataYes runs of 0901-1113 are kept on 97 as *_datayes for comparison.
