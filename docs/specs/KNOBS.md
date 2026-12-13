@@ -67,6 +67,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_ZZPK_SEED | probe | all / nod / ema / 0: what zzpk restores from the .jz (open) |
 | CRUCIBLE_ZZYJ | probe | prior / lunch: zzyj probes (open: the 11:30 row) |
 | CRUCIBLE_ZZUC_DUMP | probe | 1: zzuc.a..c = day-so-far mean rested order size (both / asks / bids), d..f = sd |
+| CRUCIBLE_AOS_GATE | probe | pm (default): the zzuc resting-size view (AOS) counts orders resting at local 09:30-11:30 / 13:00-14:57; day = always on; auction = also from 09:15; exch = the pm windows on the exchange second (ZZUG table dumps) |
 | CRUCIBLE_AOS_INT32 | quirk | 0 keeps the 64-bit sum; default 1: the zzuc resting-size sum (aos_s) wraps as an int32 at 2^31, as PM's does (000002 1201: zzuc.d wrong from 13:09 and .c / .f from 13:41, exactly where the sums cross 2^31) |
 | CRUCIBLE_ZZFQ_DUMP | probe | 1: zzfq outputs = the raw V sums (ZZGW field candidates), no table / divisor |
 | CRUCIBLE_ZZHI_DUMP | probe | 1: zzhi a..f = raw mean / median resting size (both / asks / bids; ZZVC ab a b / ef e f), g..l = sd / p75 - p25 of the sizes (both / asks / bids; ZZVC cd c d candidates), zzpp a..c = raw level order counts; rest 0 |

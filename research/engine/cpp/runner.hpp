@@ -1398,7 +1398,15 @@ struct stock_runner {
             book_dump(st, e.s, e.lsod);
         } else if (e.kind != 4) {  // index records do not touch the stock's book or its clock
             const long hits = st.book.cx_hits;
-            st.book.aos_on = (34200 <= e.lsod && e.lsod <= 41400) || (46800 <= e.lsod && e.lsod <= 53820);  // AOS 0x7e210 gate
+            // AOS 0x7e210 gate; CRUCIBLE_AOS_GATE (probe, hstats ZZUG dumps): day = always on, auction = from 09:15, exch = the
+            // same windows on the exchange second
+            static const int aos_gate = [] { const char* g = std::getenv("CRUCIBLE_AOS_GATE"); const std::string v = g ? g : "";
+                                             return v == "day" ? 1 : v == "auction" ? 2 : v == "exch" ? 3 : 0; }();
+            {
+                const double tg = aos_gate == 3 ? e.s : e.lsod;
+                const bool win = (34200 <= tg && tg <= 41400) || (46800 <= tg && tg <= 53820);
+                st.book.aos_on = aos_gate == 1 ? true : aos_gate == 2 ? (win || (33300 <= tg && tg < 34200)) : win;
+            }
             const double an0 = st.book.aos_n[0];
             st.book.ev_s = e.s;
             st.book.ev_mkt = e.mkt;

@@ -83,6 +83,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_ZZPK_SEED", "probe", "all | nod | ema | 0: what zzpk restores from the .jz (open)"},
         {"CRUCIBLE_ZZYJ", "probe", "prior | lunch: zzyj probes (open: the 11:30 row)"},
         {"CRUCIBLE_ZZUC_DUMP", "probe", "1: zzuc.a..c = day-so-far mean rested order size (both / asks / bids), d..f = sd"},
+        {"CRUCIBLE_AOS_GATE", "probe", "pm (default): the zzuc resting-size view counts on local 09:30-11:30 / 13:00-14:57; day = always; auction = also 09:15-09:30; exch = the pm windows on the exchange second"},
         {"CRUCIBLE_AOS_INT32", "quirk", "0: keep the zzuc resting-size sum (aos_s) in 64 bits; default 1 wraps it as an int32 at 2^31, as PM (PM_QUIRKS 33)"},
         {"CRUCIBLE_ZZFQ_DUMP", "probe", "1: zzfq outputs = the raw V sums (ZZGW field candidates), no table / divisor"},
         {"CRUCIBLE_ZZHI_DUMP", "probe", "1: zzhi a..f = raw mean / median resting size (both / asks / bids), g..l = sd / IQR of the sizes (both / asks / bids), zzpp a..c = raw level order counts; rest 0"},
