@@ -145,6 +145,14 @@ and the call period change nothing measurable. The worst 1 % is three SH stocks 
 counted; PM leaves them out. Fixed: a sid with no records that day gets no rows. ZZQO's day value comes from this builder,
 not from the r1 dump.
 
+Suspension fingerprint (2026-12-14, PM files only, 601238 suspended 0914-0928, 601059 from 0915): every field of ZZVC
+(all nine), ZZQI, ZZUG, ZZGW, ZZHL and ZZSQ goes full -> 2/3 -> 1/3 -> 0 over the first three suspended days and climbs
+back the same way: a 3-day mean ending at D that counts a suspended day as 0 (build_hstats --mean-absent zero). ZZQO,
+ZZXC, ZZTS, ZZMS, ZZAL, ZZDS and ZZWA persist and drift: a median over 22 market days that skips suspended days (ZZQO
+601059 on 1008 then matches like any other stock, ratio p50 1.002). ZZVC was med22 in build_hstats until this; its
+"exact .5" on e / ef / f under med21-23 came from lot-size values most windows reproduce, and the thirds in its table
+(333.3, 666.7) are the 3-day mean itself.
+
 General rule (PM_DATA.md section 5): I = 5-minute bars labelled by their end (09:35 .. 11:30, 13:05 .. 15:00); each cell =
 the median over the last 22 trading days of a per-(stock, bar) daily value; SSE ticks timed by receive time - 25 ms, SZSE
 by exchange time; the opening auction is left out of trade flows; flows come from the trade stream.

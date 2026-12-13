@@ -54,7 +54,7 @@ RULES: dict[str, dict[str, str]] = {
     "ZZMS": {"q": "med22", "n": "med22"},
     "ZZAL": {"an": "med22", "bn": "med22", "da": "med22", "db": "med22"},
     "ZZDS": dict.fromkeys(("o", "h", "l", "c", "ms", "msr", "mb", "vr"), "med22"),
-    "ZZVC": dict.fromkeys(("ef", "e", "f", "ab", "a", "b"), "med22"),
+    "ZZVC": dict.fromkeys(("ef", "e", "f", "ab", "a", "b", "cd", "c", "d"), "mean3"),  # 601238 suspension: all nine go 2/3, 1/3, 0
     "ZZSQ": dict.fromkeys(("ab", "a", "b"), "mean3"),
     "ZZGW": dict.fromkeys(("qab", "qa", "qb", "nab", "na", "nb"), "mean3"),
     "ZZQI": dict.fromkeys(("ab", "a", "b", "c", "cd", "d", "s", "m"), "mean3"),  # 0901-0930 fit: spearman .998-.999, r50 1.000
