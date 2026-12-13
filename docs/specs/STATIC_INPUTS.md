@@ -145,6 +145,15 @@ and the call period change nothing measurable. The worst 1 % is three SH stocks 
 counted; PM leaves them out. Fixed: a sid with no records that day gets no rows. ZZQO's day value comes from this builder,
 not from the r1 dump.
 
+ZZQO SH residual (2026-12-14, parked): ours / PM p50 is +0.35 % on SH cells before the SSE switch and +0.95 % after
+(ramp 0922 -> 1105 = med22 filling); SZ 1.000. Every label is high, most at the open / 13:05 / last half hour, most on
+busy small-ticket names (spearman -.7 vs mean add size). Ruled out on the lake: add-before-trade sequencing (adds always
+follow their own aggressor fills), repeated adds, odd lots, STAR, fleeting orders (the SZ control has more of them),
+price position, and any source missing records (datayes / xtp / feitu all carry every add on 0917 and 1110). A lossy
+producer feed is also unlikely: it would drop SH trades too, and ZZXC / ZZTS from the same lake are exact .9+ after the
+switch. Builder and engine agree on SH day totals; on SZ the builder (every resting remainder) matches PM's table and the
+engine (no market / pending remainders) is 0.7 % lower.
+
 Suspension fingerprint (2026-12-14, PM files only, 601238 suspended 0914-0928, 601059 from 0915): every field of ZZVC
 (all nine), ZZQI, ZZUG, ZZGW, ZZHL and ZZSQ goes full -> 2/3 -> 1/3 -> 0 over the first three suspended days and climbs
 back the same way: a 3-day mean ending at D that counts a suspended day as 0 (build_hstats --mean-absent zero). ZZQO,
