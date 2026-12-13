@@ -229,6 +229,13 @@ struct hob_flat {
     double aos_q[3] = {0, 0, 0};  // sums of squared sizes, read only by the CRUCIBLE_ZZUC_DUMP probe
     bool aos_on = false;
     double rest_no = 0, rest_px = 0, rest_qty = 0, rest_rem = 0, rest_buy = 0;
+    // probe CRUCIBLE_AOS_SIZE (ZZUG table dumps): rem (default) = the remainder that rests; qty = the order's full size;
+    // all = qty, and fully crossed orders count too
+    static int aos_size() {
+        static const int v = [] { const char* e = std::getenv("CRUCIBLE_AOS_SIZE"); const std::string s = e ? e : "";
+                                  return s == "qty" ? 1 : s == "all" ? 2 : 0; }();
+        return v;
+    }
     void aos(int k, double q) {
         if (!aos_on) return;
         const double x = static_cast<double>(static_cast<std::int32_t>(q));
@@ -826,7 +833,7 @@ struct hob_flat {
         o.mkt = pend.phantom || mkt_quiet();  // quiet: out of aos and the cancel stats
         const std::int32_t si = orders.emplace(no, o);
         enter(si);
-        if (!o.mkt) aos(o.buy ? 2 : 1, o.rem);
+        if (!o.mkt) aos(o.buy ? 2 : 1, aos_size() ? o.qty : o.rem);
     }
     // probe CRUCIBLE_MKT_QUIET=1: a rested market remainder sits in the levels but not in the rest-size (aos) or cancel stats
     static bool mkt_quiet() {
@@ -920,6 +927,7 @@ struct hob_flat {
                 return;
             }
             if (o.rem <= 1e-9) {
+                if (aos_size() == 2) aos(buy ? 2 : 1, o.qty);
                 if (const auto ed = rest_edit(no); ed.first == 'c') {  // probe: count this fully crossed order as a rest
                     const double q = ed.second > 0 ? ed.second : o.qty;
                     aos(buy ? 2 : 1, q);
@@ -961,7 +969,7 @@ struct hob_flat {
             enter(si);
             if (watched(slot_.px)) lvl_log.push_back({1.0, static_cast<double>(no), slot_.qty, slot_.rem, slot_.buy ? 1.0 : 0.0, yuan(slot_.px)});
             const bool skip_rest = rest_edit(no).first == 'x';  // probe CRUCIBLE_REST_EDIT=<no>:x
-            if (!skip_rest) aos(slot_.buy ? 2 : 1, slot_.rem);
+            if (!skip_rest) aos(slot_.buy ? 2 : 1, aos_size() ? slot_.qty : slot_.rem);
             rest_no = static_cast<double>(no), rest_px = yuan(slot_.px), rest_qty = slot_.qty, rest_rem = slot_.rem, rest_buy = slot_.buy ? 1.0 : 0.0;
             // CRUCIBLE_TRACE_AOS=<shares>: a stderr line per order that rests with at least that many shares (honours CRUCIBLE_TRACE_SIDS)
             static const double trace_aos = [] { const char* e = std::getenv("CRUCIBLE_TRACE_AOS"); return e && *e ? std::atof(e) : -1.0; }();
