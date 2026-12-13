@@ -1286,6 +1286,15 @@ struct stock_runner {
         if (auto g = cx.eg_open.find(sid); g != cx.eg_open.end()) {
             if (!(st.ch_h >= g->second.high)) st.ch_h = g->second.high;
             if (!(st.ch_l <= g->second.low)) st.ch_l = g->second.low;
+            // probe CRUCIBLE_EG_OPEN2: zzeg2's channel (chan.bin) gets the same widening (601816 1204 zzeg2 1,726 misses)
+            static const int eg2 = [] { const char* v = std::getenv("CRUCIBLE_EG_OPEN2"); return v ? std::atoi(v) : 0; }();
+            if (eg2 == 1) {
+                if (!(st.ch0_h >= g->second.high)) st.ch0_h = g->second.high;
+                if (!(st.ch0_l <= g->second.low)) st.ch0_l = g->second.low;
+            } else if (eg2 == 2) {  // replace: the double-adjusted ex-day bar stands in for the channel
+                st.ch0_h = g->second.high;
+                st.ch0_l = g->second.low;
+            }
         }
         if (auto b = cx.bandseed.find(sid); b != cx.bandseed.end()) {
             st.band_seed[0] = b->second.upper;
