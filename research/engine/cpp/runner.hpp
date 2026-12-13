@@ -321,6 +321,20 @@ inline const bool row_dedup = [] { const char* e = std::getenv("CRUCIBLE_ROW_DED
 // improvement score_all (PM_QUIRKS.md #21) = CRUCIBLE_ROW_ALL=1: every in-window snapshot is a scored row
 inline const bool row_all = [] { const char* e = std::getenv("CRUCIBLE_ROW_ALL"); return (e && *e == '1') || improve("score_all"); }();
 inline const bool row_l1px = [] { const char* e = std::getenv("CRUCIBLE_ROW_L1PX"); return e && *e == '1'; }();
+// CRUCIBLE_ROW_FORCE: (sid << 32 | exch sod in ms) of the snapshots to score besides the rule; read once, empty when unset
+inline const std::unordered_set<std::int64_t>& row_force() {
+    static const std::unordered_set<std::int64_t> s = [] {
+        std::unordered_set<std::int64_t> o;
+        const char* p = std::getenv("CRUCIBLE_ROW_FORCE");
+        if (!p || !*p) return o;
+        std::ifstream f(p);
+        long long sid;
+        double sod;
+        while (f >> sid >> sod) o.insert((static_cast<std::int64_t>(sid) << 32) | static_cast<std::int64_t>(std::llround(sod * 1000.0)));
+        return o;
+    }();
+    return s;
+}
 inline const int row_grid = [] {
     const char* e = std::getenv("CRUCIBLE_ROW_GRID");
     const std::string v(e ? e : "");
@@ -1459,6 +1473,11 @@ struct stock_runner {
             }
             const bool moved = q_amt != amt || q_b1 != b1 || q_a1 != a1 || ((row_l1px || (ref & 2)) && (q_bp != bp || q_ap != ap)) || lv_moved;
             if (row_ok && !moved && !row_all) row_ok = false;
+            // probe CRUCIBLE_ROW_FORCE=<file of "sid exch_sod" lines>: those snapshots are scored as well (an oracle of PM's
+            // extra rows; it measures what the row rule costs in later state, e.g. 600519 1209 41110 -> zzpz / zzwj)
+            if (!row_ok && cx.want_rows && e.s >= cx.o.row_lo && e.s < cx.o.row_hi && !row_force().empty() &&
+                row_force().count((static_cast<std::int64_t>(st.sid) << 32) | static_cast<std::int64_t>(std::llround(e.s * 1000.0))))
+                row_ok = true;
             if (!ref || row_ok) {  // ref: the reference moves only when this snapshot is scored
                 q_amt = amt, q_b1 = b1, q_a1 = a1, q_bp = bp, q_ap = ap;
                 if ((ref & 4) && st.lv) q_lv.assign(st.lv, st.lv + std::min<std::size_t>(40, static_cast<std::size_t>(st.lv_w)));
