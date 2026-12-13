@@ -86,6 +86,10 @@ numbers in docs/PERF.md.
   neither the queue-ahead drop nor the purge is involved.
 - ZZSO's book mid skips a level at the market price (bid 1e6 / ask 1 tick: a market order's remainder, which PM's book holds
   there too, as zzqo.e's amounts show); base1212q (3674ce9): 7 days 52,217 missed cells, golden17 (1,178 pairs) frozen.
+- 2026-12-13: our CED store wired in (only zzwa moves, one stock a day on a later Wind freeshare revision); the zzyg / zzwj /
+  zzpz morning ring bound is inclusive at 41550 (PM_QUIRKS 36; 52,217 -> 40,971); zzeg2 widened by the eg-open bar the day
+  after an ex-date (CRUCIBLE_EG_OPEN2=1; 601816 1204 1,726 -> 119). base1213a + f48eb53: 7 days 39,364 missed cells
+  (=2 graded 40,740, broke 1201), 164 / 209 columns exact on all 7 days. Largest left: zzpz.b / d, zzeg, zzwa.f-k, zzwj.
 - An SZ order whose own fill (or cancel) reached us before its order record crosses / rests only the rest (CRUCIBLE_H3 net,
   SZ only; 300394 1209: a fill 954 ns ahead of its order, the only one in 7 days; 55,901 -> 52,260, golden15 kept).
 - zzbs / zzbs2: a trade-notional bin with no trade yet counts 0, and b is computed without the least-traded guard (60bb1e6;
