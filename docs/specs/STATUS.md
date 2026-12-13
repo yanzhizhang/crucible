@@ -98,9 +98,11 @@ with a missed row on some day):
   DETERMINISTIC: 224's live run and 97's replay score the identical row set on 1207 and 1208, PM-only rows included.
   PARKED (alpha gate, 1208): with the R2 superset rule PM's 64 extra rows have |alpha - PM| <= 3.3e-5, and the STAR stocks'
   alpha error is unchanged (p99 1.6e-4 either way), so the rule does not matter for the alpha.
-  2026-12-13 (97): these rows are 83 % of the small every-day misses (333 one-row windows over 42 stocks touch all 19
-  families, ~14k cells over 7 days); ~40 % of PM's extra rows change NO lake field against the previous lake snapshot, so
-  PM's "previous" is not the lake's previous snapshot. Still parked (alpha gate).
+  2026-12-13 (97): ~40 % of PM's extra rows change NO lake field against the previous lake snapshot, so PM's "previous"
+  is not the lake's previous snapshot. Still parked (alpha gate). CORRECTION (same day): the "83 % of the small misses /
+  ~14k cells" figure was a bg.py error (absent rows x columns). grade.py left-joins PM rows to the engine on
+  (sid, round(src_epoch x 1e5)) and counts only matched cells, so PM-only rows are outside the missed-cell count:
+  all 52,217 base1212q misses are value differences on matched rows (lg.py ledger: A = 0, B = 52,217).
 - The 13:00 ring cluster (zzeu, zzfe, zzyg, zzwj, zzht): misses for one ring length after 13:00. The gate cuts are
   right (the morning end, the ring-only morning end and the afternoon start were all refuted, L2-L4); what the morning
   snapshots in the ring hold is open.
