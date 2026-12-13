@@ -108,6 +108,11 @@ with a missed row on some day):
   (1) the 13:00-13:05 ring cluster (zzwj / zzyg, ~12k diff cells in those minutes); (2) 600519 and STAR stocks
   (zzpz / zzwa / zzwj, mid-morning); (3) zzeg on ex-dates, where PM holds or carries and we move (stale_pm 1,202,
   both_flat 1,743); zzbs / zzqf are mostly stale_pm too.
+  UNPARKED 2026-12-13: mechanism (2) is this row rule. Each of 600519 1209's 9 PM-only rows is followed 3 s later by the
+  first bad row of zzpz / zzwj / zzqo / zzxc / zzwa (a scored row runs every family's outputs(), which push state).
+  ROW_FORCE oracle (t39, the PM-only rows forced, 40-65 a day): 7 days 39,364 -> 10,412 missed cells (-74 %).
+  ROW_L1PX=1 / ROW_REF=scored,px graded 775,607 / 775,543 (20x worse: their extra rows push state). Next: test whether
+  PM's previous snapshot is one the lake lacks (PM's own feed vs the lake), before fitting a field rule.
 - The 13:00 ring cluster (zzeu, zzfe, zzyg, zzwj, zzht): misses for one ring length after 13:00. The gate cuts are
   right (the morning end, the ring-only morning end and the afternoon start were all refuted, L2-L4); what the morning
   snapshots in the ring hold is open.
