@@ -228,3 +228,10 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
   `almanac.TradingCalendar` at it.
 - Checks: `tests/test_ced.py` (offline, fake database), `tools/ced_vs_share.sh START END` (against production CED:
   reproduced apart from rows revised in Wind later), `research/compare_ced.py --ext .nc` (against CEDxr4d).
+- 2026-12-13 build on 97 (all-hist + daily-sod --live, 20261102-20261209, 28 days) vs PM's CEDxr4d (pmrun/20261203 holds
+  only daily 1201-1203 SOD, 1202 EOD / EOD_R / idx_EOD, index 1202-1203, barra 1202):
+  - barra_exp / stats / fret / cov and index_universe_hist: identical.
+  - daily_sod: PM's file is the LIVE (pre-open) basis; 5,581-5,583 rows match. 19-36 cells a day differ, all
+    freeshare / circshare / totshare (Wind revised share counts later). The hist build adds ret_adj ~1e-8 diffs and
+    null vs 0 limits on 920319.BJ, so sod.py reads the live `daily_sod`.
+  - daily_eod 1202: 1 cell (688845 ret_o_pc). index_eod 1202: 3 cells (vol off by units, tot rounding).
