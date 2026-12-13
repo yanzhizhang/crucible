@@ -103,6 +103,11 @@ with a missed row on some day):
   ~14k cells" figure was a bg.py error (absent rows x columns). grade.py left-joins PM rows to the engine on
   (sid, round(src_epoch x 1e5)) and counts only matched cells, so PM-only rows are outside the missed-cell count:
   all 52,217 base1212q misses are value differences on matched rows (lg.py ledger: A = 0, B = 52,217).
+  ledgerB2 (each side vs its own previous row of the sid): diff 47,900, both_flat 2,060, stale_pm 1,788, stale_ours 469,
+  first row 388. Largest diff families: zzpz 14.5k, zzwa 9.1k, zzyg 8.8k, zzwj 5.8k, zzeg 4.2k. Mechanisms by size:
+  (1) the 13:00-13:05 ring cluster (zzwj / zzyg, ~12k diff cells in those minutes); (2) 600519 and STAR stocks
+  (zzpz / zzwa / zzwj, mid-morning); (3) zzeg on ex-dates, where PM holds or carries and we move (stale_pm 1,202,
+  both_flat 1,743); zzbs / zzqf are mostly stale_pm too.
 - The 13:00 ring cluster (zzeu, zzfe, zzyg, zzwj, zzht): misses for one ring length after 13:00. The gate cuts are
   right (the morning end, the ring-only morning end and the afternoon start were all refuted, L2-L4); what the morning
   snapshots in the ring hold is open.
