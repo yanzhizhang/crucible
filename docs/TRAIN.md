@@ -259,3 +259,7 @@ start 0601 once the summer decode lands, through 0831, then A rerun on its state
 Static inputs per day on the same source: ZZDS / ZZMS / ZZAL / ZZHL / ZZXC / ZZTS / 1min from the producers, ZZQO / ZZQI /
 ZZUG / ZZVC / ZZGW from the r1-r4 dump runs on the chain (hstats_dump_daily.py); ZZSQ is on exchange times (source-free).
 The DataYes runs of 0901-1113 are kept on 97 as *_datayes for comparison.
+Chain B universe: one constant set every summer day, the union of all 9-index members over 0601-1209 (4,059 sids,
+build_members.py --dataset index_universe_hist), so a stock entering the index after 0831 starts chain A's final rerun
+with warm state; per-stock engine state is independent, so the extra stocks change nothing for the others. Chain A keeps
+its per-day members (3,901-3,917 a day). Summer feitu coverage: 0601 / 0706 / 0831 have 0 rows without local_feitu.
