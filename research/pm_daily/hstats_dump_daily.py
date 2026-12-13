@@ -5,7 +5,7 @@ family columns, one row per scored row:
     r1  CRUCIBLE_ZZQO_DUMP + ZZUC_DUMP + ZZHI_DUMP + ZZFQ_DUMP + ZZIE_DUMP=4  (zzqo.a, zzuc.a-f, zzhi2.a-l, zzfq.a-f, zzie.a-c mean)
     r2  ZZIE_DUMP=5                     (zzie.a-c: sd, both / asks / bids)
     r3  ZZIE_DUMP=6, ZZIE_DUMP_Q=10      (zzie.a: p10 of both sides' ages = ZZQI s)
-    r4  ZZIE_DUMP=6 (default q .9) + ZZDW_DUMP  (zzie.a: p90 = ZZQI m; zzdw.a: whole bid side order count)
+    r4  ZZIE_DUMP=6 (default q .9) + ZZDW_DUMP  (zzie.a: p90 = ZZQI m; zzdw: whole bid side order count)
 Rules (docs/specs/STATIC_INPUTS.md section 1; the over-days step is build_hstats.py's):
     ZZQO q                 sum of zzqo.a over the bar's rows, bar (prev label, label] on exchange time
     ZZQI ab a b cd c d s m the value at the label (last row with s <= label) of zzie (term zzie, not zzie2..5): r1 a-c,
@@ -14,7 +14,7 @@ Rules (docs/specs/STATIC_INPUTS.md section 1; the over-days step is build_hstats
     ZZUGSS ab a b cd c d   zzuc.a-f at the day's last row; s / m (p50 / p90 of the rested sizes) are not in the dump: NaN
     ZZVC ab a b ef e f     zzhi2.a-c (mean) / d-f (median) at the label; cd c d unknown: NaN
     ZZGW qab qa qb nab na nb  zzfq.a-f at the label (raw V; qa / na are 2x off in the earlier fit: field mapping open)
-    ZZHL n                 zzdw.a at the label (r4): the candidate replacing hstats_snap_daily.py's SH-only snapshot field;
+    ZZHL n                 zzdw at the label (r4): the candidate replacing hstats_snap_daily.py's SH-only snapshot field;
                            only with --families ZZHL (write it to its own --out to compare the two)
 A stock with no row at or before a label gets NaN there. Labels: a template's I labels (--template FAM=path); default
 5-minute ends for ZZQO, every minute 09:30-11:30 / 13:01-15:00 for the rest, 15:00:00 for ZZUGSS.
@@ -45,7 +45,7 @@ SPEC: dict[str, list[tuple[str, str, str]]] = {
     "ZZUGSS": [("r1", f"zzuc.{c}", f) for c, f in zip("abcdef", ("ab", "a", "b", "cd", "c", "d"))],
     "ZZVC": [("r1", f"zzhi2.{c}", f) for c, f in zip("abcdef", ("ab", "a", "b", "ef", "e", "f"))],
     "ZZGW": [("r1", f"zzfq.{c}", f) for c, f in zip("abcdef", ("qab", "qa", "qb", "nab", "na", "nb"))],
-    "ZZHL": [("r4", "zzdw.a", "n")],  # the engine book's whole-bid-side order count (CRUCIBLE_ZZDW_DUMP in r4); not in the default list
+    "ZZHL": [("r4", "zzdw", "n")],  # the engine book's whole-bid-side order count (CRUCIBLE_ZZDW_DUMP in r4); not in the default list
 }
 EXTRA_NAN = {"ZZUGSS": ("s", "m"), "ZZVC": ("cd", "c", "d")}
 SUM = {"ZZQO"}
