@@ -153,6 +153,11 @@ ZZXC, ZZTS, ZZMS, ZZAL, ZZDS and ZZWA persist and drift: a median over 22 market
 "exact .5" on e / ef / f under med21-23 came from lot-size values most windows reproduce, and the thirds in its table
 (333.3, 666.7) are the 3-day mean itself.
 
+ZZUG's producer counts resting sizes ALL DAY (2026-12-14, CRUCIBLE_AOS_GATE=day on the zzuc dump, 0917-0930 mean3 vs
+PM dir D): SH r50 1.0000 on every field, spearman .999, flat over the day and over volume quintiles (the default
+local 09:30-11:30 / 13:00-14:57 gate gave .975-.994 with a ramp from the open). SZ stays .95-.98 low with spearman
+.997: a second, SZ-only cause. Reading the label on the local clock or 3 s later changes nothing (ZZVC, ZZUG).
+
 General rule (PM_DATA.md section 5): I = 5-minute bars labelled by their end (09:35 .. 11:30, 13:05 .. 15:00); each cell =
 the median over the last 22 trading days of a per-(stock, bar) daily value; SSE ticks timed by receive time - 25 ms, SZSE
 by exchange time; the opening auction is left out of trade flows; flows come from the trade stream.
