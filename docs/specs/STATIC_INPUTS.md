@@ -128,6 +128,14 @@ ZZSQ ratio p50 .977-.982, spearman .992-.998; ZZDS o / h / l / c / ms exact, vr 
 time-of-day trend (PM has SZ values: not the snapshot field), parked. Engine-dump families (ZZQO / ZZQI / ZZUG / ZZVC /
 ZZGW) come from four matrix-only dump runs per day (r1 QO+UC+HI+FQ+IE=4, r2 IE=5, r3 IE=6 Q=10, r4 IE=6).
 
+Over-days rule fit on feitu chain A (2026-12-14, 0901-0930, our cold day values vs PM HS300/<FAM>/<D>; dir D includes
+data day D): mean3 ending at D wins on every field of ZZQI (spearman .998-.999, ratio p50 1.000), ZZUG and ZZUGSS
+(.992-.998; ZZUGSS was "day", now mean3), ZZGW (~.99). ZZUG (~.96-.99) and ZZGW (~.92) keep a level bias, so the open
+part is the day value's definition, not the rule. ZZVC e / ef / f and ZZQO q improve with the median window (med3 < med5
+< med7); at data days 1008-1012 med21 / 22 / 23 give the same ZZVC e exact ~.44 (ratio 1.000), so N is not pinned past
+"about 22". ZZHL from the engine's whole-bid-side count (zzdw, CRUCIBLE_ZZDW_DUMP): 0901 ratio p50 1.087, spearman .966.
+PM's ZZVC cd / c / d are finite (median ~4,500 vs ab ~1,250); candidates zzhi2.g-i (sd) / j-l (IQR) in the fit.
+
 General rule (PM_DATA.md section 5): I = 5-minute bars labelled by their end (09:35 .. 11:30, 13:05 .. 15:00); each cell =
 the median over the last 22 trading days of a per-(stock, bar) daily value; SSE ticks timed by receive time - 25 ms, SZSE
 by exchange time; the opening auction is left out of trade flows; flows come from the trade stream.
@@ -199,6 +207,14 @@ self-test of every cut.
 | ZZAC | {as, bs} x {q5 .. q98}, 48 five-minute rows per stock | ZZSO, ZZOE (the "large order" bound), ZZLF (size bound) | quantiles of submitted order sizes in shares, from a random sample of about 40 orders per bin | open: seed = day (probed); producer of the raw sizes and the over-days step open (section 0) |
 | ZZCR | {as, ps, ab, pb} x {q50, q90, q95, q98}, one row per stock | ZZWF (threshold on a taker order's cumulative fill: ab buy / as sell) | quantiles from a random sample of about 100 orders; a / p = active / passive, s / b = sell / buy | open: as ZZAC |
 | ZZQO | its own quantile columns | ZZQO | as above | open: as ZZAC |
+
+ZZCR from PM's files alone (2026-12-14, 0901-0930, 25,200 cells per quantile): every q50 / q90 / q95 / q98 cell ends in
+.0 or .5 (~.5 / .5 each), nothing else. A linear quantile of a fixed-size sample cannot put all four on a .5 grid (n - 1
+= 25 gives q98 24.5 but q95 23.75), so the per-cell rule is numpy "midpoint" (mean of the lower and higher order
+statistic) of ONE sample, not an even-window median of daily values. Cells change almost entirely day to day (same as
+the previous file .02) while medians drift smoothly. ZZAC: whole numbers only, lot-100 multiples ~.26, ~19 % of cells
+equal to the previous day's. Population / window fit: research/pm_daily/samplerr_daily.py (per-order sizes from the
+lake) + samplerr_fit.py (session x quantile method x day / medN / meanN / poolN x lag).
 
 Until the sampler is verified the engine reads PM's own files. If the seed turns out not to be day-derived, an own table
 with the same definition gives the same factor in distribution only. Still to settle either way: the population sampled
