@@ -12,7 +12,10 @@ ZZUG's samplerSS.nc (one label per stock, whatever label the template has). Trad
 in <daily_dir>/<FAM>/; a window shorter than N at the start of the list uses the days there are.
 
 Rules: "medN" = median over the last N trading days ending at D (D included; even count -> mean of the two middle values;
-a stock missing on a day is skipped), "meanN" = mean over the same window, "day" = day D alone.
+a stock missing on a day is skipped), "meanN" = mean over the same window, "day" = day D alone. A stock with no row at
+all on a day (suspended) but rows on another day of the window counts as 0 in a mean (--mean-absent zero, the default) and
+is skipped in a median: PM's 601059, suspended from 0915, has ZZHL / ZZUG / ZZSQ go .6 / .3 / 0 of their level over three
+days while ZZQO / ZZMS / ZZAL / ZZDS keep moving with the shrinking window.
 
 Output: <out_root>/hstats/HS300/<FAM>/<D>/samplerS.nc (ZZUGSS -> ZZUG/<D>/samplerSS.nc) and the sod view
 <out_root>/hstats/sod/HS300/<FAM>/<D+1>/<same file> (D+1 = next trading day in the list, or --next-day for the last),
@@ -150,7 +153,16 @@ def dense(df: pl.DataFrame, field: str, rows: dict[int, int], cols: dict[str, in
     return a
 
 
-def build(fam: str, d: str, days: list[str], daily_dir: Path, tmpl: dict | None, keep: bool, unlisted: str) -> dict:
+def present(df: pl.DataFrame, rows: dict[int, int], n: int) -> np.ndarray:
+    """[S] bool: the stock has at least one row that day."""
+    a = np.zeros(n, dtype=bool)
+    r = df.select(pl.col("sid").replace_strict(rows, default=None, return_dtype=pl.Int64)).drop_nulls().to_series().to_numpy()
+    a[r] = True
+    return a
+
+
+def build(fam: str, d: str, days: list[str], daily_dir: Path, tmpl: dict | None, keep: bool, unlisted: str,
+          mean_absent: str = "zero") -> dict:
     """One table of data day d: S / I / V / D coords and x[S, I, V]."""
     rules = RULES[fam]
     i = days.index(d)
@@ -181,7 +193,12 @@ def build(fam: str, d: str, days: list[str], daily_dir: Path, tmpl: dict | None,
                 x[:, :, v] = base
             continue
         kind, n = parse_rule(rules[field])
-        cube = np.stack([dense(frames[dd], field, rows, cols, shape) for dd in days[max(0, i - n + 1): i + 1]])
+        win = days[max(0, i - n + 1): i + 1]
+        cube = np.stack([dense(frames[dd], field, rows, cols, shape) for dd in win])
+        if kind == "mean" and mean_absent == "zero" and len(win) > 1:  # a suspended day (no rows) is a 0 in the mean
+            pres = np.stack([present(frames[dd], rows, shape[0]) for dd in win])
+            gap = ~pres & pres.any(axis=0)[None, :]
+            cube[np.broadcast_to(gap[:, :, None], cube.shape)] = 0.0
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN cells stay NaN
             val = np.nanmedian(cube, axis=0) if kind == "med" else np.nanmean(cube, axis=0)
@@ -273,6 +290,7 @@ def main() -> None:
     ap.add_argument("--template", action="append", default=[], help="FAM=path.nc, wins over --template-root")
     ap.add_argument("--keep-template", action="store_true", help="cells we lack keep the template value (else NaN)")
     ap.add_argument("--unlisted", choices=("template", "nan"), default="template", help="V fields without a rule")
+    ap.add_argument("--mean-absent", choices=("zero", "skip"), default="zero", help="a suspended day in a mean rule")
     ap.add_argument("--next-day", help="D+1 for the last trading day in the list")
     ap.add_argument("--link", action="store_true", help="sod view as a relative symlink (else a copy)")
     ap.add_argument("--check", type=Path, help="prod root to compare with")
@@ -296,7 +314,7 @@ def main() -> None:
             nxt = days[i + 1] if i + 1 < len(days) else a.next_day
             tp = Path(explicit[fam]) if fam in explicit else (pm_file(a.template_root, fam, d, nxt) if a.template_root else None)
             tmpl = read_nc(tp) if tp else None
-            t = build(fam, d, days, a.daily_dir, tmpl, a.keep_template, a.unlisted)
+            t = build(fam, d, days, a.daily_dir, tmpl, a.keep_template, a.unlisted, a.mean_absent)
             out = a.out_root / "hstats/HS300" / folder / d / name
             write_nc(out, t)
             msg = f"{fam} {d}: {out} S={len(t['S'])} I={len(t['I'])} V={','.join(txt(t['V']))} template={tp or '-'}"
