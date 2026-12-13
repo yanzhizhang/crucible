@@ -229,12 +229,23 @@ struct hob_flat {
     double aos_q[3] = {0, 0, 0};  // sums of squared sizes, read only by the CRUCIBLE_ZZUC_DUMP probe
     bool aos_on = false;
     double rest_no = 0, rest_px = 0, rest_qty = 0, rest_rem = 0, rest_buy = 0;
+    double cx_lv1 = 0;  // the arriving order's qty crossed at its first price level (CRUCIBLE_AOS_SIZE=lvl1)
+    int cx_nlv = 0;     // price levels it crossed (CRUCIBLE_AOS_SIZE=multi)
     // probe CRUCIBLE_AOS_SIZE (ZZUG table dumps): rem (default) = the remainder that rests; qty = the order's full size;
-    // all = qty, and fully crossed orders count too
+    // all = qty, and fully crossed orders count too; lvl1 = qty less only what it crossed at its first price level;
+    // multi = qty when it crossed more than one level, else rem
     static int aos_size() {
         static const int v = [] { const char* e = std::getenv("CRUCIBLE_AOS_SIZE"); const std::string s = e ? e : "";
-                                  return s == "qty" ? 1 : s == "all" ? 2 : 0; }();
+                                  return s == "qty" ? 1 : s == "all" ? 2 : s == "lvl1" ? 3 : s == "multi" ? 4 : 0; }();
         return v;
+    }
+    double rest_size(double qty, double rem) const {
+        switch (aos_size()) {
+            case 1: case 2: return qty;
+            case 3: return qty - cx_lv1;
+            case 4: return cx_nlv > 1 ? qty : rem;
+            default: return rem;
+        }
     }
     void aos(int k, double q) {
         if (!aos_on) return;
@@ -833,7 +844,7 @@ struct hob_flat {
         o.mkt = pend.phantom || mkt_quiet();  // quiet: out of aos and the cancel stats
         const std::int32_t si = orders.emplace(no, o);
         enter(si);
-        if (!o.mkt) aos(o.buy ? 2 : 1, aos_size() ? o.qty : o.rem);
+        if (!o.mkt) aos(o.buy ? 2 : 1, aos_size() == 1 || aos_size() == 2 ? o.qty : o.rem);
     }
     // probe CRUCIBLE_MKT_QUIET=1: a rested market remainder sits in the levels but not in the rest-size (aos) or cancel stats
     static bool mkt_quiet() {
@@ -890,6 +901,7 @@ struct hob_flat {
         int mk_lv = 0;
         const double mk_q0 = o.rem;
         const bool opp_empty_at_arrival = best(buy ? ask : bid) <= 0;  // before the cross (CRUCIBLE_MKT_PRICED=empty)
+        cx_lv1 = 0, cx_nlv = 0;
         if (o.px > 0 && cross_now) {
             const side_t opp = buy ? ask : bid;
             for (;;) {
@@ -911,6 +923,8 @@ struct hob_flat {
                     std::fprintf(xf, "%d %lld %lld %.4f %g %.6f %.6f %d %g %g\n", sid, static_cast<long long>(no), static_cast<long long>(rno),
                                  yuan(lv[bl].px), m, r.s, ev_s, static_cast<int>(type), r.rem, o.qty);
                 if (lv[bl].px != mk_last) mk_last = lv[bl].px, ++mk_lv;
+                if (mk_lv == 1) cx_lv1 += m;
+                cx_nlv = mk_lv;
                 h2.ref(rno) += m;
                 h2.ref(no) += m;
                 r.rem -= m;
@@ -969,7 +983,7 @@ struct hob_flat {
             enter(si);
             if (watched(slot_.px)) lvl_log.push_back({1.0, static_cast<double>(no), slot_.qty, slot_.rem, slot_.buy ? 1.0 : 0.0, yuan(slot_.px)});
             const bool skip_rest = rest_edit(no).first == 'x';  // probe CRUCIBLE_REST_EDIT=<no>:x
-            if (!skip_rest) aos(slot_.buy ? 2 : 1, aos_size() ? slot_.qty : slot_.rem);
+            if (!skip_rest) aos(slot_.buy ? 2 : 1, rest_size(slot_.qty, slot_.rem));
             rest_no = static_cast<double>(no), rest_px = yuan(slot_.px), rest_qty = slot_.qty, rest_rem = slot_.rem, rest_buy = slot_.buy ? 1.0 : 0.0;
             // CRUCIBLE_TRACE_AOS=<shares>: a stderr line per order that rests with at least that many shares (honours CRUCIBLE_TRACE_SIDS)
             static const double trace_aos = [] { const char* e = std::getenv("CRUCIBLE_TRACE_AOS"); return e && *e ? std::atof(e) : -1.0; }();
