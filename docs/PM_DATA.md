@@ -234,4 +234,9 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
   - daily_sod: PM's file is the LIVE (pre-open) basis; 5,581-5,583 rows match. 19-36 cells a day differ, all
     freeshare / circshare / totshare (Wind revised share counts later). The hist build adds ret_adj ~1e-8 diffs and
     null vs 0 limits on 920319.BJ, so sod.py reads the live `daily_sod`.
-  - daily_eod 1202: 1 cell (688845 ret_o_pc). index_eod 1202: 3 cells (vol off by units, tot rounding).
+  - daily_eod 1202: 1 cell (688845 ret_o_pc: listing day, PM writes 1.0; builder now does too). index_eod 1202:
+    3 cells (vol off by units, tot rounding).
+  - Grade ced1 (base1212q + CRUCIBLE_CED_STORE, 7 days): engine.log shows every CEDxr4d template resolved to our store.
+    Only zzwa.c/d/e/f/g/j move: one HS300 stock a day whose freeshare Wind revised after PM's file (603501 on 1202, ratio
+    0.99959), ~4.7-9.8k cells a day because every 3-s row of that stock counts. zzeg / zzeg2 unchanged: our ret_adj is
+    bit-identical to PM's, so the ex-date misses are not CED.

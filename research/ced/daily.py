@@ -23,8 +23,8 @@ Live SOD(T) (``_iter_sod``):
                                          AShareCapitalization / AShareFreeFloat _with_shares_asof
     4. ex-right / suspension / listing / exchange rules -> columns              _build_sod_one
 
-EOD is AShareEODPrices alone: ret_o_pc = open / S_DQ_PRECLOSE on every day, including the
-first trading day (whose preclose is the IPO price; CED wrote 1.0 there, from AShareDescription).
+EOD is AShareEODPrices plus AShareDescription's list date: ret_o_pc = open / S_DQ_PRECLOSE, except
+1.0 on the listing day as CED / PM write it (S_DQ_PRECLOSE there is the IPO price).
 EOD units: S_DQ_VOLUME lots (x100 -> shares), S_DQ_AMOUNT thousand CNY (x1000 -> CNY),
 S_DQ_PRECLOSE already carries the pre-suspension close through a suspension.
 
@@ -230,11 +230,14 @@ class DailySQL:
                 e.S_DQ_STOPPING AS minp_allowed,
                 e.S_DQ_VOLUME AS volume_lot,
                 e.S_DQ_AMOUNT AS amount_kyuan,
-                e.S_DQ_AVGPRICE AS vwap
+                e.S_DQ_AVGPRICE AS vwap,
+                d.S_INFO_LISTDATE AS list_date
             FROM dbo.AShareEODPrices e
+                LEFT JOIN dbo.AShareDescription d
+                    ON e.S_INFO_WINDCODE = d.S_INFO_WINDCODE
             WHERE e.TRADE_DT >= '{start}' AND e.TRADE_DT <= '{end}'
         """
-        return _clean_dates(db.read_sql(sql), ("trade_dt",))
+        return _clean_dates(db.read_sql(sql), ("trade_dt", "list_date"))
 
     @staticmethod
     def eod_latest() -> str:
@@ -536,7 +539,9 @@ def _build_eod_one(date: str, day_df: pd.DataFrame, symbols: list[str] | None) -
     d = day_df.reindex(symbols)
     open_ = _f64(d, "open")
     close = _f64(d, "close")
-    with np.errstate(divide="ignore", invalid="ignore"):  # all EOD: day one's S_DQ_PRECLOSE is the IPO price
+    # listing day: CED / PM write ret_o_pc = 1.0 (688845 1202), not open / IPO price
+    first_day = (d["list_date"] == date).to_numpy(dtype=bool) if "list_date" in d else np.zeros(len(symbols), bool)
+    with np.errstate(divide="ignore", invalid="ignore"):
         ret_o_pc = open_ / _f64(d, "preclose")
         ret_c_o = np.where(open_ > 0, close / open_, np.nan)
     return pd.DataFrame({
@@ -552,7 +557,7 @@ def _build_eod_one(date: str, day_df: pd.DataFrame, symbols: list[str] | None) -
         "vol": _int(_f64(d, "volume_lot"), 100.0),
         "tot": _f64(d, "amount_kyuan") * 1000.0,
         "vwap": _f64(d, "vwap"),
-        "ret_o_pc": np.where(np.isfinite(ret_o_pc), ret_o_pc, np.nan),
+        "ret_o_pc": np.where(first_day, 1.0, np.where(np.isfinite(ret_o_pc), ret_o_pc, np.nan)),
         "ret_c_o": np.where(np.isfinite(ret_c_o), ret_c_o, np.nan),
     })
 
