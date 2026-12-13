@@ -36,13 +36,16 @@ def expand(spec: str, have: list[int]) -> list[int]:
     return [int(x) for x in spec.split(",")]
 
 
+PREFIX = {"ZZCR": "cr", "ZZAC": "ac"}  # --unit overrides ZZCR's: crt (per fill) / crq (submitted size)
+
+
 def raw_days(raw: Path, fam: str) -> list[int]:
-    pre = "cr" if fam == "ZZCR" else "ac"
+    pre = PREFIX[fam]
     return sorted(int(m.group(1)) for p in raw.glob(f"{pre}_*.parquet") if (m := re.fullmatch(rf"{pre}_(\d{{8}})", p.stem)))
 
 
 def load_raw(raw: Path, fam: str, d: int, session: str, sids: list[int]) -> pl.DataFrame:
-    df = pl.read_parquet(raw / f"{'cr' if fam == 'ZZCR' else 'ac'}_{d}.parquet").filter(pl.col("sid").is_in(sids))
+    df = pl.read_parquet(raw / f"{PREFIX[fam]}_{d}.parquet").filter(pl.col("sid").is_in(sids))
     if session == "cont":
         s = pl.col("s")
         df = df.filter(((s >= 34200) & (s < 41400)) | ((s >= 46800) & (s < 53820)))
@@ -85,10 +88,13 @@ def main() -> None:
     ap.add_argument("--tables", required=True, help="PM table days: A..B or a comma list")
     ap.add_argument("--session", default="all,cont")
     ap.add_argument("--methods", default=",".join(METHODS))
-    ap.add_argument("--windows", default="day,med3,med5,med7,med11,med21,med22,mean3,mean5,pool3,pool5,pool10,pool22")
+    ap.add_argument("--windows", default="day,med5,med11,med22,med33,med44,pool5,pool10,pool22,pool33,pool44")
     ap.add_argument("--top", type=int, default=25)
+    ap.add_argument("--unit", choices=("cr", "crt", "crq"), default="cr", help="ZZCR population: filled sum / per fill / order size")
     a = ap.parse_args()
     fam = a.family
+    if fam == "ZZCR":
+        PREFIX["ZZCR"] = a.unit
     days = raw_days(a.raw, fam)
     tables = [d for d in expand(a.tables, sorted(int(p.name) for p in (a.pm / fam).iterdir() if p.name.isdigit()))]
     key = group_key(fam)

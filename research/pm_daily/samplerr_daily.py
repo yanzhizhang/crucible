@@ -9,6 +9,9 @@ Writes two files under <out>:
   ac_<D>.parquet  sid, side, size, s: each SUBMITTED order's size (ZZAC as / bs), side +1 buy / -1 sell. SZ = orderQty
                   of the order record; SH = the add record's qty plus the qty it traded as aggressor before resting (an SSE
                   add carries only the resting remainder; an order filled at once has no add), s = its first record.
+  crt_<D>.parquet sid, kind, size, s: every fill on its own (per-trade size) in both roles.
+  crq_<D>.parquet sid, kind, size, s: each (order, role) once with the order's SUBMITTED size (as ac; the filled sum where
+                  the order record is missing).
 Sizes in shares. Every record of the day, the auctions included: the window is a fit option, not baked in.
 """
 from __future__ import annotations
@@ -29,7 +32,7 @@ SIDE_SH_T = "CASE flag WHEN 'B' THEN 1 WHEN 'S' THEN -1 ELSE (CASE WHEN buyOrder
 SIDE_SZ_T = "CASE WHEN bidApplSeqNum > offerApplSeqNum THEN 1 ELSE -1 END"
 
 
-def queries(sh: Path, so: Path, st: Path) -> tuple[str, str]:
+def queries(sh: Path, so: Path, st: Path) -> dict[str, str]:
     # one row per fill: the aggressor's (ano, aside) and the passive leg's (pno) order numbers
     fills = f"""
         SELECT securityId::INT AS sid, {L.sod('tickTimeNs')}::DOUBLE AS s, {L.f('qty', 1e3)} AS q, ({SIDE_SH_T})::INT AS aside,
@@ -51,6 +54,32 @@ def queries(sh: Path, so: Path, st: Path) -> tuple[str, str]:
             SELECT sid, s, q, mkt, pno, CASE WHEN aside = 1 THEN 1 ELSE 3 END FROM f
         ) GROUP BY sid, mkt, kind, ono
     """
+    # each order's submitted size, keyed by (sid, mkt, order number): SH add qty + aggressor fills, SZ orderQty
+    osz = f"""
+        SELECT sid, 1 AS mkt, ono, sum(q) AS size FROM (
+            SELECT securityId::INT AS sid, CASE flag WHEN 'B' THEN buyOrderNo ELSE sellOrderNo END AS ono, {L.f('qty', 1e3)} AS q
+            FROM read_parquet('{sh}') x JOIN want w ON w.sid = x.securityId
+            WHERE stream LIKE '%_stock' AND type = 'A' AND flag IN ('B', 'S')
+            UNION ALL
+            SELECT sid, ano, q FROM f WHERE mkt = 1
+        ) GROUP BY sid, ono
+        UNION ALL
+        SELECT securityId::INT, 2, applSeqNum, {L.f('orderQty', 1e2)}
+        FROM read_parquet('{so}') x JOIN want w ON w.sid = x.securityId WHERE stream LIKE '%_stock' AND side IN ('1', '2')
+    """
+    roles = """
+        SELECT sid, s, q, mkt, ano AS ono, CASE WHEN aside = 1 THEN 2 ELSE 0 END AS kind FROM f
+        UNION ALL
+        SELECT sid, s, q, mkt, pno, CASE WHEN aside = 1 THEN 1 ELSE 3 END FROM f
+    """
+    # crt: every fill on its own, in both roles; crq: each (order, role) once, with the order's submitted size
+    crt = f"WITH f AS ({fills}) SELECT sid, kind::TINYINT AS kind, q AS size, s FROM ({roles})"
+    crq = f"""
+        WITH f AS ({fills}), o AS ({osz}),
+        r AS (SELECT sid, mkt, kind, ono, sum(q) AS filled, min(s) AS s FROM ({roles}) GROUP BY sid, mkt, kind, ono)
+        SELECT r.sid, r.kind::TINYINT AS kind, coalesce(o.size, r.filled) AS size, r.s
+        FROM r LEFT JOIN o ON o.sid = r.sid AND o.mkt = r.mkt AND o.ono = r.ono
+    """
     ac = f"""
         WITH f AS ({fills})
         SELECT sid, side::TINYINT AS side, sum(q) AS size, min(s) AS s FROM (
@@ -67,7 +96,7 @@ def queries(sh: Path, so: Path, st: Path) -> tuple[str, str]:
                {L.sod('transactTimeNs')}::DOUBLE
         FROM read_parquet('{so}') x JOIN want w ON w.sid = x.securityId WHERE stream LIKE '%_stock' AND side IN ('1', '2')
     """
-    return cr, ac
+    return {"cr": cr, "ac": ac, "crt": crt, "crq": crq}
 
 
 def main() -> None:
@@ -78,6 +107,7 @@ def main() -> None:
     ap.add_argument("--lake", type=Path, default=L.LAKE)
     ap.add_argument("--mem", default="64GB")
     ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--files", default="cr,ac,crt,crq", help="which of cr / ac / crt / crq to write")
     a = ap.parse_args()
     sh, so, st, _qs, _qz = L.check(a.date, "datayes", a.lake)
     con = duckdb.connect()
@@ -85,8 +115,9 @@ def main() -> None:
     con.execute(f"SET threads={a.threads}")
     con.register("want", pl.DataFrame({"sid": read_sids(a.sids)}))
     a.out.mkdir(parents=True, exist_ok=True)
-    cr, ac = queries(sh, so, st)
-    for name, q in (("cr", cr), ("ac", ac)):
+    qs = queries(sh, so, st)
+    for name in a.files.split(","):
+        q = qs[name]
         df = con.sql(f"SELECT * FROM ({q}) ORDER BY sid, s").pl()
         dst = a.out / f"{name}_{a.date}.parquet"
         df.write_parquet(dst)
