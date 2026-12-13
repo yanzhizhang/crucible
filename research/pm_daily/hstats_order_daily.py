@@ -10,8 +10,9 @@ order filled as aggressor (fills where its ApplSeqNum is the larger leg), kept w
 Time: SH = receive second - --sh-shift (PM_DATA section 5: SSE by receive time - 25 ms); SZ = exchange second, or receive
 with --sz-clock recv. --types limit drops SZ market orders (ordType 1). --auction drop leaves out records before 09:30.
 Bars (prev, label], labels 09:35 .. 11:30 and 13:05 .. 15:00 (09:30 stays NaN, build_hstats KEEP_LABELS).
-Output: <out>/ZZQO/<D>.parquet (sid, label, q), build_hstats.py's --daily-dir layout; every bar of every sid with no
-resting qty is 0.
+Output: <out>/ZZQO/<D>.parquet (sid, label, q), build_hstats.py's --daily-dir layout; a sid with resting records that day
+gets every bar (0 where none); a sid with none (suspended, e.g. 601059 on 1008: one SUSP record) gets no rows, so the
+over-days median skips the day as PM does.
 """
 from __future__ import annotations
 
@@ -82,7 +83,9 @@ def main() -> None:
     ok = (k < len(ENDS)) & (((tm > 34200) & (tm <= 41400)) | ((tm > 46800) & (tm <= 54000)))
     d = pl.DataFrame({"sid": df["sid"].to_numpy()[ok], "k": k[ok], "q": df["q"].to_numpy()[ok]})
     s = d.group_by("sid", "k").agg(pl.col("q").sum())
-    grid = pl.DataFrame({"sid": np.repeat(sids, len(ENDS)), "k": np.tile(np.arange(len(ENDS)), len(sids))})
+    # only sids that had a resting record that day: a suspended day stays absent (NaN in build_hstats, skipped by the median)
+    live = np.unique(df["sid"].to_numpy())
+    grid = pl.DataFrame({"sid": np.repeat(live, len(ENDS)), "k": np.tile(np.arange(len(ENDS)), len(live))})
     out = grid.join(s, on=["sid", "k"], how="left").with_columns(pl.col("q").fill_null(0.0))
     out = out.with_columns(pl.col("k").map_elements(lambda i: label(ENDS[i]), return_dtype=pl.Utf8).alias("label"))
     out = out.select(pl.col("sid").cast(pl.Int32), "label", pl.col("q").cast(pl.Float64)).sort("sid", "label")

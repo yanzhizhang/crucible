@@ -141,7 +141,9 @@ add qty; SZ orderQty - its aggressor fills) binned by its own time (SH receive -
 sids, full window 0901-1012: exact .26-.27, rel 1e-3 .46-.47, ratio p05 / p50 / p95 1.000 / 1.001 / 1.021, spearman
 .997-.998 on 1008 / 1009 / 1012 (the engine-row dump sum: exact .027, spearman .969). SZ market orders, the 25 ms shift
 and the call period change nothing measurable. The worst 1 % is three SH stocks (601059, 601238, 601995), every label,
-~2-3 % low. ZZQO's day value comes from this builder, not from the r1 dump.
+~2-3 % low: suspension days (601059 14 of 24, 601238 10, 601995 6) that the builder wrote as 0 and the median
+counted; PM leaves them out. Fixed: a sid with no records that day gets no rows. ZZQO's day value comes from this builder,
+not from the r1 dump.
 
 General rule (PM_DATA.md section 5): I = 5-minute bars labelled by their end (09:35 .. 11:30, 13:05 .. 15:00); each cell =
 the median over the last 22 trading days of a per-(stock, bar) daily value; SSE ticks timed by receive time - 25 ms, SZSE
