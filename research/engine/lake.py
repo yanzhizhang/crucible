@@ -330,10 +330,24 @@ def chan_factors(date: str, prod: Path | None, n: int = 3) -> list[dict[int, flo
     the factor of the day BEFORE d, over f(D-2): bar D-1 x 1, bar D-2 x f(p2) / f(p1), bar D-3 x f(p3) / f(p1). A correct
     back-adjustment would pair d with f(d); PM's is one day late (probe 2026-12-10: 000333 1203, 002532 / 002001 1201
     exact). CRUCIBLE_CHAN_ADJ=0 = unscaled bars."""
-    if prod is None or os.environ.get("CRUCIBLE_CHAN_ADJ", "1") == "0":
+    if os.environ.get("CRUCIBLE_CHAN_ADJ", "1") == "0":
         return None
     import sod as SOD  # noqa: PLC0415
 
+    if SOD.CED_STORE:  # our store: PM's p{k}/<D-1>_EOD.nc = daily_eod k+1 trading days before D
+        f = []
+        for k in range(1, n + 1):
+            p, t = SOD.ced_table("CEDxr4d/daily/p{k}/{D}_EOD.nc", int(date), k + 1)
+            if not t:
+                print(f"{date}: chan_factors: MISSING {p}, bars unscaled", file=sys.stderr)
+                return None
+            f.append({sid: kv["adj_factor"] for sid, kv in t.items() if "adj_factor" in kv})
+        out = [{}]
+        for k in range(1, n):
+            out.append({sid: v / f[0][sid] for sid, v in f[k].items() if sid in f[0] and f[0][sid] > 0 and v > 0})
+        return out
+    if prod is None:
+        return None
     base = prod / "CEDxr4d" / "daily"
     names = sorted(f.name for f in (base / "p1").glob("2*_EOD.nc") if f.name[:8] < date)
     if not names:
