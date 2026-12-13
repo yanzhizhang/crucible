@@ -283,15 +283,15 @@ struct outs : family {
     // stamp (1202 grade, exchange vs local: zzrb .048 -> .498, zzwj up on all four).
     static double rec20_tod(double, double s) { return s; }
     // the slot-5 ring gate of ZZPZ / ZZYG / ZZWJ (0x1052a0..0x105564, read): tod = (int)rec+0x20 + 8 h mod 1 day (whole
-    // seconds), 34199.99999 <= tod < 41550 or 46799.99999 <= tod <= 54150
-    // probe CRUCIBLE_RING_END=<exch sod>[:fam,...]: the morning bound of ring_gate (default 41550) for the named families (zzyg, zzpz,
-    // zzwj; all when no list). 300413 1207 / 988 1208: the 11:31:30 lunch heartbeat passes at 41550 and zzyg is off by one push at
-    // 13:00 (relay ring list)
+    // seconds), 34199.99999 <= tod < 41551 (first read as < 41550; the output says inclusive) or 46799.99999 <= tod <= 54150
+    // probe CRUCIBLE_RING_END=<exch sod>[:fam,...]: the morning bound of ring_gate (default 41551) for the named families (zzyg, zzpz,
+    // zzwj; all when no list). Morning bound inclusive at 41550 (tod < 41551): both the 11:31:30 and 11:32:30 lunch heartbeats enter
+    // the ring (PM_QUIRKS 36; 002415 1203 offline replica 404 / 404 at 13:00-13:05; 7 days 52,217 -> 40,971)
     static double ring_end(const char* fam) {
         static const std::string spec = [] { const char* e = std::getenv("CRUCIBLE_RING_END"); return std::string(e ? e : ""); }();
-        if (spec.empty()) return 41550.0;
+        if (spec.empty()) return 41551.0;
         const std::size_t c = spec.find(':');
-        if (c != std::string::npos && spec.find(fam, c) == std::string::npos) return 41550.0;
+        if (c != std::string::npos && spec.find(fam, c) == std::string::npos) return 41551.0;
         return std::atof(spec.c_str());
     }
     static bool ring_gate(double lsod, double s, const char* fam) {
