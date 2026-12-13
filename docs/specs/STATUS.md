@@ -111,8 +111,14 @@ with a missed row on some day):
   UNPARKED 2026-12-13: mechanism (2) is this row rule. Each of 600519 1209's 9 PM-only rows is followed 3 s later by the
   first bad row of zzpz / zzwj / zzqo / zzxc / zzwa (a scored row runs every family's outputs(), which push state).
   ROW_FORCE oracle (t39, the PM-only rows forced, 40-65 a day): 7 days 39,364 -> 10,412 missed cells (-74 %).
-  ROW_L1PX=1 / ROW_REF=scored,px graded 775,607 / 775,543 (20x worse: their extra rows push state). Next: test whether
-  PM's previous snapshot is one the lake lacks (PM's own feed vs the lake), before fitting a field rule.
+  ROW_L1PX=1 / ROW_REF=scored,px graded 775,607 / 775,543 (20x worse: their extra rows push state).
+  The class (7 days): 11,226 price-only snapshots (amt / b1q / a1q unchanged, bid1 or ask1 price moved); PM scores 341
+  (~3 %), we score none; 63 of 1209's 65 PM-only rows are in it. Refuted as separators (picks vs skips): the four lake
+  capture sources (datayes / ksq / remd / xtp agree field for field, no snapshot between); every one of 85 lake fields vs
+  N-1 (best gap ~.2); N vs N-2 (82 % / 77 %); PM also skipped N-1 (same share); PM's last scored row (equal on the rule
+  fields for all picks); arrival gaps (3 s, no slot collisions, either clock); our L3 book's L1 / top-5 qty vs N-1 or the
+  last scored row (22 % / 16 %, 92 % / 85 %). No PM .mp feed exists for 1201-1209 (2.23 has 0430, 1111, 1112, 1118, 1119).
+  Remaining routes: PM's own feed on 1119 with its live row set, or reading the decision in PM's replay.
 - The 13:00 ring cluster (zzeu, zzfe, zzyg, zzwj, zzht): misses for one ring length after 13:00. The gate cuts are
   right (the morning end, the ring-only morning end and the afternoon start were all refuted, L2-L4); what the morning
   snapshots in the ring hold is open.
