@@ -8,7 +8,8 @@ D2  the same by activity quintile: a sid's mean daily record count over the wind
 D3  position, independent of PM's sampler: F = where PM's value y sits in our pooled window values v, as a fraction
     (lo = share of v below y, hi = share at or below; F = (lo + hi) / 2, ties on lot sizes make [lo, hi] wide).
     Same population: mean F = q, and q falls inside [lo, hi] when PM uses the whole pool. A random sample of m orders
-    spreads F with sd ~ sqrt(q (1 - q) / m), so m_hat = q (1 - q) / sd^2 sizes PM's sample (ties inflate m_hat).
+    spreads F with sd ~ sqrt(q (1 - q) / m), so m_hat = q (1 - q) / sd^2 sizes PM's sample (ties inflate m_hat); by
+    activity quintile too: a flat m_hat = a fixed sample count, one growing with activity = a sampling ratio.
     (A member / pair-midpoint test was tried first: on lot-size values chance hits it 100 %, so it says nothing.)
 """
 from __future__ import annotations
@@ -126,8 +127,8 @@ def main() -> None:
             e = d.filter(pl.col("aq") == k)
             print(f"  D2 act q{k} (mean rec/day {e['act'].min():8.0f}-{e['act'].max():8.0f}) "
                   f"{ratio_line(e['ours'].to_numpy(), e['pm'].to_numpy())}")
-        for ex in ("all", "SZ", "SH<0921", "SH>=0921"):
-            e = d if ex == "all" else d.filter(pl.col("ex") == ex)
+        for ex in ("all", "SZ", "SH<0921", "SH>=0921", "act1", "act2", "act3", "act4", "act5"):
+            e = d if ex == "all" else d.filter(pl.col("aq") == int(ex[3])) if ex.startswith("act") else d.filter(pl.col("ex") == ex)
             if not len(e):
                 continue
             lo, hi = e["lo"].to_numpy(), e["hi"].to_numpy()
