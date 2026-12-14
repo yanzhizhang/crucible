@@ -65,6 +65,15 @@ def hms_ms(ns: np.ndarray) -> np.ndarray:
     return (h * 10_000_000 + (rem // 60_000) * 100_000 + (rem % 60_000)).astype(np.int64)
 
 
+def floor_ns(ls: np.ndarray, step: int) -> np.ndarray:
+    """Return receive stamps floored to a multiple of step ns (0 = as is).
+
+    Only the WRITTEN stamp is floored; records stay sorted on the raw ns, so events inside one ms keep their true order.
+    PM's 19:30 archive carries XTP's stamps at whole ms.
+    """
+    return (ls // step) * step if step > 0 else ls
+
+
 def write_ring(path: Path, recs: np.ndarray, type_id: int) -> None:
     """The _buffer data file (128-byte header + slots) plus its 2 MiB descriptor named without _buffer (BTE_MD.xml points at it)."""
     n = len(recs)
@@ -102,6 +111,10 @@ def main() -> None:
     ap.add_argument("--sids", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--snap-source", default="datayes")
+    ap.add_argument("--local-source", default="datayes", help="whose receive stamp orders / trades carry (local_<src> of the merged "
+                    "files; 'first' = earliest); snapshots carry --snap-source's own localNs")
+    ap.add_argument("--local-floor-ns", type=int, default=0, help="floor every receive stamp to this many ns (1000000 = whole ms, "
+                    "as PM's 19:30 archive has XTP's); 0 = as is")
     ap.add_argument("--md-type", type=int, default=0, help="the real MD ring header's type (1202: 0)")
     ap.add_argument("--ot-type", type=int, default=14, help="the real OT ring header's type (1202: 14)")
     ap.add_argument("--order-type", type=int, default=12, help="OTExtra.type for an order record (t_order_extra)")
@@ -161,7 +174,7 @@ def main() -> None:
     order = np.argsort(ls_all, kind="stable")
     # concatenate the raw 568-byte rows: numpy's structured promotion drops the padding (568 -> 562 packed)
     md = np.concatenate([p[1].view(np.uint8).reshape(-1, 568) for p in md_parts])[order].reshape(-1).view(MD_DTYPE)
-    md["record_circle"] = record_circle(ls_all[order], a.record_circle_base)
+    md["record_circle"] = record_circle(floor_ns(ls_all[order], a.local_floor_ns), a.record_circle_base)
     assert md.dtype.itemsize == 568
     a.out.mkdir(parents=True, exist_ok=True)
     write_ring(a.out / "datayes_shares_buffer", md, a.md_type)
@@ -244,14 +257,14 @@ def build_ot(con, a, sh: Path, so: Path, st: Path, day: bytes) -> np.ndarray:
 
     def stamp(r, ls, tns, sid, suf):
         r["code"] = sid.astype(np.uint64)
-        r["localtime"] = ls.astype(np.uint64)
+        r["localtime"] = floor_ns(ls.astype(np.int64), a.local_floor_ns).astype(np.uint64)
         r["exchange_time"] = hms_ms(tns).astype(np.uint64)
         r["instrument_id"] = [b"%06d" % x + suf for x in sid.tolist()]
         r["trading_day"] = day
 
     # SH: merged sse_tick, type A / D = orders, T = trades (price x1e3, qty x1e3)
     hv = cols_of(sh)
-    ls_sh = L.recv(sh, "datayes")
+    ls_sh = L.recv(sh, a.local_source)
     q = (f"SELECT securityId::INT AS sid, {ls_sh}::BIGINT AS ls, tickTimeNs::BIGINT AS tns, type, flag, (price / 1e3)::DOUBLE AS px, "
          f"(qty / 1e3)::DOUBLE AS qty, buyOrderNo::BIGINT AS bno, sellOrderNo::BIGINT AS sno, bizIndex::BIGINT AS biz, "
          f"{z('channel', hv, 'INT')} AS ch, {z('tradeIndex', hv)} AS tix FROM read_parquet('{sh}') x JOIN want w ON w.sid = x.securityId "
@@ -276,7 +289,7 @@ def build_ot(con, a, sh: Path, so: Path, st: Path, day: bytes) -> np.ndarray:
     out.append((tr["ls"].to_numpy(), t.view(np.uint8).reshape(-1, 120)))
     # SZ orders: merged szse_order (price x1e4, qty x1e2)
     hv = cols_of(so)
-    q = (f"SELECT securityId::INT AS sid, {L.recv(so, 'datayes')}::BIGINT AS ls, transactTimeNs::BIGINT AS tns, side::VARCHAR AS side, "
+    q = (f"SELECT securityId::INT AS sid, {L.recv(so, a.local_source)}::BIGINT AS ls, transactTimeNs::BIGINT AS tns, side::VARCHAR AS side, "
          f"ordType::VARCHAR AS ot, (price / 1e4)::DOUBLE AS px, (orderQty / 1e2)::DOUBLE AS qty, applSeqNum::BIGINT AS seq, "
          f"{z('channel', hv, 'INT')} AS ch FROM read_parquet('{so}') x JOIN want w ON w.sid = x.securityId WHERE stream LIKE '%_stock'")
     d = con.sql(q).pl()
@@ -288,7 +301,7 @@ def build_ot(con, a, sh: Path, so: Path, st: Path, day: bytes) -> np.ndarray:
     out.append((d["ls"].to_numpy(), r.view(np.uint8).reshape(-1, 120)))
     # SZ trades / cancels: merged szse_trade, execType F = fill, 4 = cancel (function_code 'C')
     hv = cols_of(st)
-    q = (f"SELECT securityId::INT AS sid, {L.recv(st, 'datayes')}::BIGINT AS ls, transactTimeNs::BIGINT AS tns, execType::VARCHAR AS et, "
+    q = (f"SELECT securityId::INT AS sid, {L.recv(st, a.local_source)}::BIGINT AS ls, transactTimeNs::BIGINT AS tns, execType::VARCHAR AS et, "
          f"(lastPx / 1e4)::DOUBLE AS px, (lastQty / 1e2)::DOUBLE AS qty, bidApplSeqNum::BIGINT AS bno, offerApplSeqNum::BIGINT AS sno, "
          f"applSeqNum::BIGINT AS seq, {z('channel', hv, 'INT')} AS ch FROM read_parquet('{st}') x JOIN want w ON w.sid = x.securityId "
          f"WHERE stream LIKE '%_stock' AND execType::VARCHAR IN ('F', '4')")
