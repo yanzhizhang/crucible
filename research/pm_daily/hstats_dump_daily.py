@@ -16,14 +16,16 @@ Rules (docs/specs/STATIC_INPUTS.md section 1; the over-days step is build_hstats
                            r2 a-c, r3 a, r4 a
     ZZUG ab a b cd c d     zzuc.a-f at the label (day-so-far mean / sd of the rested order sizes)
     ZZUGSS ab a b cd c d   zzuc.a-f at the day's last row; s / m (p50 / p90 of the rested sizes) are not in the dump: NaN
-    ZZVC ab a b ef e f     zzhi2.a-c (mean) / d-f (median) at the label; cd c d unknown: NaN
+    ZZVC ab a b ef e f cd c d  zzhi2.a-c (mean) / d-f (median) of the first lvlId levels, g-i (sd ddof 0 over ALL resting
+                           orders of the side; DUMP=1) at the label (0930 vs PM: cd / c / d r50 1.003 / .979 /
+                           1.031, spearman .97 / .97 / .96, flat in n, label and exchange)
     ZZGW qab qa qb nab na nb  zzfq.a-f at the label (raw V; qa / na are 2x off in the earlier fit: field mapping open)
     ZZHL n                 the day-so-far mean of zzdw (r4, whole bid side order count) over the rows up to the label:
                            PM's producer averages the count since the open (mean3 vs PM: r50 1.017, spearman .999; the
                            as-of count, ZZHLASOF, is 1.18 high with a 10:00 hump; = the exchange's SH totalBidNumber)
 Candidates outside the default list (compare each with PM's table named in brackets):
     ZZWA aq bq an bn       zzwa.a-d at the label (r5) [ZZWA]; ZZWAM the same, mean over the bar (prev label, label]
-    ZZVCSD cd c d          zzhi2.g-i: sd of the resting sizes in the first lvlId levels, both / asks / bids [ZZVC]
+    ZZVCSD cd c d          zzhi2.g-i of a DUMP=2 run: sd over the first lvlId levels only (rejected: r50 .83-1.0, thin books low) [ZZVC]
     ZZVCIQR cd c d         zzhi2.j-l: p75 - p25 of the same sizes [ZZVC]
     ZZVCTSD cd c d         the sd OVER THE DAY'S LABELS of zzhi2.a-c (the mean resting size, as-of), one value per stock on
                            every label; ZZVCTSDM the same of zzhi2.d-f (the median). zzhi reads ZZVC cd / c / d only as their
@@ -56,7 +58,7 @@ SPEC: dict[str, list[tuple[str, str, str]]] = {
              ("r2", "zzie.c", "d"), ("r3", "zzie.a", "s"), ("r4", "zzie.a", "m")],
     "ZZUG": [("r1", f"zzuc.{c}", f) for c, f in zip("abcdef", ("ab", "a", "b", "cd", "c", "d"))],
     "ZZUGSS": [("r1", f"zzuc.{c}", f) for c, f in zip("abcdef", ("ab", "a", "b", "cd", "c", "d"))],
-    "ZZVC": [("r1", f"zzhi2.{c}", f) for c, f in zip("abcdef", ("ab", "a", "b", "ef", "e", "f"))],
+    "ZZVC": [("r1", f"zzhi2.{c}", f) for c, f in zip("abcdefghi", ("ab", "a", "b", "ef", "e", "f", "cd", "c", "d"))],
     "ZZGW": [("r1", f"zzfq.{c}", f) for c, f in zip("abcdef", ("qab", "qa", "qb", "nab", "na", "nb"))],
     "ZZHL": [("r4", "zzdw", "n")],
     "ZZHLASOF": [("r4", "zzdw", "n")],
@@ -67,7 +69,7 @@ SPEC: dict[str, list[tuple[str, str, str]]] = {
     "ZZVCTSDM": [("r1", f"zzhi2.{c}", f) for c, f in zip("def", ("cd", "c", "d"))],
     "ZZVCIQR": [("r1", f"zzhi2.{c}", f) for c, f in zip("jkl", ("cd", "c", "d"))],  # the engine book's whole-bid-side order count (CRUCIBLE_ZZDW_DUMP in r4); not in the default list
 }
-EXTRA_NAN = {"ZZUGSS": ("s", "m"), "ZZVC": ("cd", "c", "d")}
+EXTRA_NAN = {"ZZUGSS": ("s", "m")}
 SUM = {"ZZQO"}
 CLOCK, LAG = "s", 0.0  # set by --clock / --lag
 MEAN = {"ZZWAM"}

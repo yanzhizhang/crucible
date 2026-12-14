@@ -82,7 +82,7 @@ struct sorted_hist {
     }
 };
 
-// CRUCIBLE_ZZHI_DUMP: 1 = g..l sd / IQR, 2 = g..l sd / order count n, 3 = a..l wider-set sds (see out()); 0 = off
+// CRUCIBLE_ZZHI_DUMP: 1 = g..i whole-side sd (ZZVC cd c d) / j..l IQR, 2 = g..l lvlId-level sd / n, 3 = a..l wider-set sds; 0 = off
 inline int zzhi_dump_mode() {
     static const int v = [] { const char* e = std::getenv("CRUCIBLE_ZZHI_DUMP"); return e && *e >= '1' && *e <= '3' ? *e - '0' : 0; }();
     return v;
@@ -165,7 +165,23 @@ struct zzhi_term {
                 const double n1 = static_cast<double>(v.size() - 1);
                 return static_cast<double>(v[static_cast<std::size_t>(0.75 * n1)] - v[static_cast<std::size_t>(0.25 * n1)]);
             };
-            for (const sorted_hist* h : {&s3, &s1, &s2}) *o++ = sd(*h);
+            if (zzhi_dump_mode() == 1) {  // g..i = ZZVC cd c d: sd (ddof 0) over ALL resting orders of the side (0930 grade r50 1.00 / .98 / 1.03)
+                double n[2] = {0, 0}, m[2] = {0, 0}, q[2] = {0, 0};
+                for (int sd2 = 0; sd2 < 2; ++sd2) {
+                    const auto& O = F.o[sd2];
+                    for (std::uint32_t i = 0, e = F.end(static_cast<hob::side_t>(sd2), -1); i < e; ++i) {
+                        const double x = static_cast<double>(static_cast<std::int32_t>(O[i].rem));
+                        n[sd2] += 1, m[sd2] += x, q[sd2] += x * x;
+                    }
+                }
+                auto sdv = [](double nn, double mm, double qq) { return nn > 0 ? std::sqrt(std::max(0.0, qq / nn - (mm / nn) * (mm / nn))) : 0.0; };
+                const int A = hob::ask, B = hob::bid;
+                *o++ = sdv(n[A] + n[B], m[A] + m[B], q[A] + q[B]);
+                *o++ = sdv(n[A], m[A], q[A]);
+                *o++ = sdv(n[B], m[B], q[B]);
+            } else {
+                for (const sorted_hist* h : {&s3, &s1, &s2}) *o++ = sd(*h);
+            }
             if (zzhi_dump_mode() == 2) {  // n per side, so ddof 1 = sd * sqrt(n / (n - 1)) can be derived
                 for (const sorted_hist* h : {&s3, &s1, &s2}) *o++ = static_cast<double>(h->v.size());
                 return;
