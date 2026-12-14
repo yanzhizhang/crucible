@@ -123,6 +123,35 @@ def ced_cube(tmpl: str, date: int, k: int = 0) -> tuple[Path, tuple[list[str], d
     return p, (names, {c: np.array([[kv.get(v, float("nan")) for v in names]]) for c, kv in t.items()})
 
 
+# Our own 1min_src (research/pm_daily/min1_build.py, Parquet) in place of PM's 1min_src netCDF: CRUCIBLE_MIN1_STORE = the
+# --out root holding min1/date=YYYYMMDD/{stock,index}.parquet, keyed by DATA day; PM's p{k}/{D}.nc is the k-th trading day
+# before D, the store's own partitions being the calendar (as _ced_day).
+MIN1_STORE = os.environ.get("CRUCIBLE_MIN1_STORE")
+MIN1_MAP = {"1min_src/p{k}/{D}.nc": "stock", "index/1min_src/p{k}/{D}.nc": "index"}
+
+
+def min1_cube(tmpl: str, date: int, k: int) -> tuple[Path, tuple[list[str], dict[int, np.ndarray]] | None]:
+    """_raw_cube's shape (V names, code -> x[257, V]) of our min1 day k trading days before date, or (path, None)."""
+    import polars as pl
+    root = Path(MIN1_STORE) / "min1"
+    kind = MIN1_MAP[tmpl]
+    days = sorted(p.name[5:] for p in root.glob("date=*") if (p / f"{kind}.parquet").exists()) if root.exists() else []
+    before = [d for d in days if d < str(date)]
+    day = before[-k] if k >= 1 and len(before) >= k else None
+    p = root / f"date={day}" / f"{kind}.parquet"
+    if day is None:
+        return p, None
+    df = pl.read_parquet(p).sort("sid", "label")
+    names = [c for c in df.columns if c not in ("sid", "mkt", "label")]
+    nI = df.select("label").n_unique()
+    x = df.select(names).to_numpy().astype(np.float64)
+    sids = df.get_column("sid").to_numpy()
+    out = {}
+    for i in range(0, len(sids), nI):
+        out[int(sids[i])] = np.ascontiguousarray(x[i:i + nI])
+    return p, (names, out)
+
+
 def pm_field(names, var: str) -> str | None:
     """PM's field lookup by name (0x136230 -> 0x8cb60): unordered_map<string, int>::find on the cube's V labels, an EXACT
     match (relay asm read 2026-12-03); a miss is PM's error path."""
@@ -215,7 +244,11 @@ def zzja_refs(date: int, prod: Path):
     notes, mins, eods = [], [], []
     for d in range(1, ZZJA_DAYS + 1):
         pm_, pe = prod / f"1min_src/p{d}/{date}.nc", prod / f"CEDxr4d/daily/p{d}/{date}_EOD.nc"
-        mins.append(_raw_cube(pm_) if pm_.exists() else None)
+        if MIN1_STORE:
+            pm_, cube = min1_cube("1min_src/p{k}/{D}.nc", date, d)
+            mins.append(cube)
+        else:
+            mins.append(_raw_cube(pm_) if pm_.exists() else None)
         if CED_STORE:
             pe, cube = ced_cube("CEDxr4d/daily/p{k}/{D}_EOD.nc", date, d)
             eods.append(cube)
@@ -274,6 +307,12 @@ def zzzl_refs(date: int, prod: Path, lags: int = 3):
             if (name, k) not in have:
                 pth, cube = ced_cube(tmpl, date, k)
                 notes.append(f"zzzl {name} p{k}: {pth} (our CED)" if cube else f"zzzl {name} p{k}: MISSING {pth} (our CED)")
+                have[(name, k)] = cube
+            return have[(name, k)]
+        if MIN1_STORE and tmpl in MIN1_MAP:
+            if (name, k) not in have:
+                pth, cube = min1_cube(tmpl, date, k)
+                notes.append(f"zzzl {name} p{k}: {pth} (our min1)" if cube else f"zzzl {name} p{k}: MISSING {pth} (our min1)")
                 have[(name, k)] = cube
             return have[(name, k)]
         pth = prod / tmpl.format(D=date, k=k)
