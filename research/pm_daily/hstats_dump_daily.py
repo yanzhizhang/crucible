@@ -18,8 +18,9 @@ Rules (docs/specs/STATIC_INPUTS.md section 1; the over-days step is build_hstats
     ZZUGSS ab a b cd c d   zzuc.a-f at the day's last row; s / m (p50 / p90 of the rested sizes) are not in the dump: NaN
     ZZVC ab a b ef e f     zzhi2.a-c (mean) / d-f (median) at the label; cd c d unknown: NaN
     ZZGW qab qa qb nab na nb  zzfq.a-f at the label (raw V; qa / na are 2x off in the earlier fit: field mapping open)
-    ZZHL n                 zzdw at the label (r4): the candidate replacing hstats_snap_daily.py's SH-only snapshot field;
-                           only with --families ZZHL (write it to its own --out to compare the two)
+    ZZHL n                 the day-so-far mean of zzdw (r4, whole bid side order count) over the rows up to the label:
+                           PM's producer averages the count since the open (mean3 vs PM: r50 1.017, spearman .999; the
+                           as-of count, ZZHLASOF, is 1.18 high with a 10:00 hump; = the exchange's SH totalBidNumber)
 Candidates outside the default list (compare each with PM's table named in brackets):
     ZZWA aq bq an bn       zzwa.a-d at the label (r5) [ZZWA]; ZZWAM the same, mean over the bar (prev label, label]
     ZZVCSD cd c d          zzhi2.g-i: sd of the resting sizes in the first lvlId levels, both / asks / bids [ZZVC]
@@ -55,6 +56,7 @@ SPEC: dict[str, list[tuple[str, str, str]]] = {
     "ZZVC": [("r1", f"zzhi2.{c}", f) for c, f in zip("abcdef", ("ab", "a", "b", "ef", "e", "f"))],
     "ZZGW": [("r1", f"zzfq.{c}", f) for c, f in zip("abcdef", ("qab", "qa", "qb", "nab", "na", "nb"))],
     "ZZHL": [("r4", "zzdw", "n")],
+    "ZZHLASOF": [("r4", "zzdw", "n")],
     "ZZWA": [("r5", f"zzwa.{c}", f) for c, f in zip("abcd", ("aq", "bq", "an", "bn"))],
     "ZZWAM": [("r5", f"zzwa.{c}", f) for c, f in zip("abcd", ("aq", "bq", "an", "bn"))],
     "ZZVCSD": [("r1", f"zzhi2.{c}", f) for c, f in zip("ghi", ("cd", "c", "d"))],
@@ -64,6 +66,7 @@ EXTRA_NAN = {"ZZUGSS": ("s", "m"), "ZZVC": ("cd", "c", "d")}
 SUM = {"ZZQO"}
 CLOCK, LAG = "s", 0.0  # set by --clock / --lag
 MEAN = {"ZZWAM"}
+CUM = {"ZZHL"}  # day-so-far mean of the rows up to the label
 DEFAULT = ("ZZQI", "ZZUG", "ZZUGSS", "ZZVC", "ZZGW")  # ZZQO: hstats_order_daily.py
 
 
@@ -94,7 +97,8 @@ def read_run(dump: Path, run: str, date: int, cols: list[str]) -> pl.DataFrame |
 
 def at_labels(df: pl.DataFrame, col: str, lab: np.ndarray, how: str) -> pl.DataFrame:
     """sid, label index k, value: the last row with s <= label ("last"), the day's last row ("final"), or the sum / mean over
-    the bar (prev, label] ("sum" / "mean"; an empty bar's mean is NaN)."""
+    the bar (prev, label] ("sum" / "mean"; an empty bar's mean is NaN), or the mean of all the day's rows up to the label
+    ("cum")."""
     sid = df["sid"].to_numpy()
     s = df["s"].to_numpy().astype(np.float64)
     v = df[col].cast(pl.Float64).fill_null(np.nan).to_numpy() if col in df.columns else np.full(len(s), np.nan)
@@ -111,6 +115,12 @@ def at_labels(df: pl.DataFrame, col: str, lab: np.ndarray, how: str) -> pl.DataF
             if how == "mean":
                 cnt = np.bincount(j[ok], minlength=len(lab))[: len(lab)]
                 val = np.where(cnt > 0, val / np.maximum(cnt, 1), np.nan)
+        elif how == "cum":
+            ok = np.isfinite(vv)
+            cs = np.concatenate([[0.0], np.cumsum(np.where(ok, vv, 0.0))])
+            cn = np.concatenate([[0], np.cumsum(ok)])
+            i = np.searchsorted(ss, lab, side="right")  # rows with s <= label
+            val = np.where(cn[i] > 0, cs[i] / np.maximum(cn[i], 1), np.nan)
         else:
             i = np.searchsorted(ss, lab, side="right") - 1
             val = np.where(i >= 0, vv[np.maximum(i, 0)], np.nan)
@@ -124,7 +134,7 @@ def at_labels(df: pl.DataFrame, col: str, lab: np.ndarray, how: str) -> pl.DataF
 
 def build(date: int, dump: Path, fam: str, labels: list[float]) -> pl.DataFrame:
     lab = np.asarray(sorted(labels), dtype=np.float64)
-    how = "sum" if fam in SUM else "mean" if fam in MEAN else ("final" if fam == "ZZUGSS" else "last")
+    how = "sum" if fam in SUM else "mean" if fam in MEAN else "cum" if fam in CUM else ("final" if fam == "ZZUGSS" else "last")
     runs: dict[str, pl.DataFrame | None] = {}
     for run in sorted({r for r, _, _ in SPEC[fam]}):
         runs[run] = read_run(dump, run, date, [c for r, c, _ in SPEC[fam] if r == run])
