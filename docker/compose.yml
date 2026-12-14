@@ -1,0 +1,63 @@
+# crucible research container with the tick archives mounted read-only.
+#
+# Paths inside the container are the SAME as on the host, so every script
+# default (decode_feitu_day.py, decode_datayes_day.py, daily_pm.sh, tickaudit
+# cfg) works unchanged:
+#   /mnt/nas/pica_data_hdd_*/TickRepository/hdfs_data/YYYY/YYYYMMDD/   feitu (NonConvex) v3 .zst
+#   /mnt/TickDataRepo/{DataYesSharesL2,XTPSharesL2,KSQSharesL2,REMDSharesL2,...}   vendor CSV stores
+#   /work                                                               writable outputs
+#
+# Usage (on the host, from the repo root):
+#   docker compose -f docker/compose.yml run --rm crucible bash
+# Override any host path or the image with an .env file next to this one or with
+# shell variables, e.g.  PICA_ROOT=/mnt/nas WORK_ROOT=/work CRUCIBLE_IMAGE=crucible:dev
+#
+# Before the first run, check the host actually has the mounts (an empty
+# directory here means the NAS is not mounted, not that there is no data):
+#   ls /mnt/nas/pica_data_hdd_1/TickRepository/hdfs_data | tail -3
+#   ls /mnt/TickDataRepo/DataYesSharesL2 | tail -3
+
+services:
+  crucible:
+    image: ${CRUCIBLE_IMAGE:-condaforge/miniforge3:latest}
+    working_dir: /work/crucible
+    init: true
+    stdin_open: true
+    tty: true
+    # big polars/duckdb jobs: no artificial shm or memlock ceiling
+    shm_size: ${SHM_SIZE:-64g}
+    ulimits:
+      memlock: -1
+      nofile: 1048576
+    # shared host (98) is busy in the daytime: lower weight than default 1024;
+    # set CPUS to cap hard, e.g. CPUS=32
+    cpu_shares: ${CPU_SHARES:-512}
+    cpus: ${CPUS:-0}
+    environment:
+      CRUCIBLE_DATA: /work/crucible_data
+      FEITU_ROOT: /mnt/nas/pica_data_hdd_1/TickRepository/hdfs_data
+      DATAYES_ROOT: /mnt/TickDataRepo/DataYesSharesL2
+    volumes:
+      # every pica_data_hdd_* share (feitu lives on hdd_1); rslave so a NAS
+      # remount on the host shows up inside without restarting the container
+      - type: bind
+        source: ${PICA_ROOT:-/mnt/nas}
+        target: /mnt/nas
+        read_only: true
+        bind:
+          propagation: rslave
+          create_host_path: false
+      # DataYes / XTP / KSQ / REMD CSV object stores
+      - type: bind
+        source: ${TICKREPO_ROOT:-/mnt/TickDataRepo}
+        target: /mnt/TickDataRepo
+        read_only: true
+        bind:
+          propagation: rslave
+          create_host_path: false
+      # code + outputs; the only writable mount
+      - type: bind
+        source: ${WORK_ROOT:-/work}
+        target: /work
+        bind:
+          create_host_path: false
