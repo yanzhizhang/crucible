@@ -172,7 +172,10 @@ rank noise, not level), SH unchanged. rem is low (.95-.98), qty without the cros
 multi each miss a field. ZZGW's producer decays with zzfq.hl = 300 s (the term's own cfg hl stays for the model columns):
 hl 180 / 240 / 270 / 300 / 360 give r50 .92 / .97 / .99 / 1.005 / 1.05; at 300 SZ is 1.000 and the time profile is flat
 to +-0.7 % after 09:51 (09:31 +3.5 %: little decay history). blen is 60 (120 gives 1.67). SH keeps +1.6-1.9 %, the size
-and sign of the parked ZZQO SH excess: taken to be the same SH order-volume residual.
+and sign of the parked ZZQO SH excess. Final grade (mean3 of the hl-300 dump, 0915-0930): SZ r50 1.0002-1.0004 and
+spearman .9996-.9997 on all six fields; SH 1.016-1.019 / .990-.993. The SH excess is NOT the ZZQO one stock by stock:
+per-sid spearman of the two ratios is .10 before 0921 and .05 from it, and ZZGW SH steps up after 0921 (1.009 -> 1.016)
+while ZZQO SH stays at 1.006-1.007. Two SH residuals, both parked.
 
 General rule (PM_DATA.md section 5): I = 5-minute bars labelled by their end (09:35 .. 11:30, 13:05 .. 15:00); each cell =
 the median over the last 22 trading days of a per-(stock, bar) daily value; SSE ticks timed by receive time - 25 ms, SZSE
