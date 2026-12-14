@@ -81,10 +81,12 @@ struct sorted_hist {
     }
 };
 
-inline bool zzhi_dump() {
-    static const bool v = [] { const char* e = std::getenv("CRUCIBLE_ZZHI_DUMP"); return e && *e == '1'; }();
+// CRUCIBLE_ZZHI_DUMP: 1 = g..l sd / IQR, 2 = g..l sd / order count n (both / asks / bids); 0 = off
+inline int zzhi_dump_mode() {
+    static const int v = [] { const char* e = std::getenv("CRUCIBLE_ZZHI_DUMP"); return e && (*e == '1' || *e == '2') ? *e - '0' : 0; }();
     return v;
 }
+inline bool zzhi_dump() { return zzhi_dump_mode() != 0; }
 
 struct zzhi_term {
     std::string name;
@@ -133,6 +135,10 @@ struct zzhi_term {
                 return static_cast<double>(v[static_cast<std::size_t>(0.75 * n1)] - v[static_cast<std::size_t>(0.25 * n1)]);
             };
             for (const sorted_hist* h : {&s3, &s1, &s2}) *o++ = sd(*h);
+            if (zzhi_dump_mode() == 2) {  // n per side, so ddof 1 = sd * sqrt(n / (n - 1)) can be derived
+                for (const sorted_hist* h : {&s3, &s1, &s2}) *o++ = static_cast<double>(h->v.size());
+                return;
+            }
             for (const sorted_hist* h : {&s3, &s1, &s2}) *o++ = iqr(*h);
             return;
         }

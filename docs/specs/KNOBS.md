@@ -72,7 +72,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_AOS_INT32 | quirk | 0 keeps the 64-bit sum; default 1: the zzuc resting-size sum (aos_s) wraps as an int32 at 2^31, as PM's does (000002 1201: zzuc.d wrong from 13:09 and .c / .f from 13:41, exactly where the sums cross 2^31) |
 | CRUCIBLE_ZZFQ_DUMP | probe | 1: zzfq outputs = the raw V sums (ZZGW field candidates), no table / divisor |
 | CRUCIBLE_ZZFQ_HL | probe | seconds: zzfq half-life for the ZZGW table dump (with ZZFQ_DUMP=1 only; PM's producer: 300); unset = the cfg zzfq.hl |
-| CRUCIBLE_ZZHI_DUMP | probe | 1: zzhi a..f = raw mean / median resting size (both / asks / bids; ZZVC ab a b / ef e f), g..l = sd / p75 - p25 of the sizes (both / asks / bids; ZZVC cd c d candidates), zzpp a..c = raw level order counts; rest 0 |
+| CRUCIBLE_ZZHI_DUMP | probe | 1: zzhi a..f = raw mean / median resting size (both / asks / bids; ZZVC ab a b / ef e f), g..l = sd / p75 - p25 of the sizes (both / asks / bids; ZZVC cd c d candidates); 2: the same but j..l = order count n (both / asks / bids), zzpp a..c = raw level order counts; rest 0 |
 | CRUCIBLE_ZZWA_DUMP | probe | 1: zzwa a..d = ask_q / Q, bid_q / Q, ask_q / (fs - Q), bid_q / (fs - Q); e..k = ask_q, bid_q, Q, fs, ask amount, bid amount, A |
 | CRUCIBLE_ZZDW_DUMP | probe | 1: zzdw = the raw total resting bid order count at the latest bin |
 | CRUCIBLE_ZZIE_DUMP | probe | 1: zzie terms a / b / c = mean / median / sd of resting-order ages (s) in their levels, both sides pooled; 2: p25 / p50 / p75; 3: p10 / p90 / p95; 4 / 5 / 6: a / b / c = both sides / asks / bids (PM's table order) of the mean (4: ZZQI ab a b), the sd (5: cd c d) or a percentile (6: p90 = ZZQI m; CRUCIBLE_ZZIE_DUMP_Q sets another), local clock |
