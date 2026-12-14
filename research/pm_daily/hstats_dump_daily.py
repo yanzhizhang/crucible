@@ -3,7 +3,7 @@ r"""Daily values of the engine-dump hstats tables (ZZQO, ZZQI, ZZUG / ZZUGSS, ZZ
 Input: the matrix-only dump runs of one data day, <dump>/<run>/<D>.parquet, columns sid, s (exchange second of day) and the
 family columns, one row per scored row:
     r1  CRUCIBLE_ZZQO_DUMP + ZZUC_DUMP + ZZHI_DUMP + ZZFQ_DUMP + ZZIE_DUMP=4 + CRUCIBLE_AOS_GATE=day + CRUCIBLE_AOS_SIZE=all
-        + zzfq.hl = 300 (zzqo.a, zzuc.a-f, zzhi2.a-l, zzfq.a-f, zzie.a-c mean; PM's ZZUG producer counts every order's
+        + CRUCIBLE_ZZFQ_HL=300 (zzqo.a, zzuc.a-f, zzhi2.a-l, zzfq.a-f, zzie.a-c mean; PM's ZZUG producer counts every order's
         full size, fully crossed ones too, all day; PM's ZZGW producer decays with a 300 s half-life, not the term's own)
     r2  ZZIE_DUMP=5                     (zzie.a-c: sd, both / asks / bids)
     r3  ZZIE_DUMP=6, ZZIE_DUMP_Q=10      (zzie.a: p10 of both sides' ages = ZZQI s)

@@ -25,6 +25,12 @@ inline bool zzfq_dump() {
     return v;
 }
 
+// CRUCIBLE_ZZFQ_HL: half-life override for the ZZGW table dump only (PM's producer uses 300 s); NaN = the cfg hl
+inline double zzfq_dump_hl() {
+    static const double v = [] { const char* e = std::getenv("CRUCIBLE_ZZFQ_HL"); return e && *e ? std::atof(e) : std::nan(""); }();
+    return v;
+}
+
 struct zzfq : family {
     struct bucket {
         double buy = 0, sell = 0;
@@ -46,7 +52,7 @@ struct zzfq : family {
         tg = find_table("ZZGW");
         on = !std::isnan(h) && !std::isnan(b) && b > 0 && (tg || zzfq_dump());  // the dump needs no table
         if (!on) return;
-        hl = h;
+        hl = zzfq_dump() && !std::isnan(zzfq_dump_hl()) ? zzfq_dump_hl() : h;  // the override only applies to the dump
         imp_decay = improve("zzfq_decay");
         bin.init(b);
         const char* nm[6] = {"qab", "qa", "qb", "nab", "na", "nb"};
