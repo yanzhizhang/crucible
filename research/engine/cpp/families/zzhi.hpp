@@ -6,6 +6,7 @@
 #pragma once
 
 #include <algorithm>
+#include <initializer_list>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -137,7 +138,7 @@ struct zzhi_term {
                 add(as, hob::ask, nl);
                 add(bs, hob::bid, nl);
                 const acc both{as.n + bs.n, as.s1 + bs.s1, as.s2 + bs.s2, as.s3 + bs.s3};
-                for (const acc* a : {&both, &as, &bs}) *o++ = count ? a->n : fn(*a);
+                for (const acc* a : std::initializer_list<const acc*>{&both, &as, &bs}) *o++ = count ? a->n : fn(*a);
             };
             const int deep = nlvl < 0 ? -1 : 2 * nlvl;
             three(-1, sd0, false);
