@@ -166,6 +166,13 @@ ZZUG's producer counts resting sizes ALL DAY (2026-12-14, CRUCIBLE_AOS_GATE=day 
 PM dir D): SH r50 1.0000 on every field, spearman .999, flat over the day and over volume quintiles (the default
 local 09:30-11:30 / 13:00-14:57 gate gave .975-.994 with a ramp from the open). SZ stays .95-.98 low with spearman
 .997: a second, SZ-only cause. Reading the label on the local clock or 3 s later changes nothing (ZZVC, ZZUG).
+The SZ cause is the size counted (2026-12-14, 0917-0930): CRUCIBLE_AOS_SIZE=all (every order's full size, fully crossed
+orders included) gives SZ r50 1.0000 on all six fields, spearman 1.0000 on c / cd / d (.991 / .996 / .966 on a / b / ab:
+rank noise, not level), SH unchanged. rem is low (.95-.98), qty without the crossed orders high (1.04-1.06), lvl1 and
+multi each miss a field. ZZGW's producer decays with zzfq.hl = 300 s (the term's own cfg hl stays for the model columns):
+hl 180 / 240 / 270 / 300 / 360 give r50 .92 / .97 / .99 / 1.005 / 1.05; at 300 SZ is 1.000 and the time profile is flat
+to +-0.7 % after 09:51 (09:31 +3.5 %: little decay history). blen is 60 (120 gives 1.67). SH keeps +1.6-1.9 %, the size
+and sign of the parked ZZQO SH excess: taken to be the same SH order-volume residual.
 
 General rule (PM_DATA.md section 5): I = 5-minute bars labelled by their end (09:35 .. 11:30, 13:05 .. 15:00); each cell =
 the median over the last 22 trading days of a per-(stock, bar) daily value; SSE ticks timed by receive time - 25 ms, SZSE
