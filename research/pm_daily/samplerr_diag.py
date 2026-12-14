@@ -48,13 +48,15 @@ def main() -> None:
     ap.add_argument("--pm", type=Path, required=True)
     ap.add_argument("--family", choices=("ZZCR", "ZZAC"), required=True)
     ap.add_argument("--tables", required=True)
-    ap.add_argument("--unit", choices=("cr", "crt", "crq"), default="cr")
+    ap.add_argument("--unit", choices=("cr", "crt", "crq", "crc"), default="cr")
+    F.add_pop_args(ap)
     ap.add_argument("--window", default="", help="poolN / medN / day (default ZZCR pool22, ZZAC med22)")
     ap.add_argument("--method", default="midpoint")
     ap.add_argument("--qs", default="50,90")
     ap.add_argument("--session", default="all")
     ap.add_argument("--lag", type=int, default=0)
     a = ap.parse_args()
+    F.set_pop(a)
     fam = a.family
     if fam == "ZZCR":
         F.PREFIX["ZZCR"] = a.unit
@@ -67,7 +69,7 @@ def main() -> None:
     pm0, qcols, _ = F.pm_table(a.pm, fam, tables[0])
     sids = sorted({int(x) for x in pm0["sid"].to_list()})
     groups = sorted({c.split(".")[0] for c in qcols})
-    print(f"{fam} unit {a.unit if fam == 'ZZCR' else 'ac'} window {w} L{a.lag} method {a.method} session {a.session}; "
+    print(f"{fam} unit {a.unit if fam == 'ZZCR' else 'ac'} min-fills {a.min_fills} weight {a.weight} window {w} L{a.lag} method {a.method} session {a.session}; "
           f"raw {days[0]}..{days[-1]} ({len(days)}), tables {tables[0]}..{tables[-1]} ({len(tables)})", flush=True)
     sizes: dict[int, dict[tuple, np.ndarray]] = {}
     count: dict[int, dict[int, int]] = {}

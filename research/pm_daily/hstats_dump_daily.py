@@ -25,6 +25,9 @@ Candidates outside the default list (compare each with PM's table named in brack
     ZZWA aq bq an bn       zzwa.a-d at the label (r5) [ZZWA]; ZZWAM the same, mean over the bar (prev label, label]
     ZZVCSD cd c d          zzhi2.g-i: sd of the resting sizes in the first lvlId levels, both / asks / bids [ZZVC]
     ZZVCIQR cd c d         zzhi2.j-l: p75 - p25 of the same sizes [ZZVC]
+    ZZVCTSD cd c d         the sd OVER THE DAY'S LABELS of zzhi2.a-c (the mean resting size, as-of), one value per stock on
+                           every label; ZZVCTSDM the same of zzhi2.d-f (the median). zzhi reads ZZVC cd / c / d only as their
+                           whole-day mean, the z-score denominator of (mean - ab) / (median - ef): compare day means [ZZVC]
 A stock with no row at or before a label gets NaN there. --clock lsod matches labels on the local receive second instead
 of the exchange second; --lag x reads at the last row <= label + x (timing probes). Labels: a template's I labels (--template FAM=path); default
 5-minute ends for ZZQO, every minute 09:30-11:30 / 13:01-15:00 for the rest, 15:00:00 for ZZUGSS.
@@ -60,6 +63,8 @@ SPEC: dict[str, list[tuple[str, str, str]]] = {
     "ZZWA": [("r5", f"zzwa.{c}", f) for c, f in zip("abcd", ("aq", "bq", "an", "bn"))],
     "ZZWAM": [("r5", f"zzwa.{c}", f) for c, f in zip("abcd", ("aq", "bq", "an", "bn"))],
     "ZZVCSD": [("r1", f"zzhi2.{c}", f) for c, f in zip("ghi", ("cd", "c", "d"))],
+    "ZZVCTSD": [("r1", f"zzhi2.{c}", f) for c, f in zip("abc", ("cd", "c", "d"))],
+    "ZZVCTSDM": [("r1", f"zzhi2.{c}", f) for c, f in zip("def", ("cd", "c", "d"))],
     "ZZVCIQR": [("r1", f"zzhi2.{c}", f) for c, f in zip("jkl", ("cd", "c", "d"))],  # the engine book's whole-bid-side order count (CRUCIBLE_ZZDW_DUMP in r4); not in the default list
 }
 EXTRA_NAN = {"ZZUGSS": ("s", "m"), "ZZVC": ("cd", "c", "d")}
@@ -67,6 +72,7 @@ SUM = {"ZZQO"}
 CLOCK, LAG = "s", 0.0  # set by --clock / --lag
 MEAN = {"ZZWAM"}
 CUM = {"ZZHL"}  # day-so-far mean of the rows up to the label
+TSD = {"ZZVCTSD", "ZZVCTSDM"}  # sd over the day's labels of the as-of values, broadcast to every label
 DEFAULT = ("ZZQI", "ZZUG", "ZZUGSS", "ZZVC", "ZZGW")  # ZZQO: hstats_order_daily.py
 
 
@@ -143,7 +149,10 @@ def build(date: int, dump: Path, fam: str, labels: list[float]) -> pl.DataFrame:
         df = runs[run]
         if df is None:
             continue
-        part = at_labels(df, col, lab, how).rename({"v": field})
+        part = at_labels(df, col, lab, how)
+        if fam in TSD:
+            part = part.with_columns(pl.col("v").std(ddof=0).over("sid"))
+        part = part.rename({"v": field})
         out = part if out is None else out.join(part, on=["sid", "k"], how="full", coalesce=True)
     if out is None:
         return pl.DataFrame()

@@ -3,7 +3,7 @@
     python research/pm_daily/samplerr_daily.py --date 20260902 --sids u.parquet --out /work/zqtc/static/samplerr
 
 Writes two files under <out>:
-  cr_<D>.parquet  sid, kind, size, s: each order's cumulative FILLED qty in one role (ZZCR: a / p = active / passive,
+  cr_<D>.parquet  sid, kind, size, s, n: each order's cumulative FILLED qty in one role (n = its fills in that role) (ZZCR: a / p = active / passive,
                   s / b = sell / buy); kind 0 as, 1 ps, 2 ab, 3 pb; s = exchange second of its first fill. Aggressor = SH the
                   trade's flag (flag N: the later order number), SZ the leg with the larger ApplSeqNum (the engine's rule).
   ac_<D>.parquet  sid, side, size, s: each SUBMITTED order's size (ZZAC as / bs), side +1 buy / -1 sell. SZ = orderQty
@@ -12,6 +12,8 @@ Writes two files under <out>:
   crt_<D>.parquet sid, kind, size, s: every fill on its own (per-trade size) in both roles.
   crq_<D>.parquet sid, kind, size, s: each (order, role) once with the order's SUBMITTED size (as ac; the filled sum where
                   the order record is missing).
+  crc_<D>.parquet sid, kind, size, s: every fill with the order's RUNNING filled sum in that role after it (a sampler that
+                  draws trade rows and records the taker's cum, as zzwf keeps it).
 Sizes in shares. Every record of the day, the auctions included: the window is a fit option, not baked in.
 """
 from __future__ import annotations
@@ -48,7 +50,7 @@ def queries(sh: Path, so: Path, st: Path) -> dict[str, str]:
     # kind: 0 as (aggressor sells), 1 ps (passive seller), 2 ab (aggressor buys), 3 pb (passive buyer)
     cr = f"""
         WITH f AS ({fills})
-        SELECT sid, kind::TINYINT AS kind, sum(q) AS size, min(s) AS s FROM (
+        SELECT sid, kind::TINYINT AS kind, sum(q) AS size, min(s) AS s, count(*)::INT AS n FROM (
             SELECT sid, s, q, mkt, ano AS ono, CASE WHEN aside = 1 THEN 2 ELSE 0 END AS kind FROM f
             UNION ALL
             SELECT sid, s, q, mkt, pno, CASE WHEN aside = 1 THEN 1 ELSE 3 END FROM f
@@ -96,7 +98,12 @@ def queries(sh: Path, so: Path, st: Path) -> dict[str, str]:
                {L.sod('transactTimeNs')}::DOUBLE
         FROM read_parquet('{so}') x JOIN want w ON w.sid = x.securityId WHERE stream LIKE '%_stock' AND side IN ('1', '2')
     """
-    return {"cr": cr, "ac": ac, "crt": crt, "crq": crq}
+    crc = f"""
+        WITH f AS ({fills})
+        SELECT sid, kind::TINYINT AS kind, sum(q) OVER (PARTITION BY sid, mkt, kind, ono ORDER BY s ROWS UNBOUNDED PRECEDING) AS size, s
+        FROM ({roles})
+    """
+    return {"cr": cr, "ac": ac, "crt": crt, "crq": crq, "crc": crc}
 
 
 def main() -> None:
@@ -107,7 +114,7 @@ def main() -> None:
     ap.add_argument("--lake", type=Path, default=L.LAKE)
     ap.add_argument("--mem", default="64GB")
     ap.add_argument("--threads", type=int, default=8)
-    ap.add_argument("--files", default="cr,ac,crt,crq", help="which of cr / ac / crt / crq to write")
+    ap.add_argument("--files", default="cr,ac,crt,crq", help="which of cr / ac / crt / crq / crc to write")
     a = ap.parse_args()
     sh, so, st, _qs, _qz = L.check(a.date, "datayes", a.lake)
     con = duckdb.connect()

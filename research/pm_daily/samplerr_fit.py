@@ -36,7 +36,8 @@ def expand(spec: str, have: list[int]) -> list[int]:
     return [int(x) for x in spec.split(",")]
 
 
-PREFIX = {"ZZCR": "cr", "ZZAC": "ac"}  # --unit overrides ZZCR's: crt (per fill) / crq (submitted size)
+PREFIX = {"ZZCR": "cr", "ZZAC": "ac"}  # --unit overrides ZZCR's: crt (per fill) / crq (submitted size) / crc (running cum per fill)
+MIN_FILLS, WEIGHT = 1, "none"  # cr only (needs its n column): keep orders with >= MIN_FILLS fills; "fills" repeats each order n times
 
 
 def raw_days(raw: Path, fam: str) -> list[int]:
@@ -51,7 +52,14 @@ def load_raw(raw: Path, fam: str, d: int, session: str, sids: list[int]) -> pl.D
         df = df.filter(((s >= 34200) & (s < 41400)) | ((s >= 46800) & (s < 53820)))
     if fam == "ZZAC":  # bar index: (prev end, end]; the opening auction falls in the first bar
         df = df.with_columns(pl.Series("bar", np.clip(np.searchsorted(BARS, df["s"].to_numpy(), side="left"), 0, 47)))
-    return df.filter(pl.col("size") > 0)
+    df = df.filter(pl.col("size") > 0)
+    if (MIN_FILLS > 1 or WEIGHT == "fills") and "n" not in df.columns:
+        raise SystemExit(f"{PREFIX[fam]}_{d}.parquet has no n column: rerun samplerr_daily.py --files cr")
+    if MIN_FILLS > 1:
+        df = df.filter(pl.col("n") >= MIN_FILLS)
+    if WEIGHT == "fills":  # size-biased: an order drawn once per fill (a sampler over trade rows)
+        df = df.select(pl.exclude("n").repeat_by(pl.col("n")).explode())
+    return df
 
 
 def group_key(fam: str) -> list[str]:
@@ -80,6 +88,16 @@ def pm_table(pm: Path, fam: str, d: int) -> tuple[pl.DataFrame, list[str], str |
     return df, qcols, bar
 
 
+def add_pop_args(ap: argparse.ArgumentParser) -> None:
+    ap.add_argument("--min-fills", type=int, default=1, help="cr: keep orders with at least this many fills in the role")
+    ap.add_argument("--weight", choices=("none", "fills"), default="none", help="cr: fills = each order counted once per fill")
+
+
+def set_pop(a: argparse.Namespace) -> None:
+    global MIN_FILLS, WEIGHT
+    MIN_FILLS, WEIGHT = a.min_fills, a.weight
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--raw", type=Path, required=True)
@@ -90,8 +108,11 @@ def main() -> None:
     ap.add_argument("--methods", default=",".join(METHODS))
     ap.add_argument("--windows", default="day,med5,med11,med22,med33,med44,pool5,pool10,pool22,pool33,pool44")
     ap.add_argument("--top", type=int, default=25)
-    ap.add_argument("--unit", choices=("cr", "crt", "crq"), default="cr", help="ZZCR population: filled sum / per fill / order size")
+    ap.add_argument("--unit", choices=("cr", "crt", "crq", "crc"), default="cr",
+                    help="ZZCR population: filled sum / per fill / order size / running cum per fill")
+    add_pop_args(ap)
     a = ap.parse_args()
+    set_pop(a)
     fam = a.family
     if fam == "ZZCR":
         PREFIX["ZZCR"] = a.unit
