@@ -81,9 +81,9 @@ struct sorted_hist {
     }
 };
 
-// CRUCIBLE_ZZHI_DUMP: 1 = g..l sd / IQR, 2 = g..l sd / order count n (both / asks / bids); 0 = off
+// CRUCIBLE_ZZHI_DUMP: 1 = g..l sd / IQR, 2 = g..l sd / order count n, 3 = a..l wider-set sds (see out()); 0 = off
 inline int zzhi_dump_mode() {
-    static const int v = [] { const char* e = std::getenv("CRUCIBLE_ZZHI_DUMP"); return e && (*e == '1' || *e == '2') ? *e - '0' : 0; }();
+    static const int v = [] { const char* e = std::getenv("CRUCIBLE_ZZHI_DUMP"); return e && *e >= '1' && *e <= '3' ? *e - '0' : 0; }();
     return v;
 }
 inline bool zzhi_dump() { return zzhi_dump_mode() != 0; }
@@ -116,6 +116,36 @@ struct zzhi_term {
         const double ab = f("ab"), a = f("a"), b = f("b"), ef = f("ef"), e = f("e"), ff = f("f");
         const double mb = s3.mean(), ma = s1.mean(), mbid = s2.mean();
         const double db = s3.median(), da = s1.median(), dbid = s2.median();
+        if (zzhi_dump_mode() == 3) {  // ZZVC cd c d population probe, each both / asks / bids: a..c sd (ddof 0) over ALL resting
+            // orders of the side, d..f sd over the first 2 x lvlId levels, g..i qty-weighted sd over the first lvlId levels, j..l n of a..c
+            struct acc { double n = 0, s1 = 0, s2 = 0, s3 = 0; };
+            auto add = [&](acc& a, hob::side_t sd, int nl) {
+                const auto& O = F.o[sd];
+                for (std::uint32_t i = 0, e = F.end(sd, nl); i < e; ++i) {
+                    const double x = static_cast<double>(static_cast<std::int32_t>(O[i].rem));
+                    a.n += 1, a.s1 += x, a.s2 += x * x, a.s3 += x * x * x;
+                }
+            };
+            auto sd0 = [](const acc& a) { return a.n > 0 ? std::sqrt(std::max(0.0, a.s2 / a.n - (a.s1 / a.n) * (a.s1 / a.n))) : 0.0; };
+            auto sdw = [](const acc& a) {  // weights = size: mean_w = s2 / s1, var_w = s3 / s1 - mean_w^2
+                if (!(a.s1 > 0)) return 0.0;
+                const double m = a.s2 / a.s1;
+                return std::sqrt(std::max(0.0, a.s3 / a.s1 - m * m));
+            };
+            auto three = [&](int nl, auto fn, bool count) {
+                acc as, bs;
+                add(as, hob::ask, nl);
+                add(bs, hob::bid, nl);
+                const acc both{as.n + bs.n, as.s1 + bs.s1, as.s2 + bs.s2, as.s3 + bs.s3};
+                for (const acc* a : {&both, &as, &bs}) *o++ = count ? a->n : fn(*a);
+            };
+            const int deep = nlvl < 0 ? -1 : 2 * nlvl;
+            three(-1, sd0, false);
+            three(deep, sd0, false);
+            three(nlvl, sdw, false);
+            three(-1, sd0, true);
+            return;
+        }
         if (zzhi_dump()) {  // CRUCIBLE_ZZHI_DUMP: the raw mean / median sizes (ZZVC ab a b / ef e f), then sd and IQR (cd c d candidates)
             for (double x : {mb, ma, mbid, db, da, dbid}) *o++ = x;
             // columns g..l: sd of the sizes, then p75 - p25 (lower order statistics), each both / asks / bids

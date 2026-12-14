@@ -88,7 +88,7 @@ inline const knob_entry* knob_table(std::size_t& n) {
         {"CRUCIBLE_AOS_INT32", "quirk", "0: keep the zzuc resting-size sum (aos_s) in 64 bits; default 1 wraps it as an int32 at 2^31, as PM (PM_QUIRKS 33)"},
         {"CRUCIBLE_ZZFQ_DUMP", "probe", "1: zzfq outputs = the raw V sums (ZZGW field candidates), no table / divisor"},
         {"CRUCIBLE_ZZFQ_HL", "probe", "seconds: zzfq half-life for the ZZGW table dump (with ZZFQ_DUMP=1 only; PM's producer: 300); unset = the cfg zzfq.hl"},
-        {"CRUCIBLE_ZZHI_DUMP", "probe", "1: zzhi a..f = raw mean / median resting size (both / asks / bids), g..l = sd / IQR of the sizes (both / asks / bids); 2: same but j..l = order count n per side, zzpp a..c = raw level order counts; rest 0"},
+        {"CRUCIBLE_ZZHI_DUMP", "probe", "1: zzhi a..f = raw mean / median resting size (both / asks / bids), g..l = sd / IQR of the sizes (both / asks / bids); 2: same but j..l = order count n per side; 3: a..c sd all orders, d..f sd 2 x lvlId levels, g..i qty-weighted sd, j..l n all, zzpp a..c = raw level order counts; rest 0"},
         {"CRUCIBLE_ZZWA_DUMP", "probe", "1: zzwa a..d = ask_q / Q, bid_q / Q, ask_q / (fs - Q), bid_q / (fs - Q); e..k = ask_q, bid_q, Q, fs, ask amount, bid amount, A"},
         {"CRUCIBLE_ZZDW_DUMP", "probe", "1: zzdw = the raw total resting bid order count at the latest bin"},
         {"CRUCIBLE_ZZIE_DUMP", "probe", "1: zzie terms a / b / c = mean / median / sd of resting-order ages (s) in their levels; 2: p25 / p50 / p75; 3: p10 / p90 / p95; 4 / 5 / 6: a / b / c = both / asks / bids of the mean / sd / p90 (ZZQI ab a b, cd c d, m)"},
