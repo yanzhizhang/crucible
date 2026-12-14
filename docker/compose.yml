@@ -1,63 +1,109 @@
-# crucible research container with the tick archives mounted read-only.
+# crucible research container: the tick / CC / Barra NAS exports mounted straight over NFS,
+# read-only, at the canonical paths the scripts already default to.
 #
-# Paths inside the container are the SAME as on the host, so every script
-# default (decode_feitu_day.py, decode_datayes_day.py, daily_pm.sh, tickaudit
-# cfg) works unchanged:
-#   /mnt/nas/pica_data_hdd_*/TickRepository/hdfs_data/YYYY/YYYYMMDD/   feitu (NonConvex) v3 .zst
-#   /mnt/TickDataRepo/{DataYesSharesL2,XTPSharesL2,KSQSharesL2,REMDSharesL2,...}   vendor CSV stores
-#   /work                                                               writable outputs
+# Why NFS volumes and not host bind mounts: the hosts mount the same export under different
+# names (e.g. DataYes is /mnt/TickDataRepo/DataYesSharesL2_<ip> on one host and
+# /mnt/TickDataRepo/DataYesSharesL2 on another). Here the container always sees one name,
+# whatever the host calls it, and a host without the mount still works.
 #
-# Usage (on the host, from the repo root):
-#   docker compose -f docker/compose.yml run --rm crucible bash
-# Override any host path or the image with an .env file next to this one or with
-# shell variables, e.g.  PICA_ROOT=/mnt/nas WORK_ROOT=/work CRUCIBLE_IMAGE=crucible:dev
+# Setup (once per host):
+#   cp docker/nfs.env.example docker/.env   # fill in the NAS addresses; docker/.env is gitignored
+#   the host needs the NFS client (mount.nfs: nfs-utils / nfs-common) and network reach to the NAS
+# Run:
+#   docker compose -f docker/compose.yml run --rm crucible bash        # tick data + pica workspace
+#   docker compose -f docker/compose.yml run --rm crucible-all bash    # + CommonCache / Indicator / Barra / Fundamental
+# NFS options are baked into the docker volume the first time it is created; after changing
+# docker/.env run:  docker compose -f docker/compose.yml down -v
 #
-# Before the first run, check the host actually has the mounts (an empty
-# directory here means the NAS is not mounted, not that there is no data):
-#   ls /mnt/nas/pica_data_hdd_1/TickRepository/hdfs_data | tail -3
-#   ls /mnt/TickDataRepo/DataYesSharesL2 | tail -3
+# Inside the container:
+#   /mnt/nas/pica_data_hdd_1/TickRepository/hdfs_data/YYYY/YYYYMMDD/   feitu (NonConvex) v3 .zst
+#   /mnt/TickDataRepo/{DataYesSharesL2,XTPSharesL2,REMDSharesL2,KSQSharesL2,TDFL2}
+#   /mnt/pica_data/workspace/zhangyanzhi                               pica workspace (ro)
+#   /mnt/CommonCacheRepo/{ALPHA_v3.1,ALPHA_Tick_v3.1,Indicator_v3.1}   crucible-all only
+#   /mnt/BarraDataRepo/{BarraCNE5,BarraCNE6}, /mnt/FundamentalDataRepo/{DataStore_1.72_UAT,BondsData}
+#   /work                                                              host bind, the only writable mount
+
+x-base: &base
+  image: ${CRUCIBLE_IMAGE:-condaforge/miniforge3:latest}
+  working_dir: /work/crucible
+  init: true
+  stdin_open: true
+  tty: true
+  shm_size: ${SHM_SIZE:-64g}
+  ulimits:
+    memlock: -1
+    nofile: 1048576
+  # yields to other users when 98 is busy (default weight is 1024); CPUS=N caps hard
+  cpu_shares: ${CPU_SHARES:-512}
+  cpus: ${CPUS:-0}
+  environment:
+    CRUCIBLE_DATA: /work/crucible_data
+    FEITU_ROOT: /mnt/nas/pica_data_hdd_1/TickRepository/hdfs_data
+    DATAYES_ROOT: /mnt/TickDataRepo/DataYesSharesL2
+
+x-tick-mounts: &tick_mounts
+  - {type: volume, source: feitu, target: /mnt/nas/pica_data_hdd_1/TickRepository, read_only: true, volume: {nocopy: true}}
+  - {type: volume, source: datayes, target: /mnt/TickDataRepo/DataYesSharesL2, read_only: true, volume: {nocopy: true}}
+  - {type: volume, source: xtp, target: /mnt/TickDataRepo/XTPSharesL2, read_only: true, volume: {nocopy: true}}
+  - {type: volume, source: remd, target: /mnt/TickDataRepo/REMDSharesL2, read_only: true, volume: {nocopy: true}}
+  - {type: volume, source: ksq, target: /mnt/TickDataRepo/KSQSharesL2, read_only: true, volume: {nocopy: true}}
+  - {type: volume, source: tdf, target: /mnt/TickDataRepo/TDFL2, read_only: true, volume: {nocopy: true}}
+  - {type: volume, source: pica_ws, target: /mnt/pica_data/workspace/zhangyanzhi, read_only: true, volume: {nocopy: true}}
+  - {type: bind, source: "${WORK_ROOT:-/work}", target: /work, bind: {create_host_path: false}}
 
 services:
   crucible:
-    image: ${CRUCIBLE_IMAGE:-condaforge/miniforge3:latest}
-    working_dir: /work/crucible
-    init: true
-    stdin_open: true
-    tty: true
-    # big polars/duckdb jobs: no artificial shm or memlock ceiling
-    shm_size: ${SHM_SIZE:-64g}
-    ulimits:
-      memlock: -1
-      nofile: 1048576
-    # shared host (98) is busy in the daytime: lower weight than default 1024;
-    # set CPUS to cap hard, e.g. CPUS=32
-    cpu_shares: ${CPU_SHARES:-512}
-    cpus: ${CPUS:-0}
-    environment:
-      CRUCIBLE_DATA: /work/crucible_data
-      FEITU_ROOT: /mnt/nas/pica_data_hdd_1/TickRepository/hdfs_data
-      DATAYES_ROOT: /mnt/TickDataRepo/DataYesSharesL2
+    <<: *base
+    volumes: *tick_mounts
+
+  crucible-all:
+    <<: *base
+    profiles: [all]
     volumes:
-      # every pica_data_hdd_* share (feitu lives on hdd_1); rslave so a NAS
-      # remount on the host shows up inside without restarting the container
-      - type: bind
-        source: ${PICA_ROOT:-/mnt/nas}
-        target: /mnt/nas
-        read_only: true
-        bind:
-          propagation: rslave
-          create_host_path: false
-      # DataYes / XTP / KSQ / REMD CSV object stores
-      - type: bind
-        source: ${TICKREPO_ROOT:-/mnt/TickDataRepo}
-        target: /mnt/TickDataRepo
-        read_only: true
-        bind:
-          propagation: rslave
-          create_host_path: false
-      # code + outputs; the only writable mount
-      - type: bind
-        source: ${WORK_ROOT:-/work}
-        target: /work
-        bind:
-          create_host_path: false
+      - {type: volume, source: feitu, target: /mnt/nas/pica_data_hdd_1/TickRepository, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: datayes, target: /mnt/TickDataRepo/DataYesSharesL2, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: xtp, target: /mnt/TickDataRepo/XTPSharesL2, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: remd, target: /mnt/TickDataRepo/REMDSharesL2, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: ksq, target: /mnt/TickDataRepo/KSQSharesL2, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: tdf, target: /mnt/TickDataRepo/TDFL2, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: pica_ws, target: /mnt/pica_data/workspace/zhangyanzhi, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: cc_alpha, target: /mnt/CommonCacheRepo/ALPHA_v3.1, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: cc_alpha_tick, target: /mnt/CommonCacheRepo/ALPHA_Tick_v3.1, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: cc_indicator, target: /mnt/CommonCacheRepo/Indicator_v3.1, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: barra_cne5, target: /mnt/BarraDataRepo/BarraCNE5, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: barra_cne6, target: /mnt/BarraDataRepo/BarraCNE6, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: fund_vector, target: /mnt/FundamentalDataRepo/DataStore_1.72_UAT, read_only: true, volume: {nocopy: true}}
+      - {type: volume, source: fund_bonds, target: /mnt/FundamentalDataRepo/BondsData, read_only: true, volume: {nocopy: true}}
+      - {type: bind, source: "${WORK_ROOT:-/work}", target: /work, bind: {create_host_path: false}}
+
+# NAS exports. Addresses come from docker/.env (see nfs.env.example); `:?` makes compose stop
+# with a message instead of mounting a blank address.
+volumes:
+  feitu:
+    driver_opts: {type: nfs, o: "addr=${NAS_PICA_HDD1:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/volume1/pica_data_hdd_1/TickRepository"}
+  pica_ws:
+    driver_opts: {type: nfs, o: "addr=${NAS_VOLUME1:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/volume1/PICADataRepo/workspace/zhangyanzhi"}
+  tdf:
+    driver_opts: {type: nfs, o: "addr=${NAS_VOLUME1:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/volume1/TickRepository/TDF"}
+  datayes:
+    driver_opts: {type: nfs, o: "addr=${NAS_TICK:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/TickRepository/DataYesSharesL2"}
+  xtp:
+    driver_opts: {type: nfs, o: "addr=${NAS_TICK:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/TickRepository/XTPSharesL2"}
+  remd:
+    driver_opts: {type: nfs, o: "addr=${NAS_TICK:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/TickRepository/REMDSharesL2"}
+  ksq:
+    driver_opts: {type: nfs, o: "addr=${NAS_TICK:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/TickRepository/KSQSharesL2"}
+  barra_cne5:
+    driver_opts: {type: nfs, o: "addr=${NAS_TICK:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/BarraRepository/BarraCNE5"}
+  barra_cne6:
+    driver_opts: {type: nfs, o: "addr=${NAS_TICK:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/BarraRepository/BarraCNE6"}
+  fund_vector:
+    driver_opts: {type: nfs, o: "addr=${NAS_TICK:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/Fundamental/DataStore_1.72_UAT_Vector"}
+  fund_bonds:
+    driver_opts: {type: nfs, o: "addr=${NAS_TICK:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/Fundamental/Bonds_Data"}
+  cc_alpha:
+    driver_opts: {type: nfs, o: "addr=${NAS_CC:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/mnt/nvme_08_15/workspace/datasvc/NAS/ALPHA_v3.1"}
+  cc_alpha_tick:
+    driver_opts: {type: nfs, o: "addr=${NAS_CC:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/mnt/nvme_08_15/workspace/datasvc/NAS/ALPHA_Tick_v3.1"}
+  cc_indicator:
+    driver_opts: {type: nfs, o: "addr=${NAS_CC:?set in docker/.env},ro,nolock,hard,timeo=600,retrans=3", device: ":/mnt/nvme_02_07/CC_Indicator_v3.1"}
