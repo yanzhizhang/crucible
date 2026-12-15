@@ -88,7 +88,9 @@ def build(rows: Path, date: int, names: list[str], out: Path, gain: Path | None 
         cols[n] = v[:, i]
     out.mkdir(parents=True, exist_ok=True)
     mx = out / f"matrix_{date}.parquet"
-    pl.DataFrame(cols).write_parquet(mx)
+    # one row order whatever the engine's thread schedule: (sid, t, s, src_epoch) is unique per row, so the file is
+    # byte-identical across runs of the same day (rows arrive in per-thread order otherwise)
+    pl.DataFrame(cols).sort(["sid", "t", "s", "src_epoch"]).write_parquet(mx)
     g = read_gain(gain, len(names)) if gain else None
     nrow = max(len(rec), 1)
     finite = np.isfinite(v).sum(axis=0) / nrow if len(rec) else np.zeros(len(names))
