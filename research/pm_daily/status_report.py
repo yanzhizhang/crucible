@@ -217,11 +217,14 @@ def g4():
     out = ["### G4 Param audit", "",
            f"PM exec cfg (term list) vs our runtime constants (`<term>.<key>`), {len(rows)} families / {tot[0]} terms / {tot[1]} cfg keys: "
            f"{tot[2]} present in ours, {tot[3]} missing, {tot[4]} present with a different value; {tot[6]} literal engine reads. "
-           "Values are compared on 22 and never printed. prev_day = keys loading the previous day's state; multi_chain = list-valued keys.", ""]
+           "Values are compared on 22 and never printed. prev_day = keys loading the previous day's state; multi_chain = list-valued keys; "
+           "bin_len = has the blen key.", ""]
     bad = [r for r in rows if r[4] != "0" or r[5] != "0"]
     out += table(["family", "terms", "cfg keys", "in ours", "missing", "differs", "engine reads", "prev_day", "multi_chain", "missing keys"],
                  [[r[0], r[1], r[2], r[3], r[4], r[5], r[7], r[8], r[9], r[10]] for r in bad])
     ok = [r[0] for r in rows if r not in bad]
+    flags = [(r[0], r[8], r[9], r[11] if len(r) > 11 else "-") for r in rows if r[8] != "-" or r[9] != "-" or (len(r) > 11 and r[11] != "-")]
+    out += ["", "State / chain / bin-length keys per family:", ""] + table(["family", "prev_day", "multi_chain", "bin_len"], flags)
     out += ["", f"Complete (all cfg keys present, none differs): {len(ok)} families: {' '.join(ok) or '-'}", ""]
     return out
 
@@ -268,8 +271,53 @@ def g5():
     return out
 
 
+G2_JZ = re.compile(r"^\s*JZG\s+(\d{8})(:|\s+(exact|ema|count|FAIL)\s+(\S+))")
+LETTER = {"exact": "E", "ema": "e", "count": "c", "FAIL": "F"}
+
+
+def term_types():
+    """term name -> family type, from the newest exec cfg.json replayed on 22 (names only)."""
+    cs = sorted(glob.glob(str(W / "pmrun/dc/*/exec/cfg.json")), key=os.path.getmtime)
+    return {t.get("name", "?").lower(): t.get("type", "?") for t in json.load(open(cs[-1]))["term"]} if cs else {}
+
+
+def g2():
+    """Layer-1 (.jz end-of-day state) grade per term x day. A day's per-term lines list only non-exact terms, so a graded day's
+    unlisted cfg term = E. Source per day: nightly (prev-day seed) when present, else the older zeroed-seed runs (exd*.out)."""
+    src = {"nightly": defaultdict(dict), "exd": defaultdict(dict)}
+    for p, ln in lines(sorted(glob.glob(str(E / "exd*.out")), key=os.path.getmtime) + sorted(glob.glob(str(ST / "raw/jz_*.txt")))):
+        m = G2_JZ.match(ln)
+        if not m:
+            continue
+        s = src["nightly" if "/status/raw/" in p else "exd"]
+        d = m.group(1)
+        if m.group(2) == ":":
+            s[d] = {"__graded__": "1"}  # a new summary line starts the day's grade afresh
+        elif m.group(4) != "outliers":  # "count outliers <term>: ..." lines carry detail, not a grade
+            s[d][m.group(4).lower()] = LETTER[m.group(3)]
+    days = sorted(set(src["nightly"]) | set(src["exd"]), reverse=True)
+    pick = {d: (src["nightly"][d] if d in src["nightly"] else src["exd"][d], "n" if d in src["nightly"] else "z") for d in days}
+    tt = term_types()
+    names = sorted(set(tt) | {k for g, _ in pick.values() for k in g if k != "__graded__"}, key=lambda k: (tt.get(k, "~"), k))
+    show = days[:15]
+    since = [d for d in days if d >= REGIME_DAY]
+    rows = []
+    for k in names:
+        let = [pick[d][0].get(k, "E" if k in tt else "-") for d in show]
+        nf = sum(pick[d][0].get(k, "E" if k in tt else "-") == "F" for d in since)
+        rows.append([k, tt.get(k, "state-only")] + let + [f"{nf}/{len(since)}"])
+    out = ["### G2 Factor x day (layer 1)", "",
+           "End-of-day .jz state, ours (PM exec replayed on our lake) vs QD's. E exact, e within the ema bound, c count-only (>= share within "
+           "bound), F fail, - not graded. Day header suffix: n = nightly run seeded with the previous day's 224 .jz, z = older run with "
+           f"the day keys zeroed. Last column: F days since {REGIME_DAY} (QD loads the previous day's state from then on).", ""]
+    keep = [r for r in rows if any(x != "E" for x in r[2:-1]) or not r[-1].startswith("0/")]
+    allE = [r[0] for r in rows if r not in keep]
+    out += table(["term", "family"] + [f"{d[4:]}{pick[d][1]}" for d in show] + [f"F since {REGIME_DAY[4:]}"], keep)
+    return out + ["", f"E on every shown day and no F since {REGIME_DAY[4:]}: {len(allE)} terms (not listed).", ""]
+
+
 def write_gen():
-    body = ["## Generated " + f"{datetime.now():%Y-%m-%d %H:%M}", ""] + g4() + g5()
+    body = ["## Generated " + f"{datetime.now():%Y-%m-%d %H:%M}", ""] + g2() + g4() + g5()
     text = "\n".join(body).encode("ascii", "replace").decode() + "\n"
     (ST / "STATUS_GEN.md").write_text(text)
     if REPO_STATUS.exists():

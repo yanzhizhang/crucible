@@ -20,7 +20,7 @@ columns + carried state) -> model -> alpha -> strategy (orders, risk).
 | factors, carried state (exec vs QD .jz) | 10 terms fail every day since 11-09 (ZZBA ZZBD ZZCB ZZGH ZZGH2 ZZQJ ZZTX ZZUI ZZVM ZZXU); the seed fixed most others | decode those 10, ZZXU first |
 | factor params vs PM config | 296 cfg keys of 124 terms / 73 families: 240 in ours, all with PM's value; the 56 missing are input-path keys only (ptdata*, dir, fn, ZZQF forOut). Every numeric / state key matches, including the 10 always-fail families (G4) | none on params; the fails are formula / state logic |
 | model | the December model (202612) is the 2026-10-22 fit, the same files as 202609-202611; 224 and 23 identical; no change since 10-22 (G5) | nightly md5 watch; then learn PM's training (section 4) |
-| alpha vs 224 | .977-.999 on most days; 1202 / 1210 / 1211 low (.69-.73): QD's chrono started after 09:15 those days | replay cut at QD's start (running) |
+| alpha vs 224 | .977-.999 on most days; 1202 / 1210 / 1211 low (.69-.73); cause open: the gap is present at every stock's first mark after 09:30 and never closes; late start of QD refuted (cutting the replay at QD's start makes it worse) | test whether QD's run those days started from a different state (replay with a zeroed seed); 1202's 1,098 ERROR lines |
 | strategy | decision code decoded and spot-checked on log rows; no full-day parity run yet | parity run vs 224's orders (G6) |
 
 ## 0b. How PM built it (the author's design, as the decode shows it)
@@ -212,7 +212,7 @@ candidates tried and numbers: specs/STATIC_INPUTS.md. Per-day match: section 7 (
 | ZZAC | samplerR (parquet) | ZZSO, ZZOE, ZZLF | open | population = all submitted orders (plain ac); sample seed = day; over-days step open |
 | ZZCR | samplerR (parquet) | ZZWF | open | population = plain cr (each order once, single fills in); per-cell numpy midpoint of one sample; over-days step open |
 | 1min_src, index/1min_src | minute bars | ZZZL, ZZJA | solved | stock fields exact; index cumVol / cumTo differ by PM's 100-unit rounding |
-| CEDxr4d, Barra | daily reference | ZZPE, ZZEL, ZZZL, ZZWA | ours built | CED store from WindDB, Barra from vendor files; field check per day pending |
+| CEDxr4d, Barra | daily reference | ZZPE, ZZEL, ZZZL, ZZWA | solved (Barra) | Barra in our CED store equals PM's CEDxr4d/sod/barra exactly (5 days, all 53 exposure and 10 stats fields, float64, every stock; PM's file D = our data of D-1); the daily SOD / EOD part still to compare |
 
 samplerR decision flips with our one-day table (0929 table used on 0930): zzwf .011, zzso / zzoe .029, zzlf .034. The
 over-days fit (pool / med over 22 days) runs in q22b on 22 after the DataYes rebuild.
@@ -229,8 +229,8 @@ over-days fit (pool / med over 22 days) runs in q22b on 22 after the DataYes reb
 | why it matters | a new month's model or a retrain changes the alpha even when every feature is exact |
 | how PM trains it (known) | read from the boosters (docs/TRAIN.md): learning rate .03, 2000 trees saved of num_iterations 3000 (selection rule unknown), bagging .9; each session trained on its own rows, sampled to ~45-53M rows per session; fit1 and fit3 are the same run (thread non-determinism only), fit2 differs in seeds; the label is a fraction, near zero mean, normalized across sessions |
 | source of truth | PM's training config and program are not available to us (user, 12-15): the recipe is inferred from the model files alone (params block, leaf counts, feature_infos, tree counts, split gains) plus retrains that arbitrate between candidates |
-| recipe across fits (36 files) | the three fits (08-02 / 09-04 / 10-22) use one identical parameter block; within a fit only the six seeds differ; exactly 2,000 trees in every file (a fixed count, no early stopping); bagging .9. Unbagged rows per session s1 / s2 / s3 / s4: 08-02 49.7 / 47.3 / 41.5 / 41.0 M, 09-04 50.2 / 48.0 / 42.4 / 41.7 M, 10-22 59.1 / 56.9 / 50.6 / 49.6 M: flat over the first month, then +18-21 %, so not an expanding window; a rolling window whose length or universe grew at 10-22 (test running). Barra / CED-fed columns carry .24 / .20 / .13 / .12 of the split gain (s1..s4) in every fit; s3 / s4 are led by zzro2 in every fit; the 10-22 s1 ranking moves zzgh / zzgh2 / zzro2 / zzfb2 ahead of zzeg |
-| window (open) | the feature_infos fingerprint against our Barra store gave no usable bound (the model's values are not our store's values: gate at 0 before the open, vintage or source); the ~74-day estimate for the 10-22 fit (early July to 10-21) is neither confirmed nor refuted |
+| recipe across fits (36 files) | the three fits (08-02 / 09-04 / 10-22) use one identical parameter block; within a fit only the six seeds differ; exactly 2,000 trees in every file (a fixed count, no early stopping); bagging .9. Unbagged rows per session s1 / s2 / s3 / s4: 08-02 49.7 / 47.3 / 41.5 / 41.0 M, 09-04 50.2 / 48.0 / 42.4 / 41.7 M, 10-22 59.1 / 56.9 / 50.6 / 49.6 M: flat over the first month, then +18-21 % (the window grew from 63 to 75 days; the universe did not grow). Within a fit, fit1 and fit3 were trained on the same rows (identical feature ranges), fit2 on a different sample. Barra / CED-fed columns carry .24 / .20 / .13 / .12 of the split gain (s1..s4) in every fit; s3 / s4 are led by zzro2 in every fit; the 10-22 s1 ranking moves zzgh / zzgh2 / zzro2 / zzfb2 ahead of zzeg |
+| window | a rolling window, not expanding: the s1 row counts fit the 9-index union (flat at ~3,950 names) x 200 slots over the last 63 trading days for the 08-02 and 09-04 fits (error .3 / .6 %) and 75 days for the 10-22 fit (.5 %, about 07-01 .. 10-21); no single length fits all three. feature_infos cannot pin the dates (exposure extremes recur on unrelated days, even on PM's own values) |
 | how PM trains it (open) | the label: a retrain on PM's own inputs says a VOLUME-CLOCK forward VWAP return beats fixed-time ones, with the best horizon per session (s1 / s2 short, ~10 s / 10-50k yuan; s3 / s4 long, ~0.5-1M yuan), not pinned; training window, universe, sample filters, the tree-count selection |
 | our trainer | research/train (train_tk5m.py / predict_tk5m.py) reproduces the shape (sessions, 3 fits, PM's params and seeds); run on synthetic data and on 7 days of PM's captured inputs; no panel builder yet (label price + index joined to the engine matrix) |
 | next (user, 12-15) | learn how PM trains the model and train equivalent models: settle the label and window, build the panel from our engine's features, accept on the 3-fit mean vs PM's per session (PM's own 3-fit mean vs a single fit: pearson .98-.997) |
@@ -253,11 +253,11 @@ Hosts by label: "224" = QD production, "23" = PM's research share, "22" = ours.
 |---|---|---|---|
 | market data | DataYes L2 files -> tickaudit lake (build v2m, 9-index member union, per-day `_ready`); an XTP lake for stamp studies | QD: live DataYes shm rings on 224 (22's rings carry the same feed) | DataYes vs XTP receive stamps 45-57 ms; v2m equals the old v2u lake on min1 (97 of 98 days; 0930 differs only by universe) |
 | min1 | research/pm_daily/min1_build.py -> min1store (Parquet) | 23 1min_src, index/1min_src (copied to 22 as reference) | see section 3 |
-| CED / Barra | our CED store (WindDB), Barra from vendor files | 23 CEDxr4d | field check pending |
+| CED / Barra | our CED store (WindDB), Barra from vendor files | the user's own CED production feeds PM (23 CEDxr4d) | Barra identical (file D = data of D-1); daily SOD / EOD to compare |
 | sample tables | built from the lake (section 3) | 224 / 23 hstats | section 3 |
 | .jz seed | 224 sod/<D>.jz (QD's previous-day end state) | QD loads the previous day's .jz from Mon 11-09; before that it started each day from zero | grade pre-11-09 days against a zero-seed run |
 | factor code | (a) PM's own exec (BTE library) replayed in a sandbox on our lake; (b) our C++ engine | the same BTE library family in QD's exec | -- |
-| alpha | exec replay alpha, graded by la.py | 224 chrono `trk SIG` lines (alpha.parquet only for 1204 / 1207-1209) | QD's chrono started after 09:15 on 1202 / 1210 / 1211 (alpha r .69-.73 those days, .98-.999 otherwise): test with the replay cut at QD's start is running |
+| alpha | exec replay alpha, graded by la.py | 224 chrono `trk SIG` lines (alpha.parquet only for 1204 / 1207-1209) | 1202 / 1210 / 1211 low (.69-.73), cause open (late start refuted; on 1210 every stock differs from its first mark after 09:30); same 300 sids, same rows, no SIG gap > 60 s, lake normal |
 
 ## 7. Per day (generated on 22)
 
