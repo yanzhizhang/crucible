@@ -1,0 +1,202 @@
+"""Central PM-reproduction status: one row per day and front, rebuilt from every existing output on 22.
+
+Writes /work/status/STATUS.md (rollup + newest day first) and /work/status/daily/<D>.tsv (front, key=value ...).
+Fronts: market (lake build / ready / quality), min1 (ours vs PM 1min), samplerR (ours vs PM tables), layer1
+(exec .jz vs QD .jz), alpha (exec vs 224 trk SIG), engine (our C++ features vs exec; pending until the alpha gate holds).
+Read-only on every input; rerun any time (the nightly job calls it last). No host addresses, no config values.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import os
+import re
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+
+W = Path("/work")
+E = W / "gt79x/E"
+ST = W / "status"
+LAKE, XTP = W / "tickaudit_lake", W / "tickaudit_lake_xtp"
+REGIME_DAY = "20261109"  # QD exec loads the previous day's .jz from this day on (before: zeroed state)
+FRONTS = ("market", "min1", "samplerR", "layer1", "alpha", "engine")
+
+
+def build_tag(d: str) -> str:
+    """224 producer (chrono plugin libcatchRun.so) in use on day d, by md5 prefix."""
+    if d < "20261127":
+        return "unknown"
+    if d <= "20261204":
+        return "2fa614(inlined)"
+    if d <= "20261209":
+        return "e6d437"
+    return "1c4b54"
+
+
+def lines(paths):
+    for p in paths:
+        try:
+            with open(p, errors="replace") as fh:
+                for ln in fh:
+                    yield p, ln.rstrip("\n")
+        except OSError:
+            continue
+
+
+def num(s):
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def market(days, rows):
+    for d in days:
+        r = {}
+        j = LAKE / "_ready" / f"day={d}.json"
+        if j.exists():
+            m = json.loads(j.read_text())
+            b = m.get("binary", "")
+            r.update(datayes="ready", build="v2m" if "/v2m/" in b else ("v2u" if "/v2u/" in b else "?"),
+                     exit=m.get("exit"), finished=m.get("finished", "")[:16])
+        else:
+            r["datayes"] = "missing"
+        r["xtp"] = "ready" if (XTP / "_ready" / f"day={d}.json").exists() else "-"
+        lg = W / "tickaudit_out/_batch" / f"tickaudit_{d}.log"
+        if lg.exists():
+            t = lg.read_text(errors="replace")
+            r.update(warn=t.count("WARN"), holes=t.count("hole"), err=t.count("ERROR"))
+        rows[d]["market"] = r
+
+
+M1 = re.compile(r"^M1 (\d{8}) (stock|index) (\S+) n_sid=(\d+) cells=(\d+) max=(\S+) p99=(\S+)")
+
+
+def min1(rows):
+    per = defaultdict(dict)
+    for p, ln in lines(sorted(glob.glob(str(E / "m1cmp/*.txt"))) + sorted(glob.glob(str(ST / "raw/m1_*.txt")))):
+        m = M1.match(ln)
+        if m:
+            d, k, v, _, _, mx, p99 = m.groups()
+            per[d][f"{k}.{v}"] = (num(mx), num(p99))
+    for d, f in per.items():
+        mx = {k: v[0] for k, v in f.items() if v[0] is not None}
+        if all(v == 0 for v in mx.values()):
+            verdict = "exact"
+        elif all((f[k][1] or 0) == 0 for k in f if "Price" in k) and all((f[k][1] or 0) <= 100 for k in f):
+            verdict = "rounding"
+        else:
+            verdict = "diff"
+        worst = sorted(((v, k) for k, v in mx.items()), reverse=True)[:3]
+        rows[d]["min1"] = {"verdict": verdict, "fields": len(f), "worst": ";".join(f"{k}={v:.3g}" for v, k in worst)}
+    for d, ln in ((ln.split("\t")[0], ln) for _, ln in lines([E / "m1v2u.tsv"]) if ln):
+        rows[d].setdefault("min1", {})["v2u_vs_v2m"] = "equal" if "EQUAL" in ln else "universe/diff"
+
+
+def sampler(days, rows):
+    raw = W / "zqtc/static/samplerr"
+    pmt = W / "pm_ref/224/prodfiles/hstats/sod/HS300"
+    for d in days:
+        r = {"ours_raw": "yes" if (raw / f"ac_{d}.parquet").exists() else "no"}
+        r["pm_tables"] = ",".join(f for f in ("ZZAC", "ZZCR") if (pmt / f / d / "samplerR.parquet").exists()) or "-"
+        r["flip"] = "pending(q22b dg2)"
+        rows[d]["samplerR"] = r
+    for _, ln in lines([E / "q22b.out"]):
+        m = re.match(r"Q22B CMP (\d{8}) (\S+) (EQUAL|DIFF)", ln)
+        if m:
+            rows[m.group(1)].setdefault("samplerR", {})["v2m_recheck"] = m.group(3).lower()
+
+
+JZS = re.compile(r"^\s*JZG\s+(\d{8}):\s*(.*)")
+JZF = re.compile(r"^\s*JZG\s+(\d{8})\s+FAIL\s+(\S+)")
+
+
+def layer1(rows):
+    seen = {}
+    for p, ln in lines(sorted(glob.glob(str(E / "exd*.out"))) + sorted(glob.glob(str(ST / "raw/jz_*.txt")))):
+        seed = "prev-jz(224 sod)" if "/status/raw/" in p else "sod-14zeroed"
+        m = JZS.match(ln)
+        if m:
+            d = m.group(1)
+            kv = dict(re.findall(r"([A-Za-z]+) (\d+)", m.group(2)))
+            keep = seen.get(d, {}).get("fail_list", []) if seen.get(d, {}).get("our_seed") in (None, seed) else []
+            seen[d] = {"qd_regime": "prev-jz" if d >= REGIME_DAY else "zero", "our_seed": seed,
+                       **{k.lower(): int(v) for k, v in kv.items()}, "fail_list": keep}
+        m = JZF.match(ln)
+        if m:
+            seen.setdefault(m.group(1), {"fail_list": []})["fail_list"].append(m.group(2))
+    for d, r in seen.items():
+        r["fail_list"] = ",".join(sorted(set(r["fail_list"])))
+        rows[d]["layer1"] = r
+
+
+LA = re.compile(r"LA (\d{8}) rows replay (\d+) live (\d+) joined (\d+).*?exact (\S+) .*?p50 (\S+) \| pearson (\S+) \| spearman per stock-day p50 (\S+)")
+
+
+def alpha(rows):
+    files = [str(E / "alr.tsv")] + sorted(glob.glob(str(E / "*.out")), key=os.path.getmtime) + sorted(glob.glob(str(ST / "raw/la_*.txt")))
+    for p, ln in lines(files):
+        m = LA.search(ln)
+        if m:
+            d, _, _, n, ex, d50, pe, sp = m.groups()
+            rows[d]["alpha"] = {"pearson": pe, "spearman_p50": sp, "exact": ex, "absd_p50": d50, "n": n,
+                                "build": build_tag(d), "src": "nightly" if "/status/raw/" in p else Path(p).name}
+
+
+def state(rows):
+    for _, ln in lines(sorted(glob.glob(str(ST / "raw/state_*.txt")))):
+        m = re.match(r"STATE (\d{8}) (\S+) (.*)", ln)
+        if m:
+            d, front, v = m.groups()
+            rows[d].setdefault(front, {})["state"] = v
+
+
+def fmt(r: dict) -> str:
+    return " ".join(f"{k}={v}" for k, v in r.items() if v not in (None, "", [])) if r else "-"
+
+
+def main():
+    rows = defaultdict(dict)
+    days = sorted({p.name[4:12] for p in (LAKE / "_ready").glob("day=*.json")} | {p.name[4:12] for p in (XTP / "_ready").glob("day=*.json")})
+    min1(rows); layer1(rows); alpha(rows); state(rows)
+    days = sorted(set(days) | set(rows))
+    market(days, rows); sampler(days, rows)
+    for d in days:
+        rows[d].setdefault("engine", {"state": "pending (alpha gate first)"})
+    (ST / "daily").mkdir(parents=True, exist_ok=True)
+    for d in days:
+        (ST / "daily" / f"{d}.tsv").write_text("".join(f"{f}\t{fmt(rows[d].get(f, {}))}\n" for f in FRONTS))
+    last10 = [d for d in reversed(days) if any(f in rows[d] for f in ("min1", "layer1", "alpha"))][:10]
+    out = [f"# PM reproduction status (rebuilt {datetime.now():%Y-%m-%d %H:%M} by research/pm_daily/status_report.py)", "",
+           "## Rollup", "", "| front | latest day | last 10 graded days (newest first) |", "|---|---|---|"]
+    for f, key in (("min1", "verdict"), ("layer1", "fail"), ("alpha", "pearson"), ("samplerR", "flip"), ("market", "datayes")):
+        have = [d for d in reversed(days) if key in rows[d].get(f, {})]
+        trend = " ".join(f"{d[4:]}:{rows[d][f][key]}" for d in have[:10])
+        out.append(f"| {f} | {have[0] if have else '-'} | {trend or '-'} |")
+    always = None
+    for d in days:
+        fl = rows[d].get("layer1", {}).get("fail_list")
+        s = set((fl or "").split(",")) - {""}
+        if s and d >= REGIME_DAY:  # days with a FAIL list only (a bare summary line carries no names)
+            always = s if always is None else always & s
+    out += ["", "Open items:", f"- layer1 families failing every graded day since {REGIME_DAY}: {', '.join(sorted(always or [])) or '-'}",
+            "- engine (our C++ 209 features vs exec): pending until the alpha gate holds",
+            "- samplerR flip rate vs PM tables: pending q22b dg2"]
+    oi = ST / "OPEN_ITEMS.md"  # hand-kept findings, one "- " line each
+    if oi.exists():
+        out += [ln for ln in oi.read_text().splitlines() if ln.startswith("- ")]
+    out += ["", "## By day (newest first)", ""]
+    for d in reversed(days):
+        r = rows[d]
+        if not any(f in r for f in ("min1", "layer1", "alpha")) and r.get("market", {}).get("datayes") == "missing":
+            continue
+        out.append(f"### {d}")
+        out += [f"- **{f}**: {fmt(r.get(f, {}))}" for f in FRONTS]
+        out.append("")
+    (ST / "STATUS.md").write_text("\n".join(out))
+    print(f"STATUS {len(days)} days, graded {len(last10)} recent; wrote {ST / 'STATUS.md'}")
+
+
+if __name__ == "__main__":
+    main()
