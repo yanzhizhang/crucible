@@ -23,6 +23,21 @@ columns + carried state) -> model -> alpha -> strategy (orders, risk).
 | alpha vs 224 | .977-.999 on most days; 1202 / 1210 / 1211 low (.69-.73); cause open: the gap is present at every stock's first mark after 09:30 and never closes; late start of QD refuted (cutting the replay at QD's start makes it worse) | test whether QD's run those days started from a different state (replay with a zeroed seed); 1202's 1,098 ERROR lines |
 | strategy | decision code decoded and spot-checked on log rows; no full-day parity run yet | parity run vs 224's orders (G6) |
 
+## 0a. Work queue (lanes run in parallel on 22; the relay runs them, this table is the plan)
+
+Each lane batches similar work and runs beside the others. A lane's row is replaced when its step finishes; history is
+in git. Budget on 22 (96 cores, ~1 TB RAM): at most 3 PM exec replays at once (6-9 GB, 6-8 cores each), engine runs on
+the wide universe 3 at once (~160 GB each), the DataYes rebuild (dyr) keeps priority until it ends.
+
+| lane | goal | now | next (batched) | done when |
+|---|---|---|---|---|
+| A alpha start state | explain the low alpha days | 1210 replays seeded (z) none and (o) one day older | the same two seeds for 1202 and 1211 at once; G1 column "seed written vs QD start" for every day; 1210: other .jz paths on 224 and producer runtime changes 12-09/12-10 | every day below .97 has a proven cause |
+| B carried state | the 10 terms failing every day (zzba zzbd zzcb zzgh zzgh2 zzqj zztx zzui zzvm zzxu) + zzmh, zzvx | - | one key-level diff run of all 12 terms on 3 post-11-09 days (keys, .t vs value, size of miss), then group by mechanism (dump-writing quirks like zzhx .t / zzfb c5, or a rule); one fix per group | F count 0 since 11-09 |
+| C sample tables | our premarket tables = PM's | q22b waits for dyr | after dyr: samplerR over-days fit (dg2 / srf4) for ZZAC + ZZCR together; one hstats_dump pass per day for every samplerS family, then all over-days fits in one run; G3 table | every table E or a known bound |
+| D training | learn PM's training | recipe read (fixed params, 2,000 trees, rolling 63 / 75 days, fit1 = fit3 rows) | engine features on the 9-index union for 07-01..10-21 on DataYes (the 10-22 fit's window); label arbiter on that panel (volume-clock horizons per session); then a 3-fit retrain graded against PM's 202612 fits | our fits vs PM's per session at PM's own fit-to-fit level |
+| E strategy | run_s parity with 224 | - | G6 baseline from 224 logs (ORD / SEND / REJ / CXL / TRD per 30 min, per reject reason; the alg.cpp is_alpha ERROR counts); then what a mock-host replay on 22 needs | per-day order streams match 224 |
+| F report | keep this file current | G1 G2 G4 G5 live | G3, G6; nightly 'n' days; block pasted after each nightly | all of section 7 generated nightly |
+
 ## 0b. How PM built it (the author's design, as the decode shows it)
 
 This report also serves to understand HOW the author researched the system, not only how much we reproduced. The
