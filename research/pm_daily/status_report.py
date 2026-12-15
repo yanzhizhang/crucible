@@ -331,6 +331,18 @@ def month_fit():
     return out
 
 
+def late_sod(d: str) -> str:
+    """QD start-of-day inputs rewritten on 224 after QD started (qdsnap.sh check -> raw/qdsnap_<d>.tsv): 'N rewr' when a 09:20 copy
+    exists (md5 differs from the copy), else 'N by mtime' (source mtime after d 09:15); '-' when not checked."""
+    p = ST / f"raw/qdsnap_{d}.tsv"
+    if not p.exists():
+        return "-"
+    rs = [ln.split("\t") for ln in p.read_text().splitlines()[1:] if ln]
+    if any(r[5] != "NOSNAP" for r in rs):
+        return f"{sum(r[5] == 'REWRITTEN' for r in rs)} rewr"
+    return f"{sum(r[4] == '1' for r in rs)} by mtime"
+
+
 def g1(rows, days):
     """One row per day that has any output: where each front stands. Letters: E exact, e near, F fail, w waiting, - not run."""
     mf = month_fit()
@@ -350,13 +362,15 @@ def g1(rows, days):
         al = r.get("alpha", {})
         alpha = f"{al['pearson'][:5]} ({al.get('build', '?')})" if al else ("w" if "state" in al else "-")
         model = f"tk5m/{d[:6]} = fit {mf[d[:6]]}" if d[:6] in mf else "-"
-        body.append([d, market, m1, samp, seed, lay, "pending", alpha, model, "pending (G6)"])
+        body.append([d, market, m1, samp, late_sod(d), seed, lay, "pending", alpha, model, "pending (G6)"])
     return ["### G1 Days", "",
             "One row per day with any output, newest first. market = lake build (v2m / v2u; w = waiting); min1 = ours vs PM 1-min bars; "
-            "sampler-in = our raw samplerR / PM's tables; seed = our replay seed (n prev-day 224 .jz, z day keys zeroed) / QD's regime; "
+            "sampler-in = our raw samplerR / PM's tables; late sod = QD start-of-day inputs (hstats sod + seed .jz) replaced on 224 "
+            "after QD started (N rewr: md5 differs from the 09:20 copy in pm_ref/224/qd_inputs; N by mtime: no copy, source mtime "
+            "after 09:15); seed = our replay seed (n prev-day 224 .jz, z day keys zeroed) / QD's regime; "
             "layer1 = end-of-day .jz family counts; alpha = pearson of exec replay vs 224 SIG (QD plugin build); model = month folder "
             "and the fit it carries.", ""] + table(
-        ["day", "market", "min1", "sampler-in", "seed", "layer1", "engine-209", "alpha", "model", "strategy"], body) + [""]
+        ["day", "market", "min1", "sampler-in", "late sod", "seed", "layer1", "engine-209", "alpha", "model", "strategy"], body) + [""]
 
 
 def write_gen(rows=None, days=None):
