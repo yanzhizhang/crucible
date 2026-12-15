@@ -135,7 +135,8 @@ LA = re.compile(r"LA (\d{8}) rows replay (\d+) live (\d+) joined (\d+).*?exact (
 
 
 def alpha(rows):
-    files = [str(E / "alr.tsv")] + sorted(glob.glob(str(E / "*.out")), key=os.path.getmtime) + sorted(glob.glob(str(ST / "raw/la_*.txt")))
+    exp = re.compile(r"(cut|c10|seed|ad\d?)\w*\.out$")  # experiment replays (cut rings, other seeds) are not the day's grade
+    files = [str(E / "alr.tsv")] + sorted((p for p in glob.glob(str(E / "*.out")) if not exp.search(p)), key=os.path.getmtime) + sorted(glob.glob(str(ST / "raw/la_*.txt")))
     for p, ln in lines(files):
         m = LA.search(ln)
         if m:
@@ -196,6 +197,7 @@ def main():
         out.append("")
     (ST / "STATUS.md").write_text("\n".join(out))
     print(f"STATUS {len(days)} days, graded {len(last10)} recent; wrote {ST / 'STATUS.md'}")
+    return rows, days
 
 
 # ---- generated sections for docs/STATUS.md section 7 (letters: E exact, e ema/near, c count-only, F fail, - not run, w waiting) ----
@@ -316,8 +318,49 @@ def g2():
     return out + ["", f"E on every shown day and no F since {REGIME_DAY[4:]}: {len(allE)} terms (not listed).", ""]
 
 
-def write_gen():
-    body = ["## Generated " + f"{datetime.now():%Y-%m-%d %H:%M}", ""] + g2() + g4() + g5()
+def month_fit():
+    """YYYYMM -> date (MM-DD) of the fit its 224 model files carry (newest file mtime in that month's folder)."""
+    p = ST / "raw/g5_224_last.tsv"
+    out = {}
+    if p.exists():
+        for ln in p.read_text().splitlines():
+            f = ln.split("\t")
+            m = re.search(r"(?:^|/)(20\d{4})/", f[0]) if len(f) > 3 and f[0].endswith(".txt") else None
+            if m:
+                out[m.group(1)] = max(out.get(m.group(1), ""), f[2][5:10])
+    return out
+
+
+def g1(rows, days):
+    """One row per day that has any output: where each front stands. Letters: E exact, e near, F fail, w waiting, - not run."""
+    mf = month_fit()
+    body = []
+    for d in reversed(days):
+        r = rows[d]
+        if not any(f in r for f in ("min1", "layer1", "alpha")) and r.get("market", {}).get("datayes") != "ready":
+            continue
+        mk = r.get("market", {})
+        market = (mk.get("build", "?") if mk.get("datayes") == "ready" else "w") + ("+xtp" if mk.get("xtp") == "ready" else "")
+        m1 = {"exact": "E", "rounding": "e", "diff": "F"}.get(r.get("min1", {}).get("verdict"), "-")
+        sm = r.get("samplerR", {})
+        samp = ("ours" if sm.get("ours_raw") == "yes" else "-") + "/" + (sm.get("pm_tables", "-") if sm.get("pm_tables") not in (None, "-") else "noPM")
+        l1 = r.get("layer1", {})
+        seed = ("n" if l1.get("our_seed", "").startswith("prev") else "z" if l1 else "-") + "/" + ("prev" if d >= REGIME_DAY else "zero")
+        lay = f"E{l1.get('exact', '?')} e{l1.get('ema', '?')} c{l1.get('count', '?')} F{l1.get('fail', '?')}" if l1 else "-"
+        al = r.get("alpha", {})
+        alpha = f"{al['pearson'][:5]} ({al.get('build', '?')})" if al else ("w" if "state" in al else "-")
+        model = f"tk5m/{d[:6]} = fit {mf[d[:6]]}" if d[:6] in mf else "-"
+        body.append([d, market, m1, samp, seed, lay, "pending", alpha, model, "pending (G6)"])
+    return ["### G1 Days", "",
+            "One row per day with any output, newest first. market = lake build (v2m / v2u; w = waiting); min1 = ours vs PM 1-min bars; "
+            "sampler-in = our raw samplerR / PM's tables; seed = our replay seed (n prev-day 224 .jz, z day keys zeroed) / QD's regime; "
+            "layer1 = end-of-day .jz family counts; alpha = pearson of exec replay vs 224 SIG (QD plugin build); model = month folder "
+            "and the fit it carries.", ""] + table(
+        ["day", "market", "min1", "sampler-in", "seed", "layer1", "engine-209", "alpha", "model", "strategy"], body) + [""]
+
+
+def write_gen(rows=None, days=None):
+    body = ["## Generated " + f"{datetime.now():%Y-%m-%d %H:%M}", ""] + (g1(rows, days) if rows is not None else []) + g2() + g4() + g5()
     text = "\n".join(body).encode("ascii", "replace").decode() + "\n"
     (ST / "STATUS_GEN.md").write_text(text)
     if REPO_STATUS.exists():
@@ -329,5 +372,4 @@ def write_gen():
 
 
 if __name__ == "__main__":
-    main()
-    write_gen()
+    write_gen(*main())
