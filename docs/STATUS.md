@@ -13,7 +13,7 @@ columns + carried state) -> model -> alpha -> strategy (orders, risk).
 
 | front | state | next |
 |---|---|---|
-| market data | DataYes lake on build v2m (rebuild of 0722-1012 still running); XTP lake 1008-1214; 22 = same feed as 224 | finish rebuild; nightly adds each day |
+| market data | DataYes lake on build v2m, 113 ready days (rebuild done, old lake deleted); XTP lake 1008-1214; 22 = same feed as 224 | nightly adds each day |
 | min1 vs PM | stock fields exact; index cumVol / cumTo differ only by PM's 100-unit rounding; two one-off rows (1012, 1015) | none |
 | sample tables vs PM | rules solved or close for most samplerS fields; samplerR population solved, over-days step open; 7 fields open (section 3) | samplerR over-days fit (q22b) |
 | factors, model columns | 209 / 209 columns >= .99 exact on 7 days (1201-1209, our engine vs PM's captured inputs); 164 exact on every shared row | the near-miss list (section 1), the PM-only-row rule |
@@ -31,12 +31,12 @@ the wide universe 3 at once (~160 GB each), the DataYes rebuild (dyr) keeps prio
 
 | lane | goal | now | next (batched) | done when |
 |---|---|---|---|---|
-| A alpha start state | explain the low alpha days | 1210 replays seeded (z) none and (o) one day older | the same two seeds for 1202 and 1211 at once; G1 column "seed written vs QD start" for every day; 1210: other .jz paths on 224 and producer runtime changes 12-09/12-10 | every day below .97 has a proven cause |
-| B carried state | the 10 terms failing every day (zzba zzbd zzcb zzgh zzgh2 zzqj zztx zzui zzvm zzxu) + zzmh, zzvx | - | one key-level diff run of all 12 terms on 3 post-11-09 days (keys, .t vs value, size of miss), then group by mechanism (dump-writing quirks like zzhx .t / zzfb c5, or a rule); one fix per group | F count 0 since 11-09 |
-| C sample tables | our premarket tables = PM's | q22b waits for dyr | after dyr: samplerR over-days fit (dg2 / srf4) for ZZAC + ZZCR together; one hstats_dump pass per day for every samplerS family, then all over-days fits in one run; G3 table | every table E or a known bound |
-| D training | learn PM's training | recipe read (fixed params, 2,000 trees, rolling 63 / 75 days, fit1 = fit3 rows) | engine features on the 9-index union for 07-01..10-21 on DataYes (the 10-22 fit's window); label arbiter on that panel (volume-clock horizons per session); then a 3-fit retrain graded against PM's 202612 fits | our fits vs PM's per session at PM's own fit-to-fit level |
+| A alpha start state | explain the low alpha days | 1210 replays seeded (z) none and (o) one day older; 1202 / 1211 z / o queued (qrun2, <= 3 replays). 1202 / 1211: the seed QD should load was written after QD started; 1210 not (seed in place, first day of plugin 1c4b54, cfg written 5 min before start) | G1 column "seed written vs QD start"; 1210: redo the .jz listing on 224 | every day below .97 has a proven cause |
+| B carried state | the 10 terms failing every day (zzba zzbd zzcb zzgh zzgh2 zzqj zztx zzui zzvm zzxu) + zzmh, zzvx | dump replays with the prev-day 224 seed for 1203 / 1208 / 1214 queued (jzg -> G2 'n' days) | key-level diff of the 12 terms on those dumps, grouped by mechanism; groups to the main session before any fix | F count 0 since 11-09 |
+| C sample tables | our premarket tables = PM's | dyr done (70 days on v2m, old lake deleted, 113 ready days); q22b resumes: samplerR on the new days, then dg2 / srf4 / r5 / wv2 | the one-pass samplerS dump per day, then all over-days fits in one run; G3 | every table E or a known bound |
+| D training | learn PM's training | recipe read (fixed params, 2,000 trees, rolling 63 / 75 days, fit1 = fit3 rows); lake coverage of 07-01..10-21 being checked | engine features on the 9-index union for that window (3 wide runs at a time); label arbiter; 3-fit retrain vs PM's 202612 | our fits vs PM's per session at PM's own fit-to-fit level |
 | E strategy | run_s parity with 224 | - | G6 baseline from 224 logs (ORD / SEND / REJ / CXL / TRD per 30 min, per reject reason; the alg.cpp is_alpha ERROR counts); then what a mock-host replay on 22 needs | per-day order streams match 224 |
-| F report | keep this file current | G1 G2 G4 G5 live | G3, G6; nightly 'n' days; block pasted after each nightly | all of section 7 generated nightly |
+| F report | keep this file current | G1 G2 G4 G5 live (status_report.py c099af42) | G3, G6; nightly 'n' days (the 07:00 run builds 1215 now that dyr is done) | all of section 7 generated nightly |
 
 ## 0b. How PM built it (the author's design, as the decode shows it)
 
