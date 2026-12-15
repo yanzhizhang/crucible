@@ -122,6 +122,7 @@ def layer1(rows):
             kv = dict(re.findall(r"([A-Za-z]+) (\d+)", m.group(2)))
             keep = seen.get(d, {}).get("fail_list", []) if seen.get(d, {}).get("our_seed") in (None, seed) else []
             seen[d] = {"qd_regime": "prev-jz" if d >= REGIME_DAY else "zero", "our_seed": seed,
+                       "rings": "xtp" if p.endswith("xj.txt") else "dy",
                        **{k.lower(): int(v) for k, v in kv.items()}, "fail_list": keep}
         m = JZF.match(ln)
         if m:
@@ -358,7 +359,7 @@ def g1(rows, days):
         samp = ("ours" if sm.get("ours_raw") == "yes" else "-") + "/" + (sm.get("pm_tables", "-") if sm.get("pm_tables") not in (None, "-") else "noPM")
         l1 = r.get("layer1", {})
         seed = ("n" if l1.get("our_seed", "").startswith("prev") else "z" if l1 else "-") + "/" + ("prev" if d >= REGIME_DAY else "zero")
-        lay = f"E{l1.get('exact', '?')} e{l1.get('ema', '?')} c{l1.get('count', '?')} F{l1.get('fail', '?')}" if l1 else "-"
+        lay = f"E{l1.get('exact', '?')} e{l1.get('ema', '?')} c{l1.get('count', '?')} F{l1.get('fail', '?')} {l1.get('rings', 'dy')}" if l1 else "-"
         al = r.get("alpha", {})
         alpha = f"{al['pearson'][:5]} ({al.get('build', '?')})" if al else ("w" if "state" in al else "-")
         model = f"tk5m/{d[:6]} = fit {mf[d[:6]]}" if d[:6] in mf else "-"
@@ -368,7 +369,9 @@ def g1(rows, days):
             "sampler-in = our raw samplerR / PM's tables; late sod = QD start-of-day inputs (hstats sod + seed .jz) replaced on 224 "
             "after QD started (N rewr: md5 differs from the 09:20 copy in pm_ref/224/qd_inputs; N by mtime: no copy, source mtime "
             "after 09:15); seed = our replay seed (n prev-day 224 .jz, z day keys zeroed) / QD's regime; "
-            "layer1 = end-of-day .jz family counts; alpha = pearson of exec replay vs 224 SIG (QD plugin build); model = month folder "
+            "layer1 = end-of-day .jz family counts, then the rings the replay ran on (xtp = XTP lake for trades / orders AND snapshots, "
+            "receive stamps floored to 1 ms, QD's own source; dy = DataYes lake, used when the XTP day is not ready); "
+            "alpha = pearson of exec replay vs 224 SIG (QD plugin build); model = month folder "
             "and the fit it carries.", ""] + table(
         ["day", "market", "min1", "sampler-in", "late sod", "seed", "layer1", "engine-209", "alpha", "model", "strategy"], body) + [""]
 
