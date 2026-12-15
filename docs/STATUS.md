@@ -23,6 +23,40 @@ columns + carried state) -> model -> alpha -> strategy (orders, risk).
 | alpha vs 224 | .977-.999 on most days; 1202 / 1210 / 1211 low (.69-.73): QD's chrono started after 09:15 those days | replay cut at QD's start (running) |
 | strategy | decision code decoded and spot-checked on log rows; no full-day parity run yet | parity run vs 224's orders (G6) |
 
+## 0b. How PM built it (the author's design, as the decode shows it)
+
+This report also serves to understand HOW the author researched the system, not only how much we reproduced. The
+patterns below are read from the decoded code and data, not from any PM document; each line names its evidence.
+
+The chain: L2 / L3 events -> 73 factor families (124 terms) -> 209 model inputs -> 4 session LightGBM models x 3 fits ->
+alpha per snapshot -> run_s turns alpha into T+0 orders around a CSI 300 base position.
+
+Factor themes (families grouped by what they look at; one family per line in section 1):
+
+| theme | families | idea |
+|---|---|---|
+| order flow and aggressors | ZZAV ZZKP ZZOE ZZSO ZZRB ZZWF ZZHO ZZSF ZZAA ZZQO ZZXC ZZTS ZZKO ZZHT ZZOP | who is pushing now: new orders, cancels and takers, signed buy minus sell, large orders by size quantile, order age at fill |
+| book shape and depth | ZZEF ZZEU ZZHK ZZRI ZZRO ZZOW ZZWJ ZZYG ZZPZ ZZBO ZZWA ZZAL ZZMO ZZLF ZZCB | where the liquidity sits: multi-level imbalances, micro-price, queue growth at the touch, full-depth size against volume and free float |
+| resting-order population | ZZAG ZZIE ZZPP ZZHI ZZLK ZZOR ZZXT ZZYJ ZZUC ZZDW | the make-up of the queue: size and age distributions of resting orders per side, against yesterday's same-minute values |
+| price path, trend, volatility | ZZAB ZZSA ZZBA ZZPK ZZHX ZZMH ZZXU ZZVX ZZUP ZZZS ZZRG ZZQF ZZXO ZZJX ZZBS ZZBT ZZJB ZZHJ ZZEG ZZVM ZZFQ | where price is in its range and trend: Ema ratios, RSI, SuperTrend, ZigZag swings, drawdown, volume at price, VWAP |
+| activity against history and market | ZZFB ZZJA ZZZL ZZGH | today's amount against prior days and the index; beta-hedged return against the CSI 300 |
+| static risk and style | ZZPE ZZEL | Barra style exposures and specific risk, constant through the day |
+| state only (no model column) | ZZBD ZZEB ZZQJ ZZTX ZZUI CDC | carried helpers whose state other runs read |
+
+Design patterns that recur:
+- Intraday seasonality removed per stock: most book / flow quantities are divided by the same stock's same-time-of-day
+  value over the last ~22 days (samplerS medians; mean of 3 days for some tables). The prior-day tables are therefore part
+  of the factor, not an input detail (section 3).
+- One clock for all decay: Emas with half-lives on a lunch-free trading clock (09:30 = 0, 0..14400 s), cut past 20
+  half-lives; slow quantities carry across days through the .jz (13 families load the previous day's state).
+- Bounded signed signals: (buy - sell) / (buy + sell) imbalances, cube-root or signed-square-root compression, clipping.
+- Several scales per idea: one type runs several terms with different half-lives, levels or bins (zzxt .. zzxt6,
+  zzqf .. zzqf10, zzie .. zzie5, list keys in ZZYG / ZZUP), and the model picks among them.
+- The model is split by time of day (to 09:40, 10:00, 14:30, close), each session trained on its own rows to a similar
+  sample size; the label is most likely a short volume-clock forward VWAP return, normalized across sessions (section 4).
+- The strategy trades only around the held base (T+1): a cost band before the target moves, a 15 % participation cap,
+  and a penalty ramp into the close (section 5).
+
 ## 1. Factors (one row per family)
 
 Config: every numeric and state key PM's exec config sets for a term is in our constants with the same value (G4);
