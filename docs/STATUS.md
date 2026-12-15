@@ -229,6 +229,19 @@ candidates tried and numbers: specs/STATIC_INPUTS.md. Per-day match: section 7 (
 | 1min_src, index/1min_src | minute bars | ZZZL, ZZJA | solved | stock fields exact; index cumVol / cumTo differ by PM's 100-unit rounding |
 | CEDxr4d, Barra | daily reference | ZZPE, ZZEL, ZZZL, ZZWA | solved (Barra) | Barra in our CED store equals PM's CEDxr4d/sod/barra exactly (5 days, all 53 exposure and 10 stats fields, float64, every stock; PM's file D = our data of D-1); the daily SOD / EOD part still to compare |
 
+Over-days rule per table and how PM's table was paired in the fit (23 names a table by its last data day t, 224 by the
+day it is used, t + 1; every fit paired 23[t] with our days through t = lag 0, and also scored lag 1; lag 0 won):
+
+| table | over-days rule | PM table paired | lag |
+|---|---|---|---|
+| ZZQI ab a b cd c d m | mean of 3 days | 23[t] = data through t | 0 |
+| ZZUG / ZZUG samplerSS | mean of 3 days | 23[t] | 0 |
+| ZZGW | mean of 3 days | 23[t] | 0 |
+| ZZSQ ab a b | per-fill mean of 3 days | 23[t] | 0 |
+| ZZHL n | day-so-far mean, then mean of 3 days | 23[t] | 0 |
+| ZZAC / ZZCR / ZZVC | median of 22 days (ZZAC / ZZCR being refit) | 23[t] | 0 |
+| engine start-of-day reads (sod.py ZZSQ / ZZDS) | - | 23[D-1] as the sod of D (fixed 12-17; it was 23[D]) | - |
+
 samplerR decision flips with our one-day table (0929 table used on 0930): zzwf .011, zzso / zzoe .029, zzlf .034. The
 over-days fit (pool / med over 22 days) runs in q22b on 22 after the DataYes rebuild.
 
