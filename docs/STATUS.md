@@ -16,7 +16,7 @@ columns + carried state) -> model -> alpha -> strategy (orders, risk).
 | market data | DataYes lake on build v2m, 113 ready days (rebuild done, old lake deleted); XTP lake 1008-1214; 22 = same feed as 224 | nightly adds each day |
 | min1 vs PM | stock fields exact; index cumVol / cumTo differ only by PM's 100-unit rounding; two one-off rows (1012, 1015) | none |
 | sample tables vs PM | rules solved or close for most samplerS fields; samplerR population solved, over-days step open; 7 fields open (section 3) | samplerR over-days fit (q22b) |
-| factors, model columns | 209 / 209 columns >= .99 exact on 7 days (1201-1209, our engine vs PM's captured inputs); 164 exact on every shared row | the near-miss list (section 1), the PM-only-row rule |
+| factors, model columns | on 22, 4 capture days (1202 / 1208 / 1210 / 1211): every column >= .99, 207-209 >= .999, 170-173 exact on every shared row, 2.7-9.8k missed cells a day (97-era 1208: 191 >= .999, 111 exact, 42.7k missed) | zzeg on ex-rights days, zzpz / zzwa on STAR / high-price stocks |
 | factors, carried state (exec vs QD .jz) | 10 terms fail every day since 11-09 (ZZBA ZZBD ZZCB ZZGH ZZGH2 ZZQJ ZZTX ZZUI ZZVM ZZXU); the seed fixed most others | decode those 10, ZZXU first |
 | factor params vs PM config | 296 cfg keys of 124 terms / 73 families: 240 in ours, all with PM's value; the 56 missing are input-path keys only (ptdata*, dir, fn, ZZQF forOut). Every numeric / state key matches, including the 10 always-fail families (G4) | none on params; the fails are formula / state logic |
 | model | the December model (202612) is the 2026-10-22 fit, the same files as 202609-202611; 224 and 23 identical; no change since 10-22 (G5) | nightly md5 watch; then learn PM's training (section 4) |
@@ -36,7 +36,7 @@ the wide universe 3 at once (~160 GB each), the DataYes rebuild (dyr) keeps prio
 | C sample tables | our premarket tables = PM's, and for the whole 9-index union (training needs them) | the ZZHI and ZZWA dumps do not read the tables (0930, 13.8M rows each, mirror old vs fixed: 0 columns differ), so the ZZVC / ZZWA grades stand; lookback lake 0506..0630 built (152 ready days); q22b running | step 1 union dump pass 0529..1021 (3 wide runs), then daily values, samplerR on the union, build_hstats validated on HS300 | every table E or a known bound, for the union; status per family carried into the tables |
 | D training | learn PM's training | HELD on lane C: the 209-column panel's ~60 table-fed columns are constant defaults for the ~3,650 non-HS300 names (PM's hstats are HS300-only) and for every name on 0701..0901 (23 holds tables from 0902 only); the mirror fix moved those 60 columns on HS300 (5-9 % of rows) | our own premarket tables for the 9-index union over 0701..1021 (lane C), then the 75-day panel; label arbiter; 3-fit retrain | our fits vs PM's per session at PM's own fit-to-fit level |
 | E strategy | run_s parity with 224 | baseline counts per day on 224: SIG ~1.35-1.41M (1209 log covers ~64 % of the day); 1214: ORD 2,472, SEND 2,472, TRD 649, CXL 1,880; 1208: ORD 2,434, SEND 2,311, TRD 692, REJ 123; 1125: 0 orders; 1201: 10,241 exchange + 14,684 local rejects (the day of the 22.5k run_s ERRORs). The Check lines are per book update (normal flow) | G6 table from the 17 pnl_report summaries + per-30-min counts; then the mock-host needs | per-day order streams match 224 |
-| G factor columns | every model column >= .999 exact on every day (user, 12-17) | engine grades running on 22 for the capture days (1208, 1211, 1210, 1202); probes SNAP_HOLD and EG_OPEN2 on 1208; the golden set (lived on 97, never committed) is being re-frozen from these grades and will be committed | near-miss groups largest first from the new grades | 209 / 209 columns >= .999 on every graded day |
+| G factor columns | every model column >= .999 exact on every day (user, 12-17) | graded on 22 (engine 640348e0, PM captures): every column >= .99 on all 4 days; >= .999: 208 / 209 / 207 / 208 (1208 / 1202 / 1210 / 1211); below .999: zzpz.d (1208), zzeg2 + zzeg (1210), zzeg .9949 (1211, 73 % of that day's misses). Probes: SNAP_HOLD far worse, EG_OPEN2 0 / 2 no change. Golden set re-frozen (693 lines) | per-stock / per-minute breakdown of zzeg (ex-rights), zzpz / zzwa (STAR / 600519; ROW_FORCE oracle for the PM-only rows), and the small ones (zzro.e, zzht, zzbs2.b, zzts, zzqf, zzyj lunch) | 209 / 209 columns >= .999 on every graded day |
 | F report | keep this file current | G1 G2 G4 G5 live (status_report.py c099af42) | G3, G6; nightly 'n' days (the 07:00 run builds 1215 now that dyr is done) | all of section 7 generated nightly |
 
 ## 0b. How PM built it (the author's design, as the decode shows it)
@@ -183,7 +183,21 @@ extra keys; zzui small differences; zzfb's c5 table dumped one day behind, round
 - Our alpha from our features (1204, PM's model): .9966 of rows within 1e-9 of PM's replay alpha, pearson 1.0000; the
   first ten minutes .977.
 
-Model-column grade, our engine vs PM (97, base1213a + f48eb53; rings: lake = rebuilt from the tick lake, verbatim = cut
+Model-column grade on 22 (engine 640348e0, PM's captures of the same replay, HS300, defaults):
+
+| day | exact on every shared row | >= .999 | >= .99 | mean exact | missed cells | PM-only rows |
+|---|---|---|---|---|---|---|
+| 1202 | 173 | 209 | 209 | .99997 | 2,692 | 26 |
+| 1208 | 172 | 208 | 209 | .99993 | 6,927 | 64 |
+| 1210 | 170 | 207 | 209 | .99993 | 8,315 | 53 |
+| 1211 | 173 | 208 | 209 | .99995 | 9,842 | 27 |
+
+Missed cells by group (1208 / 1202 / 1210 / 1211): zzeg 1,172 / 0 / 1,689 / 7,211 and zzeg2 0 / 0 / 2,500 / 0 (ex-rights);
+zzpz.d 1,622 / 637 / 933 / 928, zzpz.b 1,053 / 467 / 611 / 349, zzwa.f-k ~110-320 each, zzwj 40-242, zzqo 21-62 (STAR /
+high-price); zzxc 1-45 (zzal exact); the 13:00 cluster nearly gone (zzho 1202 only); lunch zzyj.d / zzyj2.a 22-34; also
+zzro.e 88-113, zzht 24-107, zzbs2.b 32-103.
+
+Earlier grade (97, base1213a + f48eb53; rings: lake = rebuilt from the tick lake, verbatim = cut
 from 97's shm):
 
 | day | rings | columns exact >= .99 | >= .999 | mean exact | exact on every shared row |
