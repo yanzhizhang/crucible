@@ -4,7 +4,7 @@ PM's runtime config cfg.json holds `term: list[124] of {name, type, <per-term ke
 stay on 97 (cfg.json and the private `runtime_consts.tsv` the engine reads through `rc("<term>.<key>")`); this file
 gives key NAMES and MEANINGS only. Numbers here are code constants read from the binary, never config values.
 Sources: docs/specs/ZZ*.md, LOGIC_CONFIG.md, TABLES.md, LEVELS.md, docs/PM_DATA.md (day-end state, samplerS) and
-research/engine/cpp/families/*.hpp. Which engine file holds a family: STATUS.md. Environment knobs: KNOBS.md.
+research/engine/cpp/families/*.hpp. Which engine file holds a family: ../STATUS.md. Environment knobs: KNOBS.md.
 
 How keys reach the engine: every `rc("<term>.<key>")` reads the private constants file named by
 $CRUCIBLE_RUNTIME_CONSTS (families/decoded.hpp); an absent key is NaN and the term is skipped or inert. Prior-day
@@ -358,7 +358,7 @@ Keys PM's term code may not use (checked in the term library by the key's bytes 
 - The model is `sampler.regressors`: one regressor whose output is the equal-weight blend of 3 LightGBM boosters over
   the featFile's 209 columns (LOGIC_CONFIG.md). Each column is `<cfg term>.<output>`.
 - Four session sub-models (cfg `eHms`): s1 to 09:40, s2 to 10:00, s3 to 14:30, s4 to the close; each is the mean of 3
-  fits (PM_DATA.md, models; SCOREBOARD.md session map).
+  fits (PM_DATA.md, models; ../STATUS.md session map).
 - Several terms of one class run the same code and differ only by their keys (time scale `hl` / `blen` / `sthspan`,
   depth `lvlId` / `lvlIdxList`, threshold `lsq` / `jumpval` / `cutoff`, weighting `dir`). Role (interpretation):
   LightGBM picks among these variants per split, so the configured parameter grid is how PM exposes several horizons /

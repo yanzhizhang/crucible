@@ -6,15 +6,14 @@ When a fact changes, edit the sentence that states it; do not append a dated not
 ## PM alpha reproduction (the active work)
 | file | what it holds |
 |---|---|
-| specs/SCOREBOARD.md | The current per-column grade against PM, the open causes, and how the grade is made |
-| specs/STATUS.md | Per-family status: solved / spec complete / partial / not built, engine file, grade |
+| STATUS.md | THE progress report, latest state only: every factor, sample table, model, alpha and strategy front, plus the per-day grades generated on 22 |
 | PM_DAILY_PIPELINE.md | One PM trading day end to end: static files + yesterday's state -> day-end alpha; the evidence to keep per run; the static / market data error table |
 | PM_DATA.md | PM's data and model formats: .mp market data, 1min_src, samplerR / samplerS, the day-end .jz, the tk5m models, CED inputs |
 | TRAIN.md | The tk5m training / prediction skeleton (research/train): config keys, label registry, commands, what is still unknown |
 | PM_RUNTIME_RUN.md | How to run PM's own runtime on 97 (staging, sandbox, capture), with each rule's reason |
 | specs/ZZ*.md | One decoded spec per PM factor family (slots, state, outputs, open items) |
 | specs/PARAMS.md | The cfg keys per family and what they mean (names only; values stay on 97) |
-| specs/PARAM_AUDIT_FACTORS.md, specs/PARAM_AUDIT_STRATEGY.md | Every parameter against the engine and the run_s plugin |
+| specs/PARAM_AUDIT_STRATEGY.md | Every run_s parameter against our plugin |
 | specs/KNOBS.md | The engine's environment knobs (CRUCIBLE_*) |
 | specs/PM_QUIRKS.md | PM behaviour reproduced as is, candidates for a later improved version |
 | specs/INPUTS.md | Every input the engine reads and its source; day-level keys and the Ema carry |

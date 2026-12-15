@@ -47,7 +47,7 @@ TABLE = [
     ("zzpe.c", "barexp", "MOMENTUM", "spec"),
     ("zzpe.d", "barexp", "LIQUIDTY", "spec"),
     ("zzpe.e", "barexp", "EARNYILD", "spec"),
-    ("zzel.a", "ZZDS", "msr", "guessed"),  # STATUS.md / ZZEL.md; pm_factors/decoded.py has a and b the other way round
+    ("zzel.a", "ZZDS", "msr", "guessed"),  # docs/STATUS.md / ZZEL.md; pm_factors/decoded.py has a and b the other way round
     ("zzel.b", "barra", "SRisk", "guessed"),
     ("zzop.h", "ZZSQ", "ab", "spec"),  # ZZSQ samplerS of file D, one time row (I = 0); zzop.i / j exact on 1202 (relay 2026-12-03)
     ("zzop.i", "ZZSQ", "a", "spec"),

@@ -1,0 +1,224 @@
+# PM reproduction: status (latest state only)
+
+The one progress report of this repo. It holds the CURRENT state of every front; history is in git, and a finished
+round's details are not kept here. Formulas live in the family specs (docs/specs/ZZ*.md), config key meanings in
+docs/specs/PARAMS.md, table definitions in docs/specs/STATIC_INPUTS.md, the strategy decode in docs/specs/RUN_S_ALG.md.
+Section 7 is generated on 22 every night (research/pm_daily/status_report.py) and pasted in; everything else is edited
+by hand when a fact changes.
+
+Fronts, in the order the data flows: market data -> sample tables (premarket) -> .jz seed -> factors (209 model
+columns + carried state) -> model -> alpha -> strategy (orders, risk).
+
+## 0. Rollup
+
+| front | state | next |
+|---|---|---|
+| market data | DataYes lake on build v2m (rebuild of 0722-1012 still running); XTP lake 1008-1214; 22 = same feed as 224 | finish rebuild; nightly adds each day |
+| min1 vs PM | stock fields exact; index cumVol / cumTo differ only by PM's 100-unit rounding; two one-off rows (1012, 1015) | none |
+| sample tables vs PM | rules solved or close for most samplerS fields; samplerR population solved, over-days step open; 7 fields open (section 3) | samplerR over-days fit (q22b) |
+| factors, model columns | 209 / 209 columns >= .99 exact on 7 days (1201-1209, our engine vs PM's captured inputs); 164 exact on every shared row | the near-miss list (section 1), the PM-only-row rule |
+| factors, carried state (exec vs QD .jz) | 10 terms fail every day since 11-09 (ZZBA ZZBD ZZCB ZZGH ZZGH2 ZZQJ ZZTX ZZUI ZZVM ZZXU); the seed fixed most others | decode those 10, ZZXU first |
+| factor params vs PM config | key names mapped (PARAMS.md); a per-family audit against the config is being generated (G4) | G4 |
+| model | PM's monthly LightGBM; no change seen after 11-25 | nightly md5 watch (G5) |
+| alpha vs 224 | .977-.999 on most days; 1202 / 1210 / 1211 low (.69-.73): QD's chrono started after 09:15 those days | replay cut at QD's start (running) |
+| strategy | decision code decoded and spot-checked on log rows; no full-day parity run yet | parity run vs 224's orders (G6) |
+
+## 1. Factors (one row per family)
+
+Columns: what the family computes; its config keys and how many terms of the type run (a type can run several terms with
+different keys, e.g. zzxt .. zzxt6); whether it carries state in the .jz and which prior-day tables it reads; the grade
+of its model columns (our engine vs PM's captured inputs, 7 days 1201-1209); the carried-state grade (PM's exec replayed
+on our lake vs QD's .jz, 23 days since 11-09; "fail days pre / post" = days failed before / after the 11-09 seed change);
+the engine file (research/engine/cpp/families/ unless noted). "near-miss" = some column between .99 and .999 on some day.
+
+| family | what it computes | cfg keys / terms | carried state; tables | model columns | carried state vs QD | engine |
+|---|---|---|---|---|---|---|
+| ZZAA | Buy-minus-sell all-day sums of cancelled orders' resting age (a) and cancel count (b) (cancels vs book) | no cfg keys documented; 1 term zzaa (outputs a, b) | jz: no; tables: none | near-miss: all-day cancel counts off by 1-3 from one event: 300122 1208 (book queue-ahead drop, probe CRUCIBLE_BOOK_AHEAD=nobo), 002384 1207 (open) | - (no carried state) | zzag.hpp |
+| ZZAB | Binned last price over an Ema of last price, minus 1 (snapshot) | hl, blen, loadCp; 2 terms zzab, zzab2 | jz: yes (loadCp: <term>.r Ema); tables: none | solved | fail days pre / post 11-09: 14 -> 1 | zzab_pm.hpp |
+| ZZAG | Mean/sd of resting order ages per side, or old/mid/young order-count bid-ask imbalance vs mean+-sd band (book) | lvlId (0 = mean/sd path, else band path); 2 terms zzag, zzag2 | jz: no (stateless); tables: none | near-miss: zzag.c / .a fixed at the 09:30:00 row (af031df: 0-4 rows a day left); zzag2: the 11:30 lunch boundary | - (no carried state) | zzag.hpp |
+| ZZAL | Full-depth book vwap / size imbalances vs a ref price and vs yesterday's same-bin values (book + snapshot) | hl, ptdata, ptdata2, dump; 1 term zzal; dump variant (raw sums out, not in engine) | jz: no; tables: ZZAL samplerS (an, bn, da, db), ZZDS samplerS (mb) | near-miss: SH bar-end rows (601916 1209 09:34:59, 601698 1207 09:39:59, 601225 1208 09:59:59): PM's book at row X holds L3 records with exch < X+1 that arrive after the snapshot; probe CRUCIBLE_SNAP_HOLD (02c8c40 / 61d8c7c) in grading | - (no carried state) | zzal.hpp |
+| ZZAV | Decayed Ema of buy-minus-sell new-order notional imbalance in the first fxs seconds of each minute (orders) | fxs, hl; 2 terms zzav, zzav2 | jz: no; tables: none | solved | - (no carried state) | outs.hpp |
+| ZZBA | Ema of day range (snapshot high/low widened by trades) over Ema of snapshot price (snapshot + trades) | none (half-lives are code constants); 1 term zzba | jz: yes (zzba.p / zzba.r Emas); tables: none | solved | F every day since 11-09 | zzba.hpp |
+| ZZBO | Ema of cbrt(per-bin net added qty / depth over lvlId levels) per side, and buy-sell diff (order flow + book) | hl, lvlId, blen; 1 term zzbo | jz: no (no zzbo keys in .jz); tables: none | solved | - (no carried state) | zzbo.hpp |
+| ZZBS | Log distance of price from mean price of least- and most-traded notional price cells in a binned window (snap+trades) | blen, qbt; 2 terms zzbs, zzbs2 | jz: no; tables: none | solved | - (no carried state) | zzbs.hpp |
+| ZZBT | Decayed buy/sell volume per traded price: level/volume share above-below mid, log dist to max-volume level (trades) | cutoff, hl, lhl (engine name for the level-Ema half-life); 2 terms zzbt, zzbt2 | jz: no; tables: none | solved: zzbt2.h exact on the rows both sides have (802f48e) | - (no carried state) | zzbt.hpp |
+| ZZCB | Ema of summed level-1 ask size x ask price over cumulative sell-trade amount (snapshot + trades) | Ema half-life only (private, key name not given); 1 term zzcb | jz: yes (zzcb.r Ema); tables: none | solved | F every day since 11-09 | zzcb.hpp, decoded.hpp |
+| ZZDW | cbrt of Ema (once per bin) of resting bid order count minus yesterday's same-minute count (book + SOD table) | type, hl, blen, ptdata; 1 term zzdw | jz: no; tables: ZZHL samplerS (n) | solved | - (no carried state) | zzdw.hpp |
+| ZZEF | Decayed Ema of multi-level order-flow imbalance (bid vs ask qty change) while the touch is unchanged (snapshot) | hl, lvlIdxList; 2 terms zzef, zzef2 | jz: no; tables: none | solved | - (no carried state) | zzef.hpp |
+| ZZEG | Price channel mid (H+L)/2 incl. prior days over its own Ema (snapshot + trades + prior-day highs/lows) | zzeg: hl, loadCp; zzeg2: prevDays, blen (blen use unknown); 2 terms zzeg, zzeg2 | jz: yes for zzeg (zzeg.c.high/low, rEma, span), no for zzeg2; tables: prior days' high/low (chan.bin), no hstats class | near-miss: zzeg ~1e-5 from 09:30 on ex-rights stock-days (601816 1203, 300999 1208, 300124 / 300832 1209) and the day after (601816 1204); the full rescale (EX_RIGHTS.md) is best of the variants tried | fail days pre / post 11-09: 6 -> 1 | zzeg_pm.hpp |
+| ZZEL | Two start-of-day constants (guessed: ZZDS msr and barra specific risk of T-1) (start-of-day tables) | no cfg keys documented; 1 term zzel (outputs a, b) | jz: no; tables: ZZDS samplerS (msr, guessed), barra SRisk T-1 (guessed) | solved | - (no carried state) | research/engine/sod.py |
+| ZZEU | Ask-minus-bid depth imbalance over selected levels, summed over last N snapshots, scaled by best-level size (snapshot) | bts, lvlIdxList; 2 terms zzeu, zzeu2 | jz: no; tables: none | near-miss: the 13:00 afternoon open | - (no carried state) | outs.hpp |
+| ZZFB | 800 x stock cumulative amount over CSI300 + CSI500 index amounts, now and from yesterday's same bin (snapshot + index) | blen, forH; 2 terms zzfb, zzfb2 (zzfb2 uses 399300 only) | jz: yes for zzfb (zzfb.c / c3 / c5 bins), no for zzfb2; tables: none | solved: day-end state differs from PM's dump (SCOREBOARD, State grade) | fail days pre / post 11-09: 4 -> 1 | zzfb_out.hpp |
+| ZZFQ | Ema buy/sell volume-at-price profile sums (qty and qty x price) vs yesterday's profile, scaled (trades/orders/cancels) | hl, blen, ptdata; 1 term zzfq | jz: no; tables: ZZGW samplerS (qab, qa, qb, nab, na, nb) | solved | - (no carried state) | zzfq.hpp |
+| ZZGH | Buy-sell trade amount imbalance over completed bins, plus a time-bin x band code using yesterday's bin codes (trades) | type, blen, loadCp; 2 terms zzgh, zzgh2 | jz: yes (<name>.c.<i> codes, <name>.nb offset); tables: none | solved | F every day since 11-09 | zzgh.hpp |
+| ZZHI | Mean and median resting order size per side (first lvlId levels) vs yesterday's per-bin size stats (book + SOD table) | lvlId, ptdata; 2 terms zzhi, zzhi2 | jz: no (stateless); tables: ZZVC samplerS | solved | - (no carried state) | zzhi.hpp |
+| ZZHJ | Amount-weighted log(price / yesterday's slot mid) sum over Ema of per-slot traded amount (snapshot + prior-day mids) | Ema half-life only (private, key name not given); 1 term zzhj | jz: yes (zzhj.p Ema, zzhj.c.<k> slot mids); tables: none | solved | fail days pre / post 11-09: 1 -> 0 | zzhj.hpp, decoded.hpp |
+| ZZHK | Log of largest-qty bid level price over best ask, plus depth imbalances over Ema-counted levels (full book) | hl, lvlId; 1 term zzhk | jz: no; tables: none | solved | - (no carried state) | zzhk.hpp |
+| ZZHO | Buy-sell imbalance of decayed new-order + cancel activity weighted by depth from own best (orders/cancels + book) | hl; 2 terms zzho, zzho2 | jz: no; tables: none | near-miss: the 13:00 afternoon open | - (no carried state) | zzho.hpp |
+| ZZHT | Buy-minus-sell trade notional imbalance over the last N snapshot intervals (trades + snapshot) | bts; 1 term zzht | jz: no; tables: none | solved | - (no carried state) | outs.hpp |
+| ZZHX | Ema of an RSI built from Emas of binned last-price up/down moves (snapshot) | type, hl, hlf, hlr, factor, blen, loadCp; 1 term zzhx | jz: yes (zzhx.uEma / dEma / rEma); tables: none | solved: day-end state differs from PM's dump (SCOREBOARD, State grade) | not in the fail list | zzuc.hpp |
+| ZZIE | Bid-ask imbalance of old/mid/young resting orders by age vs yesterday's per-bin age thresholds (book) | lvlId, ptb, ptdata; 5 terms zzie .. zzie5 | jz: no (stateless); tables: ZZQI samplerS (s, m) | solved | - (no carried state) | zzie.hpp |
+| ZZJA | Signed sqrt of cumulative amount over prior days' same-minute average amount, times their daily total (snapshot) | name, type, prevDays, forH; 1 term zzja | jz: no; tables: 1min_src dollarVolumeTotal + CEDxr4d daily tot over prevDays (framework sampler), no hstats class | solved | - (no carried state) | zzja.hpp |
+| ZZJB | Last price return vs previous close, and a time-bin x return-band code (snapshot) | blen; 2 terms zzjb, zzjb2 | jz: yes (zzjb.c.<k> day-end codes feed out[0]; model column .b does not use them); tables: none | solved | fail days pre / post 11-09: 1 -> 0 | zzjb.hpp |
+| ZZJX | Mean binned log return since pre-close for price cells nearest / farthest from the current last price (snapshot) | type, hl (not read), blen, qbt; 3 terms zzjx, zzjx2, zzjx3 | jz: no; tables: none | solved: the first row after 11:30 fixed (ae3ca6a: the morning freeze runs through exchange 11:30:01) | - (no carried state) | zzjx.hpp |
+| ZZKO | Decayed Ema of buy-minus-sell trade notional imbalance in the first fxs seconds of each minute (trades) | type, fxs, hl; 1 term zzko | jz: no; tables: none | solved | - (no carried state) | zzko.hpp |
+| ZZKP | cbrt-scaled imbalance of decayed buy vs sell new-order notional Ema sums (orders) | hl; 1 term zzkp | jz: no; tables: none | solved | - (no carried state) | outs.hpp |
+| ZZLF | Bid-ask imbalance of recently placed resting volume within size-quantile bounds, near the book mid (book) | lvlId, lt, low, high, name, type, ptdata (not read by ctor); 1 term zzlf | jz: no (stateless); tables: ZZAC samplerR (as/bs quantiles), ZZDS sampler (vr) | solved | - (no carried state) | zzlf.hpp |
+| ZZLK | Bid-ask imbalance of the count of resting orders larger than yesterday's size threshold, first lvlId levels (book) | lvlId, ptdata; 3 terms (names not given in spec) | jz: no (stateless); tables: ZZUG samplerSS (m) | solved | - (no carried state) | zzyj.hpp |
+| ZZMH | Signed sqrt of Ema of squared scaled drawdown from the day's highest snapshot price (snapshot) | hl, m, s, loadCp (m / s binding inferred); 1 term zzmh | jz: yes (zzmh.r Ema, zzmh.hm); tables: none | solved | fail days pre / post 11-09: 18 -> 20 | zzxu_pm.hpp (state: zzmh.hpp) |
+| ZZMO | Bid-ask imbalance of volume placed in the last lt seconds still resting within lvlId levels (book) | lt, lvlId, name, type; 1 term zzmo | jz: no (stateless); tables: none | solved | - (no carried state) | zzmo.hpp |
+| ZZOE | Decayed Ema of +-1 for new orders larger than their side's per-bin size quantile, gated by rest level (orders) | lsq, lvlId, hl; 1 term zzoe | jz: no; tables: ZZAC samplerR | solved: .9999+ since 923b83d | - (no carried state) | zzoe.hpp |
+| ZZOP | Emas of order age at fill (buy/sell/all), last-age deviations, imbalance, and prior means (trades) | hl; 2 terms zzop, zzop2 (10 outputs a..j each) | jz: no; tables: ZZSQ samplerS (ab, a, b priors) | solved | - (no carried state) | zzop.hpp (+ sod.py for i / j) |
+| ZZOR | Bid-ask imbalance of resting orders above/inside/below today's order-size mean+-sd band (orders + book) | lvlId; 2 terms zzor, zzor2 | jz: no; tables: none | near-miss: only the 09:30:00 row (ours 0, PM a band; 16-33 stocks a day): which orders PM's stats hold there is open | - (no carried state) | zzor.hpp |
+| ZZOW | Ema of bid-ask imbalance of level-index-weighted order counts or log1p(qty) over all levels (book) | hl, dir, ls (unused), name; 2 terms zzow (dir s: log1p qty), zzow2 (counts) | jz: no; tables: none | solved | - (no carried state) | zzko.hpp |
+| ZZPE | Five barra style exposures (STREVRSL, RESVOL, MOMENTUM, LIQUIDTY, EARNYILD) held constant (start-of-day) | fn; 1 term zzpe (outputs a..e) | jz: no; tables: barra style file (CEDxr4d sod barra exp), no hstats class | solved | - (no carried state) | research/engine/sod.py |
+| ZZPK | (2 x day range - |last - open|) over Ema of last price (snapshot) | hl, loadCp; 1 term zzpk | jz: yes (zzpk.high / low / open, zzpk.p Ema); tables: none | solved | fail days pre / post 11-09: 13 -> 1 | zzpk_pm.hpp |
+| ZZPP | cbrt / scaled diff of resting order counts (both/asks/bids, first lvlId levels) vs yesterday's per-bin counts (book) | lvlId, ptdata; 2 terms zzpp, zzpp2 | jz: no (stateless); tables: ZZQI samplerS (ab, a, b, cd, c, d) | solved | - (no carried state) | zzhi.hpp |
+| ZZPZ | Touch-queue growth over 2 lags of a 10-snapshot ring: bid-ask growth imbalance and decayed 2x-growth counts (snapshot) | none (cfg entry empty; private zzpz.lag.0/1, zzpz.hl.0/1); 1 term zzpz | jz: no; tables: none | near-miss: zzpz.b / d on a few STAR / high-price stocks (688506, 600519, 688072 ...) from mid-morning | - (no carried state) | zzpz.hpp |
+| ZZQF | ZigZag swing stats (max swing, position, swing diffs) on a kernel-smoothed log mid (snapshot) | sthspan, sOrder, jumpval, ptdata, forOut (zzqf2 only); 10 terms zzqf .. zzqf10 | jz: no; tables: ZZDS samplerS (h, for int-jumpval terms) | solved | - (no carried state) | zzqf.hpp |
+| ZZQO | Buy-minus-sell counts, qty and notional of orders coming to rest per interval; qty vs yesterday's bin (orders + book) | ptdata, dump; 1 term zzqo; dump variant (zzqo.q) | jz: no; tables: ZZQO samplerS (q) | near-miss: zzqo.a / b / e / f off by one order on STAR stocks (688506, 688082); zzqo.c 300122 1208: off by one rested order in 11:12:00-03 (input equals raw; probe CRUCIBLE_ZZQO_TRACE, 9337558) | - (no carried state) | zzyg.hpp |
+| ZZRB | Decayed Ema of +-1 per aggressive order once it reaches mlc fills, clipped to [-5, 5] (trades) | hl, mlc; 1 term zzrb | jz: no; tables: none | solved | - (no carried state) | zzrb.hpp |
+| ZZRG | Ema volatility of the mid around its own Ema, scaled by 1/sqrt(price level) (snapshot) | hl; 1 term zzrg | jz: no; tables: none | solved | - (no carried state) | zzrg.hpp |
+| ZZRI | Weighted mean depth level per side (log1p qty or order count), its gap to the other best, and imbalance (full book) | type, dir; 2 terms zzri (dir s), zzri2 (dir ns) | jz: no (stateless); tables: none | solved | - (no carried state) | zzri.hpp |
+| ZZRO | Depth micro-price over first lvlId levels vs mid and their Emas, plus Ema and sd of its log changes (book) | hl, lvlId; 2 terms zzro, zzro2 | jz: no; tables: none | solved | - (no carried state) | zzro.hpp |
+| ZZSA | Binned day high and day low relative to an Ema of last price (snapshot) | hl, blen, loadCp, dumpCp; 2 terms zzsa, zzsa2 | jz: unknown (loadCp / <term>.r Ema in code, but spec says production .jz holds no zzsa key); tables: none | solved | not in the fail list | zzsa_pm.hpp |
+| ZZSF | Ema of relative distance of cancelled live orders from the opposite best price, per side (cancels + book) | hl; 1 term zzsf | jz: no; tables: none | solved | - (no carried state) | zzjx.hpp |
+| ZZSO | Decayed Ema of +-1 for large new orders (above size quantile) priced near the book mid, clipped (orders) | lsq, lvlId, hl; 1 term zzso | jz: no; tables: ZZAC samplerR, ZZDS sampler (vr) | solved | - (no carried state) | zzso.hpp |
+| ZZTS | Buy-initiated trade notional since the previous output vs yesterday's same-time profile (trades) | dump, ptdata; 1 term zzts; dump variant (raw sums) | jz: no; tables: ZZTS samplerS (q) | solved | - (no carried state) | zzts.hpp |
+| ZZUC | Emas of mean size of orders that came to rest today (both/ask/bid) vs yesterday's sizes, raw cbrt and scaled (orders) | type, hl, blen, ptdata; 1 term zzuc | jz: no; tables: ZZUG samplerS (ab, a, b, cd, c, d) | near-miss: stock 002384 on 1201 / 1207 | - (no carried state) | zzuc.hpp |
+| ZZUP | Fast over slow Ema of snapshot price (snapshot) | none; 1 term zzup | jz: yes (zzup.pf / zzup.ps Emas); tables: none | solved | fail days pre / post 11-09: 14 -> 1 | zzup.hpp |
+| ZZVM | Running VWAP (carried from prior days) over its own time-Ema (trades) | hl, loadCp; 2 terms zzvm, zzvm2 (zzvm2 held) | jz: yes (<term>.c.v / c.tpv, c.re Ema); tables: none | solved | F every day since 11-09 | outs.hpp (state: zzvm.hpp) |
+| ZZVX | Double-Ema ratio chains of the day range: carried running range (a) and snapshot day range (snapshot) | hl; 1 term zzvx (outputs zzvx, zzvx.a) | jz: yes (six Emas, zzvx.high / low); tables: none | solved | fail days pre / post 11-09: 22 -> 14 | zzvx_pm.hpp |
+| ZZWA | Full-depth resting qty and notional vs volume, free float and yesterday's profiles, with lagged diffs (book + trades) | ptdata0, ptdata, ptdata2, dump, useOb; 1 term zzwa (outputs a..k) | jz: no; tables: ZZWA samplerS (aq, bq, bn, an), ZZMS samplerS (n), CEDxr4d daily SOD (freeshare) | near-miss: as ZZAL (SH bar-end rows, CRUCIBLE_SNAP_HOLD in grading) | - (no carried state) | zzwa.hpp |
+| ZZWF | Decayed Ema of +-1 per taker order whose cumulative fills reach its side's size quantile, clipped (trades) | hl, lq, mlc (unused); 1 term zzwf | jz: no; tables: ZZCR samplerR | solved | - (no carried state) | zzwf.hpp |
+| ZZWJ | Multi-level step order-flow imbalance (bid minus ask) over 4 snapshot lookbacks, scaled by recent max (snapshot) | none (cfg has name / type only; private zzwj.lb.0..3); 1 term zzwj (outputs a..d) | jz: no; tables: none | near-miss: the 13:00 ring cluster; zzwj.a-c on the same STAR stocks as ZZPZ | - (no carried state) | zzwj.hpp |
+| ZZXC | Per-interval buy-minus-sell trade counts, qty and amount; qty / amount vs yesterday's profile (trades) | ptdata, dump; 1 term zzxc; dump variant (raw sums) | jz: no; tables: ZZXC samplerS (q, n) | near-miss: as ZZAL (SH bar-end rows, CRUCIBLE_SNAP_HOLD in grading) | - (no carried state) | zzie.hpp |
+| ZZXO | Minus the price-weighted mean bin index over the last 30 binned last prices (snapshot) | blen; 1 term zzxo (held in engine) | jz: yes (zzxo.last, zzxo.r.<i> tail); tables: none | solved | fail days pre / post 11-09: 3 -> 1 | zzxo.hpp |
+| ZZXT | Bid-ask count of resting orders above an Ema size band, or today's mean order size vs its Ema in cd units (orders+book) | lvlId (sign selects mode), hl, ls (unused), name; 6 terms zzxt .. zzxt6 | jz: no; tables: ZZUG samplerSS (ab, cd) | solved | - (no carried state) | zzxt.hpp |
+| ZZXU | SuperTrend on day (H+L)/2 with Ema-range width: sqrt(range Ema / price Ema) and band / price (snapshot) | type, hl, tm, loadCp; 1 term zzxu | jz: yes (zzxu.p / a Emas, high, low, lower, upper, last, dir); tables: none | solved | F every day since 11-09 | zzxu_pm.hpp |
+| ZZYG | Decayed Emas of bid-ask imbalance of rising / falling touch-queue trends over lagged snapshots (snapshot) | hls, btsList (lists, one output pair per entry); 2 terms zzyg, zzyg2 | jz: no; tables: none | near-miss: the 13:00 afternoon open | - (no carried state) | zzyg.hpp |
+| ZZYJ | Bid-ask imbalance of resting order age sums, bucketed by size vs an Ema band or yesterday's band (orders + book) | hl, lvlId, ptdata; 5 terms zzyj .. zzyj5 | jz: no; tables: ZZUG samplerSS (m, s) | near-miss: the 11:30 lunch boundary; zzyj*.a / .c through ZZUG's tables | - (no carried state) | zzyj.hpp |
+| ZZZL | Beta-hedged log return of stock vs CSI300 against binned, minute and daily refs of last 3 days (snapshot + index) | prevDays, blen, forH, hl, lvlIdxList, name; 2 terms zzzl, zzzl2 | jz: no (not loadCp); tables: stsfile daily dicts, 1min_src minute refs, CEDxr4d SOD ret_adj, barra PBeta (no hstats class) | solved | - (no carried state) | zzzl.hpp |
+| ZZZS | Ema(price - open) over Ema(day range), and its deviation from its own Ema (snapshot) | hl, loadCp; 1 term zzzs | jz: unknown (loadCp of zzzs.c / h / r in code, but no zzzs key found in the .jz); tables: none | solved | not in the fail list | zzrg.hpp |
+| CDC | State only: PM's common block, cdc.lp = the day's last trade price (trades) | no cfg keys documented; 1 family, no model column | jz: unknown (cdc.lp is in the .jz; whether it is loaded is not documented); tables: none | state only | not in the fail list | cdc.hpp |
+| ZZBD | State only: log-price and log-return Emas on snapshot and trade clocks, plus sums of abs(return - mean) | hl, hlL (engine reads zzbd.hl / zzbd.hlL; PARAMS.md says none); 1 family, no model column | jz: yes (zzbd.pEma/rEma S/T, drSumS / drSumT); tables: none | state only | F every day since 11-09 | zzbd.hpp |
+| ZZEB | State only: 100 s Ema of the mid (zzeb.p) and zzeb.r, an Ema of -p log2 p of price over that average (snapshot) | private half-lives only; 1 family, no model column | jz: yes (zzeb.p, zzeb.r Emas); tables: none | state only | fail days pre / post 11-09: 17 -> 6 | zzeb.hpp |
+| ZZQJ | State only: 30 s trade-clock Ema of the day's running VWAP, plus volume / amount totals (trades) | no cfg keys documented; 1 family, no model column | jz: yes (zzqj.r Ema, zzqj.v / tpv); tables: none | state only | F every day since 11-09 | zzqj.hpp |
+| ZZTX | State only: trade Ema zztx.r; engine reads it as cumulative sell VWAP minus buy VWAP, rule not fitted (trades) | private half-life only; 1 family, no model column | jz: yes (zztx.r Ema); tables: none | state only | F every day since 11-09 | zztx.hpp |
+| ZZUI | State only: Kaufman adaptive average on a 10 s snapshot-price grid and its Ema (guessed) (snapshot) | private window, fast, slow, step, count, half (guessed); 1 family, no model column | jz: yes (zzui.r Ema, zzui.k; zzui.r.0..9 grid dumped); tables: none | state only | F every day since 11-09 | zzui.hpp |
+
+Open across families (model columns):
+- Rows: PM scores a snapshot when its cumulative amount, bid1 size or ask1 size changed (exact). It also scores 26-65
+  quote-only snapshots a day that we skip; their rule is open. Forcing them (oracle) removes 74 % of the missed cells.
+- The 13:00 afternoon open (zzho, zzyg, zzfe, zzeu, zzwj): misses for one ring length after 13:00.
+- SH snapshot timing: an SSE row stamped X holds L3 records up to ~180 ms after the snapshot (zzal, zzwa, zzxc).
+- STAR / high-price stocks (688506, 688082, 688072, 600519): one order counted differently per event (zzpz, zzwa, zzwj, zzqo).
+- The first ten minutes on ex-rights days (zzeg, zzeg2).
+Carried state: PM's end-of-day dump differs from the replay's state in three known ways (zzhx .t 180 s earlier and 7
+extra keys; zzui small differences; zzfb's c5 table dumped one day behind, rounded to 100).
+
+## 2. How the grades are made
+
+- Model columns: PM's 209 model inputs per scored snapshot, captured by a LightGBM shim on a PM replay of the day (no
+  dumpCp: a dumpCp run zeroes zzhj, floors zzxo, shifts zzfb.b). Our engine runs on the same rings, the same prod files
+  and the same seed .jz, every knob at default. exact = float32(ours) == PM. Golden freeze: columns exact on every
+  shared row are frozen per day; a regression fails (research/pm_daily/golden_check.py).
+- Carried state: PM's exec (BTE library) replayed in a sandbox on our lake, seeded with QD's sod/<D>.jz, its end-of-day
+  .jz compared key by key with QD's p1_intrading_dcp/<D>.jz (jzg). E exact, e Ema within tolerance, c counts only, F fail.
+- Alpha: the exec replay's alpha against 224's live `trk SIG` alpha, joined on (sid, src_epoch): pearson, per stock-day
+  spearman p50, exact share, |d| p50.
+- Our alpha from our features (1204, PM's model): .9966 of rows within 1e-9 of PM's replay alpha, pearson 1.0000; the
+  first ten minutes .977.
+
+Model-column grade, our engine vs PM (97, base1213a + f48eb53; rings: lake = rebuilt from the tick lake, verbatim = cut
+from 97's shm):
+
+| day | rings | columns exact >= .99 | >= .999 | mean exact | exact on every shared row |
+|---|---|---|---|---|---|
+| 1201 | lake | 209 | 193 | .9998 | 145 |
+| 1202 | lake | 209 | 206 | .9999 | 151 |
+| 1203 | lake | 209 | 205 | .9999 | 151 |
+| 1204 | verbatim | 209 | 202 | .9998 | 149 |
+| 1207 | lake | 209 | 204 | .9999 | 151 |
+| 1208 | verbatim | 209 | 191 | .9998 | 111 |
+| 1209 | - | 209 | 199 | .9998 | 132 |
+
+7 days together: 39,364 missed cells, 164 / 209 columns exact on all 7. These grades ran on 97 (retired); they move to
+22 once the alpha gate holds (G1 column "engine").
+
+## 3. Sample tables fed before the open (PM's hstats, per day)
+
+Every table below is read by the factors at start-up. The exec replays always load PM's / QD's own copy, so an open row
+here does not touch the exec or alpha grades; it decides whether OUR engine can run without PM's files. Definitions,
+candidates tried and numbers: specs/STATIC_INPUTS.md. Per-day match: section 7 (G3).
+
+| table | kind | read by | rule state | our build vs PM |
+|---|---|---|---|---|
+| ZZDS h l c o ms msr | samplerS, 22-day median | ZZQF, ZZEL | solved | daily values exact; samplerS exact |
+| ZZDS mb | samplerS | ZZAL | close | 15:00 row exact .45, rel 1e-3 .98 |
+| ZZDS vr | sampler.nc (30 min) | ZZSO, ZZLF, run_s | parked | median ratio 1.000, 44-57 % within 1e-3; PM-side spikes not reproducible |
+| ZZXC q n | samplerS | ZZXC | close | exact .97 (22 days) |
+| ZZTS q | samplerS | ZZTS | close | exact .95 |
+| ZZQO q | samplerS | ZZQO | parked | rule known, +-1 % per cell |
+| ZZAL an bn | samplerS | ZZAL | close | spearman .9999, ratio .994-1.000, exact 0 |
+| ZZAL da db | samplerS | ZZAL | unknown | -- |
+| ZZMS q n | samplerS | ZZWA, ZZDW | close | snapshot cumulative fits, ratio 1.000, exact 0 |
+| ZZWA aq bq an bn | samplerS | ZZWA | open | market-wide HS300 mean (pearson .98-.9997), level +-2-7 % |
+| ZZUG (S) | samplerS | ZZUC | open | 3-day mean of zzuc dump, spearman .995-.999, level .94-.98 |
+| ZZUG (SS cube) | samplerSS | ZZYJ, ZZXT, ZZLK | partly | m = p90, s = p50 of rested size (ratio 1.00); rest unknown |
+| ZZGW | samplerS | ZZFQ | open | mean3 spearman .97-.98, level 6-10 % low |
+| ZZVC ab a b ef e f | samplerS | ZZHI | close | median over ~22 days, exact .43-.54 (one lot step) |
+| ZZVC cd c d | samplerS | ZZHI | solved (rule) | sd over all resting orders of the side; r50 1.003 / .979 / 1.031, spearman .96-.97 |
+| ZZQI | samplerS | ZZPP, ZZIE | solved (rule) | mean3 of zzie dumps, ratio 1.0000, spearman .9993+, exact 0 |
+| ZZHL n | samplerS | ZZDW | close | day-so-far mean, mean3 r50 1.017; on DataYes r50 1.0006 / sp .98 |
+| ZZSQ ab a b | samplerS | ZZOP | parked | per fill mean3, ratio .977-.979 |
+| ZZAC | samplerR (parquet) | ZZSO, ZZOE, ZZLF | open | population = all submitted orders (plain ac); sample seed = day; over-days step open |
+| ZZCR | samplerR (parquet) | ZZWF | open | population = plain cr (each order once, single fills in); per-cell numpy midpoint of one sample; over-days step open |
+| 1min_src, index/1min_src | minute bars | ZZZL, ZZJA | solved | stock fields exact; index cumVol / cumTo differ by PM's 100-unit rounding |
+| CEDxr4d, Barra | daily reference | ZZPE, ZZEL, ZZZL, ZZWA | ours built | CED store from WindDB, Barra from vendor files; field check per day pending |
+
+samplerR decision flips with our one-day table (0929 table used on 0930): zzwf .011, zzso / zzoe .029, zzlf .034. The
+over-days fit (pool / med over 22 days) runs in q22b on 22 after the DataYes rebuild.
+
+## 4. Model
+
+| item | state |
+|---|---|
+| what | LightGBM text models, monthly: tk5m/<YYYYMM>/lgb/livev1_fit{1,2,3}, four session sub-models (s1 to 09:40, s2 to 10:00, s3 to 14:30, s4 to the close), alpha = mean of the 3 fits; 209 inputs (lgb_fn_v1_209_cte) |
+| our side | research/train predicts with PM's model files; on 1204 / 1208 our alpha from PM's inputs equals PM's replay alpha to 1e-13 |
+| change watch | the nightly job on 22 records each model file's size / mtime / md5 on 224 and 23 and flags a change (section 7, G5). 23's newest model dir is dated 10-22; no new model seen after 11-25. The user expects no recent change (12-15) |
+| why it matters | a new month's model or a retrain changes the alpha even when every feature is exact |
+
+## 5. Strategy (run_s, libcatchRun.so)
+
+| item | state |
+|---|---|
+| decoded | PM's 2026-12-04 build read function by function (specs/RUN_S_ALG.md); our plugin sht-demo feat/run-s-pm, `size_mode: "pm"` |
+| checked | GTp bit-equal on 22 log rows; send-or-not on 20 rows; side / price / qty on 3 orders; vpen ramp and poscst on all stocks of a day (RUN_S_ALG 9-10) |
+| builds on 224 | 2fa614 (content 11-27, live ~11-27..12-04, carries an offline trading stack), e6d437 (12-04..12-09), 1c4b54 (from 12-10, = /tmp/zyq) ; e6d437 and 1c4b54 have identical symbol sets. The later builds are stripped and only compared by anchors (specs/RUN_S_PLUGINS.md 6) |
+| not done | a full-day parity run: the same alpha (224 trk SIG) and book into our plugin under the mock host, compared with 224's trk ORD / SEND / REJ / CXL / TRD per 30 minutes, per stock and per risk reject. Baseline counts from 224: section 7 (G6) |
+| open decisions | Check's lower edge (alpha stamp vs book stamp across two processes); which rules changed after 12-04 |
+
+## 6. Inputs: ours vs PM / QD (provenance)
+
+Hosts by label: "224" = QD production, "23" = PM's research share, "22" = ours.
+
+| input | ours (22) | PM / QD | known differences |
+|---|---|---|---|
+| market data | DataYes L2 files -> tickaudit lake (build v2m, 9-index member union, per-day `_ready`); an XTP lake for stamp studies | QD: live DataYes shm rings on 224 (22's rings carry the same feed) | DataYes vs XTP receive stamps 45-57 ms; v2m equals the old v2u lake on min1 (97 of 98 days; 0930 differs only by universe) |
+| min1 | research/pm_daily/min1_build.py -> min1store (Parquet) | 23 1min_src, index/1min_src (copied to 22 as reference) | see section 3 |
+| CED / Barra | our CED store (WindDB), Barra from vendor files | 23 CEDxr4d | field check pending |
+| sample tables | built from the lake (section 3) | 224 / 23 hstats | section 3 |
+| .jz seed | 224 sod/<D>.jz (QD's previous-day end state) | QD loads the previous day's .jz from Mon 11-09; before that it started each day from zero | grade pre-11-09 days against a zero-seed run |
+| factor code | (a) PM's own exec (BTE library) replayed in a sandbox on our lake; (b) our C++ engine | the same BTE library family in QD's exec | -- |
+| alpha | exec replay alpha, graded by la.py | 224 chrono `trk SIG` lines (alpha.parquet only for 1204 / 1207-1209) | QD's chrono started after 09:15 on 1202 / 1210 / 1211 (alpha r .69-.73 those days, .98-.999 otherwise): test with the replay cut at QD's start is running |
+
+## 7. Per day (generated on 22)
+
+Pasted from /work/status/STATUS_GEN.md by the nightly job's summary (research/pm_daily/status_report.py). Letters: E exact,
+e ema / near, c count only, F fail, w waiting for data, - not run.
+
+<!-- BEGIN GENERATED (do not edit by hand) -->
+(first generated block pending: G1 days, G2 factor x day, G3 sampler x day, G4 param audit, G5 model, G6 strategy
+baseline)
+<!-- END GENERATED -->

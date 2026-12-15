@@ -2,7 +2,7 @@
 
 What PM's high-frequency alpha reads and writes, file by file: layout, meaning, and the crucible code that reads it.
 How a day flows through these files: docs/PM_DAILY_PIPELINE.md. Running PM's runtime: docs/PM_RUNTIME_RUN.md. Per-family
-input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STATUS.md.
+input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/STATUS.md.
 
 ## 1. Where the files live
 
@@ -169,7 +169,7 @@ input bindings: docs/specs/INPUTS.md. Status of the reproduction: docs/specs/STA
 | `zzhj` | 474 | the mid 30 s before each quarter-hour end; the 16th entry at 14:56:30 |
 
 - The tables above are the rules fitted from the files alone. Every term's full state rule is its engine family
-  (research/engine/cpp/families); the per-term state grade against PM's .jz is in docs/specs/SCOREBOARD.md.
+  (research/engine/cpp/families); the per-term state grade against PM's .jz is in docs/STATUS.md.
 - Load rule: an Ema's `.t` is rebased by -14220 s (PM's trading-day length) at load, sum and wgt verbatim; on an
   ex-rights day price-like keys are rescaled (docs/specs/INPUTS.md, docs/specs/EX_RIGHTS.md).
 - Trade-volume keys on SSE do not match on the older live days: PM's live feed lost SSE trades there. SZSE is the

@@ -1,7 +1,7 @@
 # research/pm_daily -- PM replays, grading and daily tables on 97
 
 Context: docs/PM_DAILY_PIPELINE.md (the day's chain, evidence items, error table), docs/PM_RUNTIME_RUN.md (rules of a
-replay), docs/specs/SCOREBOARD.md (the grade). 97 has no git: files arrive by archive or paste, md5-checked. Addresses are
+replay), docs/STATUS.md (the grade). 97 has no git: files arrive by archive or paste, md5-checked. Addresses are
 never in these files: `/work/pmrun/dc/h224.txt` holds 224's, read-only use only, never `*.json5`.
 
 ## PM replays
@@ -29,7 +29,7 @@ never in these files: `/work/pmrun/dc/h224.txt` holds 224's, read-only use only,
 | grade_loop.sh / grade_loop_cmp.py | `grade_loop.sh <tag> [days]`: engine at the installed tree on each day of /work/gradeloop/days.tsv in parallel, graded against PM's capture, state vs the answer .jz; summary vs the previous tag. GL_SAVE_EVENTS / GL_DAYS skip the ring export (docs/PERF.md) |
 | grade_par.sh | one grade_loop per env variant, in parallel |
 | golden_check.py | guard: a grade run must not take a column off exact |
-| scoreboard.py | SCOREBOARD.md's per-column tables from a grade_loop run |
+| scoreboard.py | docs/STATUS.md's per-column tables from a grade_loop run |
 | engine_perf.py | one engine day under ResourceMonitor with the engine's profiler (docs/PERF.md) |
 | static_match.py | PM's day-constant / stepped model columns and what they are bound to |
 | fingerprint.py | PM's captured column vs the engine's, statistics only (shape, cadence, memory, time of day, scale, event response); see docs/README.md |

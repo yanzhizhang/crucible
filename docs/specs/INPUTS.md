@@ -48,7 +48,7 @@ Evidence: a PM replay of 1203 whose seed has those keys set to 0 (a missing key 
 of them equal to 224's end-of-1203 value on 1.0000 of stocks, and the sums fed by them (zzxu.a.sum, zzmh.r.sum,
 zzvx.trEmaO / trDEmaO.sum) agree to the level of the other Emas (1e-6 .. 1e-5); the seeded Emas agree either way.
 Open: zzbd.drSumS / drSumT (neither today-only nor seed + today). zzfb.c5 in 224's file is one day behind
-(SCOREBOARD.md, state grade).
+(../STATUS.md, state grade).
 
 By the code a live morning run loads the .jz with this binary and so carries D-1's day totals, as a replay does; no live
 alpha confirms or refutes it (clearing the day keys does not explain the gap to 224's sig alpha, PM_DAILY_PIPELINE.md S11).
@@ -80,7 +80,7 @@ Read from PM replays cut at 09:15 .. 10:00 with dumpCp (research/pm_daily/cut_da
 The engine's events of a day must come from the same rings the PM run that made that day's capture read; events from
 another copy of the day do not line up with the capture (155 columns collapse). Two kinds of rings (dc_day.sh): `lake` =
 rebuilt by lake_rings.py from the tick lake; `live` = a copy of 97's datayes shm rings with the descriptors repointed.
-Which kind each graded day uses: SCOREBOARD.md ("source").
+Which kind each graded day uses: ../STATUS.md ("source").
 How to tell which copy a saved events file came from: re-export each candidate with the same sids / stop and compare the
 byte size first, then the fields.
 An order / trade record's exchange second carries PM's epoch rounding (ring_export `hms_epoch`); events exported without
@@ -117,7 +117,7 @@ it give 1-ulp misses on every family pushed on the exchange clock.
 
 ## Inputs PM takes from its own code, not from a file
 - ZZWJ lookbacks and ZZPZ lags / half-lives: rodata defaults (cfg holds name / type only); the engine has them in its
-  private constants (PARAM_AUDIT_FACTORS.md).
+  private constants (PARAMS.md).
 - ZZSA: a = (H[k] - r) / r, b = (L[k] - r) / r, r = Ema of last; the references ride in the carried state.
 - ZZQF2 q.forOut (a string list): the engine reads no strings.
-Open items per family: the family's spec (ZZ*.md) and SCOREBOARD.md.
+Open items per family: the family's spec (ZZ*.md) and ../STATUS.md.

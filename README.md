@@ -8,7 +8,7 @@ Research code for a Chinese A-share quant system. Two bodies of work live here:
 | **Shared data layer** | raw exchange standard and IO, calendar / alignment, transaction costs, used by the research scripts | `src/` (4 packages), `tests/` | maintained as needed |
 
 Start with [docs/README.md](docs/README.md): it indexes every document. The current grade is
-[docs/specs/SCOREBOARD.md](docs/specs/SCOREBOARD.md). Working rules for this repo are in [CLAUDE.md](CLAUDE.md).
+[docs/STATUS.md](docs/STATUS.md). Working rules for this repo are in [CLAUDE.md](CLAUDE.md).
 
 ## PM alpha reproduction
 

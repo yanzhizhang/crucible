@@ -4,7 +4,7 @@ Every static read the engine does (which file, which field, which row, which tra
 against PM's own read (a start-up probe of the table open / field lookup 0x136230 / value read 0x1362c0 with the caller
 and the next arithmetic). A column can sit at pearson .95 with one wrong constant. "PM" is filled only where the read
 was traced or confirmed bit for bit; an empty PM cell is unverified, whatever the column's grade (every model column now
-grades exact >= .99, SCOREBOARD.md).
+grades exact >= .99, ../STATUS.md).
 
 Files: `hstats/sod/HS300/<FAM>/<D>/samplerS.nc` (the pre-open table most terms read) and, for ZZDS only, the daily
 `hstats/HS300/ZZDS/<data day>/sampler.nc` (STATIC_INPUTS.md). A term may read either.

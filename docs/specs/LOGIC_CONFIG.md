@@ -21,7 +21,7 @@ Transport only: a TCP / UDP emitter of the alpha. lgbm_config is a LightGBM para
 ## The model
 sampler.regressors: one regressor = the w-weighted blend of 3 LightGBM boosters over the featFile's 209 columns, written
 as colName. eHms switches the session sub-model: each row's alpha = the mean of its session's 3 fits (confirmed from PM's
-own rows, SCOREBOARD.md; session map in PM_DATA.md section 7).
+own rows, ../STATUS.md; session map in PM_DATA.md section 7).
 
 ## Readers
 - libCtePolicyBTE.so reads only cfg.json's sampler / term side (sampler ctor 0x150000..0x157000): adjust path, dumpCpFile,

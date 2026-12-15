@@ -1,4 +1,4 @@
-r"""SCOREBOARD.md's per-column tables from a grade_loop run, in two steps (the grade tsvs live on 97; the docs are edited
+r"""docs/STATUS.md's per-column tables from a grade_loop run, in two steps (the grade tsvs live on 97; the docs are edited
 where the repo is pushed from):
 
     python scoreboard.py dump <tag> [page]   on 97: one line per model column, "name e1202 e1203 e1204 close pearson spearman"

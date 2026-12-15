@@ -2,7 +2,7 @@
 
 Status: matched. The engine's default book (research/engine/cpp/hob.hpp, flat copy hob_flat.hpp) is this rule, not an
 exchange-faithful book: about fifty of the 209 model columns reach exact >= .999 only with it. Current grades:
-SCOREBOARD.md.
+../STATUS.md.
 Source: libCtePolicyBTE.so (stripped). Class N4misc2ob9OrderbookE, typeinfo 0x1b69a8, vtable 0x1b4e10 (15 slots).
 - slot 3 0x898e0: order entry
 - slot 4 0x88020: cancel entry
@@ -143,5 +143,5 @@ of several stocks under-counts PM's takes. Per-take joins are reliable only from
      never fire there; applied to SH without the per-record flag it is wrong)
    - the 1e-6 sell market price (stored as one 0.0001 tick)
 3. The three gate forms (exchange tod >= 09:30, continuous trading only, local tod >= 09:30) give identical grades on
-   1204. Leftovers in the book columns: SCOREBOARD.md.
+   1204. Leftovers in the book columns: ../STATUS.md.
 4. The order of ZZAA's slot 4 relative to the book's cancel handling (does a cancel that empties the order still count?).

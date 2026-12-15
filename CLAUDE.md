@@ -98,8 +98,8 @@ uv run mypy
 ## PM-reproduction track (feat/pm-repro)
 
 Reproducing the PM's HF alpha (CED, 1-min bars, hstats samplerR/S tables, the factor
-families, monthly LightGBM) from raw L2 / L3. Status: `docs/specs/SCOREBOARD.md` (grade) and
-`docs/specs/STATUS.md`; index of every doc: `docs/README.md`. The durable pieces:
+families, monthly LightGBM) from raw L2 / L3. Status (one report, latest state only): `docs/STATUS.md`;
+index of every doc: `docs/README.md`. The durable pieces:
 
 - **Docs state the current fact only** (`docs/README.md`, writing rules): no dated notes, English,
   ASCII only (files are pasted into the 97 VDI), never config values, credentials or host addresses.
