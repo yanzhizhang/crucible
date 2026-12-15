@@ -198,5 +198,88 @@ def main():
     print(f"STATUS {len(days)} days, graded {len(last10)} recent; wrote {ST / 'STATUS.md'}")
 
 
+# ---- generated sections for docs/STATUS.md section 7 (letters: E exact, e ema/near, c count-only, F fail, - not run, w waiting) ----
+GEN_BEGIN, GEN_END = "<!-- BEGIN GENERATED (do not edit by hand) -->", "<!-- END GENERATED -->"
+REPO_STATUS = W / "crucible/docs/STATUS.md"
+
+
+def table(head, rows):
+    return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(str(x) for x in r) + " |" for r in rows]
+
+
+def g4():
+    """Param audit: PM exec cfg term keys vs our runtime constants, per family. Counts and key NAMES only (raw/g4.tsv from g4.py)."""
+    p = ST / "raw/g4.tsv"
+    if not p.exists():
+        return ["### G4 Param audit", "", "not run yet", ""]
+    rows = [ln.split("\t") for ln in p.read_text().splitlines()[1:] if ln]
+    tot = [sum(int(r[i]) for r in rows) for i in range(1, 8)]
+    out = ["### G4 Param audit", "",
+           f"PM exec cfg (term list) vs our runtime constants (`<term>.<key>`), {len(rows)} families / {tot[0]} terms / {tot[1]} cfg keys: "
+           f"{tot[2]} present in ours, {tot[3]} missing, {tot[4]} present with a different value; {tot[6]} literal engine reads. "
+           "Values are compared on 22 and never printed. prev_day = keys loading the previous day's state; multi_chain = list-valued keys.", ""]
+    bad = [r for r in rows if r[4] != "0" or r[5] != "0"]
+    out += table(["family", "terms", "cfg keys", "in ours", "missing", "differs", "engine reads", "prev_day", "multi_chain", "missing keys"],
+                 [[r[0], r[1], r[2], r[3], r[4], r[5], r[7], r[8], r[9], r[10]] for r in bad])
+    ok = [r[0] for r in rows if r not in bad]
+    out += ["", f"Complete (all cfg keys present, none differs): {len(ok)} families: {' '.join(ok) or '-'}", ""]
+    return out
+
+
+def g5():
+    """Model files on 224 (live exec prodfiles, links followed) and 23 (models dir): per month, files / newest mtime / content signature."""
+    import hashlib
+    out = ["### G5 Model", ""]
+    snap = {}
+    for h in ("224", "23"):
+        p = ST / f"raw/g5_{h}_last.tsv"
+        if p.exists():
+            snap[h] = [ln.split("\t") for ln in p.read_text().splitlines() if ln.count("\t") >= 3]
+    if not snap:
+        return out + ["not run yet", ""]
+    def month(path):
+        m = re.search(r"(?:^|/)(20\d{4}[^/]*)/", path)
+        return m.group(1) if m else "-"
+    per = defaultdict(lambda: defaultdict(list))
+    for h, rows in snap.items():
+        for path, size, mt, md5 in rows:
+            if path.endswith(".txt"):
+                per[month(path)][h].append((re.sub(r"^.*?20\d{4}[^/]*/", "", path), mt, md5))
+    sig = {(h, m): hashlib.md5("".join(f"{a}{c}" for a, _, c in sorted(per[m].get(h, []))).encode()).hexdigest()[:8]
+           if per[m].get(h) else "-" for m in per for h in ("224", "23")}
+    rows = []
+    for m in sorted(per, reverse=True):
+        r = [m]
+        for h in ("224", "23"):
+            fs = per[m].get(h, [])
+            r += [len(fs), max((b for _, b, _ in fs), default="-"), sig[(h, m)]]
+        same = sorted(x for (h, x), s in sig.items() if h == "224" and x != m and s == r[3] and s != "-")
+        r += ["E" if r[3] == r[6] and r[3] != "-" else ("-" if "-" in (r[3], r[6]) else "F"), ",".join(same) or "-"]
+        rows.append(r)
+    feat = sorted({(h, c) for h, rs in snap.items() for path, _, _, c in rs if path.endswith(".csv")})
+    chg = ST / "raw/g5_changes.txt"
+    last = chg.read_text().strip().splitlines()[-3:] if chg.exists() and chg.read_text().strip() else []
+    out += ["The exec loads `tk5m/<YYYYMM of the day>/lgb/livev1_fit{1,2,3}/model_sSESSION.txt` (3 weighted fits x 4 sessions) and the "
+            "feature list `lgb_fn_v1_209_cte.csv`. signature = md5 over the month's file md5s; 'same content as' = months that are links to "
+            "the same fit.", ""]
+    out += table(["month", "224 files", "224 newest", "224 sig", "23 files", "23 newest", "23 sig", "224 = 23", "same content as"], rows)
+    out += ["", "feature list md5 (host:md5): " + " ".join(f"{h}:{c}" for h, c in feat),
+            "last changes seen: " + (" / ".join(last) if last else "none since the first snapshot"), ""]
+    return out
+
+
+def write_gen():
+    body = ["## Generated " + f"{datetime.now():%Y-%m-%d %H:%M}", ""] + g4() + g5()
+    text = "\n".join(body).encode("ascii", "replace").decode() + "\n"
+    (ST / "STATUS_GEN.md").write_text(text)
+    if REPO_STATUS.exists():
+        doc = REPO_STATUS.read_text()
+        a, b = doc.find(GEN_BEGIN), doc.find(GEN_END)
+        if a >= 0 and b > a:
+            REPO_STATUS.write_text(doc[: a + len(GEN_BEGIN)] + "\n" + text + doc[b:])
+    print(f"GEN wrote {ST / 'STATUS_GEN.md'} ({len(text)} B)")
+
+
 if __name__ == "__main__":
     main()
+    write_gen()

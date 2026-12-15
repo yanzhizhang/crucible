@@ -18,13 +18,16 @@ columns + carried state) -> model -> alpha -> strategy (orders, risk).
 | sample tables vs PM | rules solved or close for most samplerS fields; samplerR population solved, over-days step open; 7 fields open (section 3) | samplerR over-days fit (q22b) |
 | factors, model columns | 209 / 209 columns >= .99 exact on 7 days (1201-1209, our engine vs PM's captured inputs); 164 exact on every shared row | the near-miss list (section 1), the PM-only-row rule |
 | factors, carried state (exec vs QD .jz) | 10 terms fail every day since 11-09 (ZZBA ZZBD ZZCB ZZGH ZZGH2 ZZQJ ZZTX ZZUI ZZVM ZZXU); the seed fixed most others | decode those 10, ZZXU first |
-| factor params vs PM config | key names mapped (PARAMS.md); a per-family audit against the config is being generated (G4) | G4 |
-| model | PM's monthly LightGBM; no change seen after 11-25; training recipe partly read (label open) | nightly md5 watch (G5); then learn PM's training (section 4) |
+| factor params vs PM config | 296 cfg keys of 124 terms / 73 families: 240 in ours, all with PM's value; the 56 missing are input-path keys only (ptdata*, dir, fn, ZZQF forOut). Every numeric / state key matches, including the 10 always-fail families (G4) | none on params; the fails are formula / state logic |
+| model | the December model (202612) is the 2026-10-22 fit, the same files as 202609-202611; 224 and 23 identical; no change since 10-22 (G5) | nightly md5 watch; then learn PM's training (section 4) |
 | alpha vs 224 | .977-.999 on most days; 1202 / 1210 / 1211 low (.69-.73): QD's chrono started after 09:15 those days | replay cut at QD's start (running) |
 | strategy | decision code decoded and spot-checked on log rows; no full-day parity run yet | parity run vs 224's orders (G6) |
 
 ## 1. Factors (one row per family)
 
+Config: every numeric and state key PM's exec config sets for a term is in our constants with the same value (G4);
+"blen" is the bin length (the user's "blend"), loadCp the previous-day load, list keys (ZZQF forOut, ZZUP hls, ZZYG btsList / hls)
+run one chain per entry.
 Columns: what the family computes; its config keys and how many terms of the type run (a type can run several terms with
 different keys, e.g. zzxt .. zzxt6); whether it carries state in the .jz and which prior-day tables it reads; the grade
 of its model columns (our engine vs PM's captured inputs, 7 days 1201-1209); the carried-state grade (PM's exec replayed
@@ -186,7 +189,9 @@ over-days fit (pool / med over 22 days) runs in q22b on 22 after the DataYes reb
 |---|---|
 | what | LightGBM text models, monthly: tk5m/<YYYYMM>/lgb/livev1_fit{1,2,3}, four session sub-models (s1 to 09:40, s2 to 10:00, s3 to 14:30, s4 to the close), alpha = mean of the 3 fits; 209 inputs (lgb_fn_v1_209_cte) |
 | our side | research/train predicts with PM's model files; on 1204 / 1208 our alpha from PM's inputs equals PM's replay alpha to 1e-13 |
-| change watch | the nightly job on 22 records each model file's size / mtime / md5 on 224 and 23 and flags a change (section 7, G5). 23's newest model dir is dated 10-22; no new model seen after 11-25. The user expects no recent change (12-15) |
+| where | 224 live exec: prodfiles models/tk5m/<YYYYMM>/lgb/livev1_fit{1,2,3}/model_s{1..4}.txt (month folders are links); feature list lgb_fn_v1_209_cte.csv (224 only, mtime 08-31). 23 holds the same model files |
+| fits in use | three distinct fits: 2026-08-02 (months 202509-202604), 2026-09-04 (202601.updated, 202605-202608), 2026-10-22 (202609-202612). Last change 10-22 |
+| change watch | the nightly job on 22 records every model file's size / mtime / md5 on 224 and 23 and flags any change (section 7, G5) |
 | why it matters | a new month's model or a retrain changes the alpha even when every feature is exact |
 | how PM trains it (known) | read from the boosters (docs/TRAIN.md): learning rate .03, 2000 trees saved of num_iterations 3000 (selection rule unknown), bagging .9; each session trained on its own rows, sampled to ~45-53M rows per session; fit1 and fit3 are the same run (thread non-determinism only), fit2 differs in seeds; the label is a fraction, near zero mean, normalized across sessions |
 | how PM trains it (open) | the label: a retrain on PM's own inputs says a VOLUME-CLOCK forward VWAP return beats fixed-time ones, with the best horizon per session (s1 / s2 short, ~10 s / 10-50k yuan; s3 / s4 long, ~0.5-1M yuan), not pinned; training window, universe, sample filters, the tree-count selection |
