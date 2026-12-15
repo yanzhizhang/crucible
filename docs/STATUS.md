@@ -19,7 +19,7 @@ columns + carried state) -> model -> alpha -> strategy (orders, risk).
 | factors, model columns | 209 / 209 columns >= .99 exact on 7 days (1201-1209, our engine vs PM's captured inputs); 164 exact on every shared row | the near-miss list (section 1), the PM-only-row rule |
 | factors, carried state (exec vs QD .jz) | 10 terms fail every day since 11-09 (ZZBA ZZBD ZZCB ZZGH ZZGH2 ZZQJ ZZTX ZZUI ZZVM ZZXU); the seed fixed most others | decode those 10, ZZXU first |
 | factor params vs PM config | key names mapped (PARAMS.md); a per-family audit against the config is being generated (G4) | G4 |
-| model | PM's monthly LightGBM; no change seen after 11-25 | nightly md5 watch (G5) |
+| model | PM's monthly LightGBM; no change seen after 11-25; training recipe partly read (label open) | nightly md5 watch (G5); then learn PM's training (section 4) |
 | alpha vs 224 | .977-.999 on most days; 1202 / 1210 / 1211 low (.69-.73): QD's chrono started after 09:15 those days | replay cut at QD's start (running) |
 | strategy | decision code decoded and spot-checked on log rows; no full-day parity run yet | parity run vs 224's orders (G6) |
 
@@ -188,6 +188,10 @@ over-days fit (pool / med over 22 days) runs in q22b on 22 after the DataYes reb
 | our side | research/train predicts with PM's model files; on 1204 / 1208 our alpha from PM's inputs equals PM's replay alpha to 1e-13 |
 | change watch | the nightly job on 22 records each model file's size / mtime / md5 on 224 and 23 and flags a change (section 7, G5). 23's newest model dir is dated 10-22; no new model seen after 11-25. The user expects no recent change (12-15) |
 | why it matters | a new month's model or a retrain changes the alpha even when every feature is exact |
+| how PM trains it (known) | read from the boosters (docs/TRAIN.md): learning rate .03, 2000 trees saved of num_iterations 3000 (selection rule unknown), bagging .9; each session trained on its own rows, sampled to ~45-53M rows per session; fit1 and fit3 are the same run (thread non-determinism only), fit2 differs in seeds; the label is a fraction, near zero mean, normalized across sessions |
+| how PM trains it (open) | the label: a retrain on PM's own inputs says a VOLUME-CLOCK forward VWAP return beats fixed-time ones, with the best horizon per session (s1 / s2 short, ~10 s / 10-50k yuan; s3 / s4 long, ~0.5-1M yuan), not pinned; training window, universe, sample filters, the tree-count selection |
+| our trainer | research/train (train_tk5m.py / predict_tk5m.py) reproduces the shape (sessions, 3 fits, PM's params and seeds); run on synthetic data and on 7 days of PM's captured inputs; no panel builder yet (label price + index joined to the engine matrix) |
+| next (user, 12-15) | learn how PM trains the model and train equivalent models: settle the label and window, build the panel from our engine's features, accept on the 3-fit mean vs PM's per session (PM's own 3-fit mean vs a single fit: pearson .98-.997) |
 
 ## 5. Strategy (run_s, libcatchRun.so)
 
