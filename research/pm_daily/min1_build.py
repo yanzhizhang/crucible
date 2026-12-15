@@ -108,6 +108,8 @@ def indices(con: duckdb.DuckDBPyConnection, date: int, lake: Path) -> pl.DataFra
         cols = duckdb.sql(f"DESCRIBE SELECT * FROM read_parquet('{p}')").pl()["column_name"].to_list()
         codes = ", ".join(str(c) for c, m in INDEX if m == mkt)
         # 97 vs PM (1201): price SH / 1e5, SZ / 1e6 (exact); cumVol SH / 1e5, SZ / 1e2; cumTo SH / 1e5, SZ / 1e4
+        # 22 DataYes vs PM (1109, 1201): cumTo (both) and SH cumVol differ by a uniform +-50 rounding (std 28.9 = 100/sqrt 12,
+        # <= 1e-7 rel), SZ cumVol exact; left unrounded on purpose
         px = f"lastIdx / {1e6 if mkt == 2 else 1e5!r}"
         vs, as_ = (1e5, 1e5) if mkt == 1 else (1e2, 1e4)
         vol = f"totalVolume / {vs!r}" if "totalVolume" in cols else "NULL"
