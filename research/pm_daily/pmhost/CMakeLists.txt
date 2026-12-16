@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.16)
+project(pmhost CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+# PM's libs are dlopen'd from the exec copy at run time (LD_LIBRARY_PATH=./lib); nothing vendor is linked here
+add_executable(pmhost pmhost.cpp)
+target_link_libraries(pmhost PRIVATE dl pthread)

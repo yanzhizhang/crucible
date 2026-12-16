@@ -1,7 +1,8 @@
-"""Stand-in for chrono inside PM's sandbox netns: accept PM's signal TCP connection(s), read everything, never reply.
+"""Stand-in for chrono: accept PM's signal connection(s) on TCP (--ip/--port, sandbox netns) or a unix socket (--uds, pmhost),
+read everything, never reply.
 Every recv chunk -> <out>: int64 ns since sink start, int32 connection id, int32 length, bytes. Summary -> <log> on exit."""
-import argparse, signal, socket, struct, sys, threading, time
-ap = argparse.ArgumentParser(); ap.add_argument('--ip'); ap.add_argument('--port', type=int); ap.add_argument('--out'); ap.add_argument('--log')
+import argparse, os, signal, socket, struct, sys, threading, time
+ap = argparse.ArgumentParser(); ap.add_argument('--ip'); ap.add_argument('--port', type=int); ap.add_argument('--uds'); ap.add_argument('--out'); ap.add_argument('--log')
 a = ap.parse_args()
 t0 = time.monotonic_ns(); lock = threading.Lock(); out = open(a.out, 'wb'); stat = {'conns': 0, 'bytes': 0, 'chunks': 0}
 def log(msg):
@@ -21,8 +22,11 @@ def stop(*_):
     with lock: out.flush()
     log(f"exit: {stat['conns']} connections, {stat['chunks']} chunks, {stat['bytes']} bytes"); sys.exit(0)
 signal.signal(signal.SIGTERM, stop)
-s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((a.ip, a.port)); s.listen(8)
-log(f'listening on port {a.port}')
+if a.uds:
+    if os.path.exists(a.uds): os.unlink(a.uds)
+    s = socket.socket(socket.AF_UNIX); s.bind(a.uds); s.listen(8); log(f'listening on {a.uds}')
+else:
+    s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((a.ip, a.port)); s.listen(8); log(f'listening on port {a.port}')
 while True:
     c, _ = s.accept(); stat['conns'] += 1
     threading.Thread(target=serve, args=(c, stat['conns']), daemon=True).start()
