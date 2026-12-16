@@ -21,7 +21,9 @@ Defaults that now come from the profile (an explicit flag or env var still wins)
         python research/engine/run_cpp.py --date 20260818 --universe all ... --threads 24
     python research/jobq.py ls /work/jobq                           # Q/status.tsv: free cores / GiB per node
 
-Declare what the job really uses (cores = its threads, mem = its peak RSS). The runner keeps `--reserve-cores`
+Declare what the job really uses (cores = its threads, mem = its peak RSS). The runner also subtracts what runs OUTSIDE
+the queue (1-minute load average beyond its own jobs, memory gone from MemAvailable; `--ignore-external` turns that
+off), so hand-started jobs are not oversubscribed. It keeps `--reserve-cores`
 (default 2) and `--reserve-mem` (default 32 GiB) for the system. Lower `--prio` runs first; a big job that has waited
 past `--starve-min` stops smaller ones from overtaking it.
 

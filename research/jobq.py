@@ -101,8 +101,23 @@ def job_env(job: dict, node: int | None) -> dict[str, str]:
     return env
 
 
+def external_use(own_cores: float, own_mem: float, total_mem: float) -> tuple[float, float]:
+    """Return the (cores, GiB) used OUTSIDE the queue.
+
+    Cores = the 1-minute load average minus the queue's own declared cores; GiB = memory gone from MemAvailable beyond
+    what the queue's own jobs declared. A job started by hand or by an older script is invisible to the queue's own
+    bookkeeping, so without this the queue would stack its whole budget on top of it.
+    """
+    try:
+        load1 = os.getloadavg()[0]
+    except OSError:
+        load1 = 0.0
+    used_mem = (H.mem_limit() - H.mem_available()) / H.GIB  # everything in use now, the queue's own jobs included
+    return max(0.0, load1 - own_cores), max(0.0, used_mem - own_mem)
+
+
 def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | None, mem_budget: float | None,
-        poll: float, starve_min: float) -> None:
+        poll: float, starve_min: float, count_external: bool = True) -> None:
     """Admit pending jobs while they fit, reap finished ones; runs until killed (SIGTERM leaves running jobs alone)."""
     d = qdirs(q)
     nodes = H.numa_nodes()
@@ -131,8 +146,11 @@ def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | Non
             print(f"jobq: end {job['name']} rc={rc} {(job['ended'] - job['started']) / 60:.1f} min", flush=True)
         used_c = sum(j["cores"] for _, j, _, _ in procs.values())
         used_m = sum(j["mem_gib"] for _, j, _, _ in procs.values())
-        free_total = {"cores": total_cores - used_c, "mem": total_mem - used_m}
-        free_node = {n["node"]: {"cores": total_cores * share[n["node"]], "mem": total_mem * share[n["node"]]} for n in nodes}
+        ext_c, ext_m = external_use(used_c, used_m, total_mem) if count_external else (0.0, 0.0)
+        free_total = {"cores": total_cores - used_c - ext_c, "mem": total_mem - used_m - ext_m}
+        # outside use is not tied to a node: charge each node its share of it
+        free_node = {n["node"]: {"cores": (total_cores - ext_c) * share[n["node"]], "mem": (total_mem - ext_m) * share[n["node"]]}
+                     for n in nodes}
         for _, j, nd, _ in procs.values():
             if nd is not None:
                 free_node[nd]["cores"] -= j["cores"]
@@ -169,6 +187,7 @@ def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | Non
         lines = ["name\tcores\tmem_gib\tnode\tpid\tminutes"]
         lines += [f"{j['name']}\t{j['cores']}\t{j['mem_gib']}\t{nd}\t{p.pid}\t{(time.time() - j['started']) / 60:.1f}"
                   for p, j, nd, _ in procs.values()]
+        lines += [f"# outside the queue\t{ext_c:.0f}\t{ext_m:.0f}"]
         lines += [f"# free total\t{free_total['cores']:.0f}\t{free_total['mem']:.0f}"]
         lines += [f"# free node {n}\t{v['cores']:.0f}\t{v['mem']:.0f}" for n, v in free_node.items()]
         (q / "status.tsv").write_text("\n".join(lines) + "\n")
@@ -207,6 +226,8 @@ def main() -> None:
     r.add_argument("--mem-budget", type=float, help="override, GiB")
     r.add_argument("--poll", type=float, default=10.0)
     r.add_argument("--starve-min", type=float, default=30.0)
+    r.add_argument("--ignore-external", action="store_true",
+                   help="count only the queue's own jobs (default: also subtract load and memory used outside the queue)")
     s = sub.add_parser("ls")
     s.add_argument("queue", type=Path)
     o = ap.parse_args()
@@ -216,7 +237,8 @@ def main() -> None:
             ap.error("add: the command goes after --")
         print(add(o.queue, o.name, cmd, o.cores, o.mem, o.numa, o.prio, o.nice, o.env, o.stage))
     elif o.op == "run":
-        run(o.queue, o.reserve_cores, o.reserve_mem, o.cores_budget, o.mem_budget, o.poll, o.starve_min)
+        run(o.queue, o.reserve_cores, o.reserve_mem, o.cores_budget, o.mem_budget, o.poll, o.starve_min,
+            not o.ignore_external)
     else:
         ls(o.queue)
 
