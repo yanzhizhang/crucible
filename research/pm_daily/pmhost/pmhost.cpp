@@ -8,7 +8,10 @@
 //
 // Usage (cwd = the exec copy, LD_LIBRARY_PATH=./lib):
 //   pmhost --md-ring <out>/md.fifo --ot-ring <out>/ot.fifo --day YYYYMMDD [--so ./libCtePolicyBTE.so] [--config ./cfg.json] [--name cte]
-//          [--tie md|ot] [--mem-gb N] [--fsize-gb N] [--nofile N] [--ack-timeout-s 120]
+//          [--mode queue|direct] [--tie md|ot] [--mem-gb N] [--fsize-gb N] [--nofile N] [--ack-timeout-s 120]
+// --mode queue (default): records go through libqtapi's base callbacks (1 / 3) to the policy thread, one at a time,
+//   each waiting for PM's StockMDProcessed; a record the base would drop (_IsFocus false) is not fed.
+// --mode direct: PM's own OnNewStockMD / OnNewStockL2OT (18 / 20) are called on the feeder thread, no queue, no ack.
 // --tie: which ring goes first when a snapshot and an order / trade carry the same receive time (BTE's rule is
 // being confirmed against PM's received sequence; the acceptance run tries both)
 //
@@ -53,7 +56,7 @@ void say(const std::string& m) { std::fprintf(stderr, "pmhost: %s\n", m.c_str())
 struct args {
     std::string so = "./libCtePolicyBTE.so", config = "./cfg.json", name = "cte", md_ring, ot_ring;
     int day = 0;
-    bool tie_md_first = true;
+    bool tie_md_first = true, direct = false;
     double mem_gb = 0, fsize_gb = 0;
     long nofile = 0, ack_timeout_s = 120;
 };
@@ -75,7 +78,11 @@ args parse(int argc, char** argv) {
         else if (s == "--mem-gb") a.mem_gb = std::atof(next().c_str());
         else if (s == "--fsize-gb") a.fsize_gb = std::atof(next().c_str());
         else if (s == "--nofile") a.nofile = std::atol(next().c_str());
-        else if (s == "--tie") {
+        else if (s == "--mode") {
+            const std::string v = next();
+            if (v != "queue" && v != "direct") die("--mode must be queue or direct");
+            a.direct = v == "direct";
+        } else if (s == "--tie") {
             const std::string v = next();
             if (v != "md" && v != "ot") die("--tie must be md or ot");
             a.tie_md_first = v == "md";
@@ -250,8 +257,27 @@ int main(int argc, char** argv) {
     const int day = a.day;
     vcall<void>(pv, policy_slot::switch_trading_day, &day);
     std::vector<std::uint8_t> md_buf(pmhost::md_field_bytes), ot_buf(pmhost::l2ot_field_bytes);
-    std::uint64_t fed = 0;
+    std::uint64_t fed = 0, unfocused = 0;
     const auto t0 = std::chrono::steady_clock::now();
+    // a record goes to PM if the policy subscribed it and (queue mode) the base's _IsFocus accepts it
+    auto wanted = [&](const char* sym) {
+        if (!md.subscribed(sym)) return false;
+        if (a.direct) return true;
+        if (vcall<bool>(pv, policy_slot::is_focus, sym)) return true;
+        ++unfocused;
+        return false;
+    };
+    auto feed = [&](bool is_md, const std::uint8_t* field, const char* sym, std::int64_t local_ns) {
+        if (a.direct) {
+            vcall<void>(pv, is_md ? policy_slot::on_new_stock_md : policy_slot::on_new_stock_l2ot, static_cast<const void*>(field));
+            ++fed;
+            return;
+        }
+        vcall<void>(pv, is_md ? policy_slot::on_stock_md : policy_slot::on_stock_l2ot, static_cast<const void*>(field));
+        if (!md.wait_acks(++fed, a.ack_timeout_s))
+            die("no StockMDProcessed for record " + std::to_string(fed) + " (" + (is_md ? "snapshot " : "order/trade ") + sym +
+                " local_ns " + std::to_string(local_ns) + ")");
+    };
     while (!md_r.done() || !ot_r.done()) {
         bool take_md = ot_r.done();
         if (!take_md && !md_r.done()) {
@@ -259,25 +285,27 @@ int main(int argc, char** argv) {
             take_md = tm < to || (tm == to && a.tie_md_first);
         }
         if (take_md) {
-            const bool sub = md.subscribed(pmhost::md_symbol(md_r.cur()));
-            if (sub) pmhost::fill_md(md_r.cur(), md_buf.data());
+            const std::string sym = pmhost::md_symbol(md_r.cur());
+            const std::int64_t ln = pmhost::md_local_ns(md_r.cur());
+            const bool go = wanted(sym.c_str());
+            if (go) pmhost::fill_md(md_r.cur(), md_buf.data());
             md_r.advance();
-            if (!sub) continue;
-            vcall<void>(pv, policy_slot::on_stock_md, static_cast<const void*>(md_buf.data()));
+            if (go) feed(true, md_buf.data(), sym.c_str(), ln);
         } else {
             std::uint32_t type;
             std::memcpy(&type, ot_r.cur(), 4);
-            const bool sub = md.subscribed(pmhost::ot_symbol(ot_r.cur(), type == 13));  // 12 = order, 13 = trade (lake_rings)
-            if (sub) pmhost::fill_l2ot(ot_r.cur(), ot_buf.data());
+            const std::string sym = pmhost::ot_symbol(ot_r.cur(), type == 13);  // 12 = order, 13 = trade (lake_rings)
+            const std::int64_t ln = pmhost::ot_local_ns(ot_r.cur());
+            const bool go = wanted(sym.c_str());
+            if (go) pmhost::fill_l2ot(ot_r.cur(), ot_buf.data());
             ot_r.advance();
-            if (!sub) continue;
-            vcall<void>(pv, policy_slot::on_stock_l2ot, static_cast<const void*>(ot_buf.data()));
+            if (go) feed(false, ot_buf.data(), sym.c_str(), ln);
         }
-        if (!md.wait_acks(++fed, a.ack_timeout_s)) die("no StockMDProcessed for record " + std::to_string(fed));
     }
     md.finish();  // BTE never calls EndTradingDay; it only stops delivering
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    say("fed " + std::to_string(fed) + " records in " + std::to_string(secs) + " s; stopping");
+    say("fed " + std::to_string(fed) + " records in " + std::to_string(secs) + " s (" + std::to_string(unfocused) +
+        " subscribed but not in focus, skipped); stopping");
 
     // as policyserver_bin: IPolicy::Stop, a pause, then a normal return from main (PM's alpha writer is reached through a
     // callback table, not a policy slot, so exit handlers must run: never _Exit)

@@ -42,7 +42,8 @@ namespace qtapi_abi {
 // IPolicy vtable slots in PM's policy class (slot = vptr index); 1 / 3 / 4 / 5 / 42 are libqtapi's base code, 9 / 14 PM's
 namespace policy_slot {
 constexpr int on_stock_md = 1, on_stock_l2ot = 3, switch_trading_day = 4, end_trading_day = 5, deleting_dtor = 7,
-              init = 9, on_set_param = 10, on_started = 14, on_set_stock_md = 42;
+              init = 9, on_set_param = 10, on_started = 14, on_new_stock_md = 18, on_new_stock_l2ot = 20,
+              on_set_stock_md = 42, is_focus = 50;
 }
 
 // expected vtable sizes in libqtapi.so: IPolicy 65 entries, IStockMD 17 entries
