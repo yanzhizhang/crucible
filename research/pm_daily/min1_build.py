@@ -33,6 +33,8 @@ import numpy as np
 import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
+sys.path.append(str(Path(__file__).resolve().parents[1]))  # research/: hostinfo, after the local dirs so nothing is shadowed
+import hostinfo as H
 from lake import ABSENT, LAKE, merged, snap
 
 LABELS = [9 * 3600 + 15 * 60 + 60 * k for k in range(136)] + [13 * 3600 + 60 * k for k in range(121)]  # 257 label seconds
@@ -67,7 +69,7 @@ def stocks(con: duckdb.DuckDBPyConnection, date: int, lake: Path, src: str, want
         if not p.exists():
             raise FileNotFoundError(f"{date}: no {p}")
         ps, qs, val = SCALE[mkt]
-        f = lambda c, s: f"(CASE WHEN {c} = {ABSENT} THEN NULL ELSE {c} / {s!r} END)"  # noqa: E731
+        f = lambda c, s: f"(CASE WHEN {c} = {ABSENT} THEN NULL ELSE {c} / {s!r} END)"
         parts.append(con.sql(
             f"SELECT securityId::BIGINT AS sid, {mkt}::BIGINT AS mkt, ((timeNs / 1e9 + 28800) % 86400) AS sec, timeNs AS tn, "
             f"{f('lastPx', ps)} AS lastTradePrice, {f('ask1_price', ps)} AS askPrice, {f('ask1_qty', qs)} AS askSize, "
@@ -141,7 +143,7 @@ def pm_cube(path: Path, index: bool) -> pl.DataFrame:
     """Return PM's cube as (sid, [mkt,] label, V, pm); stock S = bare code, index S = 10000000 + code."""
     import h5netcdf
     with h5netcdf.File(path, "r") as f:
-        lab = lambda k: [x.decode() if isinstance(x, bytes) else str(x) for x in np.asarray(f.variables[k][...]).ravel().tolist()]  # noqa: E731
+        lab = lambda k: [x.decode() if isinstance(x, bytes) else str(x) for x in np.asarray(f.variables[k][...]).ravel().tolist()]
         S, labs, V = lab("S"), lab("I"), lab("V")
         x = np.asarray(f.variables["x"][...], dtype=np.float64)[:, 0, :, :]
     secs = [int(h) * 3600 + int(m) * 60 + int(s) for h, m, s in (t.split(":") for t in labs)]
@@ -190,7 +192,7 @@ def main() -> None:
     a = ap.parse_args()
     want = {(int(w.split(".")[0]), 1 if w.upper().endswith(".SH") else 2) for w in a.sids.read_text().split()} if a.sids else None
     con = duckdb.connect()
-    con.execute(f"SET memory_limit='{os.environ.get('CRUCIBLE_DUCKDB_MEM', '48GB')}'")
+    con.execute(f"SET memory_limit='{os.environ.get('CRUCIBLE_DUCKDB_MEM') or H.duckdb_mem_default()}'")
     st, ix = stocks(con, a.date, a.lake, a.src, want), indices(con, a.date, a.lake)
     d = a.out / "min1" / f"date={a.date}"
     d.mkdir(parents=True, exist_ok=True)

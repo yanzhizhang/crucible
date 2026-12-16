@@ -38,6 +38,7 @@
 #include "rules.hpp"
 #include "inline_grade.hpp"
 #include "param_check.hpp"
+#include "hostinfo.hpp"
 #include "knobs.hpp"
 
 namespace eng {
@@ -758,7 +759,7 @@ struct run_opts {
     bool no_state = false;  // --no-state: skip the day-end state dump (grade rounds only need --rows)
     double row_lo = 34200.0, row_hi = 53820.0;  // exchange seconds 09:30:00 .. 14:57:00 (PM's alpha window ends 14:56:59)
     std::vector<double> marks;
-    int threads = static_cast<int>(std::thread::hardware_concurrency());
+    int threads = crucible::usable_cpus();  // the container's CPUs (cpuset + quota), not the host's
     // the shared library: rows and marks go to the caller's memory, so --cols alone asks for rows ("*" = every mark key)
     // and --marks needs no --marks-out
     bool lib = false;

@@ -62,6 +62,9 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+sys.path.append(str(Path(__file__).resolve().parent))
+import hostinfo as H
+
 LEVELS = 10
 # 224's shm -> TDF files hold the level sizes divided by 10000 (0.83 = 8300 shares, R192); --level-vol-scale sets this for the workers
 LEVEL_VOL_SCALE = float(os.environ.get("TDF_LEVEL_VOL_SCALE", "1"))
@@ -543,7 +546,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("/work/crucible_data/feitu_raw"))
     ap.add_argument("--kinds", default="quotation,order,transaction")
     ap.add_argument("--symbols", default=STOCKS.pattern, help="regex on the symbol folder name")
-    ap.add_argument("--workers", type=int, default=min(os.cpu_count() or 8, 96), help="worker processes = cores used")
+    ap.add_argument("--workers", type=int, default=min(H.usable_cpus(), 96), help="worker processes = cores used (default: the container's usable CPUs)")
     ap.add_argument("--chunk", type=int, default=250, help="symbols per Parquet part")
     ap.add_argument("--overwrite", action=argparse.BooleanOptionalAction, default=True,
                     help="rewrite existing parts (default); --no-overwrite keeps them")

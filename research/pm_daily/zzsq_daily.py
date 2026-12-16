@@ -29,6 +29,8 @@ import duckdb
 import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
+sys.path.append(str(Path(__file__).resolve().parents[1]))  # research/: hostinfo, after the local dirs so nothing is shadowed
+import hostinfo as H
 from lake import LAKE, merged
 
 SESSIONS = ((34200.0, 41400.0), (46800.0, 53820.0))  # 09:30-11:30, 13:00-14:57 exchange time
@@ -117,7 +119,7 @@ def main() -> None:
     sids = [int(x) for x in a.sids.read_text().split()] if a.sids else None
     sessions = ((0.0, 86400.0),) if a.all_day else SESSIONS
     con = duckdb.connect()
-    con.execute(f"SET memory_limit='{os.environ.get('CRUCIBLE_DUCKDB_MEM', '48GB')}'")
+    con.execute(f"SET memory_limit='{os.environ.get('CRUCIBLE_DUCKDB_MEM') or H.duckdb_mem_default()}'")
     (a.out / "ZZSQ").mkdir(parents=True, exist_ok=True)
     for d in dates:
         try:

@@ -27,10 +27,14 @@ import re
 import shutil
 import statistics
 import subprocess
+import sys
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))
+import hostinfo as H
 
 MINUTE = re.compile(r"(\d{4})_(\d{2})_(\d{2})_(\d{2})_(\d{2})\.zst$")  # v3_order_2026_09_01_09_30.zst
 DAYFILE = re.compile(r"(\d{4})_(\d{2})_(\d{2})_(SH|SZ)\.zst$")  # v3_order_2026_09_01_SH.zst
@@ -109,7 +113,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("root", type=Path)
     ap.add_argument("--out", type=Path, default=Path("data/reports/feitu_check"))
-    ap.add_argument("--workers", type=int, default=min(32, os.cpu_count() or 4))
+    ap.add_argument("--workers", type=int, default=min(32, H.usable_cpus()))
     ap.add_argument("--short", type=float, default=0.3, help="flag files under this share of the same stream-minute median")
     ap.add_argument("--source-list", type=Path, help="'relpath size' lines from find -printf '%%P %%s\\n' on the source")
     ap.add_argument("--layout-only", action="store_true", help="only walk and print the layout, no decompression")

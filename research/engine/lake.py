@@ -18,8 +18,8 @@ the row; ``--local-source first`` uses first_local_ns throughout. Only ``*_stock
 
 from __future__ import annotations
 
-import os
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -29,8 +29,10 @@ import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pm_factors"))
+sys.path.append(str(Path(__file__).resolve().parents[1]))  # research/: hostinfo, after the local dirs so nothing is shadowed
 
 import dcp_build as B  # trading clock
+import hostinfo as H
 from export import EVENT_DTYPE, LEVEL_N, LEVEL_W
 
 # A snapshot and a tick record with the same receive ns: the snapshot sorts after the tick records, as PM's reader hands
@@ -144,9 +146,9 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
     sh, so, st, qs, qz = check(date, snap_src, lake)
     con = duckdb.connect()
     # duckdb's default memory limit is 80 % of the machine's RAM, and on a 1.5 TB host one day's load grew to ~640 GB before
-    # the sort. Cap it (CRUCIBLE_DUCKDB_MEM, default 48GB) and let the sort spill to CRUCIBLE_DUCKDB_TMP (default: duckdb's
-    # own .tmp in the cwd); CRUCIBLE_DUCKDB_THREADS (default 8) bounds the row groups held decoded at once.
-    con.execute(f"SET memory_limit='{os.environ.get('CRUCIBLE_DUCKDB_MEM', '48GB')}'")
+    # the sort. Cap it (CRUCIBLE_DUCKDB_MEM, default a quarter of the container's memory, at most 48GB: hostinfo) and let
+    # the sort spill to CRUCIBLE_DUCKDB_TMP (default: duckdb's own .tmp in the cwd); CRUCIBLE_DUCKDB_THREADS (default 8) bounds the row groups held decoded at once.
+    con.execute(f"SET memory_limit='{os.environ.get('CRUCIBLE_DUCKDB_MEM') or H.duckdb_mem_default()}'")
     con.execute(f"SET threads={int(os.environ.get('CRUCIBLE_DUCKDB_THREADS', '8'))}")
     if os.environ.get("CRUCIBLE_DUCKDB_TMP"):
         con.execute(f"SET temp_directory='{os.environ['CRUCIBLE_DUCKDB_TMP']}'")
@@ -332,7 +334,7 @@ def chan_factors(date: str, prod: Path | None, n: int = 3) -> list[dict[int, flo
     exact). CRUCIBLE_CHAN_ADJ=0 = unscaled bars."""
     if os.environ.get("CRUCIBLE_CHAN_ADJ", "1") == "0":
         return None
-    import sod as SOD  # noqa: PLC0415
+    import sod as SOD
 
     if SOD.CED_STORE:  # our store: PM's p{k}/<D-1>_EOD.nc = daily_eod k+1 trading days before D
         f = []

@@ -7,6 +7,13 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 # -O2 and no -ffast-math: the C++ engine must reproduce the Python engine bit for bit (same IEEE operations, same order).
 set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG -ffp-contract=off")
+# CRUCIBLE_NATIVE=ON adds -march=native: this host's full instruction set (AVX2 / AVX-512). Off by default: the default
+# build runs on any x86-64 box. -ffp-contract=off still forbids fused multiply-adds, so results should not move, but a
+# native build is used only after golden_check passes on it, and is built on each host itself (never copied across).
+option(CRUCIBLE_NATIVE "build for this host's CPU (-march=native)" OFF)
+if(CRUCIBLE_NATIVE)
+  string(APPEND CMAKE_CXX_FLAGS_RELEASE " -march=native")
+endif()
 add_executable(engine main.cpp)
 add_executable(ring_export ring_export.cpp)  # the MDGateway shm rings -> events.bin + levels.bin (run_cpp --rings)
 find_package(Threads REQUIRED)

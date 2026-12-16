@@ -31,7 +31,6 @@ Days feitu already holds in ``--out`` are skipped too (feitu is the primary sour
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
 import zipfile
@@ -43,6 +42,7 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import hostinfo as H
 from decode_tdf_day import (
     CONVERT,
     INDEXES,
@@ -304,7 +304,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("/work/crucible_data/feitu_raw"))
     ap.add_argument("--kinds", default="quotation,order,transaction")
     ap.add_argument("--symbols", default=STOCKS.pattern, help="regex on the WindCode")
-    ap.add_argument("--workers", type=int, default=min(os.cpu_count() or 8, 96), help="worker processes = cores used")
+    ap.add_argument("--workers", type=int, default=min(H.usable_cpus(), 96), help="worker processes = cores used (default: the container's usable CPUs)")
     ap.add_argument("--chunk", type=int, default=250, help="symbols per Parquet part")
     ap.add_argument("--overwrite", action=argparse.BooleanOptionalAction, default=True,
                     help="rewrite existing parts (default); --no-overwrite keeps them")

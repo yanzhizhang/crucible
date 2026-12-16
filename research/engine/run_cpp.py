@@ -41,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lake as L  # --lake: tickaudit's merged ticks
 import matrix as MX  # --matrix: PM's model matrix on its snapshot grid
+import hostinfo as H  # container-aware defaults (on the path through lake)
 import sod as SOD  # --sod-prod: start-of-day constants
 from export import load_events, write_band, write_chan, write_events, write_levels, write_prev, write_rules
 from rules import EMAS
@@ -170,8 +171,8 @@ def main() -> None:
     ap.add_argument("--universe", required=True, help="pm:<state .jz> | thr:<samplerR parquet> | all")
     ap.add_argument("--stop", type=float, help="local second of day PM stopped at (default: from the state file, else 15:02:30)")
     ap.add_argument("--catalog", type=Path, default=CATALOG)
-    ap.add_argument("--threads", type=int, default=max(1, (os.cpu_count() or 4) - 2),
-                    help="engine threads (stock chunks); default all cores but 2, so the box stays usable")
+    ap.add_argument("--threads", type=int, default=H.default_threads(2),
+                    help="engine threads (stock chunks); default the container's usable CPUs but 2 (cpuset + quota, research/hostinfo.py)")
     ap.add_argument("--prev", type=Path, help="previous day's state (PM .jz or engine file) for the |c<N> carry variants")
     ap.add_argument("--seed-all", default="", help="c<N> / w<N> / wt<N>: seed EVERY ema from --prev (N s of decay), not only the |c<N> variants")
     ap.add_argument("--out", type=Path, default=Path("data/engine"))

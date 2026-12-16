@@ -38,10 +38,13 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+sys.path.append(str(HERE.parent))  # research/: hostinfo
+
 import sod as SOD  # seed.bin / sod.bin writer
 from export import EVENT_DTYPE, write_band, write_chan, write_events, write_levels
 from pyengine import CPP, EVENT_DTYPE as PY_EVENT_DTYPE, ensure_library, lib_srcs, src_hash
 from selftest import synth, tc
+import hostinfo as H
 
 assert EVENT_DTYPE == PY_EVENT_DTYPE
 FIVE = np.arange(300.0, 14101.0, 300.0)  # trading-clock seconds 09:35 ... 14:55 (run_cpp.FIVE)
@@ -402,7 +405,7 @@ def main() -> None:
     ap.add_argument("--seeds", default="1,2,3,4")
     ap.add_argument("--stocks", type=int, default=40)
     ap.add_argument("--events", type=int, default=13000, help="mean events per stock")
-    ap.add_argument("--threads", type=int, default=min(6, os.cpu_count() or 1), help="for the cases that use several")
+    ap.add_argument("--threads", type=int, default=min(6, H.usable_cpus()), help="for the cases that use several")
     ap.add_argument("--cases", help="comma list of case names (default all)")
     ap.add_argument("--time", action="store_true", help="also time the binary, run_day and the event-by-event feed (1 thread, best of 3)")
     ap.add_argument("--views", nargs=3, metavar=("DIR", "FLAT", "DST"), help=argparse.SUPPRESS)  # the child of the views check

@@ -24,6 +24,7 @@ When a fact changes, edit the sentence that states it; do not append a dated not
 | specs/LEVELS.md, specs/QTAPI_LAYOUT.md, specs/TABLES.md | PM's in-memory record layouts, book levels, the table time axis and seek |
 | specs/LOGIC_CONFIG.md | PM's cfg structure and who reads it |
 | RUN_S.md, specs/RUN_S_ALG.md, specs/RUN_S_PLUGINS.md | PM's execution plugin runS, reconstructed (the production rewrite lives in sht-demo) |
+| HOST.md | Using each host's hardware: the host profile (hostinfo), the resource-accounting job queue (jobq), NUMA binding, the native build, 22's hardware and budget |
 | PERF.md | Engine timings and the speedups; early decoder / quality / bar numbers |
 | ../research/pm_daily/README.md | The replay, evidence and grading scripts |
 | ../research/pm_factors/NAMING.md | Readings of PM's two-letter names; the naming rule for our own factors |
