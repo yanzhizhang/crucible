@@ -1,43 +1,44 @@
-// pmhost: our own stand-in for PM's policyserver_bin in OFFLINE (BTE) mode. It loads PM's own libqtapi.so /
-// libqtapibteimpl.so (the ring reader, loaded by IStockMD::CreateInstance by type) and libCtePolicyBTE.so from the exec
-// copy, wires them the way PM's policyserver_bin does, and isolates PM with seccomp instead of a user namespace (22 has
-// user.max_user_namespaces = 0): socket() is allowed for AF_UNIX only, so PM's signal goes to our UDS sink and nothing
-// can reach a network.
-//
-// The replay itself is the vendor's: the BTE md runs its own RunLoop thread, the policy runs on IPolicy::Start's
-// thread, and they hand off per tick (StockMDProcessed -> md Next), so the speed is the BTE config's `speed`. pmhost
-// only wires them up and polls md Finished(), as policyserver_bin's main does.
+// pmhost: our own minimal host for PM's policy (libCtePolicyBTE.so), replacing policyserver_bin + the vendor BTE reader.
+// It loads PM's own libqtapi.so (the IPolicy base: message queue, policy thread) and the policy, hands it a stub md,
+// and feeds one day of our lake ring files (research/engine/lake_rings.py) straight into the policy's base callbacks,
+// in BTE's lock-step: one record, then wait for the policy's StockMDProcessed (= our stub's Next) before the next.
+// Isolation without a user namespace (22 has user.max_user_namespaces = 0): seccomp allows socket(AF_UNIX) only, so
+// PM's signal goes to a UDS sink (signal.json type != "tcp") and nothing can reach a network; rlimits cap memory / files.
 //
 // Usage (cwd = the exec copy, LD_LIBRARY_PATH=./lib):
-//   pmhost [--xml ./policyserver.xml] [--mem-gb N] [--fsize-gb N] [--nofile N]
+//   pmhost --md-ring R --ot-ring R --day YYYYMMDD [--so ./libCtePolicyBTE.so] [--config ./cfg.json] [--name cte]
+//          [--mem-gb N] [--fsize-gb N] [--nofile N] [--ack-timeout-s 120]
 //
-// The call order is read from PM's own policyserver_bin (main, CPolicyServer::Load, CAcctCenter::NewStockMD); the class
-// layouts come from qtapi_abi.hpp, written from PM's own vtables. A mismatch there silently calls the wrong virtual,
-// so pmhost refuses to start unless the vtable sizes match.
-#include <dlfcn.h>
+// Wiring read from PM's binaries (2026-12-17): policyserver_bin's Load does SetSOFile, SetName, SetAutoStart,
+// SetAttr("_autostart") and per <param> SetAttr(name, value) + OnSetParam (a stub in PM), OnSetStockMD, Start; PM reads
+// config_path through the base attributes. PM overrides Init (9), OnStarted (14), OnNewStockMD (18), OnNewStockL2OT (20);
+// the data callbacks 1 / 3 are libqtapi's base, which queue the record for the policy thread.
 #include <errno.h>
+#include <fcntl.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <stddef.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
 #include <chrono>
+#include <condition_variable>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
-#include <map>
-#include <regex>
-#include <sstream>
+#include <mutex>
+#include <set>
 #include <string>
-#include <thread>
 #include <vector>
 
+#include "md_field.hpp"
 #include "qtapi_abi.hpp"
 
 namespace {
@@ -50,9 +51,10 @@ namespace {
 void say(const std::string& m) { std::fprintf(stderr, "pmhost: %s\n", m.c_str()); }
 
 struct args {
-    std::string xml = "./policyserver.xml";
-    double mem_gb = 0, fsize_gb = 0;  // 0 = leave the limit as it is
-    long nofile = 0;
+    std::string so = "./libCtePolicyBTE.so", config = "./cfg.json", name = "cte", md_ring, ot_ring;
+    int day = 0;
+    double mem_gb = 0, fsize_gb = 0;
+    long nofile = 0, ack_timeout_s = 120;
 };
 
 args parse(int argc, char** argv) {
@@ -63,62 +65,29 @@ args parse(int argc, char** argv) {
             if (i + 1 >= argc) die("missing value for " + s);
             return argv[++i];
         };
-        if (s == "--xml") a.xml = next();
+        if (s == "--so") a.so = next();
+        else if (s == "--config") a.config = next();
+        else if (s == "--name") a.name = next();
+        else if (s == "--md-ring") a.md_ring = next();
+        else if (s == "--ot-ring") a.ot_ring = next();
+        else if (s == "--day") a.day = std::atoi(next().c_str());
         else if (s == "--mem-gb") a.mem_gb = std::atof(next().c_str());
         else if (s == "--fsize-gb") a.fsize_gb = std::atof(next().c_str());
         else if (s == "--nofile") a.nofile = std::atol(next().c_str());
+        else if (s == "--ack-timeout-s") a.ack_timeout_s = std::atol(next().c_str());
         else die("unknown arg " + s);
     }
+    if (a.md_ring.empty() || a.ot_ring.empty() || a.day < 19000101) die("--md-ring, --ot-ring and --day are required");
     return a;
 }
 
-// policyserver.xml, only what the offline run needs: the stock md node (name, type, configfile, userid, password) and
-// the policy (name, so, params). Values are never printed.
-struct ps_cfg {
-    std::map<std::string, std::string> md;
-    std::map<std::string, std::string> policy;
-    std::vector<std::pair<std::string, std::string>> params;
-};
-
-std::map<std::string, std::string> attrs(const std::string& tag) {
-    std::map<std::string, std::string> m;
-    static const std::regex re(R"re((\w+)\s*=\s*"([^"]*)")re");
-    for (std::sregex_iterator it(tag.begin(), tag.end(), re), end; it != end; ++it) m[(*it)[1]] = (*it)[2];
-    return m;
-}
-
-ps_cfg load_xml(const std::string& path) {
-    std::ifstream f(path);
-    if (!f) die("cannot read " + path);
-    std::stringstream ss;
-    ss << f.rdbuf();
-    const std::string x = ss.str();
-    ps_cfg c;
-    const auto pol = x.find("<policies");
-    const std::string head = x.substr(0, pol), tail = pol == std::string::npos ? "" : x.substr(pol);
-    static const std::regex md_re(R"(<md\b[^>]*>)"), pol_re(R"(<policy\b[^>]*>)"), par_re(R"(<param\b[^>]*>)");
-    std::smatch m;
-    if (std::regex_search(head, m, md_re)) c.md = attrs(m.str());
-    if (std::regex_search(tail, m, pol_re)) c.policy = attrs(m.str());
-    for (std::sregex_iterator it(tail.begin(), tail.end(), par_re), end; it != end; ++it) {
-        auto p = attrs(it->str());
-        c.params.emplace_back(p["name"], p["value"]);
-    }
-    if (c.md.empty() || c.policy.empty()) die("policyserver.xml: no <md> or no <policy>");
-    return c;
-}
-
-void set_limit(int res, double gb, long n, const char* name) {
-    const rlim_t v = gb > 0 ? static_cast<rlim_t>(gb * (1ull << 30)) : static_cast<rlim_t>(n);
+void set_limit(int res, rlim_t v, const char* name) {
     if (v == 0) return;
     rlimit r{v, v};
     if (setrlimit(res, &r) != 0) die(std::string("setrlimit ") + name + ": " + std::strerror(errno));
-    say(std::string("limit ") + name + " set");
 }
 
-// seccomp: socket(family != AF_UNIX) -> EACCES; io_uring_setup -> ENOSYS (it could open sockets without socket());
-// every other syscall allowed. TSYNC puts the filter on every thread that already exists; threads started later
-// (the md reader, PM's ~20 workers) inherit it.
+// socket(family != AF_UNIX) -> EACCES, io_uring_setup -> ENOSYS, all else allowed; TSYNC + inheritance cover every thread
 void install_seccomp() {
     sock_filter f[] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, arch)),
@@ -138,7 +107,6 @@ void install_seccomp() {
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) die(std::string("no_new_privs: ") + std::strerror(errno));
     if (syscall(__NR_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, &prog) != 0)
         die(std::string("seccomp: ") + std::strerror(errno));
-    // prove it before any PM code runs: an inet socket must fail, a unix one must work
     const int s4 = socket(AF_INET, SOCK_STREAM, 0);
     if (s4 >= 0 || errno != EACCES) die("seccomp check: AF_INET socket was not refused");
     const int su = socket(AF_UNIX, SOCK_STREAM, 0);
@@ -147,84 +115,154 @@ void install_seccomp() {
     say("seccomp on: AF_UNIX only");
 }
 
-template <class F>
-F sym(void* h, const char* name) {
-    dlerror();
-    void* p = dlsym(h, name);
-    if (const char* e = dlerror()) die(std::string("dlsym ") + name + ": " + e);
-    return reinterpret_cast<F>(p);
+// one ring file mapped read-only: header + count records of slot bytes
+struct ring {
+    const std::uint8_t* base = nullptr;
+    std::uint64_t count = 0, slot = 0;
+    const std::uint8_t* at(std::uint64_t i) const { return base + pmhost::ring_header + i * slot; }
+};
+
+ring map_ring(const std::string& path, std::uint64_t want_slot) {
+    const int fd = open(path.c_str(), O_RDONLY);
+    if (fd < 0) die("open " + path + ": " + std::strerror(errno));
+    struct stat st{};
+    fstat(fd, &st);
+    void* p = mmap(nullptr, static_cast<std::size_t>(st.st_size), PROT_READ, MAP_PRIVATE | MAP_POPULATE, fd, 0);
+    close(fd);
+    if (p == MAP_FAILED) die("mmap " + path);
+    ring r;
+    r.base = static_cast<const std::uint8_t*>(p);
+    std::memcpy(&r.count, r.base + pmhost::ring_count_at, 8);
+    std::memcpy(&r.slot, r.base + pmhost::ring_slot_bytes_at, 8);
+    if (r.slot != want_slot) die(path + ": slot is " + std::to_string(r.slot) + " bytes, expected " + std::to_string(want_slot));
+    if (pmhost::ring_header + r.count * r.slot > static_cast<std::uint64_t>(st.st_size)) die(path + ": count past the file end");
+    return r;
 }
 
-using namespace qtapi_abi;
+// the md PM's policy is handed: it records what the policy subscribes and turns each StockMDProcessed (Next) into an ack
+class stub_md final : public qtapi::IStockMD {
+ public:
+    void SetName(const char* n) override { name_ = n ? n : ""; }
+    const char* GetName() override { return name_.c_str(); }
+    void SetType(const char* t) override { type_ = t ? t : ""; }
+    const char* GetType() override { return type_.c_str(); }
+    int Login(const char*, const char*, char* err, int errlen) override {
+        if (err && errlen > 0) err[0] = '\0';
+        return 0;
+    }
+    int SubscribeMarketData(const std::string& sym, qtapi::IMarketDataListener*) override {
+        std::lock_guard<std::mutex> g(mu_);
+        subs_.insert(sym);
+        return 0;
+    }
+    int SubscribeMarketData(const std::vector<std::string>& syms, qtapi::IMarketDataListener*) override {
+        std::lock_guard<std::mutex> g(mu_);
+        subs_.insert(syms.begin(), syms.end());
+        return 0;
+    }
+    int Unsubscribe(qtapi::IMarketDataListener*) override { return 0; }
+    void Start() override {}
+    bool Finished() override { return finished_; }
+    void Next() override {
+        std::lock_guard<std::mutex> g(mu_);
+        ++acks_;
+        cv_.notify_one();
+    }
+    void Stop() override {}
+    void Release() override {}
 
-// SetAttr's third argument as policyserver_bin passes it (PENDING round 3: read from 0x40ea2b / 0x40eaac)
-constexpr bool kSetAttrFlag = false;
+    // wait until the policy has acked `n` records in total; false on timeout
+    bool wait_acks(std::uint64_t n, long timeout_s) {
+        std::unique_lock<std::mutex> g(mu_);
+        return cv_.wait_for(g, std::chrono::seconds(timeout_s), [&] { return acks_ >= n; });
+    }
+    bool subscribed(const char* sym) {
+        std::lock_guard<std::mutex> g(mu_);
+        return subs_.count(sym) != 0;
+    }
+    std::size_t n_subs() {
+        std::lock_guard<std::mutex> g(mu_);
+        return subs_.size();
+    }
+    void finish() { finished_ = true; }
+
+ private:
+    std::string name_ = "md", type_ = "pmhost";
+    std::mutex mu_;
+    std::condition_variable cv_;
+    std::set<std::string> subs_;
+    std::uint64_t acks_ = 0;
+    bool finished_ = false;
+};
 
 }  // namespace
 
 int main(int argc, char** argv) {
+    using namespace qtapi_abi;
     const args a = parse(argc, argv);
-    const ps_cfg c = load_xml(a.xml);
+    if (!pmhost::md_field_calibrated) die("md_field.hpp is not calibrated against PM's BTE reader yet");
 
-    set_limit(RLIMIT_AS, a.mem_gb, 0, "address space");
-    set_limit(RLIMIT_FSIZE, a.fsize_gb, 0, "file size");
-    set_limit(RLIMIT_NOFILE, 0, a.nofile, "open files");
+    set_limit(RLIMIT_AS, static_cast<rlim_t>(a.mem_gb * (1ull << 30)), "address space");
+    set_limit(RLIMIT_FSIZE, static_cast<rlim_t>(a.fsize_gb * (1ull << 30)), "file size");
+    set_limit(RLIMIT_NOFILE, static_cast<rlim_t>(a.nofile), "open files");
     install_seccomp();  // before any vendor or PM code is loaded
 
-    // PM's own qtapi base, global so libCtePolicyBTE.so resolves its 32 qtapi imports against it
-    void* qt = dlopen("libqtapi.so", RTLD_NOW | RTLD_GLOBAL);
+    const ring md_r = map_ring(a.md_ring, pmhost::md_slot), ot_r = map_ring(a.ot_ring, pmhost::ot_slot);
+    say("rings: " + std::to_string(md_r.count) + " snapshots, " + std::to_string(ot_r.count) + " order/trade records");
+
+    void* qt = dlopen("libqtapi.so", RTLD_NOW | RTLD_GLOBAL);  // the IPolicy base PM's 32 imports resolve against
     if (!qt) die(std::string("dlopen libqtapi.so: ") + dlerror());
-    qtapi_abi::check_layout(qt);  // dies on a vtable that does not match PM's build
-
-    std::string so = c.policy.at("so");
-    if (so.find('/') == std::string::npos) so = "./" + so;
-    void* pol = dlopen(so.c_str(), RTLD_NOW | RTLD_LOCAL);
+    check_layout(qt);
+    void* pol = dlopen(a.so.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!pol) die(std::string("dlopen policy: ") + dlerror());
+    auto create_policy = reinterpret_cast<qtapi::IPolicy* (*)()>(need(pol, "CreatePolicy"));
 
-    auto create_md = sym<qtapi_abi::create_md_fn>(qt, qtapi_abi::sym_create_stock_md);
-    auto create_policy = sym<qtapi::IPolicy* (*)()>(pol, "CreatePolicy");
-
-    // the md, as CAcctCenter::NewStockMD does: CreateInstance(name, configfile, type) dlopens the impl by type ("bte"),
-    // then SetName and Login(userid, password, errbuf, errlen); Login reads the BTE config (rings, mode, speed)
-    const std::string md_name = c.md.count("name") ? c.md.at("name") : "md";
-    qtapi::IStockMD* md = create_md(md_name.c_str(), c.md.at("configfile").c_str(), c.md.at("type").c_str());
-    if (!md) die("IStockMD::CreateInstance returned null");
-    vcall<void>(md, md_slot::set_name, md_name.c_str());
-    {
-        char msg[512] = {0};
-        const std::string u = c.md.count("userid") ? c.md.at("userid") : "", p = c.md.count("password") ? c.md.at("password") : "";
-        if (vcall<int>(md, md_slot::login, u.c_str(), p.c_str(), msg, static_cast<int>(sizeof msg)) != 0)
-            die("md Login failed");
-    }
-
-    // the policy, loaded directly (no policyserver map, no IPolicyMap): CreatePolicy, SetSOFile, SetName, SetAutoStart,
-    // then SetAttr once per <param>, the order CPolicyServer::Load uses
+    stub_md md;
     qtapi::IPolicy* policy = create_policy();
     if (!policy) die("CreatePolicy returned null");
-    set_so_file(qt, policy, c.policy.at("so").c_str());
-    set_name(qt, policy, c.policy.count("name") ? c.policy.at("name").c_str() : "cte");
-    set_auto_start(qt, policy, true);
-    for (const auto& p : c.params) set_attr(qt, policy, p.first.c_str(), p.second.c_str(), kSetAttrFlag);
+    void* pv = policy;  // vcall takes the object address
+    set_so_file(qt, policy, a.so.c_str());
+    set_name(qt, policy, a.name.c_str());
+    set_auto_start(qt, policy, false);
+    set_attr(qt, policy, "_autostart", "false");
+    set_attr(qt, policy, "config_path", a.config.c_str());
+    vcall<void>(pv, policy_slot::on_set_param, "config_path", a.config.c_str());
+    vcall<void>(pv, policy_slot::on_set_stock_md, static_cast<qtapi::IStockMD*>(&md));
+    vcall<void>(pv, policy_slot::init);
+    vcall<void>(pv, policy_slot::on_started);
+    start(qt, policy);  // the policy thread: dequeues what the base callbacks queue, calls PM's OnNew*
+    say("policy started, " + std::to_string(md.n_subs()) + " symbols subscribed");
 
-    // PENDING (round 3): where the vendor host calls Init / OnSetStockMD / OnStarted relative to IPolicy::Start.
-    // IPolicy::Start's thread (PolicyThreadProc) calls StartMD (= md Start, its own RunLoop thread), then serves the
-    // policy's message queue; each processed tick acks with StockMDProcessed (= md Next): a lock-step replay.
-    vcall<void>(policy, policy_slot::init);
-    vcall<void>(policy, policy_slot::on_set_stock_md, md);
-    vcall<void>(policy, policy_slot::on_started);
-    start(qt, policy);
-    say("policy started, " + std::to_string(c.params.size()) + " params");
-
-    // the end, as main does: poll md Finished(); then stop the policies, then the md
+    // the day: merged by local (receive) time, only subscribed symbols, one record at a time
+    const int day = a.day;
+    vcall<void>(pv, policy_slot::switch_trading_day, &day);
+    std::vector<std::uint8_t> md_buf(pmhost::md_field_bytes), ot_buf(pmhost::l2ot_field_bytes);
+    std::uint64_t i = 0, j = 0, fed = 0;
     const auto t0 = std::chrono::steady_clock::now();
-    while (!vcall<bool>(md, md_slot::finished)) std::this_thread::sleep_for(std::chrono::seconds(1));
+    while (i < md_r.count || j < ot_r.count) {
+        const bool take_md =
+            j >= ot_r.count || (i < md_r.count && pmhost::md_local_ns(md_r.at(i)) <= pmhost::ot_local_ns(ot_r.at(j)));
+        if (take_md) {
+            const std::uint8_t* r = md_r.at(i++);
+            if (!md.subscribed(pmhost::md_symbol(r))) continue;
+            pmhost::fill_md(r, md_buf.data());
+            vcall<void>(pv, policy_slot::on_stock_md, static_cast<const void*>(md_buf.data()));
+        } else {
+            const std::uint8_t* r = ot_r.at(j++);
+            std::uint32_t type;
+            std::memcpy(&type, r, 4);
+            if (!md.subscribed(pmhost::ot_symbol(r, type == 13))) continue;  // 12 = order, 13 = trade (lake_rings)
+            pmhost::fill_l2ot(r, ot_buf.data());
+            vcall<void>(pv, policy_slot::on_stock_l2ot, static_cast<const void*>(ot_buf.data()));
+        }
+        if (!md.wait_acks(++fed, a.ack_timeout_s)) die("no StockMDProcessed for record " + std::to_string(fed));
+    }
+    vcall<void>(pv, policy_slot::end_trading_day, &day);
+    md.finish();
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    say("Offline simulation finished after " + std::to_string(secs) + " s, stopping");
+    say("fed " + std::to_string(fed) + " records in " + std::to_string(secs) + " s; stopping");
 
-    // PENDING (round 3): CPoliciesMap::StopAll / CAcctCenter::StopAll exact order (PM writes alpha.parquet at the end)
-    stop(qt, policy);
-    vcall<void>(md, md_slot::stop);
+    stop(qt, policy);  // PENDING: where PM writes alpha.parquet (OnStopped / the dtor / exit) decides the end sequence
     say("bye");
-    std::fflush(nullptr);
-    std::_Exit(0);
+    return 0;  // a normal exit: atexit handlers and static destructors run, as after policyserver_bin's main
 }
