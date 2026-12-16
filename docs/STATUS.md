@@ -47,10 +47,11 @@ the wide universe 3 at once (~160 GB each), the DataYes rebuild (dyr) keeps prio
 | A2 | A | engine dump days for ZZQI ZZUG ZZUGSS ZZVC ZZGW (1127..1210, 9 days) | 22 jobq | running | the same --check |
 | A3 | A | vS seeds (our EOD of D-1: 1201 / 1207 / 1209 / 1210) and the vS replays | 22 jobq | BLOCKED (sandbox, see below); staged | alpha per day x variant |
 | A4 | A | vT-lake (after A1), then vT-full + vTS (after A2); dc_day.sh HSTATS_FROM hook (a5ed16b) | 22 jobq | waiting on A1 / A2 and the sandbox | alpha per day x variant |
-| A5 | A | search 23 for other copies of the 1202 / 1210 / 1211 tables (ZZAC / ZZCR / ZZWA first) | 23 read-only | sent | paths + md5 vs 224; copying needs the user's yes |
-| N1 | F | 224 tonight: use-day 1217 tables + seed written? EOD 1216 .jz (layer1 1216)? usual finish time of the 19:30 job | 224 read-only | sent | G1 row 1216, nightly timing |
+| A5 | A | search 23 for other copies of the 1202 / 1210 / 1211 tables (ZZAC / ZZCR / ZZWA first) | 23 read-only | DONE 12-16: 75 files, all in the one mirrored tree, 75/75 byte-equal to 224 (the rewritten versions, mtimes = rewrite times); no backups / user dirs / other universes; no ZZAC / ZZCR on 23 at all. The pre-rewrite content is not on 23 | -- |
+| N1 | F | 224 tonight: use-day 1217 tables + seed written? EOD 1216 .jz (layer1 1216)? usual finish time of the 19:30 job | 224 read-only | DONE 23:00: nothing for use-day 1217 yet (tables, seed) and no EOD 1216 .jz. Normal nights: EOD .jz ~19:25-19:35, tables ~19:40-19:55; the late / next-morning runs (1209 22:45, 1211 11:30-11:52, 1212 10:41-10:57) are exactly the rewrite days, so 1217 may be one | watch 1217 late sod + alpha |
 | G1 | G | row gate: pmtrace on 1208 600346, ZZAB slot 7 0xc3610 | 22 sandbox | BLOCKED (sandbox) | ret chain + static read of the caller |
-| G2 | G | zzeg: egxvN (EXR=0) and egxvL (low not rescaled, copy root) | 22 jobq | running | exact on 6 ex-rights stock-days -> one-line runner.hpp change |
+| G2 | G | zzeg rescale list | 22 jobq | DONE: dropping low = EXR=0 = worse (q0 up to 9.5e-3), only zzeg moves, only on ex-rights rows. PM rescales low and not high / rEma.sum: the list is right | -- |
+| G2b | G | zzeg 1e-3 bump: also on 601136 without a rescale, so a common cause; fit PM's implied Ema per push (seed weight / time candidates a-d) on 601658 1211, 601136, and a non-ex-rights stock with a big overnight gap | 22 engine-only | running | the seed-carry rule -> engine change for review |
 | G3 | G | zzqf 13:00 rows, then zzbs2.b | relay | after G2 | -- |
 | C1 | C | union dump pass / union tables 0529..1021 | 22 | not started | lane C |
 
