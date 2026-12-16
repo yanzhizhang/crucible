@@ -34,11 +34,17 @@ other. `--numa` binds the job to one node: `numactl --cpunodebind --membind` whe
 `taskset` on the node's CPUs. The engine (CRUCIBLE_PIN=1, set by the queue) pins its workers and lets each worker
 first-write its own buffers, so with the CPUs bound the pages land on that node without `--membind`.
 
+Measured on 22 (2026-12-16, wide engine run 0820, `--threads 24`, idle machine): unbound 744 s, bound to one node
+(taskset) 804 s, same maxrss 163 GiB. Binding was 8 % slower, so do not pass `--numa` to wide runs on 22.
+
 ## SIMD
 
 The default build is portable `-O2 -ffp-contract=off`. `cmake -DCRUCIBLE_NATIVE=ON` adds `-march=native` (AVX2 /
 AVX-512 where present). Use a native build only after `golden_check check` passes on it on that host, and build it on
 each host: a binary built for AVX-512 crashes on a CPU without it.
+
+Measured on 22 (2026-12-16, 1208 HS300, 12 threads): default 273 s, native 386 s (load differed), and 1 of 4 output
+files changed bytes, so golden_check failed. Keep CRUCIBLE_NATIVE OFF on 22.
 
 ## Disk
 
