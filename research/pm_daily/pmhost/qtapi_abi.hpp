@@ -1,7 +1,7 @@
 // qtapi_abi.hpp: what pmhost needs from PM's libqtapi.so / libqtapibteimpl.so build, written from PM's own binaries
 // (nm / objdump on the 1216 exec copy, 2026-12-17), not from a vendor header: the vendor OFFLINE SDK header differs
 // (IStockMD there has no Release slot and Login takes int*). PM's classes are called through explicit vtable slots;
-// the one class pmhost must PROVIDE (IPolicyMap) is declared with its virtuals in PM's slot order.
+// pmhost provides no host class: it loads the policy directly, without policyserver's IPolicyMap.
 #pragma once
 #include <dlfcn.h>
 #include <link.h>
@@ -14,23 +14,7 @@
 namespace qtapi {
 class IPolicy;   // opaque: lives in PM's libs, only reached through slots / exported non-virtuals
 class IStockMD;  // opaque: BTESHMMDImpl from libqtapibteimpl.so
-struct TradeStatusField;
 
-// the host-side map a policy reaches through IPolicy::SetPolicyMap; slot order = CPoliciesMap's vtable in PM's
-// policyserver_bin (slots 0-8, then the two destructors)
-class IPolicyMap {
- public:
-    virtual void Broadcast(const TradeStatusField* st) = 0;
-    virtual void SetChanged() = 0;
-    virtual IPolicy* GetPolicy(const char* name) = 0;
-    virtual void SetGlobalString(const char* k, const char* v) = 0;
-    virtual void SetGlobalInt(const char* k, int v) = 0;
-    virtual void SetGlobalDouble(const char* k, double v) = 0;
-    virtual void GetGlobalString(const char* k, char* out) = 0;
-    virtual int GetGlobalInt(const char* k) = 0;
-    virtual double GetGlobalDouble(const char* k) = 0;
-    virtual ~IPolicyMap() = default;
-};
 }  // namespace qtapi
 
 namespace qtapi_abi {
@@ -58,7 +42,6 @@ inline R vcall(const void* obj, int slot, A... a) {
 constexpr const char* sym_create_stock_md = "_ZN5qtapi8IStockMD14CreateInstanceEPKcS2_S2_";
 constexpr const char* sym_set_name = "_ZN5qtapi7IPolicy7SetNameEPKc";
 constexpr const char* sym_set_so_file = "_ZN5qtapi7IPolicy9SetSOFileEPKc";
-constexpr const char* sym_set_policy_map = "_ZN5qtapi7IPolicy12SetPolicyMapEPNS_10IPolicyMapE";
 constexpr const char* sym_set_auto_start = "_ZN5qtapi7IPolicy12SetAutoStartEb";
 constexpr const char* sym_set_attr = "_ZN5qtapi7IPolicy7SetAttrEPKcS2_b";
 constexpr const char* sym_start = "_ZN5qtapi7IPolicy5StartEv";
@@ -99,9 +82,6 @@ inline void set_name(void* qt, qtapi::IPolicy* p, const char* v) {
 }
 inline void set_so_file(void* qt, qtapi::IPolicy* p, const char* v) {
     reinterpret_cast<void (*)(qtapi::IPolicy*, const char*)>(need(qt, sym_set_so_file))(p, v);
-}
-inline void set_policy_map(void* qt, qtapi::IPolicy* p, qtapi::IPolicyMap* m) {
-    reinterpret_cast<void (*)(qtapi::IPolicy*, qtapi::IPolicyMap*)>(need(qt, sym_set_policy_map))(p, m);
 }
 inline void set_auto_start(void* qt, qtapi::IPolicy* p, bool v) {
     reinterpret_cast<void (*)(qtapi::IPolicy*, bool)>(need(qt, sym_set_auto_start))(p, v);

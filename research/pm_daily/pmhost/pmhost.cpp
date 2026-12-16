@@ -160,28 +160,6 @@ using namespace qtapi_abi;
 // SetAttr's third argument as policyserver_bin passes it (PENDING round 3: read from 0x40ea2b / 0x40eaac)
 constexpr bool kSetAttrFlag = false;
 
-// the host map PM's policy may call back into; pmhost has one policy and no globals beyond what the policy sets
-class host_map final : public qtapi::IPolicyMap {
- public:
-    void Broadcast(const qtapi::TradeStatusField*) override {}
-    void SetChanged() override {}
-    qtapi::IPolicy* GetPolicy(const char*) override { return nullptr; }
-    void SetGlobalString(const char* k, const char* v) override { s_[k] = v; }
-    void SetGlobalInt(const char* k, int v) override { i_[k] = v; }
-    void SetGlobalDouble(const char* k, double v) override { d_[k] = v; }
-    void GetGlobalString(const char* k, char* out) override {
-        const auto it = s_.find(k);
-        if (out) std::strcpy(out, it == s_.end() ? "" : it->second.c_str());
-    }
-    int GetGlobalInt(const char* k) override { const auto it = i_.find(k); return it == i_.end() ? 0 : it->second; }
-    double GetGlobalDouble(const char* k) override { const auto it = d_.find(k); return it == d_.end() ? 0 : it->second; }
-
- private:
-    std::map<std::string, std::string> s_;
-    std::map<std::string, int> i_;
-    std::map<std::string, double> d_;
-};
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -219,14 +197,12 @@ int main(int argc, char** argv) {
             die("md Login failed");
     }
 
-    // the policy, as CPolicyServer::Load does: dlopen + CreatePolicy, SetSOFile, SetName, SetPolicyMap, SetAutoStart,
-    // then SetAttr once per <param>
+    // the policy, loaded directly (no policyserver map, no IPolicyMap): CreatePolicy, SetSOFile, SetName, SetAutoStart,
+    // then SetAttr once per <param>, the order CPolicyServer::Load uses
     qtapi::IPolicy* policy = create_policy();
     if (!policy) die("CreatePolicy returned null");
-    host_map map;
     set_so_file(qt, policy, c.policy.at("so").c_str());
     set_name(qt, policy, c.policy.count("name") ? c.policy.at("name").c_str() : "cte");
-    set_policy_map(qt, policy, &map);
     set_auto_start(qt, policy, true);
     for (const auto& p : c.params) set_attr(qt, policy, p.first.c_str(), p.second.c_str(), kSetAttrFlag);
 
