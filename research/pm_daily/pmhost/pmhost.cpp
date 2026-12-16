@@ -8,12 +8,15 @@
 //
 // Usage (cwd = the exec copy, LD_LIBRARY_PATH=./lib):
 //   pmhost --md-ring <out>/md.fifo --ot-ring <out>/ot.fifo --day YYYYMMDD [--so ./libCtePolicyBTE.so] [--config ./cfg.json] [--name cte]
-//          [--mode queue|direct] [--tie md|ot] [--mem-gb N] [--fsize-gb N] [--nofile N] [--ack-timeout-s 120]
-// --mode queue (default): records go through libqtapi's base callbacks (1 / 3) to the policy thread, one at a time,
-//   each waiting for PM's StockMDProcessed; a record the base would drop (_IsFocus false) is not fed.
-// --mode direct: PM's own OnNewStockMD / OnNewStockL2OT (18 / 20) are called on the feeder thread, no queue, no ack.
-// --no-init / --no-started: leave Init / OnStarted to whoever calls them in the vendor flow (the policy thread?);
-//   pmhost then waits for the policy's subscriptions to settle before it feeds.
+//          [--mode direct|queue] [--tie md|ot] [--started] [--no-init] [--mem-gb N] [--fsize-gb N] [--nofile N]
+// The defaults are the accepted setup: 1208 alpha.parquet md5-equal to a vendor-host replay (74a905cf, 2026-12-17,
+// direct / tie md / Init by pmhost / OnStarted left to the policy thread, ~6 min, 3.9 GB).
+// --mode direct (default): PM's own OnNewStockMD / OnNewStockL2OT (18 / 20) are called on the feeder thread.
+// --mode queue: records go through libqtapi's base callbacks (1 / 3) to the policy thread, one at a time, each waiting
+//   for PM's StockMDProcessed; a record the base would drop (_IsFocus false) is not fed.
+// OnStarted: libqtapi's policy thread (PolicyThreadProc) calls the override itself after IPolicy::Start, so pmhost does
+//   not (--started forces a second call, which doubles PM's set-up and breaks the run); nothing calls Init in the vendor
+//   flow, pmhost calls it (--no-init skips it). pmhost waits for the policy's subscriptions to settle before it feeds.
 // --tie: which ring goes first when a snapshot and an order / trade carry the same receive time (BTE's rule is
 // being confirmed against PM's received sequence; the acceptance run tries both)
 //
@@ -59,7 +62,7 @@ void say(const std::string& m) { std::fprintf(stderr, "pmhost: %s\n", m.c_str())
 struct args {
     std::string so = "./libCtePolicyBTE.so", config = "./cfg.json", name = "cte", md_ring, ot_ring;
     int day = 0;
-    bool tie_md_first = true, direct = false, call_init = true, call_started = true;
+    bool tie_md_first = true, direct = true, call_init = true, call_started = false;
     double mem_gb = 0, fsize_gb = 0;
     long nofile = 0, ack_timeout_s = 120;
 };
@@ -83,6 +86,7 @@ args parse(int argc, char** argv) {
         else if (s == "--nofile") a.nofile = std::atol(next().c_str());
         else if (s == "--no-init") a.call_init = false;
         else if (s == "--no-started") a.call_started = false;
+        else if (s == "--started") a.call_started = true;
         else if (s == "--mode") {
             const std::string v = next();
             if (v != "queue" && v != "direct") die("--mode must be queue or direct");
