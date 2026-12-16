@@ -7,7 +7,9 @@
 //
 // Usage (cwd = the exec copy, LD_LIBRARY_PATH=./lib):
 //   pmhost --md-ring R --ot-ring R --day YYYYMMDD [--so ./libCtePolicyBTE.so] [--config ./cfg.json] [--name cte]
-//          [--mem-gb N] [--fsize-gb N] [--nofile N] [--ack-timeout-s 120]
+//          [--tie md|ot] [--mem-gb N] [--fsize-gb N] [--nofile N] [--ack-timeout-s 120]
+// --tie: which ring goes first when a snapshot and an order / trade carry the same receive time (BTE's rule is
+// being confirmed against PM's received sequence; the acceptance run tries both)
 //
 // Wiring read from PM's binaries (2026-12-17): policyserver_bin's Load does SetSOFile, SetName, SetAutoStart,
 // SetAttr("_autostart") and per <param> SetAttr(name, value) + OnSetParam (a stub in PM), OnSetStockMD, Start; PM reads
@@ -53,6 +55,7 @@ void say(const std::string& m) { std::fprintf(stderr, "pmhost: %s\n", m.c_str())
 struct args {
     std::string so = "./libCtePolicyBTE.so", config = "./cfg.json", name = "cte", md_ring, ot_ring;
     int day = 0;
+    bool tie_md_first = true;
     double mem_gb = 0, fsize_gb = 0;
     long nofile = 0, ack_timeout_s = 120;
 };
@@ -74,7 +77,11 @@ args parse(int argc, char** argv) {
         else if (s == "--mem-gb") a.mem_gb = std::atof(next().c_str());
         else if (s == "--fsize-gb") a.fsize_gb = std::atof(next().c_str());
         else if (s == "--nofile") a.nofile = std::atol(next().c_str());
-        else if (s == "--ack-timeout-s") a.ack_timeout_s = std::atol(next().c_str());
+        else if (s == "--tie") {
+            const std::string v = next();
+            if (v != "md" && v != "ot") die("--tie must be md or ot");
+            a.tie_md_first = v == "md";
+        } else if (s == "--ack-timeout-s") a.ack_timeout_s = std::atol(next().c_str());
         else die("unknown arg " + s);
     }
     if (a.md_ring.empty() || a.ot_ring.empty() || a.day < 19000101) die("--md-ring, --ot-ring and --day are required");
@@ -240,8 +247,11 @@ int main(int argc, char** argv) {
     std::uint64_t i = 0, j = 0, fed = 0;
     const auto t0 = std::chrono::steady_clock::now();
     while (i < md_r.count || j < ot_r.count) {
-        const bool take_md =
-            j >= ot_r.count || (i < md_r.count && pmhost::md_local_ns(md_r.at(i)) <= pmhost::ot_local_ns(ot_r.at(j)));
+        bool take_md = j >= ot_r.count;
+        if (!take_md && i < md_r.count) {
+            const std::int64_t tm = pmhost::md_local_ns(md_r.at(i)), to = pmhost::ot_local_ns(ot_r.at(j));
+            take_md = tm < to || (tm == to && a.tie_md_first);
+        }
         if (take_md) {
             const std::uint8_t* r = md_r.at(i++);
             if (!md.subscribed(pmhost::md_symbol(r))) continue;
@@ -257,12 +267,14 @@ int main(int argc, char** argv) {
         }
         if (!md.wait_acks(++fed, a.ack_timeout_s)) die("no StockMDProcessed for record " + std::to_string(fed));
     }
-    vcall<void>(pv, policy_slot::end_trading_day, &day);
-    md.finish();
+    md.finish();  // BTE never calls EndTradingDay; it only stops delivering
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     say("fed " + std::to_string(fed) + " records in " + std::to_string(secs) + " s; stopping");
 
-    stop(qt, policy);  // PENDING: where PM writes alpha.parquet (OnStopped / the dtor / exit) decides the end sequence
+    // as policyserver_bin: IPolicy::Stop, a pause, then a normal return from main (PM's alpha writer is reached through a
+    // callback table, not a policy slot, so exit handlers must run: never _Exit)
+    stop(qt, policy);
+    sleep(2);
     say("bye");
     return 0;  // a normal exit: atexit handlers and static destructors run, as after policyserver_bin's main
 }
