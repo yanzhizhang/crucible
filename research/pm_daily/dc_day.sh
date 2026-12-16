@@ -38,6 +38,10 @@ echo "dated files: $(wc -l < $R/dated_list.txt)"
 flock $LK rsync -aLR --timeout=900 --ignore-missing-args --exclude='*.json5' -e "ssh -o BatchMode=yes" --files-from=$R/dated_list.txt $H:/tmp/data/prodfiles/ $P/ > $R/dated_rsync.log 2>&1; echo "rsync rc=$?"
 J=$P/h/HS300/sod/p1_intrading_dcp/$D.jz
 if [ -n "$SEED" ]; then command rm -f $J; command cp $SEED $J; echo "seed = $SEED"; fi
+# HSTATS_FROM=<root>: our own start-of-day tables replace 224's, <root>/<FAM>/<D>/<file>.nc -> $P/hstats/sod/HS300/<FAM>/<D>/<file>.nc.
+# --remove-destination: the staged table may be a symlink into prodfiles_224; it is replaced, never written through.
+if [ -n "${HSTATS_FROM:-}" ]; then for f in $HSTATS_FROM/*/$D/*.nc; do [ -e "$f" ] || continue; fam=$(basename $(dirname $(dirname $f)))
+  mkdir -p $P/hstats/sod/HS300/$fam/$D && command cp --remove-destination $f $P/hstats/sod/HS300/$fam/$D/ && echo "hstats ours: $fam/$(basename $f)"; done; fi
 echo "seed md5 $(md5sum < $J | cut -c1-12)  224 end-of-$P1 md5 $(md5sum < $P/h/HS300/p1_intrading_dcp/$P1.jz 2>/dev/null | cut -c1-12)  224 end-of-$D exists: $(ls $P/h/HS300/p1_intrading_dcp/$D.jz 2>/dev/null | wc -l)"
 [ -s $R/sids.txt ] || /opt/anaconda3/envs/crucible/bin/python -c "import sys; sys.path.insert(0, '/work/crucible/research/engine')
 from pathlib import Path; from stream import universe_from_state
