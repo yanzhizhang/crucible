@@ -101,7 +101,7 @@ def job_env(job: dict, node: int | None) -> dict[str, str]:
     return env
 
 
-def external_use(own_cores: float, own_mem: float, total_mem: float) -> tuple[float, float]:
+def external_use(own_cores: float, own_mem: float) -> tuple[float, float]:
     """Return the (cores, GiB) used OUTSIDE the queue.
 
     Cores = the 1-minute load average minus the queue's own declared cores; GiB = memory gone from MemAvailable beyond
@@ -146,7 +146,7 @@ def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | Non
             print(f"jobq: end {job['name']} rc={rc} {(job['ended'] - job['started']) / 60:.1f} min", flush=True)
         used_c = sum(j["cores"] for _, j, _, _ in procs.values())
         used_m = sum(j["mem_gib"] for _, j, _, _ in procs.values())
-        ext_c, ext_m = external_use(used_c, used_m, total_mem) if count_external else (0.0, 0.0)
+        ext_c, ext_m = external_use(used_c, used_m) if count_external else (0.0, 0.0)
         free_total = {"cores": total_cores - used_c - ext_c, "mem": total_mem - used_m - ext_m}
         # outside use is not tied to a node: charge each node its share of it
         free_node = {n["node"]: {"cores": (total_cores - ext_c) * share[n["node"]], "mem": (total_mem - ext_m) * share[n["node"]]}
