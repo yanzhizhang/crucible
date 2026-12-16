@@ -12,6 +12,8 @@
 // --mode queue (default): records go through libqtapi's base callbacks (1 / 3) to the policy thread, one at a time,
 //   each waiting for PM's StockMDProcessed; a record the base would drop (_IsFocus false) is not fed.
 // --mode direct: PM's own OnNewStockMD / OnNewStockL2OT (18 / 20) are called on the feeder thread, no queue, no ack.
+// --no-init / --no-started: leave Init / OnStarted to whoever calls them in the vendor flow (the policy thread?);
+//   pmhost then waits for the policy's subscriptions to settle before it feeds.
 // --tie: which ring goes first when a snapshot and an order / trade carry the same receive time (BTE's rule is
 // being confirmed against PM's received sequence; the acceptance run tries both)
 //
@@ -57,7 +59,7 @@ void say(const std::string& m) { std::fprintf(stderr, "pmhost: %s\n", m.c_str())
 struct args {
     std::string so = "./libCtePolicyBTE.so", config = "./cfg.json", name = "cte", md_ring, ot_ring;
     int day = 0;
-    bool tie_md_first = true, direct = false;
+    bool tie_md_first = true, direct = false, call_init = true, call_started = true;
     double mem_gb = 0, fsize_gb = 0;
     long nofile = 0, ack_timeout_s = 120;
 };
@@ -79,6 +81,8 @@ args parse(int argc, char** argv) {
         else if (s == "--mem-gb") a.mem_gb = std::atof(next().c_str());
         else if (s == "--fsize-gb") a.fsize_gb = std::atof(next().c_str());
         else if (s == "--nofile") a.nofile = std::atol(next().c_str());
+        else if (s == "--no-init") a.call_init = false;
+        else if (s == "--no-started") a.call_started = false;
         else if (s == "--mode") {
             const std::string v = next();
             if (v != "queue" && v != "direct") die("--mode must be queue or direct");
@@ -280,10 +284,21 @@ int main(int argc, char** argv) {
     set_attr(qt, policy, "config_path", a.config.c_str());
     vcall<void>(pv, policy_slot::on_set_param, "config_path", a.config.c_str());
     vcall<void>(pv, policy_slot::on_set_stock_md, static_cast<qtapi::IStockMD*>(&md));
-    vcall<void>(pv, policy_slot::init);
-    vcall<void>(pv, policy_slot::on_started);
+    if (a.call_init) vcall<void>(pv, policy_slot::init);
+    if (a.call_started) vcall<void>(pv, policy_slot::on_started);
     start(qt, policy);  // the policy thread: dequeues what the base callbacks queue, calls PM's OnNew*
-    say("policy started, " + std::to_string(md.n_subs()) + " symbols subscribed");
+    // the subscriptions settle (they come from OnStarted, ours or the thread's): unchanged for 5 s, at most 300 s
+    {
+        std::size_t last = md.n_subs(), still = 0;
+        for (int k = 0; k < 300 && still < 5; ++k) {
+            sleep(1);
+            const std::size_t now = md.n_subs();
+            still = now == last && now > 0 ? still + 1 : 0;
+            last = now;
+        }
+    }
+    say("policy started, " + std::to_string(md.n_subs()) + " symbols subscribed (init " + (a.call_init ? "by pmhost" : "left") +
+        ", started " + (a.call_started ? "by pmhost" : "left") + ")");
 
     // the day: two streams merged by local (receive) time, only subscribed symbols, one record at a time
     ring_reader md_r(a.md_ring, pmhost::md_slot), ot_r(a.ot_ring, pmhost::ot_slot);
