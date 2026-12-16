@@ -309,10 +309,63 @@ on 22, rewritten by the nightly job (research/pm_daily/status_report.py). Only t
 per night. Letters: E exact, e ema / near, c count only, F fail, w waiting for data, - not run.
 
 <!-- BEGIN GENERATED (do not edit by hand) -->
-(full G1 table pending; latest row, 20261216 nightly, 22:02:)
-| 20261216 | v2m+xtp | - | -/ZZAC,ZZCR | 0 rewr | n/prev | E0 e0 c0 F22 dy | pending | 0.984 (1c4b54) | tk5m/202612 = fit 10-22 | pending (G6) |
+### G1 Days
 
-(layer 1 F22 on 1216 (and 1215) was a nightly bug: it graded our end-of-day dump against the start-of-day seed. Fixed
-12-16 (answer = QD's end-of-day p1_intrading_dcp/<D>.jz); the run itself was z14 seed on XTP rings. 1216 waits for
-QD's end-of-day .jz; 1215 regraded: DataYes prev seed E2 e3 c2 F15, XTP prev seed E4 e9 c1 F8.)
+One row per day with any output, newest first. market = lake build (v2m / v2u; w = waiting); min1 = ours vs PM 1-min bars; sampler-in = our raw samplerR / PM's tables; late sod = QD start-of-day inputs (hstats sod + seed .jz) replaced on 224 after QD started (N rewr: md5 differs from the 09:20 copy in pm_ref/224/qd_inputs; N by mtime: no copy, source mtime after 09:15); seed = our replay seed (n prev-day 224 .jz, z day keys zeroed) / QD's regime; layer1 = end-of-day .jz family counts, then the rings the replay ran on (xtp = XTP lake for trades / orders AND snapshots, receive stamps floored to 1 ms, QD's own source; dy = DataYes lake, used when the XTP day is not ready); alpha = pearson of exec replay vs 224 SIG (QD plugin build); model = month folder and the fit it carries.
+
+| day | market | min1 | sampler-in | late sod | seed | layer1 | engine-209 | alpha | model | strategy |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 20261216 | v2m+xtp | - | -/ZZAC,ZZCR | 0 rewr | -/prev | - | pending | 0.984 (1c4b54) | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261215 | v2m+xtp | e | -/ZZAC,ZZCR | 0 by mtime | n/prev | E4 e9 c1 F8 xtp | pending | 0.987 (1c4b54) | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261214 | v2m+xtp | e | ours/ZZAC,ZZCR | 0 by mtime | z/prev | E4 e14 c2 F2 xtp | pending | 0.974 (1c4b54) | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261211 | v2m+xtp | e | ours/ZZAC,ZZCR | 18 by mtime | z/prev | E0 e5 c5 F12 dy | pending | 0.733 (1c4b54) | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261210 | v2m+xtp | e | ours/ZZAC,ZZCR | 2 by mtime | z/prev | E2 e6 c3 F11 dy | pending | 0.706 (1c4b54) | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261209 | v2m+xtp | e | ours/ZZAC,ZZCR | 0 by mtime | z/prev | E2 e7 c3 F10 dy | pending | - | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261208 | v2m+xtp | e | ours/ZZAC,ZZCR | 0 by mtime | z/prev | E5 e15 c1 F1 xtp | pending | 0.975 (e6d437) | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261207 | v2m+xtp | e | ours/ZZAC,ZZCR | 0 by mtime | z/prev | E2 e7 c1 F12 dy | pending | 0.976 (e6d437) | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261204 | v2m+xtp | e | ours/ZZAC,ZZCR | 0 by mtime | z/prev | E2 e7 c3 F10 dy | pending | 0.884 (2fa614(inlined)) | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261203 | v2m+xtp | e | ours/ZZAC,ZZCR | 0 by mtime | n/prev | E3 e4 c1 F14 dy | pending | 0.990 (2fa614(inlined)) | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261202 | v2m+xtp | e | ours/ZZAC,ZZCR | 18 by mtime | z/prev | E2 e2 c1 F17 dy | pending | 0.692 (2fa614(inlined)) | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261201 | v2m+xtp | e | ours/ZZAC,ZZCR | 0 by mtime | z/prev | E2 e5 c3 F12 dy | pending | - | tk5m/202612 = fit 10-22 | pending (G6) |
+| 20261130 | v2m+xtp | e | ours/ZZAC,ZZCR | 0 by mtime | z/prev | E3 e4 c2 F13 dy | pending | 0.995 (2fa614(inlined)) | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261127 | v2m+xtp | e | ours/ZZAC,ZZCR | 0 by mtime | z/prev | E3 e6 c2 F11 dy | pending | 0.999 (2fa614(inlined)) | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261126 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E3 e7 c0 F12 dy | pending | 0.999 (unknown) | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261125 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E3 e5 c1 F13 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261124 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E2 e6 c3 F11 dy | pending | 0.991 (unknown) | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261123 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E2 e6 c2 F12 dy | pending | 0.996 (unknown) | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261120 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E1 e6 c3 F12 dy | pending | 0.998 (unknown) | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261119 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E3 e6 c2 F11 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261118 | v2m+xtp | e | ours/ZZAC,ZZCR | - | -/prev | - | pending | 0.996 (unknown) | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261117 | v2m+xtp | e | ours/ZZAC,ZZCR | - | -/prev | - | pending | 0.998 (unknown) | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261116 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E3 e5 c1 F13 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261113 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E2 e7 c1 F12 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261112 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E3 e7 c1 F11 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261111 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E2 e6 c2 F12 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261110 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E2 e4 c2 F14 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261109 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/prev | E3 e6 c1 F12 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261106 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E0 e5 c5 F12 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261105 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E2 e0 c2 F18 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261104 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E0 e0 c3 F19 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261103 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E0 e0 c5 F17 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261102 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E0 e0 c1 F21 dy | pending | - | tk5m/202611 = fit 10-22 | pending (G6) |
+| 20261030 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E2 e0 c5 F15 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261029 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E2 e0 c3 F17 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261028 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E2 e0 c4 F16 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261027 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E2 e0 c4 F16 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261026 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E1 e0 c6 F15 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261023 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E2 e0 c5 F15 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261022 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E2 e0 c5 F15 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261021 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E1 e0 c5 F16 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261020 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E2 e0 c5 F15 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261019 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E2 e0 c3 F17 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261016 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E0 e5 c4 F13 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261015 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E0 e4 c5 F13 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261014 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E3 e4 c2 F13 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261013 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E3 e4 c1 F14 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261012 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E2 e5 c2 F13 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261009 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E3 e5 c2 F12 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+| 20261008 | v2m+xtp | e | ours/ZZAC,ZZCR | - | z/zero | E2 e5 c3 F12 dy | pending | - | tk5m/202610 = fit 10-22 | pending (G6) |
+
+Days before 20261008: 104 (20260506..20260930), not listed; fronts with output: market, min1, samplerR. Every day is in STATUS_GEN.md on 22.
+
 <!-- END GENERATED -->
