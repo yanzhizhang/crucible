@@ -217,7 +217,6 @@ def main() -> None:
     a.add_argument("--nice", type=int, default=0)
     a.add_argument("--env", action="append", default=[], help="K=V, repeatable")
     a.add_argument("--stage", action="append", default=[], help="SRC:DST rsync before the command, repeatable")
-    a.add_argument("cmd", nargs=argparse.REMAINDER)
     r = sub.add_parser("run")
     r.add_argument("queue", type=Path)
     r.add_argument("--reserve-cores", type=int, default=2)
@@ -230,9 +229,12 @@ def main() -> None:
                    help="count only the queue's own jobs (default: also subtract load and memory used outside the queue)")
     s = sub.add_parser("ls")
     s.add_argument("queue", type=Path)
-    o = ap.parse_args()
+    argv = sys.argv[1:]
+    # the job's command is everything after the first "--", split off before argparse sees it, so options may come
+    # before or after the queue path (an argparse REMAINDER positional would swallow them)
+    cmd = argv[argv.index("--") + 1:] if "--" in argv else []
+    o = ap.parse_args(argv[:argv.index("--")] if "--" in argv else argv)
     if o.op == "add":
-        cmd = o.cmd[1:] if o.cmd[:1] == ["--"] else o.cmd
         if not cmd:
             ap.error("add: the command goes after --")
         print(add(o.queue, o.name, cmd, o.cores, o.mem, o.numa, o.prio, o.nice, o.env, o.stage))
