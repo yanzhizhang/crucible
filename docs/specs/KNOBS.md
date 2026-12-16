@@ -84,6 +84,7 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_ZZOR_EMPTY | quirk | nan: zzor with no order counted uses the NaN band (every order inside, output 0), the engine's old rule; default zero (mean 0, var 0: every resting order above) |
 | CRUCIBLE_EMPTY_STATS | quirk | nan / zugss: the old empty-stats rule for zzor and zzyj when their own knob is unset; default zero |
 | CRUCIBLE_ZZYJ_EMPTY | quirk | zugss: a zzyj live-band term with no weight yet uses ZZUG's band, the old rule; default the band 0 +- 0 |
+| CRUCIBLE_ZZYJ_EMPTY0 | quirk | Default 1 since 2026-12-16: a zzyj live-band term (hl > 0) whose band has no weight yet writes 0 for all four outputs, the band-free "all" too. PM's 09:30:00 row is 0 for zzyj.d / zzyj2.a where the band 0 +- 0 gave the ages' imbalance (22-34 cells per day, one per stock); with it zzyj.d / zzyj2.a are exact on 1202 / 1208 / 1210 / 1211, golden kept. 0 = the band 0 +- 0 outputs. |
 | CRUCIBLE_ZZYJ_AGE | quirk | clamp / exch / local (default): how zzyj ages an order that arrived during the break; unset = CRUCIBLE_BREAK_AGE |
 | CRUCIBLE_ZZAG_AGE | quirk | clamp / exch / local (default): how zzag ages an order that arrived during the break; unset = CRUCIBLE_BREAK_AGE |
 | CRUCIBLE_BREAK_AGE | quirk | clamp / exch / local (default): an order that arrived during the break is aged from its true local arrival (zzyj, zzag, zzie; PM does this, the clamp was the engine's); clamp = from 11:30:00.000, the engine's earlier rule |

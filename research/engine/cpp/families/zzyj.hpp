@@ -122,7 +122,11 @@ struct zzyj : family {
             shared_ready = true;
         };
         for (const auto& z : yj) {
-            if (!band) {
+            // A live-band term (hl > 0) whose band has no weight yet writes 0 for all four outputs, the band-free "all" too:
+            // PM's 09:30:00 row is 0 for zzyj.d / zzyj2.a where the band 0 -+ 0 gave the ages' imbalance (1208 / 1202 / 1210 / 1211:
+            // 22-34 cells per day, one per stock). CRUCIBLE_ZZYJ_EMPTY0=0 restores the band 0 -+ 0 outputs
+            static const bool yj_empty_out0 = [] { const char* e = std::getenv("CRUCIBLE_ZZYJ_EMPTY0"); return !(e && *e == '0'); }();
+            if (!band || (yj_empty_out0 && z.hl > 0 && z.e1.w == 0)) {
                 for (int i = 0; i < 4; ++i) *o++ = 0.0;
                 continue;
             }
