@@ -304,10 +304,14 @@ Hosts by label: "224" = QD production, "23" = PM's research share, "22" = ours.
 
 ## 7. Per day (generated on 22)
 
-Pasted from /work/status/STATUS_GEN.md by the nightly job's summary (research/pm_daily/status_report.py). Letters: E exact,
-e ema / near, c count only, F fail, w waiting for data, - not run.
+The full generated report (G1 days, G2 factor x day / layer 1, G4 param audit, G5 model) is /work/status/STATUS_GEN.md
+on 22, rewritten by the nightly job (research/pm_daily/status_report.py). Only the G1 days table is copied here, one row
+per night. Letters: E exact, e ema / near, c count only, F fail, w waiting for data, - not run.
 
 <!-- BEGIN GENERATED (do not edit by hand) -->
-(first generated block pending: G1 days, G2 factor x day, G3 sampler x day, G4 param audit, G5 model, G6 strategy
-baseline)
+(full G1 table pending; latest row, 20261216 nightly, 22:02:)
+| 20261216 | v2m+xtp | - | -/ZZAC,ZZCR | 0 rewr | n/prev | E0 e0 c0 F22 dy | pending | 0.984 (1c4b54) | tk5m/202612 = fit 10-22 | pending (G6) |
+
+(layer 1 on 1216 ran the old regime: prev-jz seed, DataYes rings; F22 is that layout, not a regression. Rerun with the
+z14 seed on XTP rings pending.)
 <!-- END GENERATED -->
