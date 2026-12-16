@@ -45,14 +45,18 @@ the wide universe 3 at once (~160 GB each), the DataYes rebuild (dyr) keeps prio
 | --- | --- | --- | --- | --- | --- |
 | A1 | A | build our samplers for use-days 1202 / 1208 / 1210 / 1211: lake families ZZTS ZZDS ZZMS ZZAL ZZHL ZZQO ZZSQ (28 data days) | 22 jobq | running | build_hstats --check vs 224 per table |
 | A2 | A | engine dump days for ZZQI ZZUG ZZUGSS ZZVC ZZGW (1127..1210, 9 days) | 22 jobq | running | the same --check |
-| A3 | A | vS seeds (our EOD of D-1: 1201 / 1207 / 1209 / 1210) and the vS replays | 22 jobq | running | alpha per day x variant |
-| A4 | A | vT-lake (after A1), then vT-full + vTS (after A2) | 22 jobq | waiting on A1 / A2 | alpha per day x variant |
+| A3 | A | vS seeds (our EOD of D-1: 1201 / 1207 / 1209 / 1210) and the vS replays | 22 jobq | BLOCKED (sandbox, see below); staged | alpha per day x variant |
+| A4 | A | vT-lake (after A1), then vT-full + vTS (after A2); dc_day.sh HSTATS_FROM hook (a5ed16b) | 22 jobq | waiting on A1 / A2 and the sandbox | alpha per day x variant |
 | A5 | A | search 23 for other copies of the 1202 / 1210 / 1211 tables (ZZAC / ZZCR / ZZWA first) | 23 read-only | sent | paths + md5 vs 224; copying needs the user's yes |
 | N1 | F | 224 tonight: use-day 1217 tables + seed written? EOD 1216 .jz (layer1 1216)? usual finish time of the 19:30 job | 224 read-only | sent | G1 row 1216, nightly timing |
-| G1 | G | row gate: pmtrace on 1208 600346, ZZAB slot 7 0xc3610 | 22 sandbox | queued | ret chain + static read of the caller |
+| G1 | G | row gate: pmtrace on 1208 600346, ZZAB slot 7 0xc3610 | 22 sandbox | BLOCKED (sandbox) | ret chain + static read of the caller |
 | G2 | G | zzeg: egxvN (EXR=0) and egxvL (low not rescaled, copy root) | 22 jobq | running | exact on 6 ex-rights stock-days -> one-line runner.hpp change |
 | G3 | G | zzqf 13:00 rows, then zzbs2.b | relay | after G2 | -- |
 | C1 | C | union dump pass / union tables 0529..1021 | 22 | not started | lane C |
+
+Blocker (12-16 ~22:45): on 22 user.max_user_namespaces was set to 0 at runtime by someone else (no reboot, nothing in
+sysctl.d), so `unshare -rn` fails and every PM exec replay (sandboxed) stops: A3, A4, G1, the nightly alpha / layer 1.
+We have no sudo and do not restore it; 22's admin decides. Engine- and lake-only work (A1, A2, G2) is unaffected.
 
 ## 0b. How PM built it (the author's design, as the decode shows it)
 
