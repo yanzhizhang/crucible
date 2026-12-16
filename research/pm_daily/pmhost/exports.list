@@ -1,0 +1,4 @@
+{
+  pthread_setaffinity_np;
+  sched_setaffinity;
+};

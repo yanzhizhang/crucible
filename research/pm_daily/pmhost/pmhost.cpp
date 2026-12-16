@@ -17,6 +17,10 @@
 // OnStarted: libqtapi's policy thread (PolicyThreadProc) calls the override itself after IPolicy::Start, so pmhost does
 //   not (--started forces a second call, which doubles PM's set-up and breaks the run); nothing calls Init in the vendor
 //   flow, pmhost calls it (--no-init skips it). pmhost waits for the policy's subscriptions to settle before it feeds.
+// --cpu-base B: PM pins its workers to CPUs n/2 .. n/2+19 (and n/2-2, plus its log thread) from sysconf, so every run
+//   lands on the same cores. pmhost exports its own pthread_setaffinity_np / sched_setaffinity (an executable's dynamic
+//   symbols win over glibc's for PM's PLT calls) and shifts every requested CPU by B - n/2 (mod n). taskset cannot do
+//   this: a thread may widen its own mask. Give concurrent runs disjoint blocks, e.g. --cpu-base 2 / 26 / 50 / 74.
 // --tie: which ring goes first when a snapshot and an order / trade carry the same receive time (BTE's rule is
 // being confirmed against PM's received sequence; the acceptance run tries both)
 //
@@ -24,7 +28,10 @@
 // SetAttr("_autostart") and per <param> SetAttr(name, value) + OnSetParam (a stub in PM), OnSetStockMD, Start; PM reads
 // config_path through the base attributes. PM overrides Init (9), OnStarted (14), OnNewStockMD (18), OnNewStockL2OT (20);
 // the data callbacks 1 / 3 are libqtapi's base, which queue the record for the policy thread.
+#include <dlfcn.h>
 #include <errno.h>
+#include <pthread.h>
+#include <sched.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
@@ -35,6 +42,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -50,6 +58,40 @@
 #include "md_field.hpp"
 #include "qtapi_abi.hpp"
 
+// CPU remap for PM's own pinning (--cpu-base); -1 = off
+static int g_cpu_shift_on = 0, g_cpu_shift = 0, g_ncpu = 0;
+static std::atomic<int> g_cpu_logged{0};
+
+static void remap_set(std::size_t size, const cpu_set_t* in, cpu_set_t* out) {
+    CPU_ZERO_S(size, out);
+    for (int c = 0; c < static_cast<int>(size * 8); ++c) {
+        if (!CPU_ISSET_S(c, size, in)) continue;
+        const int to = ((c + g_cpu_shift) % g_ncpu + g_ncpu) % g_ncpu;
+        CPU_SET_S(to, size, out);
+        if (g_cpu_logged.fetch_add(1) < 64) std::fprintf(stderr, "pmhost: pin cpu %d -> %d\n", c, to);
+    }
+}
+
+extern "C" __attribute__((visibility("default"))) int pthread_setaffinity_np(pthread_t t, std::size_t size, const cpu_set_t* set) {
+    using fn = int (*)(pthread_t, std::size_t, const cpu_set_t*);
+    static const fn real = reinterpret_cast<fn>(dlsym(RTLD_NEXT, "pthread_setaffinity_np"));
+    if (!g_cpu_shift_on || !set) return real(t, size, set);
+    std::vector<unsigned char> buf(size);
+    auto* out = reinterpret_cast<cpu_set_t*>(buf.data());
+    remap_set(size, set, out);
+    return real(t, size, out);
+}
+
+extern "C" __attribute__((visibility("default"))) int sched_setaffinity(pid_t pid, std::size_t size, const cpu_set_t* set) {
+    using fn = int (*)(pid_t, std::size_t, const cpu_set_t*);
+    static const fn real = reinterpret_cast<fn>(dlsym(RTLD_NEXT, "sched_setaffinity"));
+    if (!g_cpu_shift_on || !set) return real(pid, size, set);
+    std::vector<unsigned char> buf(size);
+    auto* out = reinterpret_cast<cpu_set_t*>(buf.data());
+    remap_set(size, set, out);
+    return real(pid, size, out);
+}
+
 namespace {
 
 [[noreturn]] void die(const std::string& m) {
@@ -63,6 +105,7 @@ struct args {
     std::string so = "./libCtePolicyBTE.so", config = "./cfg.json", name = "cte", md_ring, ot_ring;
     int day = 0;
     bool tie_md_first = true, direct = true, call_init = true, call_started = false;
+    int cpu_base = -1;
     double mem_gb = 0, fsize_gb = 0;
     long nofile = 0, ack_timeout_s = 120;
 };
@@ -87,6 +130,7 @@ args parse(int argc, char** argv) {
         else if (s == "--no-init") a.call_init = false;
         else if (s == "--no-started") a.call_started = false;
         else if (s == "--started") a.call_started = true;
+        else if (s == "--cpu-base") a.cpu_base = std::atoi(next().c_str());
         else if (s == "--mode") {
             const std::string v = next();
             if (v != "queue" && v != "direct") die("--mode must be queue or direct");
@@ -268,6 +312,12 @@ int main(int argc, char** argv) {
     set_limit(RLIMIT_FSIZE, static_cast<rlim_t>(a.fsize_gb * (1ull << 30)), "file size");
     set_limit(RLIMIT_NOFILE, static_cast<rlim_t>(a.nofile), "open files");
     install_seccomp();  // before any vendor or PM code is loaded
+    if (a.cpu_base >= 0) {
+        g_ncpu = static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN));
+        g_cpu_shift = a.cpu_base - g_ncpu / 2;
+        g_cpu_shift_on = 1;
+        say("cpu remap: PM's pins shifted by " + std::to_string(g_cpu_shift) + " (n = " + std::to_string(g_ncpu) + ")");
+    }
 
 
     void* qt = dlopen("libqtapi.so", RTLD_NOW | RTLD_GLOBAL);  // the IPolicy base PM's 32 imports resolve against
