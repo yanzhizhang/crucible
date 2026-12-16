@@ -75,7 +75,16 @@ inline void fill_md(const std::uint8_t* r, std::uint8_t* f) {
     f[0x228] = 0;                         // Vendor
 }
 
-// the OT field is the ring record itself (type @0, the union @8)
-inline void fill_l2ot(const std::uint8_t* r, std::uint8_t* f) { std::memcpy(f, r, l2ot_field_bytes); }
+// L2OrderTransactionField = { qtapi::SHMBuffer type (u32: 1 = TypeOrder, 2 = TypeTransaction), union @8 }; the ring
+// record's union @8 is copied as is (BTE: 14 qwords to +0x8), its gateway type (12 order / 13 trade, lake_rings
+// --order-type / --trade-type) becomes the SHMBuffer value: PM's OnNewStockL2OT ignores any other type
+inline void fill_l2ot(const std::uint8_t* r, std::uint8_t* f) {
+    std::uint32_t t;
+    std::memcpy(&t, r, 4);
+    const std::uint32_t shm = t == 12 ? 1u : t == 13 ? 2u : t;
+    std::memset(f, 0, 8);
+    std::memcpy(f, &shm, 4);
+    std::memcpy(f + 8, r + 8, l2ot_field_bytes - 8);
+}
 
 }  // namespace pmhost
