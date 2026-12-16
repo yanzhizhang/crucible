@@ -36,6 +36,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <mutex>
 #include <set>
 #include <string>
@@ -215,6 +216,39 @@ class stub_md final : public qtapi::IStockMD {
     bool finished_ = false;
 };
 
+// the record last handed to PM (lock-step: in queue mode it is the one PM is processing), printed if PM terminates
+struct last_record {
+    bool is_md = false;
+    std::uint64_t n = 0;
+    std::int64_t local_ns = 0;
+    char sym[17] = {0};
+    std::uint8_t field[pmhost::md_field_bytes] = {0};
+};
+last_record g_last;
+
+void on_terminate() {
+    std::fprintf(stderr, "pmhost: PM terminated while processing record %llu (%s %s local_ns %lld)\n",
+                 static_cast<unsigned long long>(g_last.n), g_last.is_md ? "snapshot" : "order/trade", g_last.sym,
+                 static_cast<long long>(g_last.local_ns));
+    const std::size_t len = g_last.is_md ? pmhost::md_field_bytes : pmhost::l2ot_field_bytes;
+    for (std::size_t k = 0; k < len; k += 8) {  // the field as qwords: offset, hex, as double
+        std::uint64_t q;
+        double d;
+        std::memcpy(&q, g_last.field + k, 8);
+        std::memcpy(&d, g_last.field + k, 8);
+        std::fprintf(stderr, "pmhost:   +0x%03zx %016llx %.10g\n", k, static_cast<unsigned long long>(q), d);
+    }
+    if (const auto e = std::current_exception()) {
+        try {
+            std::rethrow_exception(e);
+        } catch (const std::exception& x) {
+            std::fprintf(stderr, "pmhost:   exception: %s\n", x.what());
+        } catch (...) {
+        }
+    }
+    std::abort();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -267,7 +301,13 @@ int main(int argc, char** argv) {
         ++unfocused;
         return false;
     };
+    std::set_terminate(on_terminate);
     auto feed = [&](bool is_md, const std::uint8_t* field, const char* sym, std::int64_t local_ns) {
+        g_last.is_md = is_md;
+        g_last.n = fed + 1;
+        g_last.local_ns = local_ns;
+        std::strncpy(g_last.sym, sym, 16);
+        std::memcpy(g_last.field, field, is_md ? pmhost::md_field_bytes : pmhost::l2ot_field_bytes);
         if (a.direct) {
             vcall<void>(pv, is_md ? policy_slot::on_new_stock_md : policy_slot::on_new_stock_l2ot, static_cast<const void*>(field));
             ++fed;
