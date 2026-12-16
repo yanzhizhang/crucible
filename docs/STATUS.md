@@ -312,6 +312,7 @@ per night. Letters: E exact, e ema / near, c count only, F fail, w waiting for d
 (full G1 table pending; latest row, 20261216 nightly, 22:02:)
 | 20261216 | v2m+xtp | - | -/ZZAC,ZZCR | 0 rewr | n/prev | E0 e0 c0 F22 dy | pending | 0.984 (1c4b54) | tk5m/202612 = fit 10-22 | pending (G6) |
 
-(layer 1 on 1216 ran the old regime: prev-jz seed, DataYes rings; F22 is that layout, not a regression. Rerun with the
-z14 seed on XTP rings pending.)
+(layer 1 F22 on 1216 (and 1215) was a nightly bug: it graded our end-of-day dump against the start-of-day seed. Fixed
+12-16 (answer = QD's end-of-day p1_intrading_dcp/<D>.jz); the run itself was z14 seed on XTP rings. 1216 waits for
+QD's end-of-day .jz; 1215 regraded: DataYes prev seed E2 e3 c2 F15, XTP prev seed E4 e9 c1 F8.)
 <!-- END GENERATED -->
