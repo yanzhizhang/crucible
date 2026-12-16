@@ -1,12 +1,13 @@
 // pmhost: our own minimal host for PM's policy (libCtePolicyBTE.so), replacing policyserver_bin + the vendor BTE reader.
 // It loads PM's own libqtapi.so (the IPolicy base: message queue, policy thread) and the policy, hands it a stub md,
-// and feeds one day of our lake ring files (research/engine/lake_rings.py) straight into the policy's base callbacks,
+// and feeds one day of the lake, streamed by research/engine/lake_rings.py --stream (two FIFOs, nothing stored on
+// disk), straight into the policy's base callbacks,
 // in BTE's lock-step: one record, then wait for the policy's StockMDProcessed (= our stub's Next) before the next.
 // Isolation without a user namespace (22 has user.max_user_namespaces = 0): seccomp allows socket(AF_UNIX) only, so
 // PM's signal goes to a UDS sink (signal.json type != "tcp") and nothing can reach a network; rlimits cap memory / files.
 //
 // Usage (cwd = the exec copy, LD_LIBRARY_PATH=./lib):
-//   pmhost --md-ring R --ot-ring R --day YYYYMMDD [--so ./libCtePolicyBTE.so] [--config ./cfg.json] [--name cte]
+//   pmhost --md-ring <out>/md.fifo --ot-ring <out>/ot.fifo --day YYYYMMDD [--so ./libCtePolicyBTE.so] [--config ./cfg.json] [--name cte]
 //          [--tie md|ot] [--mem-gb N] [--fsize-gb N] [--nofile N] [--ack-timeout-s 120]
 // --tie: which ring goes first when a snapshot and an order / trade carry the same receive time (BTE's rule is
 // being confirmed against PM's received sequence; the acceptance run tries both)
@@ -16,16 +17,13 @@
 // config_path through the base attributes. PM overrides Init (9), OnStarted (14), OnNewStockMD (18), OnNewStockL2OT (20);
 // the data callbacks 1 / 3 are libqtapi's base, which queue the record for the policy thread.
 #include <errno.h>
-#include <fcntl.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <stddef.h>
-#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
-#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -122,29 +120,37 @@ void install_seccomp() {
     say("seccomp on: AF_UNIX only");
 }
 
-// one ring file mapped read-only: header + count records of slot bytes
-struct ring {
-    const std::uint8_t* base = nullptr;
-    std::uint64_t count = 0, slot = 0;
-    const std::uint8_t* at(std::uint64_t i) const { return base + pmhost::ring_header + i * slot; }
-};
+// one ring stream read in order (a FIFO from lake_rings --stream, or a ring file): 128-byte header, then count records
+class ring_reader {
+ public:
+    ring_reader(const std::string& path, std::uint64_t want_slot) : path_(path) {
+        f_ = std::fopen(path.c_str(), "rb");  // a FIFO blocks here until lake_rings opens its end
+        if (!f_) die("open " + path + ": " + std::strerror(errno));
+        std::setvbuf(f_, nullptr, _IOFBF, 16 << 20);
+        std::uint8_t head[pmhost::ring_header];
+        if (std::fread(head, 1, sizeof head, f_) != sizeof head) die(path + ": short header");
+        std::memcpy(&count_, head + pmhost::ring_count_at, 8);
+        std::memcpy(&slot_, head + pmhost::ring_slot_bytes_at, 8);
+        if (slot_ != want_slot) die(path + ": slot is " + std::to_string(slot_) + " bytes, expected " + std::to_string(want_slot));
+        rec_.resize(slot_);
+        load();
+    }
+    ~ring_reader() { if (f_) std::fclose(f_); }
+    bool done() const { return pos_ >= count_; }
+    const std::uint8_t* cur() const { return rec_.data(); }
+    void advance() { ++pos_; load(); }
+    std::uint64_t count() const { return count_; }
 
-ring map_ring(const std::string& path, std::uint64_t want_slot) {
-    const int fd = open(path.c_str(), O_RDONLY);
-    if (fd < 0) die("open " + path + ": " + std::strerror(errno));
-    struct stat st{};
-    fstat(fd, &st);
-    void* p = mmap(nullptr, static_cast<std::size_t>(st.st_size), PROT_READ, MAP_PRIVATE | MAP_POPULATE, fd, 0);
-    close(fd);
-    if (p == MAP_FAILED) die("mmap " + path);
-    ring r;
-    r.base = static_cast<const std::uint8_t*>(p);
-    std::memcpy(&r.count, r.base + pmhost::ring_count_at, 8);
-    std::memcpy(&r.slot, r.base + pmhost::ring_slot_bytes_at, 8);
-    if (r.slot != want_slot) die(path + ": slot is " + std::to_string(r.slot) + " bytes, expected " + std::to_string(want_slot));
-    if (pmhost::ring_header + r.count * r.slot > static_cast<std::uint64_t>(st.st_size)) die(path + ": count past the file end");
-    return r;
-}
+ private:
+    void load() {
+        if (pos_ < count_ && std::fread(rec_.data(), 1, slot_, f_) != slot_)
+            die(path_ + ": stream ended at record " + std::to_string(pos_) + " of " + std::to_string(count_));
+    }
+    std::string path_;
+    std::FILE* f_ = nullptr;
+    std::uint64_t count_ = 0, slot_ = 0, pos_ = 0;
+    std::vector<std::uint8_t> rec_;
+};
 
 // the md PM's policy is handed: it records what the policy subscribes and turns each StockMDProcessed (Next) into an ack
 class stub_md final : public qtapi::IStockMD {
@@ -214,8 +220,6 @@ int main(int argc, char** argv) {
     set_limit(RLIMIT_NOFILE, static_cast<rlim_t>(a.nofile), "open files");
     install_seccomp();  // before any vendor or PM code is loaded
 
-    const ring md_r = map_ring(a.md_ring, pmhost::md_slot), ot_r = map_ring(a.ot_ring, pmhost::ot_slot);
-    say("rings: " + std::to_string(md_r.count) + " snapshots, " + std::to_string(ot_r.count) + " order/trade records");
 
     void* qt = dlopen("libqtapi.so", RTLD_NOW | RTLD_GLOBAL);  // the IPolicy base PM's 32 imports resolve against
     if (!qt) die(std::string("dlopen libqtapi.so: ") + dlerror());
@@ -240,29 +244,33 @@ int main(int argc, char** argv) {
     start(qt, policy);  // the policy thread: dequeues what the base callbacks queue, calls PM's OnNew*
     say("policy started, " + std::to_string(md.n_subs()) + " symbols subscribed");
 
-    // the day: merged by local (receive) time, only subscribed symbols, one record at a time
+    // the day: two streams merged by local (receive) time, only subscribed symbols, one record at a time
+    ring_reader md_r(a.md_ring, pmhost::md_slot), ot_r(a.ot_ring, pmhost::ot_slot);
+    say("streams: " + std::to_string(md_r.count()) + " snapshots, " + std::to_string(ot_r.count()) + " order/trade records");
     const int day = a.day;
     vcall<void>(pv, policy_slot::switch_trading_day, &day);
     std::vector<std::uint8_t> md_buf(pmhost::md_field_bytes), ot_buf(pmhost::l2ot_field_bytes);
-    std::uint64_t i = 0, j = 0, fed = 0;
+    std::uint64_t fed = 0;
     const auto t0 = std::chrono::steady_clock::now();
-    while (i < md_r.count || j < ot_r.count) {
-        bool take_md = j >= ot_r.count;
-        if (!take_md && i < md_r.count) {
-            const std::int64_t tm = pmhost::md_local_ns(md_r.at(i)), to = pmhost::ot_local_ns(ot_r.at(j));
+    while (!md_r.done() || !ot_r.done()) {
+        bool take_md = ot_r.done();
+        if (!take_md && !md_r.done()) {
+            const std::int64_t tm = pmhost::md_local_ns(md_r.cur()), to = pmhost::ot_local_ns(ot_r.cur());
             take_md = tm < to || (tm == to && a.tie_md_first);
         }
         if (take_md) {
-            const std::uint8_t* r = md_r.at(i++);
-            if (!md.subscribed(pmhost::md_symbol(r))) continue;
-            pmhost::fill_md(r, md_buf.data());
+            const bool sub = md.subscribed(pmhost::md_symbol(md_r.cur()));
+            if (sub) pmhost::fill_md(md_r.cur(), md_buf.data());
+            md_r.advance();
+            if (!sub) continue;
             vcall<void>(pv, policy_slot::on_stock_md, static_cast<const void*>(md_buf.data()));
         } else {
-            const std::uint8_t* r = ot_r.at(j++);
             std::uint32_t type;
-            std::memcpy(&type, r, 4);
-            if (!md.subscribed(pmhost::ot_symbol(r, type == 13))) continue;  // 12 = order, 13 = trade (lake_rings)
-            pmhost::fill_l2ot(r, ot_buf.data());
+            std::memcpy(&type, ot_r.cur(), 4);
+            const bool sub = md.subscribed(pmhost::ot_symbol(ot_r.cur(), type == 13));  // 12 = order, 13 = trade (lake_rings)
+            if (sub) pmhost::fill_l2ot(ot_r.cur(), ot_buf.data());
+            ot_r.advance();
+            if (!sub) continue;
             vcall<void>(pv, policy_slot::on_stock_l2ot, static_cast<const void*>(ot_buf.data()));
         }
         if (!md.wait_acks(++fed, a.ack_timeout_s)) die("no StockMDProcessed for record " + std::to_string(fed));

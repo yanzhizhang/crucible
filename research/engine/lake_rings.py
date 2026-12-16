@@ -12,12 +12,18 @@ type values, exchange_id strings and instrument format are parameters: take them
 
     python research/engine/lake_rings.py --date 20261202 --lake <lake> --sids <file: one sid per line> --out <dir> \
         [--md-type 0 --ot-type 14 --sz-cancel-bs-flag N]  (defaults = the 1202 rings' headers; SSE limits are not in the lake)
+
+--stream (for research/pm_daily/pmhost): no ring files. <out>/md.fifo and <out>/ot.fifo (created as FIFOs if missing) get
+the same 128-byte header (count at 64) and the records, unpadded, written by two threads at once so a reader that merges
+the two never blocks one writer on the other. Nothing of the day is stored besides the lake.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import struct
+import threading
 from pathlib import Path
 
 import duckdb
@@ -97,6 +103,18 @@ def write_ring(path: Path, recs: np.ndarray, type_id: int) -> None:
     path.with_name(path.name[: -len("_buffer")]).write_bytes(bytes(desc))
 
 
+def stream_ring(path: Path, recs: np.ndarray, type_id: int) -> None:
+    """write_ring's header + the records, no padding, no descriptor, into a FIFO (or file), in 64 MiB pieces."""
+    n, each = len(recs), recs.dtype.itemsize
+    head = struct.pack("<4Q", 128 + n * each, 0, each, type_id) + b"\0" * 32 + struct.pack("<Q", n) + b"\0" * 56
+    raw = memoryview(recs.view(np.uint8).reshape(-1))
+    step = (64 << 20) // each * each
+    with path.open("wb") as f:
+        f.write(head)
+        for k in range(0, len(raw), step):
+            f.write(raw[k:k + step])
+
+
 def record_circle(ls: np.ndarray, base: int) -> np.ndarray:
     """MD slot u64 @0: strictly increasing, base + (local ns - first local ns), ties bumped by 1 (scale of PM's check unread)."""
     x = base + (ls - ls[0]) if len(ls) else ls
@@ -124,6 +142,7 @@ def main() -> None:
     ap.add_argument("--record-circle-base", type=int, default=81380546552813537,
                     help="MD record_circle of the first slot (default = the real 1202 ring's slot 0); then + local ns deltas")
     ap.add_argument("--sz-cancel-bs-flag", default="N", help="bs_flag on SZ cancel records (encoding still to read)")
+    ap.add_argument("--stream", action="store_true", help="write <out>/md.fifo and <out>/ot.fifo for pmhost instead of ring files")
     ap.add_argument("--index", default="", help="index Wind codes (code + market, a bare code is refused: 000300 is both an "
                     "SH index and an SZ code) to add as MD records, from tick/XSHE/szse_309011 (.SZ) and "
                     "tick/XSHG/sse_ua3113 (.SH), e.g. 399300.SZ,399905.SZ,000300.SH")
@@ -177,6 +196,21 @@ def main() -> None:
     md["record_circle"] = record_circle(floor_ns(ls_all[order], a.local_floor_ns), a.record_circle_base)
     assert md.dtype.itemsize == 568
     a.out.mkdir(parents=True, exist_ok=True)
+    if a.stream:
+        ot = build_ot(con, a, sh, so, st, day)
+        con.close()
+        paths = (a.out / "md.fifo", a.out / "ot.fifo")
+        for f in paths:
+            if not f.exists():
+                os.mkfifo(f)
+        ws = [threading.Thread(target=stream_ring, args=(paths[0], md, a.md_type)),
+              threading.Thread(target=stream_ring, args=(paths[1], ot, a.ot_type))]
+        print(f"md: {len(md)} records, ot: {len(ot)} records -> {paths[0]}, {paths[1]} (stream)", flush=True)
+        for w in ws:
+            w.start()
+        for w in ws:
+            w.join()
+        return
     write_ring(a.out / "datayes_shares_buffer", md, a.md_type)
     print(f"md: {len(md)} records -> {a.out / 'datayes_shares_buffer'}")
     ot = build_ot(con, a, sh, so, st, day)
