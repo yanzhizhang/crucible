@@ -8,9 +8,11 @@ Read-only on every input; rerun any time (the nightly job calls it last). No hos
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import os
 import re
+import sys
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -112,22 +114,34 @@ JZS = re.compile(r"^\s*JZG\s+(\d{8}):\s*(.*)")
 JZF = re.compile(r"^\s*JZG\s+(\d{8})\s+FAIL\s+(\S+)")
 
 
+JZT = re.compile(r"jz_\d{8}(\w*)\.txt$")  # nightly tag: "" / nj DataYes + prev seed, xj XTP + prev, nzj DataYes + z14, xzj XTP + z14
+
+
 def layer1(rows):
+    """Newest grade per day wins: files sort "" < nzj < xj < xzj, so the settled regime (XTP rings, z14 seed) is read last.
+    A day's FAIL list comes from the same file as its counts."""
     seen = {}
     for p, ln in lines(sorted(glob.glob(str(E / "exd*.out"))) + sorted(glob.glob(str(ST / "raw/jz_*.txt")))):
-        seed = "prev-jz(224 sod)" if "/status/raw/" in p else "sod-14zeroed"
+        t = JZT.search(p)
+        tag = t.group(1) if t else None  # None: an experiment .out (DataYes rings, sod-14zeroed seed)
+        seed = "sod-14zeroed" if tag is None or tag.endswith("zj") else "prev-jz(224 sod)"
         m = JZS.match(ln)
         if m:
             d = m.group(1)
             kv = dict(re.findall(r"([A-Za-z]+) (\d+)", m.group(2)))
-            keep = seen.get(d, {}).get("fail_list", []) if seen.get(d, {}).get("our_seed") in (None, seed) else []
+            prev = seen.get(d, {})
+            keep = prev.get("fail_list", []) if prev.get("src") in (None, p) else []
             seen[d] = {"qd_regime": "prev-jz" if d >= REGIME_DAY else "zero", "our_seed": seed,
-                       "rings": "xtp" if p.endswith("xj.txt") else "dy",
-                       **{k.lower(): int(v) for k, v in kv.items()}, "fail_list": keep}
+                       "rings": "xtp" if tag and tag.startswith("x") else "dy",
+                       **{k.lower(): int(v) for k, v in kv.items()}, "fail_list": keep, "src": p}
         m = JZF.match(ln)
         if m:
-            seen.setdefault(m.group(1), {"fail_list": []})["fail_list"].append(m.group(2))
+            prev = seen.get(m.group(1))
+            if prev is None or prev.get("src") not in (None, p):
+                seen[m.group(1)] = prev = {"fail_list": [], "src": None}
+            prev["fail_list"].append(m.group(2))
     for d, r in seen.items():
+        r.pop("src", None)
         r["fail_list"] = ",".join(sorted(set(r["fail_list"])))
         rows[d]["layer1"] = r
 
@@ -344,13 +358,18 @@ def late_sod(d: str) -> str:
     return f"{sum(r[4] == '1' for r in rs)} by mtime"
 
 
-def g1(rows, days):
-    """One row per day that has any output: where each front stands. Letters: E exact, e near, F fail, w waiting, - not run."""
+def g1(rows, days, since=None):
+    """One row per day that has any output: where each front stands. Letters: E exact, e near, F fail, w waiting, - not run.
+    since: days before it are not rows but one summary line (count, range, which fronts have output)."""
     mf = month_fit()
     body = []
+    early = []
     for d in reversed(days):
         r = rows[d]
         if not any(f in r for f in ("min1", "layer1", "alpha")) and r.get("market", {}).get("datayes") != "ready":
+            continue
+        if since and d < since:
+            early.append(d)
             continue
         mk = r.get("market", {})
         market = (mk.get("build", "?") if mk.get("datayes") == "ready" else "w") + ("+xtp" if mk.get("xtp") == "ready" else "")
@@ -364,6 +383,11 @@ def g1(rows, days):
         alpha = f"{al['pearson'][:5]} ({al.get('build', '?')})" if al else ("w" if "state" in al else "-")
         model = f"tk5m/{d[:6]} = fit {mf[d[:6]]}" if d[:6] in mf else "-"
         body.append([d, market, m1, samp, late_sod(d), seed, lay, "pending", alpha, model, "pending (G6)"])
+    tail = []
+    if early:
+        fr = [f for f in ("market", "min1", "samplerR", "layer1", "alpha") if any(f in rows[d] for d in early)]
+        tail = [f"Days before {since}: {len(early)} ({early[-1]}..{early[0]}), not listed; fronts with output: {', '.join(fr)}. "
+                "Every day is in STATUS_GEN.md on 22.", ""]
     return ["### G1 Days", "",
             "One row per day with any output, newest first. market = lake build (v2m / v2u; w = waiting); min1 = ours vs PM 1-min bars; "
             "sampler-in = our raw samplerR / PM's tables; late sod = QD start-of-day inputs (hstats sod + seed .jz) replaced on 224 "
@@ -373,20 +397,35 @@ def g1(rows, days):
             "receive stamps floored to 1 ms, QD's own source; dy = DataYes lake, used when the XTP day is not ready); "
             "alpha = pearson of exec replay vs 224 SIG (QD plugin build); model = month folder "
             "and the fit it carries.", ""] + table(
-        ["day", "market", "min1", "sampler-in", "late sod", "seed", "layer1", "engine-209", "alpha", "model", "strategy"], body) + [""]
+        ["day", "market", "min1", "sampler-in", "late sod", "seed", "layer1", "engine-209", "alpha", "model", "strategy"], body) + [""] + tail
 
 
-def write_gen(rows=None, days=None):
-    body = ["## Generated " + f"{datetime.now():%Y-%m-%d %H:%M}", ""] + (g1(rows, days) if rows is not None else []) + g2() + g4() + g5()
-    text = "\n".join(body).encode("ascii", "replace").decode() + "\n"
-    (ST / "STATUS_GEN.md").write_text(text)
+def ascii_text(body):
+    return "\n".join(body).encode("ascii", "replace").decode() + "\n"
+
+
+G1_SINCE = "20261008"  # first day with a layer1 or alpha grade; docs/STATUS.md lists days from here
+
+
+def write_gen(rows=None, days=None, g1_only=False, since=G1_SINCE):
+    """STATUS_G1.md = the G1 days table from `since` (no timestamp: its md5 changes only when a row does); it is what
+    docs/STATUS.md section 7 carries. STATUS_GEN.md = G1 (every day) + G2 + G4 + G5, stays on 22 (skipped with --g1-only)."""
+    g1t = ascii_text(g1(rows, days, since) if rows is not None else [])
+    (ST / "STATUS_G1.md").write_text(g1t)
+    if not g1_only:
+        text = ascii_text(["## Generated " + f"{datetime.now():%Y-%m-%d %H:%M}", ""] + (g1(rows, days) if rows is not None else [])
+                          + g2() + g4() + g5())
+        (ST / "STATUS_GEN.md").write_text(text)
+        print(f"GEN wrote {ST / 'STATUS_GEN.md'} ({len(text)} B)")
     if REPO_STATUS.exists():
         doc = REPO_STATUS.read_text()
         a, b = doc.find(GEN_BEGIN), doc.find(GEN_END)
         if a >= 0 and b > a:
-            REPO_STATUS.write_text(doc[: a + len(GEN_BEGIN)] + "\n" + text + doc[b:])
-    print(f"GEN wrote {ST / 'STATUS_GEN.md'} ({len(text)} B)")
+            REPO_STATUS.write_text(doc[: a + len(GEN_BEGIN)] + "\n" + g1t + doc[b:])
+    print(f"G1 wrote {ST / 'STATUS_G1.md'} ({len(g1t)} B, md5 {hashlib.md5(g1t.encode()).hexdigest()})")
 
 
 if __name__ == "__main__":
-    write_gen(*main())
+    args = sys.argv[1:]
+    since = next((a.split("=", 1)[1] for a in args if a.startswith("--g1-since=")), G1_SINCE)
+    write_gen(*main(), g1_only="--g1-only" in args, since=since)
