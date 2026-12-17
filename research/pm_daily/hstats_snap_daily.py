@@ -9,7 +9,8 @@ EXCHANGE time passes the cut, as zzds_daily.py does:
     ZZAL an, bn total resting amount per side, totalOfferQty x wavgOfferPx (ask) and totalBidQty x wavgBidPx (bid), at the
                 last snapshot with time STRICTLY < L (spearman .9999, ratio ~1.000; da / db are unknown and left out)
     ZZHL n      the snapshot's total resting bid order count (totalBidNumber) at the last snapshot with time <= L; SH
-                only (SZ snapshots carry no order count: NaN), PARKED at +-40 % per cell
+                only (SZ snapshots carry no order count: NaN), PARKED at +-40 % per cell. SUPERSEDED: build ZZHL from the
+                engine ZZDW dumps (run r4) via hstats_dump_daily.py (day-so-far mean from 09:30, both exchanges, ec4d38c6b)
 
 Labels: the I labels of a template table (--template FAM=path, PM's samplerS.nc, e.g. its HS300 file of any day) or
 --labels HH:MM,...; absent from both = every minute 09:30-11:30 and 13:01-15:00 (241 labels).
