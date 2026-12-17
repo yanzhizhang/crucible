@@ -9,6 +9,9 @@
 // Usage (cwd = the exec copy, LD_LIBRARY_PATH=./lib):
 //   pmhost --md-ring <out>/md.fifo --ot-ring <out>/ot.fifo --day YYYYMMDD [--so ./libCtePolicyBTE.so] [--config ./cfg.json] [--name cte]
 //          [--mode direct|queue] [--tie md|ot] [--started] [--no-init] [--mem-gb N] [--fsize-gb N] [--nofile N]
+//          [--cpu-base B] [--trace-threads] [--pool-workers N]
+// --pool-workers N: PM builds its hAlpha worker pool with a hardcoded 20 (cmp $0x14 at +0x14cc83, found with
+//   --trace-threads: 20 creates of state vptr +0x1b2298 from +0x14cc55 / +0x14cd6b); N rewrites that immediate in memory.
 // The defaults are the accepted setup: 1208 alpha.parquet md5-equal to a vendor-host replay (74a905cf, 2026-12-17,
 // direct / tie md / Init by pmhost / OnStarted left to the policy thread, ~6 min, 3.9 GB).
 // --mode direct (default): PM's own OnNewStockMD / OnNewStockL2OT (18 / 20) are called on the feeder thread.
@@ -29,6 +32,7 @@
 // config_path through the base attributes. PM overrides Init (9), OnStarted (14), OnNewStockMD (18), OnNewStockL2OT (20);
 // the data callbacks 1 / 3 are libqtapi's base, which queue the record for the policy thread.
 #include <dlfcn.h>
+#include <execinfo.h>
 #include <errno.h>
 #include <pthread.h>
 #include <sched.h>
@@ -36,6 +40,7 @@
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <stddef.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
@@ -92,6 +97,34 @@ extern "C" __attribute__((visibility("default"))) int sched_setaffinity(pid_t pi
     return real(pid, size, out);
 }
 
+
+// --trace-threads: log every thread PM creates after the policy is loaded: the frames of the create call inside the
+// policy .so (offsets from its load base) and the std::thread state's vptr (which _State_impl, i.e. which member runs)
+static std::atomic<int> g_trace_threads{0};
+static std::uintptr_t g_pol_lo = 0, g_pol_hi = 0;
+static std::atomic<int> g_thread_n{0};
+
+extern "C" __attribute__((visibility("default"))) int pthread_create(pthread_t* t, const pthread_attr_t* attr,
+                                                                     void* (*fn)(void*), void* arg) {
+    using real_fn = int (*)(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
+    static const real_fn real = reinterpret_cast<real_fn>(dlsym(RTLD_NEXT, "pthread_create"));
+    if (g_trace_threads.load(std::memory_order_relaxed) && g_pol_lo) {
+        const int k = g_thread_n.fetch_add(1);
+        void* fr[12];
+        const int n = backtrace(fr, 12);
+        std::string line = "pmhost: thread " + std::to_string(k) + " frames";
+        char b[48];
+        for (int i = 1; i < n; ++i) {
+            const auto a = reinterpret_cast<std::uintptr_t>(fr[i]);
+            if (a >= g_pol_lo && a < g_pol_hi) { std::snprintf(b, sizeof b, " pol+0x%lx", static_cast<unsigned long>(a - g_pol_lo)); line += b; }
+        }
+        const auto vp = arg ? *reinterpret_cast<std::uintptr_t*>(arg) : 0;
+        if (vp >= g_pol_lo && vp < g_pol_hi) { std::snprintf(b, sizeof b, " state_vptr pol+0x%lx", static_cast<unsigned long>(vp - g_pol_lo)); line += b; }
+        std::fprintf(stderr, "%s\n", line.c_str());
+    }
+    return real(t, attr, fn, arg);
+}
+
 namespace {
 
 [[noreturn]] void die(const std::string& m) {
@@ -104,7 +137,8 @@ void say(const std::string& m) { std::fprintf(stderr, "pmhost: %s\n", m.c_str())
 struct args {
     std::string so = "./libCtePolicyBTE.so", config = "./cfg.json", name = "cte", md_ring, ot_ring;
     int day = 0;
-    bool tie_md_first = true, direct = true, call_init = true, call_started = false;
+    bool tie_md_first = true, direct = true, call_init = true, call_started = false, trace_threads = false;
+    int pool_workers = 0;  // --pool-workers N: hAlpha worker count (PM: 20, an immediate)
     int cpu_base = -1;
     double mem_gb = 0, fsize_gb = 0;
     long nofile = 0, ack_timeout_s = 120;
@@ -131,6 +165,8 @@ args parse(int argc, char** argv) {
         else if (s == "--no-started") a.call_started = false;
         else if (s == "--started") a.call_started = true;
         else if (s == "--cpu-base") a.cpu_base = std::atoi(next().c_str());
+        else if (s == "--trace-threads") a.trace_threads = true;
+        else if (s == "--pool-workers") a.pool_workers = std::atoi(next().c_str());
         else if (s == "--mode") {
             const std::string v = next();
             if (v != "queue" && v != "direct") die("--mode must be queue or direct");
@@ -326,6 +362,27 @@ int main(int argc, char** argv) {
     void* pol = dlopen(a.so.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!pol) die(std::string("dlopen policy: ") + dlerror());
     auto create_policy = reinterpret_cast<qtapi::IPolicy* (*)()>(need(pol, "CreatePolicy"));
+    if (a.pool_workers > 0) {  // in memory only: the hAlpha pool loop's bound, cmp $0x14,%eax (83 f8 14) at +0x14cc83
+        Dl_info di{};
+        if (!dladdr(reinterpret_cast<void*>(create_policy), &di)) die("dladdr CreatePolicy failed");
+        auto* at = static_cast<unsigned char*>(di.dli_fbase) + 0x14cc83;
+        if (at[0] != 0x83 || at[1] != 0xf8 || at[2] != 0x14) die("--pool-workers: bytes at +0x14cc83 are not cmp $0x14,%eax");
+        if (a.pool_workers > 127) die("--pool-workers must be 1..127 (imm8)");
+        const long pg = sysconf(_SC_PAGESIZE);
+        void* page = reinterpret_cast<void*>(reinterpret_cast<std::uintptr_t>(at + 2) & ~static_cast<std::uintptr_t>(pg - 1));
+        if (mprotect(page, static_cast<std::size_t>(pg), PROT_READ | PROT_WRITE | PROT_EXEC) != 0) die("mprotect rwx failed");
+        at[2] = static_cast<unsigned char>(a.pool_workers);
+        if (mprotect(page, static_cast<std::size_t>(pg), PROT_READ | PROT_EXEC) != 0) die("mprotect rx failed");
+        say("pool workers: patched +0x14cc85 0x14 -> " + std::to_string(a.pool_workers) + " (in memory)");
+    }
+    if (a.trace_threads) {  // the policy's mapped range, from its first and last LOAD segment via dladdr's base + /proc
+        Dl_info di{};
+        if (!dladdr(reinterpret_cast<void*>(create_policy), &di)) die("dladdr CreatePolicy failed");
+        g_pol_lo = reinterpret_cast<std::uintptr_t>(di.dli_fbase);
+        g_pol_hi = g_pol_lo + (64ull << 20);  // PM's .so maps < 64 MB; offsets are printed relative to the base
+        g_trace_threads = 1;
+        say("trace threads: policy base 0x" + [] (std::uintptr_t v) { char b[24]; std::snprintf(b, sizeof b, "%lx", static_cast<unsigned long>(v)); return std::string(b); }(g_pol_lo));
+    }
 
     stub_md md;
     qtapi::IPolicy* policy = create_policy();
