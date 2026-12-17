@@ -7,6 +7,8 @@ Definitions (docs/specs/STATIC_INPUTS.md section 1 and "ZZTS q, fitted from raw 
 
 - The bar is on the RECEIVE time (lsod) LESS a fixed builder-clock offset: ZZXC SH 24 ms / SZ 31 ms, ZZTS SH 26 ms / SZ
   31 ms (--offsets to override). Continuous session only, by exchange time (09:30-11:30, 13:00-14:57); auctions left out.
+- --open-auction: the opening call auction's trades (exchange time 09:15-09:30) go to the 09:30 bar. Fits ZZXC
+  (09:30 ratio 1.0000 at p1 / p99, q .9466 -> .9656 exact, 22 days to 1207); ZZTS 09:30 fits no auction variant (parked).
 - Lunch rule: a morning trade received up to 60 s after 11:30:00 goes to the 11:30 bar.
 - A stock with no trade in a bar gets 0 there (it traded that day); a stock with no trade all day gets no rows.
 Fit vs PM: ZZXC q .969, n .970 exact; ZZTS .952 exact (22 days to 1203). The 15:00 label collects (14:55, 15:00]; PM's
@@ -49,7 +51,10 @@ def bin_of(t: np.ndarray, labels: np.ndarray) -> np.ndarray:
     return np.where(j < len(labels), j, -1)
 
 
-def build(tr: pl.DataFrame, fam: str, labels: list[float]) -> pl.DataFrame:
+OPEN0 = 33300.0  # 09:15:00, start of the opening call auction
+
+
+def build(tr: pl.DataFrame, fam: str, labels: list[float], open_auction: bool = False) -> pl.DataFrame:
     lab = np.asarray(sorted(labels), dtype=np.float64)
     sid = tr["sid"].to_numpy().astype(np.int64)
     sh = np.isin(sid // 100000, (6, 9))
@@ -57,6 +62,10 @@ def build(tr: pl.DataFrame, fam: str, labels: list[float]) -> pl.DataFrame:
     s = tr["s"].to_numpy().astype(np.float64)
     t = tr["lsod"].to_numpy().astype(np.float64) - np.where(sh, off_sh, off_sz)
     cont = ((s >= AM0) & (s < AM1)) | ((s >= PM0) & (s < PM1))
+    if open_auction:  # the opening auction's match (09:25) goes to the first bar, (.., 09:30]
+        auc = (s >= OPEN0) & (s < AM0)
+        cont = cont | auc
+        t = np.where(auc, AM0, t)
     t = np.where((s < AM1) & (t > AM1) & (t <= AM1 + LUNCH_GRACE), AM1, t)  # lunch rule
     b = bin_of(t, lab)
     keep = cont & (b >= 0)
@@ -84,6 +93,7 @@ def main() -> None:
     ap.add_argument("--template", action="append", default=[], help="FAM=path.nc: the table's I labels")
     ap.add_argument("--offsets", action="append", default=[], help="FAM=SH_s,SZ_s (default ZZXC=.024,.031 ZZTS=.026,.031)")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--open-auction", action="store_true", help="add the opening auction's trades to the first bar")
     a = ap.parse_args()
     for o in a.offsets:
         f, v = o.split("=", 1)
@@ -95,7 +105,7 @@ def main() -> None:
         if f not in FAMS:
             raise SystemExit(f"unknown family {f}; known {FAMS}")
         labels = [t / NS for t in sorted(set(pm_file(Path(tmpl[f]))[1]))] if f in tmpl else default_labels()
-        out = build(tr, f, labels)
+        out = build(tr, f, labels, a.open_auction)
         p = a.out / f / f"{a.date}.parquet"
         p.parent.mkdir(parents=True, exist_ok=True)
         out.write_parquet(p)
