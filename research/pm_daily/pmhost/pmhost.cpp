@@ -9,7 +9,9 @@
 // Usage (cwd = the exec copy, LD_LIBRARY_PATH=./lib):
 //   pmhost --md-ring <out>/md.fifo --ot-ring <out>/ot.fifo --day YYYYMMDD [--so ./libCtePolicyBTE.so] [--config ./cfg.json] [--name cte]
 //          [--mode direct|queue] [--tie md|ot] [--started] [--no-init] [--mem-gb N] [--fsize-gb N] [--nofile N]
-//          [--cpu-base B] [--trace-threads] [--pool-workers N]
+//          [--cpu-base B] [--trace-threads] [--trace-throw] [--pool-workers N]
+// --trace-throw: every C++ throw (and std::__throw_out_of_range) is logged with its type and <lib>+offset frames, then
+//   thrown unchanged.
 // --pool-workers N: PM builds its hAlpha worker pool with a hardcoded 20 (cmp $0x14 at +0x14cc83, found with
 //   --trace-threads: 20 creates of state vptr +0x1b2298 from +0x14cc55 / +0x14cd6b); N rewrites that immediate in memory.
 // The defaults are the accepted setup: 1208 alpha.parquet md5-equal to a vendor-host replay (74a905cf, 2026-12-17,
@@ -55,6 +57,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <typeinfo>
 #include <mutex>
 #include <set>
 #include <string>
@@ -108,7 +111,14 @@ extern "C" __attribute__((visibility("default"))) int pthread_create(pthread_t* 
                                                                      void* (*fn)(void*), void* arg) {
     using real_fn = int (*)(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
     static const real_fn real = reinterpret_cast<real_fn>(dlsym(RTLD_NEXT, "pthread_create"));
+    // only std::thread creates (the immediate caller is libstdc++'s _M_start_thread, so arg is its _State*): any other
+    // caller's arg is opaque, and unwinding from inside every create crashed the 1208 run at the parquet write (SIGSEGV)
+    bool from_std_thread = false;
     if (g_trace_threads.load(std::memory_order_relaxed) && g_pol_lo) {
+        Dl_info ci{};
+        from_std_thread = dladdr(__builtin_return_address(0), &ci) && ci.dli_sname && std::strstr(ci.dli_sname, "_M_start_thread");
+    }
+    if (from_std_thread && g_thread_n.load(std::memory_order_relaxed) < 256) {
         const int k = g_thread_n.fetch_add(1);
         void* fr[12];
         const int n = backtrace(fr, 12);
@@ -125,6 +135,55 @@ extern "C" __attribute__((visibility("default"))) int pthread_create(pthread_t* 
     return real(t, attr, fn, arg);
 }
 
+
+// --trace-throw: log every C++ throw (type, frames as <lib>+offset) and pass it on unchanged. __cxa_throw catches PM's
+// own throws; std::__throw_out_of_range catches the ones libstdc++ raises for PM (e.g. unordered_map::at), which may
+// reach __cxa_throw inside libstdc++ without a PLT call
+static std::atomic<int> g_trace_throw{0};
+static std::atomic<int> g_throw_n{0};
+
+static void log_frames(const char* what, const char* type) {
+    if (g_throw_n.fetch_add(1) >= 64) return;
+    void* fr[24];
+    const int n = backtrace(fr, 24);
+    std::string line = std::string("pmhost: throw ") + what + " type " + (type ? type : "?") + " frames";
+    char b[160];
+    for (int i = 1; i < n; ++i) {
+        Dl_info di{};
+        if (dladdr(fr[i], &di) && di.dli_fname) {
+            const char* base = std::strrchr(di.dli_fname, '/');
+            std::snprintf(b, sizeof b, " %s+0x%lx", base ? base + 1 : di.dli_fname,
+                          static_cast<unsigned long>(reinterpret_cast<std::uintptr_t>(fr[i]) - reinterpret_cast<std::uintptr_t>(di.dli_fbase)));
+        } else {
+            std::snprintf(b, sizeof b, " %p", fr[i]);
+        }
+        line += b;
+    }
+    std::fprintf(stderr, "%s\n", line.c_str());
+}
+
+// defined under another C++ name with the symbol given by asm: <cxxabi.h> may declare __cxa_throw with a different
+// destructor-pointer type (calling-convention attribute), which a plain definition would conflict with
+extern "C" __attribute__((visibility("default"), noreturn)) void pmhost_cxa_throw(void* obj, std::type_info* t, void (*dest)(void*))
+    __asm__("__cxa_throw");
+extern "C" void pmhost_cxa_throw(void* obj, std::type_info* t, void (*dest)(void*)) {
+    using fn = void (*)(void*, std::type_info*, void (*)(void*));
+    static const fn real = reinterpret_cast<fn>(dlsym(RTLD_NEXT, "__cxa_throw"));
+    if (g_trace_throw.load(std::memory_order_relaxed)) log_frames("cxa", t ? t->name() : nullptr);
+    real(obj, t, dest);
+    __builtin_unreachable();
+}
+
+namespace std {
+__attribute__((visibility("default"), noreturn)) void __throw_out_of_range(const char* msg) {
+    using fn = void (*)(const char*);
+    static const fn real = reinterpret_cast<fn>(dlsym(RTLD_NEXT, "_ZSt20__throw_out_of_rangePKc"));
+    if (g_trace_throw.load(std::memory_order_relaxed)) log_frames(msg ? msg : "out_of_range", "std::out_of_range");
+    real(msg);
+    __builtin_unreachable();
+}
+}  // namespace std
+
 namespace {
 
 [[noreturn]] void die(const std::string& m) {
@@ -138,6 +197,7 @@ struct args {
     std::string so = "./libCtePolicyBTE.so", config = "./cfg.json", name = "cte", md_ring, ot_ring;
     int day = 0;
     bool tie_md_first = true, direct = true, call_init = true, call_started = false, trace_threads = false;
+    bool trace_throw = false;
     int pool_workers = 0;  // --pool-workers N: hAlpha worker count (PM: 20, an immediate)
     int cpu_base = -1;
     double mem_gb = 0, fsize_gb = 0;
@@ -166,6 +226,7 @@ args parse(int argc, char** argv) {
         else if (s == "--started") a.call_started = true;
         else if (s == "--cpu-base") a.cpu_base = std::atoi(next().c_str());
         else if (s == "--trace-threads") a.trace_threads = true;
+        else if (s == "--trace-throw") a.trace_throw = true;
         else if (s == "--pool-workers") a.pool_workers = std::atoi(next().c_str());
         else if (s == "--mode") {
             const std::string v = next();
@@ -362,6 +423,7 @@ int main(int argc, char** argv) {
     void* pol = dlopen(a.so.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!pol) die(std::string("dlopen policy: ") + dlerror());
     auto create_policy = reinterpret_cast<qtapi::IPolicy* (*)()>(need(pol, "CreatePolicy"));
+    if (a.trace_throw) { g_trace_throw = 1; say("trace throw: on"); }
     if (a.pool_workers > 0) {  // in memory only: the hAlpha pool loop's bound, cmp $0x14,%eax (83 f8 14) at +0x14cc83
         Dl_info di{};
         if (!dladdr(reinterpret_cast<void*>(create_policy), &di)) die("dladdr CreatePolicy failed");
