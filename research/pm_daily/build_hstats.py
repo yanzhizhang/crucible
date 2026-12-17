@@ -29,7 +29,9 @@ fields without a rule get (template = copy, nan). Without one: S = union of sids
         [--keep-template] [--unlisted template|nan] [--next-day 20261207] [--link] [--check PROD]
 
 --check PROD compares each built file with PM's sod file for the same sod day (fallback HS300/<FAM>/<D>), per field:
-cells joined, exact share, share within rel 1e-9 / 1e-6 / 1e-3, ratio ours / PM p05 / p50 / p95, spearman.
+cells joined, exact share, share within rel 1e-9 / 1e-6 / 1e-3, ratio ours / PM p05 / p50 / p95, spearman; then where the
+joined cells came from (src rule = built by a RULES entry, tmpl = PM's template via --unlisted template / --keep-template)
+and exact(ours), the exact share over the rule cells only. A field with "rule 0" is PM's own value, whatever "exact" says.
 """
 from __future__ import annotations
 
@@ -186,11 +188,13 @@ def build(fam: str, d: str, days: list[str], daily_dir: Path, tmpl: dict | None,
     dup = [(k, cols[lab]) for k, lab in enumerate(i_txt) if cols[lab] != k]  # repeated labels copy their first column
     shape = (len(s_txt), len(i_txt))
     x = np.full((*shape, len(v_txt)), np.nan)
+    src = np.full(x.shape, SRC_NAN, dtype=np.int8)  # where each cell came from (report only, not written)
     for v, field in enumerate(v_txt):
         base = tmpl["x"][:, :, v] if tmpl is not None else None
         if field not in rules:
             if base is not None and unlisted == "template":
                 x[:, :, v] = base
+                src[:, :, v] = np.where(np.isnan(base), SRC_NAN, SRC_TEMPLATE)
             continue
         kind, n = parse_rule(rules[field])
         win = days[max(0, i - n + 1): i + 1]
@@ -207,10 +211,13 @@ def build(fam: str, d: str, days: list[str], daily_dir: Path, tmpl: dict | None,
         for k, lab in enumerate(i_txt):  # cells we cannot build yet: NaN, so --keep-template fills them
             if lab in KEEP_LABELS.get(fam, ()):
                 val[:, k] = np.nan
+        ours = ~np.isnan(val)
         if base is not None and keep:
-            val = np.where(np.isnan(val), base, val)
+            val = np.where(ours, val, base)
         x[:, :, v] = val
-    return {"S": s_arr, "I": i_arr, "V": v_arr, "D": d_coord(d, tmpl["D"] if tmpl is not None else None), "x": x}
+        src[:, :, v] = np.where(ours, SRC_RULE, np.where(np.isnan(val), SRC_NAN, SRC_TEMPLATE))
+    return {"S": s_arr, "I": i_arr, "V": v_arr, "D": d_coord(d, tmpl["D"] if tmpl is not None else None), "x": x,
+            "src": src}
 
 
 def pm_file(root: Path, fam: str, d: str, nxt: str | None) -> Path | None:
@@ -220,8 +227,8 @@ def pm_file(root: Path, fam: str, d: str, nxt: str | None) -> Path | None:
     return next((p for p in cands if p.exists()), None)
 
 
-def cells(t: dict) -> dict[tuple[int, str, int, str], float]:
-    """(sid, label, occurrence of the label, field) -> value."""
+def cells(t: dict, key: str = "x") -> dict[tuple[int, str, int, str], float]:
+    """(sid, label, occurrence of the label, field) -> value of t[key] (x, or our src tags)."""
     out = {}
     s_txt, i_txt, v_txt = txt(t["S"]), txt(t["I"]), txt(t["V"])
     occ, seen = [], {}
@@ -234,23 +241,39 @@ def cells(t: dict) -> dict[tuple[int, str, int, str], float]:
             continue
         for b, lab in enumerate(i_txt):
             for v, f in enumerate(v_txt):
-                out[(c, lab, occ[b], f)] = t["x"][a, b, v]
+                out[(c, lab, occ[b], f)] = t[key][a, b, v]
     return out
+
+
+SRC_NAN, SRC_RULE, SRC_TEMPLATE = 0, 1, 2  # build()'s per-cell source tags
+
+
+def src_tag(g: np.ndarray, x: np.ndarray, y: np.ndarray) -> str:
+    """Return the ' | src rule R tmpl T | exact(ours) E' suffix of a --check line, over the joined finite cells.
+
+    'ours' = the cells a RULES entry built, so a field PM's template filled never reads as exact; '-' with no rule cell.
+    """
+    rule = g == SRC_RULE
+    ex = f"{np.mean(x[rule] == y[rule]):.4f}" if rule.any() else "-"
+    return f" | src rule {int(rule.sum())} tmpl {int((g == SRC_TEMPLATE).sum())} | exact(ours) {ex}"
 
 
 def check(ours: dict, pm_path: Path) -> None:
     """Print the per-field agreement of a built table with PM's file."""
     from scipy.stats import spearmanr
     a, b = cells(ours), cells(read_nc(pm_path))
+    sa = cells(ours, "src") if "src" in ours else {}
     print(f"  check vs {pm_path}")
     for f in txt(ours["V"]):
         keys = [k for k in a if k[3] == f and k in b]
         x = np.array([a[k] for k in keys])
         y = np.array([b[k] for k in keys])
+        g = np.array([sa.get(k, SRC_NAN) for k in keys], dtype=np.int8)
         ok = np.isfinite(x) & np.isfinite(y)
-        x, y = x[ok], y[ok]
+        x, y, g = x[ok], y[ok], g[ok]
+        tag = src_tag(g, x, y) if sa else ""
         if not len(x):
-            print(f"    {f:5s} joined 0")
+            print(f"    {f:5s} joined 0{tag}")
             continue
         rel = np.abs(x - y) / np.maximum(np.maximum(np.abs(x), np.abs(y)), 1e-300)
         rel[x == y] = 0.0
@@ -259,7 +282,7 @@ def check(ours: dict, pm_path: Path) -> None:
         rho = spearmanr(x, y).statistic if len(x) > 2 and np.ptp(x) > 0 and np.ptp(y) > 0 else np.nan
         print(f"    {f:5s} joined {len(x):7d} exact {np.mean(x == y):.4f} rel1e-9 {np.mean(rel <= 1e-9):.4f}"
               f" rel1e-6 {np.mean(rel <= 1e-6):.4f} rel1e-3 {np.mean(rel <= 1e-3):.4f}"
-              f" ratio {r[0]:.4f}/{r[1]:.4f}/{r[2]:.4f} spearman {rho:.4f}")
+              f" ratio {r[0]:.4f}/{r[1]:.4f}/{r[2]:.4f} spearman {rho:.4f}{tag}")
 
 
 def sod_view(src: Path, dst: Path, link: bool) -> str:
