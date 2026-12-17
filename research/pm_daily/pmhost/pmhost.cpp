@@ -9,7 +9,7 @@
 // Usage (cwd = the exec copy, LD_LIBRARY_PATH=./lib):
 //   pmhost --md-ring <out>/md.fifo --ot-ring <out>/ot.fifo --day YYYYMMDD [--so ./libCtePolicyBTE.so] [--config ./cfg.json] [--name cte]
 //          [--mode direct|queue] [--tie md|ot] [--started] [--no-init] [--mem-gb N] [--fsize-gb N] [--nofile N]
-//          [--cpu-base B] [--trace-threads] [--trace-throw] [--pool-workers N]
+//          [--cpu-base B [--cpu-fold K]] [--trace-threads] [--trace-throw] [--pool-workers N]
 // --trace-throw: every C++ throw (and std::__throw_out_of_range) is logged with its type and <lib>+offset frames, then
 //   thrown unchanged.
 // --pool-workers N: PM builds its hAlpha worker pool with a hardcoded 20 (cmp $0x14 at +0x14cc83, found with
@@ -26,6 +26,7 @@
 //   lands on the same cores. pmhost exports its own pthread_setaffinity_np / sched_setaffinity (an executable's dynamic
 //   symbols win over glibc's for PM's PLT calls) and shifts every requested CPU by B - n/2 (mod n). taskset cannot do
 //   this: a thread may widen its own mask. Give concurrent runs disjoint blocks, e.g. --cpu-base 2 / 26 / 50 / 74.
+//   --cpu-fold K also folds the shifted CPUs onto B .. B+K-1 (B + (cpu - B) mod K): PM's 22 pinned threads on K cores.
 // --tie: which ring goes first when a snapshot and an order / trade carry the same receive time (BTE's rule is
 // being confirmed against PM's received sequence; the acceptance run tries both)
 //
@@ -67,14 +68,15 @@
 #include "qtapi_abi.hpp"
 
 // CPU remap for PM's own pinning (--cpu-base); -1 = off
-static int g_cpu_shift_on = 0, g_cpu_shift = 0, g_ncpu = 0;
+static int g_cpu_shift_on = 0, g_cpu_shift = 0, g_ncpu = 0, g_cpu_base = 0, g_cpu_fold = 0;  // fold K: onto base .. base+K-1
 static std::atomic<int> g_cpu_logged{0};
 
 static void remap_set(std::size_t size, const cpu_set_t* in, cpu_set_t* out) {
     CPU_ZERO_S(size, out);
     for (int c = 0; c < static_cast<int>(size * 8); ++c) {
         if (!CPU_ISSET_S(c, size, in)) continue;
-        const int to = ((c + g_cpu_shift) % g_ncpu + g_ncpu) % g_ncpu;
+        const int sh = ((c + g_cpu_shift) % g_ncpu + g_ncpu) % g_ncpu;
+        const int to = g_cpu_fold > 0 ? g_cpu_base + ((sh - g_cpu_base) % g_cpu_fold + g_cpu_fold) % g_cpu_fold : sh;
         CPU_SET_S(to, size, out);
         if (g_cpu_logged.fetch_add(1) < 64) std::fprintf(stderr, "pmhost: pin cpu %d -> %d\n", c, to);
     }
@@ -200,6 +202,7 @@ struct args {
     bool trace_throw = false;
     int pool_workers = 0;  // --pool-workers N: hAlpha worker count (PM: 20, an immediate)
     int cpu_base = -1;
+    int cpu_fold = 0;
     double mem_gb = 0, fsize_gb = 0;
     long nofile = 0, ack_timeout_s = 120;
 };
@@ -225,6 +228,7 @@ args parse(int argc, char** argv) {
         else if (s == "--no-started") a.call_started = false;
         else if (s == "--started") a.call_started = true;
         else if (s == "--cpu-base") a.cpu_base = std::atoi(next().c_str());
+        else if (s == "--cpu-fold") a.cpu_fold = std::atoi(next().c_str());
         else if (s == "--trace-threads") a.trace_threads = true;
         else if (s == "--trace-throw") a.trace_throw = true;
         else if (s == "--pool-workers") a.pool_workers = std::atoi(next().c_str());
@@ -413,7 +417,10 @@ int main(int argc, char** argv) {
         g_ncpu = static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN));
         g_cpu_shift = a.cpu_base - g_ncpu / 2;
         g_cpu_shift_on = 1;
-        say("cpu remap: PM's pins shifted by " + std::to_string(g_cpu_shift) + " (n = " + std::to_string(g_ncpu) + ")");
+        g_cpu_base = a.cpu_base;
+        g_cpu_fold = a.cpu_fold;
+        say("cpu remap: PM's pins shifted by " + std::to_string(g_cpu_shift) + " (n = " + std::to_string(g_ncpu) + ")" +
+            (g_cpu_fold > 0 ? ", folded onto " + std::to_string(g_cpu_base) + ".." + std::to_string(g_cpu_base + g_cpu_fold - 1) : ""));
     }
 
 
