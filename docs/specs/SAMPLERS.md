@@ -23,7 +23,7 @@ market data, so our builders can produce the same rows. The 22-day roll to sampl
 | ZZMS | bs, bm, bl | open | open |
 | ZZAL | an, bn | whole-book resting amount: an = sum over all ask price levels > 0 of price x qty, bn the same on the bid side, no price band; book read at the snapshot read (Read moments); float64, price = int / 1e3 SH / 1e4 SZ, qty = int / 1e3 SH / 1e2 SZ, summed level by level from the best price outward | 1e-6: .985 SH, .893 SZ an / .888 SZ bn; exact .947 / .970 SH, .842 / .873 SZ |
 | ZZAL | da, db | open: no weighted price vs last / mid / own best fits | open |
-| ZZHL | n | n_k = mean over the day's ZZHL rows 1..k (rows start at the 09:26 label, auction minutes included) of the whole-book resting bid order count, the count read at the cut (Read moments) | per-row count .995 SH / .919 SZ; n at 1e-9 .653 SH / .216 SZ (a running mean carries every earlier miss), 1e-3 .895 / .553 |
+| ZZHL | n | n_k = mean over the day's ZZHL rows 1..k (rows start at the 09:26 label, auction minutes included) of the whole-book resting bid order count x_k, the count read at the cut (Read moments). Arithmetic, bit-exact: a = 1.0 / k; n_k = (1.0 - a) * n_(k-1) + a * x_k in float64, n_0 = 0 (rebuilt from SCS's own x_k: every row of 1207, 1208, 1218) | per-row count .995 SH / .919 SZ; n at 1e-9 .653 SH / .216 SZ (a running mean carries every earlier miss), 1e-3 .895 / .553 |
 | others | | not yet tested on SCS | open |
 
 ## Book replay
