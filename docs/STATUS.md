@@ -68,7 +68,7 @@ We have no sudo and do not restore it; 22's admin decides. Engine- and lake-only
 
 ## 0d. Parallel task list (main session keeps this current; every row can run beside the others)
 
-Updated 12-19 22:40. BLOCKED: relay's Windows App grant expired 22:36, user must re-grant in the Claude desktop app on the Mac. Running on 22 without it: L4 full-day 1203 + 1207 (started 22:22). Written, not launched: zzjb fill test, snapshot/pK check; K1-K3 to write. Budget: 22 at 75 % now and 85 %+ over the weekend (user 12-18; 234 GB of 22's 1007 GB are static
+Updated 12-19 23:20. VDI back 23:15. Running on 22: a6_r6, L4 full-day 1203 + 1207 (relaunched after ssh drop), SEED pj (zzjb fill) + K2-empty, then K2-prev2; nightly. Starting: L3-loop, L2-I1, CH. pK = file K trading days back everywhere (1min, index 1min, daily, index daily_eod); h/HS300/p1_intrading_dcp is a strategy-instance name, not a lag.
 hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pending, task H1).
 
 | id | goal | kind | state | blocks / needs |
