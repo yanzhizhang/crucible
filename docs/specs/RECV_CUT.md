@@ -2,7 +2,8 @@
 
 PM's hstats sampler puts market data into its time bins by RECEIVE time, not by exchange time. In our data, the cut sits
 a fixed ~22 ms after the bin label on the XTP recorder's clock. This file records how the number was found and why we
-use it. The code constants live in research/pm_daily/hstats_trade_daily.py (OFFSETS_BY_SOURCE).
+use it. The code constants: research/pm_daily/hstats_trade_daily.py OFFSETS_BY_SOURCE (ZZXC, ZZTS) and
+research/pm_daily/hstats_order_daily.py SH_SHIFT_BY_SOURCE (ZZQO); both keyed by the lake source.
 
 ## Definition
 
@@ -36,6 +37,26 @@ checks "which event was taken", not a derived value.
 - SCS's book OurEpoch = floor(XTP local_xtp to ms) (12-19 C2 check), so SCS's producer runs on XTP's clock. The 22 ms is
   then the producer's own delay between receiving an event and the bin closing, not a clock offset between hosts.
   What the 22 ms physically is (a timer, a queue, a batch flush) is not known.
+
+## Per family (SCS dailies, XTP lake, 1207)
+
+Score: share of (sid, bin) rows whose src_epoch equals the exchange ms of the last XTP event (snapshot, order or trade;
+SH snapshot or tick) received before L + d.
+
+| family | d grid peak | SZ at peak | SH at peak | value check at d = 22 ms |
+|---|---|---|---|---|
+| ZZMS | +22 ms (SZ), +21..+22 ms (SH) | .979 | .984 | q = snapshot totalVolume .9969 SZ / .9953 SH; n = totalValue same |
+| ZZAL, ZZHL, ZZXC | +22 ms (same rows) | .83-.84 at d = 0 | .81-.82 at d = 0 | open (L3 step a) |
+
+ZZQO keeps the 25 ms proxy until its own fit on the XTP lake is done.
+
+A per-bin cut (best d chosen for each bin) reaches only .971 against .964 for the fixed 22 ms (both exchanges together),
+so the residual is not a late timer on some bins.
+
+## Not cuts
+
+research/engine/lake_rings.py --sz-order-shift-ms is a probe knob that moves SZ order stamps in the rings fed to PM's own
+exec; PM's exec applies its own cut, so the knob stays 0 in every grading run.
 
 ## Known limits
 

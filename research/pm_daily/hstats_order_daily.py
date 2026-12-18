@@ -7,8 +7,9 @@ between the last row before a label and the label lands in the next bar there).
 
 Rested qty: SH = the add record's qty (an SSE add carries only the resting remainder); SZ = orderQty minus the qty the
 order filled as aggressor (fills where its ApplSeqNum is the larger leg), kept when > 0.
-Time: SH = receive second - --sh-shift (PM_DATA section 5: SSE by receive time - 25 ms); SZ = exchange second, or receive
-with --sz-clock recv. --types limit drops SZ market orders (ordType 1). --auction drop leaves out records before 09:30.
+Time: SH = receive second - --sh-shift, the sampler's receive-time cut (docs/specs/RECV_CUT.md; SH_SHIFT_BY_SOURCE:
+feitu / datayes 25 ms proxy fit, xtp 22 ms = PM's rule); SZ = exchange second, or receive with --sz-clock recv.
+--types limit drops SZ market orders (ordType 1). --auction drop leaves out records before 09:30.
 Bars (prev, label], labels 09:35 .. 11:30 and 13:05 .. 15:00 (09:30 stays NaN, build_hstats KEEP_LABELS).
 Output: <out>/ZZQO/<D>.parquet (sid, label, q), build_hstats.py's --daily-dir layout; a sid with resting records that day
 gets every bar (0 where none); a sid with none (suspended, e.g. 601059 on 1008: one SUSP record) gets no rows, so the
@@ -36,6 +37,10 @@ def label(sec: int) -> str:
     return f"{sec // 3600:02d}:{sec // 60 % 60:02d}:{sec % 60:02d}"
 
 
+# receive-time cut d (s) per --local-source, docs/specs/RECV_CUT.md; xtp is PM's own rule, the others are proxy fits
+SH_SHIFT_BY_SOURCE = {"xtp": 0.022, "feitu": 0.025, "datayes": 0.025}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--date", type=int, required=True)
@@ -43,12 +48,14 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--lake", type=Path, default=L.LAKE)
     ap.add_argument("--local-source", default="feitu")
-    ap.add_argument("--sh-shift", type=float, default=0.025)
+    ap.add_argument("--sh-shift", type=float, default=None, help="cut in s; default SH_SHIFT_BY_SOURCE[--local-source]")
     ap.add_argument("--sz-clock", choices=("exch", "recv"), default="exch")
     ap.add_argument("--types", choices=("all", "limit"), default="all")
     ap.add_argument("--auction", choices=("drop", "keep"), default="drop")
     ap.add_argument("--mem", default="64GB")
     a = ap.parse_args()
+    if a.sh_shift is None:
+        a.sh_shift = SH_SHIFT_BY_SOURCE[a.local_source]
     sh, so, st, _qs, _qz = L.check(a.date, "datayes", a.lake)
     con = duckdb.connect()
     con.execute(f"SET memory_limit='{a.mem}'")
