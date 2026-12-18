@@ -74,14 +74,16 @@ hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pendin
 | id | goal | kind | state | blocks / needs |
 | --- | --- | --- | --- | --- |
 | S-ii | SZ order_no / biz_index = applSeqNum | pmhost 1208 | DONE: bit-identical to v0 (PM ignores both) | -- |
-| T1 | SZ recv offset: shm (224) local time vs lake localtime, SZ trades 1120/1123/1124 matched on (sid, seq), per channel | python | next | -- |
+| T1 | SZ recv: 224 shm LocalTime vs lake localtime, SZ trades 1120/1123/1124 (13.6-15.1M matched) | python | DONE: p50 within +-2 ms, no channel offset, but p1 = -2.1..-3.6 s (1 % of trades reach 224 seconds before our stamp, in bursts) | -- |
+| T1a | where the tail sits: per minute share |d|>100 ms / >1 s, SZ and SH (shm has SH trades + snaps) | python | next | -- |
+| T4 | re-stamp replay on shm days 1120/1123/1124: R-v0, R-ts (SZ+SH trades/snaps from shm, SZ orders interpolated in channel seq), R-ts-sz; vs 224 | pmhost x9 fold 8 | next | 224 alpha ok for those days |
 | T2 | SZ order localtime shifted -20..+40 ms, scored vs 224 (SZ exact, med abs d) | pmhost 1208 x7 | running since 19:29 (6 at once, +40 waits), out: /work/gt79x/E/c/t2.out | -- |
 | T3 | SH tick localtime +1 ms sensitivity (is localtime read on the SZ order path only?) | pmhost 1208 | next | R0 |
 | S-i | SZ market / own-best order price forced to 0 | pmhost 1208 | queued | -- |
 | S-sens | sensitivity vs v0 (SH unchanged in all): drop SZ mkt orders SZ med 3.9e-7; SZ order recv +1 ms med 1.2e-6 (88% of SZ rows move); SZ snap recv +1 ms med 0 | pmhost 1208 | DONE: PM reads SZ order recv time; gap 1.4e-5 ~ 10x a 1 ms shift | -- |
 | S4 | v0 inputs with no 224 copy (200 of 296): SZ-relevant first | read-only | running | -- |
 | SCS | 23 /data/share/scs/: inventory, samplers (daily values?), SZ order fields, PM inputs md5 | read-only 23 | sent, relay offline | copies to 22 need user yes |
-| vH2D | vH2 with DataYes trade side | pmhost 1208 | DONE .98018 / .0063; alpha md5 differs from vH2 (33fa4aa5 vs 6f068f47), so the swap applied; table md5 pending | -- |
+| vH2D | vH2 with DataYes trade side | pmhost 1208 | DONE .98018 / .0063; alpha md5 and 3 of 8 ZZXC/ZZTS table md5s differ from vH2: swap applied, summary equal by chance | -- |
 | CH | per-channel and per-(channel, symbol) recv offset, ZZXC / ZZTS, half-days fit / half test | harness | next | channel join in cache |
 | CHX | cross-check CH vs tickaudit per_channel latency p50 (xtp) | python | after CH | -- |
 | SINK | pmhost --signal-sink (88 B signal_v1 to sig.bin, in-process) | code | after SZ variants | -- |
