@@ -68,18 +68,18 @@ We have no sudo and do not restore it; 22's admin decides. Engine- and lake-only
 
 ## 0d. Parallel task list (main session keeps this current; every row can run beside the others)
 
-Updated 12-19 (22 runner back after the container restart; pmhost lanes use --cpu-fold 8 so ~6 run at once). Budget: 22 at 75 % now and 85 %+ over the weekend (user 12-18; 234 GB of 22's 1007 GB are static
+Updated 12-19 night. Live now: A2, SEED, L2-I1, L3 (+loop), L4, DAY; queued: r6, CH, W1, H1. pmhost variant runs use screening mode. Budget: 22 at 75 % now and 85 %+ over the weekend (user 12-18; 234 GB of 22's 1007 GB are static
 hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pending, task H1).
 
 | id | goal | kind | state | blocks / needs |
 | --- | --- | --- | --- | --- |
 | S-ii | SZ order_no / biz_index = applSeqNum | pmhost 1208 | DONE: bit-identical to v0 (PM ignores both) | -- |
-| SCR | screening mode: lake_rings --until 100000, score rows <= 10:00 vs 224 (la/ga inner join), fold 12, 3 runs per day job | code + pmhost | LIVE 20:03: sc_1120 (R-0 / R-ts / R-ts-sz) running, 1123 / 1124 queued; full-day T2 / T4 cancelled. Timing: at fold 8 PM itself is the bottleneck (~790 % CPU, >30 min per full day), feed ~17 % | -- |
+| SCR | screening mode: lake_rings --until 100000, score rows <= 10:00 vs 224 (la/ga inner join), fold 12, 3 runs per day job | code + pmhost | DONE: screening is the default for variant runs (~4.5 min per day, 3 runs; alpha from signal frames) | -- |
 | DIFF | v0 staging 1120 vs 1123 vs 1208: cfg.json / BTE_MD.xml text diff EMPTY after normalising dates / run dirs; sids.txt identical. Scorer split checked: SH 188 / SZ 112 on every run (106 was a count error). Config, universe and scorer ruled out | read-only | DONE | -- |
 | L1 | 224 deploy read 12-06 / 12-07 | read-only 224 | DONE: no deploy, no exec/cfg change, crontab = chrono_ctl only. Sun 12-06 19:30-20:38 = 1204's EOD batch two days late (CEDxr4d EOD, 1min_src 1204, seed h/HS300/p1_intrading_dcp/20261204.jz = start of 1207, hstats 1207 build, 1204 rewrite) + 1202 re-run. Seed = prime suspect | -- |
-| L3 | PM's sampler generation logic: SCS daily -> SCS rolled .nc (rule found inside one producer), 49 vs 48 I bins, apply to old-23 = 224, then vs 224's staged tables; write docs/specs/SAMPLERS.md. L3-loop (user 12-19: SCS is self-contained): SCS book (snap + index, OurEpoch) -> our builders -> match SCS daily sampler.parquet -> roll -> match SCS .nc; snapshot families first (ZZAL ZZHL ZZMS ZZQO), then ZZXC / ZZTS from snapshot cum diffs | python | NEXT | -- |
-| L4 | full-day R-0 1203 vs 1207 (confirm screening past 10:00) | pmhost x2 | NEXT | -- |
-| SEED | 1207 SZ break vs the late 1204 seed: S1 staged seed md5 = 224 20261204.jz + path PM loads; S2 decode seeds 1202/1204/1207 per term, SZ vs SH day-to-day change; S3 our own start-of-1207 state (replay 1204 from 1203 end) and 1203-end control | read-only + pmhost | NEXT | -- |
+| L3 | PM's sampler generation logic: SCS daily -> SCS rolled .nc (rule found inside one producer), 49 vs 48 I bins, apply to old-23 = 224, then vs 224's staged tables; write docs/specs/SAMPLERS.md. L3-loop (user 12-19: SCS is self-contained): SCS book (snap + index, OurEpoch) -> our builders -> match SCS daily sampler.parquet -> roll -> match SCS .nc; snapshot families first (ZZAL ZZHL ZZMS ZZQO), then ZZXC / ZZTS from snapshot cum diffs | python | running | -- |
+| L4 | full-day R-0 1203 vs 1207 (confirm screening past 10:00) | pmhost x2 | running | -- |
+| SEED | 1207 SZ break vs the late 1204 seed: S1 staged seed md5 = 224 20261204.jz + path PM loads; S2 decode seeds 1202/1204/1207 per term, SZ vs SH day-to-day change; S3 our own start-of-1207 state (replay 1204 from 1203 end) and 1203-end control | read-only + pmhost | running (S1 md5, S2 seed decode SZ vs SH, S3 own start-of-1207 state) | -- |
 | BIS | screening to 10:00, SZ / SH exact: 1123 .42/.41, 1124 .30/.31, 1126 .65/.64, 1127 .61/.59, 1130 .27/.17 (not rewrite; weak both), 1202 + 1204 rewrite 0/0, 1203 .47/.32, 1207 0/.39 (SZ med 9.7e-5 ~200x SH). 1201 / 1209 from224 refs mislabelled, 1125 ref broken. Feed ruled out on 1207: SZ from XTP lake 0, encodings 0 (1203: DataYes SZ .47 > XTP .37). Next: I1 SZ index inputs 1203 vs 1207; I2 transplant 1203 inputs into 1207 per class (hstats / sod / index / seed); 224 12-06 logs need user yes | pmhost screening + read-only | I2 class transplant (hstats / sod / index / h+seed from 1203) breaks SH, lifts no SZ: too blunt; superseded by SEED | -- |
 | OLD23 | old 23 /data/share/data/prod/hstats re-pulled (22 hstats_repull_20261219): 2465/2465 equal to our earlier copy, 2448/2448 equal to 224, +1218 day; no daily files. old-23 = 224; vs SCS same as DAY row | copy | DONE | -- |
 | DAY | SCS hstats-r = SCS REBUILD, not 224's inputs: 1208 sampler.nc vs 224 samplerS.nc cell exact ZZXC .0000 ZZTS .0013 ZZAL .0001 ZZQO .0002, ZZDS .85; SCS has 49 I bins vs 224's 48. Next: (a) sampler rec_epoch vs book OurEpoch on 1124; ZZHL align | python | running | -- |
@@ -87,18 +87,18 @@ hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pendin
 | T1 | SZ recv: 224 shm LocalTime vs lake localtime, SZ trades 1120/1123/1124 (13.6-15.1M matched) | python | DONE: p50 within +-2 ms, no channel offset, but p1 = -2.1..-3.6 s (1 % of trades reach 224 seconds before our stamp, in bursts) | -- |
 | T1a | where the recv tail sits (1120) | python | DONE: only at bursts, both exchanges: SH 09:25 224 +2.0 s later; 09:30 open SH -1.8 s / SZ -1.7 s (224 earlier, >90 % of trades); SZ 13:00; all other minutes p50 within +-2 ms. Fits G-A: every stock diverges at its first 09:30 row | -- |
 | T4 | re-stamp from 224 shm LocalTime, 1120 screening to 10:00 vs 224 | pmhost x3 | DONE: worse. R-0 all .5589 (SZ .5714 / SH .5514); R-ts-sz SZ .1280; R-ts SH .2249. PM did not bin on shm LocalTime; our recorder stamp is closer. Dropped | -- |
-| T2 | SZ order localtime shifted -20..+40 ms, scored vs 224 (SZ exact, med abs d) | pmhost 1208 x7 | running since 19:29 (6 at once, +40 waits), out: /work/gt79x/E/c/t2.out | -- |
-| T3 | SH tick localtime +1 ms sensitivity (is localtime read on the SZ order path only?) | pmhost 1208 | next | R0 |
-| S-i | SZ market / own-best order price forced to 0 | pmhost 1208 | queued | -- |
+| T2 | SZ order localtime shifted -20..+40 ms, scored vs 224 (SZ exact, med abs d) | pmhost 1208 x7 | CANCELLED 12-19 (T1 showed no constant lag; full-day fold-8 runs too slow) | -- |
+| T3 | SH tick localtime +1 ms sensitivity (is localtime read on the SZ order path only?) | pmhost 1208 | DROPPED (SZ break traced to 1207, not timing) | R0 |
+| S-i | SZ market / own-best order price forced to 0 | pmhost 1208 | DROPPED (feed + encodings ruled out on 1207) | -- |
 | S-sens | sensitivity vs v0 (SH unchanged in all): drop SZ mkt orders SZ med 3.9e-7; SZ order recv +1 ms med 1.2e-6 (88% of SZ rows move); SZ snap recv +1 ms med 0 | pmhost 1208 | DONE: PM reads SZ order recv time; gap 1.4e-5 ~ 10x a 1 ms shift | -- |
-| S4 | v0 inputs with no 224 copy (200 of 296): SZ-relevant first | read-only | running | -- |
-| SCS | 23 /data/share/scs/ (being rebuilt 12-19 18:21-20:16): book/<D> 1028-1218 snap + index only, TDF zip + PM book .gz (OurEpoch / SrcEpoch), 48 GB; prod/1min_src, index, hstats-r/HS300/<FAM>/<D> (272 files). Next: hstats-r daily or rolled vs 224 samplers; book OurEpoch vs our lake / shm stamps at 09:25 / 09:30 / 13:00 | read-only 23 | running; user OK 12-19 to copy hstats-r only -> 22 /work/pm_ref/23/scs_hstats_r | other copies need user yes |
+| S4 | v0 inputs with no 224 copy (200 of 296): SZ-relevant first | read-only | superseded by DIFF / L1 / SEED | -- |
+| SCS | 23 /data/share/scs/ (being rebuilt 12-19 18:21-20:16): book/<D> 1028-1218 snap + index only, TDF zip + PM book .gz (OurEpoch / SrcEpoch), 48 GB; prod/1min_src, index, hstats-r/HS300/<FAM>/<D> (272 files). Next: hstats-r daily or rolled vs 224 samplers; book OurEpoch vs our lake / shm stamps at 09:25 / 09:30 / 13:00 | read-only 23 | DONE: inventory + book copy (38 days) + hstats-r copy; follow-up in DAY / L3 | other copies need user yes |
 | vH2D | vH2 with DataYes trade side | pmhost 1208 | DONE .98018 / .0063; alpha md5 and 3 of 8 ZZXC/ZZTS table md5s differ from vH2: swap applied, summary equal by chance | -- |
 | CH | per-channel and per-(channel, symbol) recv offset, ZZXC / ZZTS, half-days fit / half test | harness | next | channel join in cache |
 | CHX | cross-check CH vs tickaudit per_channel latency p50 (xtp) | python | after CH | -- |
 | SINK | pmhost --signal-sink (88 B signal_v1 to sig.bin, in-process) | code | after SZ variants | -- |
 | W1 | weekend: v0 + vH2 replays on every day with 224 alpha | pmhost batch | staged | weekend cap |
-| W2 | weekend: r6 engine dump, then 1102..1210 sampler rebuild with vH2 builders | engine batch | r6 queued behind A2 | A2 |
+| W2 | weekend: r6 engine dump, then 1102..1210 sampler rebuild with vH2 builders | engine batch | A2 running, r6 waits for it | A2 |
 | W3 | weekend: SZ winner (if any) on 1215 / 1216 | pmhost | after S-* | S-* result |
 | R0 | 12-19: 22 docker container restarted by accident, all jobs killed; survey /work, requeue in order (vH2D, S-ii, ...), restart runner; then harden (runner start script, dead-pid requeue, atomic outputs + done markers, per-day checkpoints) | ops | recovery DONE: a2_dump + a6_r6 requeued (A2 keeps its 108 finished days), runner up at 72c/700G; hardening: (b) dead-pid requeue + (c) done markers in progress; (a) auto-start needs one supervisord line outside /work = user's yes | -- |
 | H1 | hosts: NUMA map + keeping system load off our cores, 22 and 98, written up in docs/HOST.md | read-only probes | new 12-19 | -- |
