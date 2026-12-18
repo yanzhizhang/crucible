@@ -75,8 +75,8 @@ hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pendin
 | --- | --- | --- | --- | --- |
 | S-ii | SZ order_no / biz_index = applSeqNum | pmhost 1208 | DONE: bit-identical to v0 (PM ignores both) | -- |
 | T1 | SZ recv: 224 shm LocalTime vs lake localtime, SZ trades 1120/1123/1124 (13.6-15.1M matched) | python | DONE: p50 within +-2 ms, no channel offset, but p1 = -2.1..-3.6 s (1 % of trades reach 224 seconds before our stamp, in bursts) | -- |
-| T1a | where the tail sits: per minute share |d|>100 ms / >1 s, SZ and SH (shm has SH trades + snaps) | python | next | -- |
-| T4 | re-stamp replay on shm days 1120/1123/1124: R-v0, R-ts (SZ+SH trades/snaps from shm, SZ orders interpolated in channel seq), R-ts-sz; vs 224 | pmhost x9 fold 8 | next | 224 alpha ok for those days |
+| T1a | where the recv tail sits (1120) | python | DONE: only at bursts, both exchanges: SH 09:25 224 +2.0 s later; 09:30 open SH -1.8 s / SZ -1.7 s (224 earlier, >90 % of trades); SZ 13:00; all other minutes p50 within +-2 ms. Fits G-A: every stock diverges at its first 09:30 row | -- |
+| T4 | re-stamp replay 1120/1123/1124 (lake_rings --restamp, trades/snaps exact from shm, orders interpolated in channel seq): R-v0, R-ts, R-ts-sz vs 224 | pmhost x9 fold 8 | queued, ~20:30, out /work/gt79x/E/c/rs.out | -- |
 | T2 | SZ order localtime shifted -20..+40 ms, scored vs 224 (SZ exact, med abs d) | pmhost 1208 x7 | running since 19:29 (6 at once, +40 waits), out: /work/gt79x/E/c/t2.out | -- |
 | T3 | SH tick localtime +1 ms sensitivity (is localtime read on the SZ order path only?) | pmhost 1208 | next | R0 |
 | S-i | SZ market / own-best order price forced to 0 | pmhost 1208 | queued | -- |
