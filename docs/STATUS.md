@@ -83,7 +83,7 @@ hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pendin
 | S-i | SZ market / own-best order price forced to 0 | pmhost 1208 | queued | -- |
 | S-sens | sensitivity vs v0 (SH unchanged in all): drop SZ mkt orders SZ med 3.9e-7; SZ order recv +1 ms med 1.2e-6 (88% of SZ rows move); SZ snap recv +1 ms med 0 | pmhost 1208 | DONE: PM reads SZ order recv time; gap 1.4e-5 ~ 10x a 1 ms shift | -- |
 | S4 | v0 inputs with no 224 copy (200 of 296): SZ-relevant first | read-only | running | -- |
-| SCS | 23 /data/share/scs/: inventory, samplers (daily values?), SZ order fields, PM inputs md5 | read-only 23 | sent, relay offline | copies to 22 need user yes |
+| SCS | 23 /data/share/scs/: inventory (what is new), md files vs our XTP + DataYes lakes per stream (counts, missing/extra, field diffs, signs of repair), samplers | read-only 23 | NOW, beside screening (user 12-19) | copies to 22 need user yes |
 | vH2D | vH2 with DataYes trade side | pmhost 1208 | DONE .98018 / .0063; alpha md5 and 3 of 8 ZZXC/ZZTS table md5s differ from vH2: swap applied, summary equal by chance | -- |
 | CH | per-channel and per-(channel, symbol) recv offset, ZZXC / ZZTS, half-days fit / half test | harness | next | channel join in cache |
 | CHX | cross-check CH vs tickaudit per_channel latency p50 (xtp) | python | after CH | -- |
