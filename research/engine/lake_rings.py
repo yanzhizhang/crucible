@@ -143,6 +143,13 @@ def main() -> None:
                     help="MD record_circle of the first slot (default = the real 1202 ring's slot 0); then + local ns deltas")
     ap.add_argument("--sz-cancel-bs-flag", default="N", help="bs_flag on SZ cancel records (encoding still to read; 224's DataYes "
                     "TDF feed has ' ')")
+    ap.add_argument("--perturb", default="", help="sensitivity probes only, never for a graded run: comma list of "
+                    "sz_drop_mkt (drop SZ ordType 1 / U orders), sz_order_ms (+1 ms on SZ order localtime), sz_snap_ms (+1 ms on "
+                    "SZ snapshot localtime)")
+    ap.add_argument("--sz-order-shift-ms", type=float, default=0.0, help="probe only: add this many ms to every SZ order's "
+                    "local receive time (merge order and stamp)")
+    ap.add_argument("--sz-order-no", choices=("0", "seq"), default="0", help="order_no / biz_index on SZ order records: 0, or "
+                    "applSeqNum (SH orders carry the exchange's own order_no / bizIndex)")
     ap.add_argument("--sz-fill-function-code", default="F", help="function_code on SZ fill records (224's DataYes TDF feed has '0')")
     ap.add_argument("--stream", action="store_true", help="write <out>/md.fifo and <out>/ot.fifo for pmhost instead of ring files")
     ap.add_argument("--index", default="", help="index Wind codes (code + market, a bare code is refused: 000300 is both an "
@@ -172,6 +179,8 @@ def main() -> None:
                      f"WHERE stream LIKE '%_stock' ORDER BY ls").pl()
         r = np.zeros(df.height, dtype=MD_DTYPE)
         ls = df["ls"].to_numpy().astype(np.int64)
+        if not sh_mkt and "sz_snap_ms" in a.perturb:
+            ls = ls + 1_000_000
         r["timestamp_s"], r["timestamp_ns"] = ls // 1_000_000_000, ls % 1_000_000_000
         r["exchange_time"] = hms_ms(df["tns"].to_numpy().astype(np.int64))
         suf = b".SH" if sh_mkt else b".SZ"
@@ -329,11 +338,19 @@ def build_ot(con, a, sh: Path, so: Path, st: Path, day: bytes) -> np.ndarray:
          f"ordType::VARCHAR AS ot, (price / 1e4)::DOUBLE AS px, (orderQty / 1e2)::DOUBLE AS qty, applSeqNum::BIGINT AS seq, "
          f"{z('channel', hv, 'INT')} AS ch FROM read_parquet('{so}') x JOIN want w ON w.sid = x.securityId WHERE stream LIKE '%_stock'")
     d = con.sql(q).pl()
+    if "sz_drop_mkt" in a.perturb:
+        d = d.filter(~pl.col("ot").is_in(["1", "U"]))
+    if "sz_order_ms" in a.perturb:
+        d = d.with_columns(pl.col("ls") + 1_000_000)
+    if a.sz_order_shift_ms:
+        d = d.with_columns(pl.col("ls") + round(a.sz_order_shift_ms * 1e6))
     r = np.zeros(d.height, dtype=ORDER_DTYPE)
     stamp(r, d["ls"].to_numpy(), d["tns"].to_numpy(), d["sid"].to_numpy(), b".SZ")
     r["type"], r["price"], r["volumn"], r["channel_no"], r["order"] = a.order_type, d["px"].to_numpy(), d["qty"].to_numpy().astype(np.uint32), d["ch"].to_numpy(), d["seq"].to_numpy()
     r["order_kind"] = [x.encode()[:1] if x else b"" for x in d["ot"].to_list()]
     r["function_code"] = [b"B" if x == "1" else b"S" if x == "2" else b"" for x in d["side"].to_list()]
+    if a.sz_order_no == "seq":
+        r["order_no"] = r["biz_index"] = d["seq"].to_numpy()
     out.append((d["ls"].to_numpy(), r.view(np.uint8).reshape(-1, 120)))
     # SZ trades / cancels: merged szse_trade, execType F = fill, 4 = cancel (function_code 'C')
     hv = cols_of(st)
