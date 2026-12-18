@@ -84,7 +84,7 @@ hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pendin
 | S-i | SZ market / own-best order price forced to 0 | pmhost 1208 | queued | -- |
 | S-sens | sensitivity vs v0 (SH unchanged in all): drop SZ mkt orders SZ med 3.9e-7; SZ order recv +1 ms med 1.2e-6 (88% of SZ rows move); SZ snap recv +1 ms med 0 | pmhost 1208 | DONE: PM reads SZ order recv time; gap 1.4e-5 ~ 10x a 1 ms shift | -- |
 | S4 | v0 inputs with no 224 copy (200 of 296): SZ-relevant first | read-only | running | -- |
-| SCS | 23 /data/share/scs/ (being rebuilt 12-19 18:21-20:16): book/<D> 1028-1218 snap + index only, TDF zip + PM book .gz (OurEpoch / SrcEpoch), 48 GB; prod/1min_src, index, hstats-r/HS300/<FAM>/<D> (272 files). Next: hstats-r daily or rolled vs 224 samplers; book OurEpoch vs our lake / shm stamps at 09:25 / 09:30 / 13:00 | read-only 23 | running | copies to 22 need user yes |
+| SCS | 23 /data/share/scs/ (being rebuilt 12-19 18:21-20:16): book/<D> 1028-1218 snap + index only, TDF zip + PM book .gz (OurEpoch / SrcEpoch), 48 GB; prod/1min_src, index, hstats-r/HS300/<FAM>/<D> (272 files). Next: hstats-r daily or rolled vs 224 samplers; book OurEpoch vs our lake / shm stamps at 09:25 / 09:30 / 13:00 | read-only 23 | running; user OK 12-19 to copy hstats-r only -> 22 /work/pm_ref/23/scs_hstats_r | other copies need user yes |
 | vH2D | vH2 with DataYes trade side | pmhost 1208 | DONE .98018 / .0063; alpha md5 and 3 of 8 ZZXC/ZZTS table md5s differ from vH2: swap applied, summary equal by chance | -- |
 | CH | per-channel and per-(channel, symbol) recv offset, ZZXC / ZZTS, half-days fit / half test | harness | next | channel join in cache |
 | CHX | cross-check CH vs tickaudit per_channel latency p50 (xtp) | python | after CH | -- |
