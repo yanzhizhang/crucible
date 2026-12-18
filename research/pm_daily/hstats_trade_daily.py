@@ -9,14 +9,15 @@ Definitions (docs/specs/STATIC_INPUTS.md section 1 and "ZZTS q, fitted from raw 
   exchanges (ZZTS 20 ms), PM's rule; --source datayes (default): ZZXC SH 24 / SZ 31 ms, ZZTS SH 26 / SZ 31 ms, a proxy
   fit (--offsets to override either). Continuous session only, by exchange time (09:30-11:30, 13:00-14:57); auctions left out.
 - --open-auction: the opening call auction's trades (exchange time 09:15-09:30) go to the 09:30 bar. Fits ZZXC
-  (09:30 ratio 1.0000 at p1 / p99, q .9466 -> .9656 exact, 22 days to 1207); ZZTS 09:30 fits no auction variant (parked).
+  (09:30 ratio 1.0000 at p1 / p99, q .9466 -> .9656 exact, 22 days to 1207); ZZTS 09:30 is 0 (an auction trade has no
+  aggressor; SCS daily 1207: SH 100 %, SZ 98 %).
 - Lunch rule: a morning trade received up to 60 s after 11:30:00 goes to the 11:30 bar.
 - A stock with no trade in a bar gets 0 there (it traded that day); a stock with no trade all day gets no rows.
 Fit vs PM: ZZXC q .969, n .970 exact; ZZTS .952 exact (22 days to 1203). The 15:00 label collects (14:55, 15:00]; PM's
 last ZZTS bar was read as (14:50, 14:55], so the 15:00 cell is open.
 
 Input: <trades>/trades_<D>.parquet (sid, lsod, s, amt, qty, side). Labels: a template's I labels (--template FAM=path) or
-the 5-minute ends 09:35..11:30, 13:05..15:00. SH = codes starting 6 / 9, the rest SZ (no BJ in the tables).
+the 5-minute ends 09:30..11:30, 13:05..15:00 (09:30: the opening auction with --open-auction, else 0). SH = codes starting 6 / 9, the rest SZ (no BJ in the tables).
 Output: <out>/<FAM>/<D>.parquet (sid, label, fields), build_hstats.py's --daily-dir layout.
 
     python research/pm_daily/hstats_trade_daily.py --date 20261204 --trades /work/zqtc/static/trades --out /work/zqtc/static/daily
@@ -48,7 +49,7 @@ LUNCH_GRACE = 60.0
 
 
 def default_labels() -> list[float]:
-    am = [AM0 + 300 * k for k in range(1, 25)]
+    am = [AM0 + 300 * k for k in range(0, 25)]  # 09:30 included: the opening auction's bar (ZZXC) / 0 (ZZTS)
     pm = [PM0 + 300 * k for k in range(1, 25)]
     return am + pm
 
@@ -70,8 +71,8 @@ def build(tr: pl.DataFrame, fam: str, labels: list[float], open_auction: bool = 
     s = tr["s"].to_numpy().astype(np.float64)
     t = tr["lsod"].to_numpy().astype(np.float64) - np.where(sh, off_sh, off_sz)
     cont = ((s >= AM0) & (s < AM1)) | ((s >= PM0) & (s < PM1))
+    auc = (s >= OPEN0) & (s < AM0)
     if open_auction:  # the opening auction's match (09:25) goes to the first bar, (.., 09:30]
-        auc = (s >= OPEN0) & (s < AM0)
         cont = cont | auc
         t = np.where(auc, AM0, t)
     t = np.where((s < AM1) & (t > AM1) & (t <= AM1 + LUNCH_GRACE), AM1, t)  # lunch rule
@@ -80,9 +81,13 @@ def build(tr: pl.DataFrame, fam: str, labels: list[float], open_auction: bool = 
     amt = tr["amt"].to_numpy().astype(np.float64)
     qty = tr["qty"].to_numpy().astype(np.float64)
     side = tr["side"].to_numpy()
+    # an auction trade has no aggressor: SCS's ZZTS 09:30 is 0 (SH 100 %, SZ 98 % on 1207)
     d = pl.DataFrame({"sid": sid[keep], "b": b[keep], "q": qty[keep], "n": amt[keep],
-                      "buy": np.where(side[keep] > 0, amt[keep], 0.0)})
-    agg = d.group_by("sid", "b").agg(pl.col("q").sum(), pl.col("n").sum(), pl.col("buy").sum())
+                      "buy": np.where((side[keep] > 0) & ~auc[keep], amt[keep], 0.0)})
+    # sums accumulate one trade at a time in arrival (file) order, float64, as the producer does: a pairwise sum
+    # differs in the last bits (SCS ZZXC n exact .87 pairwise vs .999 sequential, docs/specs/SAMPLERS.md)
+    agg = (d.with_columns(pl.col("q", "n", "buy").cum_sum().over("sid", "b"))
+           .group_by("sid", "b", maintain_order=True).agg(pl.col("q", "n", "buy").last()))
     sids = np.unique(sid)
     grid = pl.DataFrame({"sid": np.repeat(sids, len(lab)), "b": np.tile(np.arange(len(lab)), len(sids))})
     names = pl.DataFrame({"b": np.arange(len(lab)), "label": [label_str(int(round(x)) * NS) for x in lab]})

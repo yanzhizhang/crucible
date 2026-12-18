@@ -6,7 +6,7 @@ move; a fill referencing a held order puts it in the book). Book read at the las
 usage: l3bk2.py <D> <cage 0|1>. Writes /work/gt79x/E/c/l3bk/<D>_r<cage>.parquet."""
 import os, sys, heapq, duckdb, numpy as np, polars as pl
 import multiprocessing as mp
-R = "/work/pm_ref/23/scs_hstats_r/HS300"; X = "/work/tickaudit_lake_xtp/merged"; D = sys.argv[1]; CAGE = int(sys.argv[2]); O = "/work/gt79x/E/c/l3bk"
+R = "/work/pm_ref/23/scs_hstats_r/HS300"; X = "/work/tickaudit_lake_xtp/merged"; D = sys.argv[1]; CAGE = int(sys.argv[2]); O = "/work/gt79x/E/c/l3bk"; HOOK = None; HOOK2 = None
 
 class Side:
     def __init__(s, buy): s.buy = buy; s.lv = {}; s.h = []; s.cnt = 0; s.pq = 0
@@ -53,7 +53,11 @@ def work(sids):
             snap = "XSHG/sse_snap"
         n = len(ev["seq"]); lus = ev["lus"]
         cuts = sorted(srows.get(sid, ()))
-        slus = con.sql(f"SELECT first_local_ns // 1000 l FROM '{X}/{snap}/day={D}/data.parquet' WHERE securityId = {sid} ORDER BY 1").fetchnumpy()["l"]
+        _sn = con.sql(f"SELECT first_local_ns // 1000 l, timeNs t, totalVolume v FROM '{X}/{snap}/day={D}/data.parquet' WHERE securityId = {sid} ORDER BY 1").fetchnumpy(); slus = _sn["l"]
+        _t = _sn["t"]; _v = _sn["v"]
+        newt = np.r_[True, _t[1:] > np.maximum.accumulate(_t)[:-1]] if len(_t) else np.array([], bool)
+        newv = np.r_[True, _v[1:] != _v[:-1]] if len(_v) else np.array([], bool)
+        dup = np.r_[False, (_t[1:] == _t[:-1])] if len(_t) else np.array([], bool)
         cc = np.array(cuts, dtype=np.int64) * 1000 + 22000
         j = np.searchsorted(slus, cc, side="left") - 1
         idx = np.searchsorted(lus, np.where(j >= 0, slus[np.maximum(j, 0)], -1), side="right")
@@ -116,18 +120,30 @@ def work(sids):
             for sb, nm in ((bid, "b"), (ask, "a")):
                 ps = sorted((p for p in sb.lv if p > 0), reverse=sb.buy)
                 acc = 0.0; q = 0; c = 0
+                acc6 = 0.0; acc6f = 0.0
                 for p in ps:
                     v = sb.lv[p]; acc += (p * PS) * (v[0] * QS); q += v[0]; c += v[1]
+                    sh = v[0] * QS; acc6 += (p * PS) * float(f"{sh:.6g}"); acc6f += (p * PS) * float(np.float32(sh))
+                rec[nm + "pq6"] = acc6; rec[nm + "pqf32"] = acc6f
                 rec[nm + "pq"] = acc; rec[nm + "q"] = q * QS; rec[nm + "n"] = c; rec[nm + "lv"] = len(ps); rec[nm + "best"] = (ps[0] * PS) if ps else 0.0
                 hk = [orders[k] for k in held[1 if sb.buy else 2] if k in orders and orders[k]["held"]]
                 rec[nm + "nh"] = len(hk); rec[nm + "pqh"] = sum((o["p"] * PS) * (o["r"] * QS) for o in hk)
             return rec
         sidx = np.searchsorted(lus, slus, side="right"); SC = np.zeros(len(slus)); si = 0; CNT = np.zeros(n + 1, dtype=np.int64); PQA = np.zeros(n + 1); PQB = np.zeros(n + 1)
         ev_s = {"925": [0.0, 0], "930": [0.0, 0]}; first_rows = []
+        ei = 0; sems_o = np.array([]); so_ = np.array([])
+        if HOOK2 is not None:
+            se = con.sql(f"SELECT timeNs // 1000000 e FROM '{X}/{snap}/day={D}/data.parquet' WHERE securityId = {sid} ORDER BY first_local_ns").fetchnumpy()["e"]
+            so_ = np.argsort(se, kind="stable"); sems_o = se[so_]
         ci = 0
         for i in range(n + 1):
+            if HOOK2 is not None:
+                while ei < len(sems_o) and (i == n or sems_o[ei] < int(EMS[i])): HOOK2(sid, int(so_[ei]), bid, ask, orders, held, i); ei += 1
             CNT[i] = bid.cnt; PQA[i] = ask.pq * PS * QS; PQB[i] = bid.pq * PS * QS
-            while si < len(slus) and sidx[si] == i: SC[si] = bid.cnt + 0.0; si += 1
+            while si < len(slus) and sidx[si] == i:
+                SC[si] = bid.cnt + 0.0
+                if HOOK is not None: HOOK(sid, si, bid, ask, orders, held, i)
+                si += 1
             while ci < len(cuts) and idx[ci] == i:
                 r = read(cuts[ci]); r["j"] = int(j[ci]); r["i"] = i; r["ev925"] = ev_s["925"][0] / max(ev_s["925"][1], 1); r["ev930"] = ev_s["930"][0] / max(ev_s["930"][1], 1); out.append(r); ci += 1
             if i < n:
@@ -162,7 +178,12 @@ def work(sids):
         st_ = (slus // 1000000 + 8 * 3600) % 86400
         for r in out[n_before:]:
             jj = r.pop("j"); i0 = r.pop("i"); lo = max(0, i0 - 300); hi = min(n, i0 + 300)
-            r["wc"] = CNT[lo:hi + 1].tolist(); r["wa"] = PQA[lo:hi + 1].tolist(); r["wb"] = PQB[lo:hi + 1].tolist(); r["sl"] = int(slus[jj]) - r["L"] * 1000 if jj >= 0 else None; r["w0"] = lo - i0; r["wl"] = (lus[max(0, lo - 1):hi + 1] - r["L"] * 1000).tolist() if n else []; r["wlo"] = lo
+            r["wc"] = CNT[lo:hi + 1].tolist(); r["wa"] = PQA[lo:hi + 1].tolist(); r["wb"] = PQB[lo:hi + 1].tolist(); r["sl"] = int(slus[jj]) - r["L"] * 1000 if jj >= 0 else None; r["sl_prev"] = int(slus[jj - 1]) - r["L"] * 1000 if jj >= 1 else None
+            r["sl_next"] = int(slus[jj + 1]) - r["L"] * 1000 if 0 <= jj + 1 < len(slus) else None
+            for nm_, msk in (("sl_newt", newt), ("sl_newv", newv)):
+                ii = np.nonzero(msk[: jj + 1])[0] if jj >= 0 else []
+                r[nm_] = int(slus[ii[-1]]) - r["L"] * 1000 if len(ii) else None
+            r["sdup"] = bool(dup[jj]) if jj >= 0 else None; r["w0"] = lo - i0; r["wl"] = (lus[max(0, lo - 1):hi + 1] - r["L"] * 1000).tolist() if n else []; r["wlo"] = lo
             for nm, m_ in (("s0", st_ >= 0), ("s925", st_ >= 33900), ("s930", st_ >= 34200), ("s930nl", (st_ >= 34200) & ((st_ < 41400) | (st_ >= 46800))), ("s926", st_ >= 33960)):
                 mm = m_[: jj + 1] if jj >= 0 else m_[:0]; v = SC[: jj + 1][mm]
                 r["bn_" + nm] = float(v.sum() / len(v)) if len(v) else float("nan")
