@@ -75,15 +75,16 @@ hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pendin
 | --- | --- | --- | --- | --- |
 | S-ii | SZ order_no / biz_index = applSeqNum | pmhost 1208 | DONE: bit-identical to v0 (PM ignores both) | -- |
 | SCR | screening mode: lake_rings --until 100000, score rows <= 10:00 vs 224 (la/ga inner join), fold 12, 3 runs per day job | code + pmhost | LIVE 20:03: sc_1120 (R-0 / R-ts / R-ts-sz) running, 1123 / 1124 queued; full-day T2 / T4 cancelled. Timing: at fold 8 PM itself is the bottleneck (~790 % CPU, >30 min per full day), feed ~17 % | -- |
+| BIS | SZ broke on some day: 1120 v0 SZ .57 to 10:00 but 1208 / 1215 / 1216 SZ 0. Screening R-0 on every 224-alpha day 1120..1216, find the first SZ ~0 day, diff it vs the day before (PM exec / cfg / prodfiles / lake builder / SZ stream) | pmhost screening | NEXT, 1123 / 1124 queued | -- |
 | T1 | SZ recv: 224 shm LocalTime vs lake localtime, SZ trades 1120/1123/1124 (13.6-15.1M matched) | python | DONE: p50 within +-2 ms, no channel offset, but p1 = -2.1..-3.6 s (1 % of trades reach 224 seconds before our stamp, in bursts) | -- |
 | T1a | where the recv tail sits (1120) | python | DONE: only at bursts, both exchanges: SH 09:25 224 +2.0 s later; 09:30 open SH -1.8 s / SZ -1.7 s (224 earlier, >90 % of trades); SZ 13:00; all other minutes p50 within +-2 ms. Fits G-A: every stock diverges at its first 09:30 row | -- |
-| T4 | re-stamp replay 1120/1123/1124 (lake_rings --restamp, trades/snaps exact from shm, orders interpolated in channel seq): R-v0, R-ts, R-ts-sz vs 224 | pmhost x9 | to run in screening mode (SCR), 1120 first | SCR |
+| T4 | re-stamp from 224 shm LocalTime, 1120 screening to 10:00 vs 224 | pmhost x3 | DONE: worse. R-0 all .5589 (SZ .5714 / SH .5514); R-ts-sz SZ .1280; R-ts SH .2249. PM did not bin on shm LocalTime; our recorder stamp is closer. Dropped | -- |
 | T2 | SZ order localtime shifted -20..+40 ms, scored vs 224 (SZ exact, med abs d) | pmhost 1208 x7 | running since 19:29 (6 at once, +40 waits), out: /work/gt79x/E/c/t2.out | -- |
 | T3 | SH tick localtime +1 ms sensitivity (is localtime read on the SZ order path only?) | pmhost 1208 | next | R0 |
 | S-i | SZ market / own-best order price forced to 0 | pmhost 1208 | queued | -- |
 | S-sens | sensitivity vs v0 (SH unchanged in all): drop SZ mkt orders SZ med 3.9e-7; SZ order recv +1 ms med 1.2e-6 (88% of SZ rows move); SZ snap recv +1 ms med 0 | pmhost 1208 | DONE: PM reads SZ order recv time; gap 1.4e-5 ~ 10x a 1 ms shift | -- |
 | S4 | v0 inputs with no 224 copy (200 of 296): SZ-relevant first | read-only | running | -- |
-| SCS | 23 /data/share/scs/: inventory (what is new), md files vs our XTP + DataYes lakes per stream (counts, missing/extra, field diffs, signs of repair), samplers | read-only 23 | NOW, beside screening (user 12-19) | copies to 22 need user yes |
+| SCS | 23 /data/share/scs/ (being rebuilt 12-19 18:21-20:16): book/<D> 1028-1218 snap + index only, TDF zip + PM book .gz (OurEpoch / SrcEpoch), 48 GB; prod/1min_src, index, hstats-r/HS300/<FAM>/<D> (272 files). Next: hstats-r daily or rolled vs 224 samplers; book OurEpoch vs our lake / shm stamps at 09:25 / 09:30 / 13:00 | read-only 23 | running | copies to 22 need user yes |
 | vH2D | vH2 with DataYes trade side | pmhost 1208 | DONE .98018 / .0063; alpha md5 and 3 of 8 ZZXC/ZZTS table md5s differ from vH2: swap applied, summary equal by chance | -- |
 | CH | per-channel and per-(channel, symbol) recv offset, ZZXC / ZZTS, half-days fit / half test | harness | next | channel join in cache |
 | CHX | cross-check CH vs tickaudit per_channel latency p50 (xtp) | python | after CH | -- |
