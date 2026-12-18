@@ -27,6 +27,9 @@ market data, so our builders can produce the same rows. The 22-day roll to sampl
 | ZZQO | q | per 5-minute bar (prev label, label], the qty that came to rest on both sides: SH = the add record's qty, SZ = orderQty less the order's own aggressor fills; each order binned by its receive time - 22 ms on both exchanges (research/pm_daily/hstats_order_daily.py); call-period records dropped; the 09:30 label is 0 | exact .949 SH / .862 SZ, 1e-3 .97 / .93; misses are small and worst in the first bars (09:35 .70, 13:05 .78) |
 | ZZXC | q, n | per 5-minute bar (prev label, label], the continuous-session trade volume / amount, each trade binned by its receive time - 22 ms (lunch: a morning trade received up to 60 s after 11:30 goes to 11:30); the 09:30 label = the opening call auction's trades; n accumulates price x qty one trade at a time in arrival order, float64 (research/pm_daily/hstats_trade_daily.py --source xtp --open-auction) | exact q .998 SH / .983 SZ, n .997 / .982 (a pairwise sum gives n .87); the 15:00 bar .89 is open (the closing auction makes it worse) |
 | ZZTS | q | the same bars, the amount of the trades whose aggressor is the buyer, the same sequential sum; 09:30 = 0 (an auction trade has no aggressor) | exact .997 SH / .983 SZ; 15:00 .89 open |
+| ZZWA | qa, qb | whole-book resting ask / bid qty (all price levels > 0), from the L3 replay of "Book replay", read at the CUT: every event received <= L + 22 ms (as ZZHL, not ZZAL's snapshot read); 49 labels 09:30..15:00 | exact SH .994 / .993, SZ .897 / .894 (SZ residual as ZZAL); read at the snapshot read .27 / .09; L + 10 / 30 ms .976 / .972 SH |
+| ZZWA | tq | the day's cumulative trade qty (opening auction included), trades received <= L + 22 ms | exact .981 SH / .988 SZ |
+| ZZWA | ds | free-float shares: CED daily SOD `freeshare` (the day's file), constant over the day | exact .987 |
 | others | | not yet tested on SCS | open |
 
 ## Book replay
