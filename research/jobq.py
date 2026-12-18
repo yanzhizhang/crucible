@@ -116,9 +116,45 @@ def external_use(own_cores: float, own_mem: float) -> tuple[float, float]:
     return max(0.0, load1 - own_cores), max(0.0, used_mem - own_mem)
 
 
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def adopt(q: Path, d: dict[str, Path]) -> dict[str, tuple[int, dict, int | None, Path]]:
+    """Running jobs left by an earlier runner: pid from the job file, else from the last status.tsv. A live one is
+    adopted (counted against the budget, moved to done/ with rc None when it exits); a dead or unknown one goes to failed/."""
+    st = {}
+    if (q / "status.tsv").exists():
+        for line in (q / "status.tsv").read_text().splitlines()[1:]:
+            c = line.split("\t")
+            if len(c) >= 5 and not c[0].startswith("#") and c[4].isdigit():
+                st[c[0]] = int(c[4])
+    out = {}
+    for f in sorted(d["running"].glob("*.json")):
+        job = json.loads(f.read_text())
+        pid = job.get("pid") or st.get(job["name"])
+        if pid and alive(pid):
+            job["pid"] = pid
+            out[f.name] = (pid, job, job.get("node"), f)
+            print(f"jobq: adopt {job['name']} pid={pid}", flush=True)
+        else:
+            job.update(rc=None, ended=time.time(), error="runner restarted; pid gone or unknown")
+            (d["failed"] / f.name).write_text(json.dumps(job, indent=1))
+            f.unlink()
+            print(f"jobq: lost {job['name']} (pid {pid})", flush=True)
+    return out
+
+
 def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | None, mem_budget: float | None,
         poll: float, starve_min: float, count_external: bool = True) -> None:
-    """Admit pending jobs while they fit, reap finished ones; runs until killed (SIGTERM leaves running jobs alone)."""
+    """Admit pending jobs while they fit, reap finished ones; runs until killed (SIGTERM leaves running jobs alone, and the
+    next runner adopts them, so the budget can be changed by restarting the runner)."""
     d = qdirs(q)
     nodes = H.numa_nodes()
     total_cores = cores_budget or max(1, H.usable_cpus() - reserve_cores)
@@ -126,6 +162,7 @@ def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | Non
     # per-node budgets scale the node's share of the host to the total budget
     share = {n["node"]: len(n["cpus"]) / sum(len(m["cpus"]) for m in nodes) for n in nodes}
     procs: dict[str, tuple[subprocess.Popen, dict, int | None, Path]] = {}
+    adopted = adopt(q, d)
     stop = False
 
     def on_term(*_: object) -> None:
@@ -144,14 +181,23 @@ def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | Non
             f.unlink(missing_ok=True)
             del procs[key]
             print(f"jobq: end {job['name']} rc={rc} {(job['ended'] - job['started']) / 60:.1f} min", flush=True)
-        used_c = sum(j["cores"] for _, j, _, _ in procs.values())
-        used_m = sum(j["mem_gib"] for _, j, _, _ in procs.values())
+        for key, (pid, job, _node, f) in list(adopted.items()):
+            if alive(pid):
+                continue
+            job.update(rc=None, ended=time.time(), note="adopted from an earlier runner: exit code unknown")
+            (d["done"] / f.name).write_text(json.dumps(job, indent=1))
+            f.unlink(missing_ok=True)
+            del adopted[key]
+            print(f"jobq: end {job['name']} (adopted, rc unknown)", flush=True)
+        mine = [(j, nd) for _, j, nd, _ in procs.values()] + [(j, nd) for _, j, nd, _ in adopted.values()]
+        used_c = sum(j["cores"] for j, _ in mine)
+        used_m = sum(j["mem_gib"] for j, _ in mine)
         ext_c, ext_m = external_use(used_c, used_m) if count_external else (0.0, 0.0)
         free_total = {"cores": total_cores - used_c - ext_c, "mem": total_mem - used_m - ext_m}
         # outside use is not tied to a node: charge each node its share of it
         free_node = {n["node"]: {"cores": (total_cores - ext_c) * share[n["node"]], "mem": (total_mem - ext_m) * share[n["node"]]}
                      for n in nodes}
-        for _, j, nd, _ in procs.values():
+        for j, nd in mine:
             if nd is not None:
                 free_node[nd]["cores"] -= j["cores"]
                 free_node[nd]["mem"] -= j["mem_gib"]
@@ -177,6 +223,8 @@ def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | Non
             with (d["logs"] / f"{job['name']}.log").open("ab") as log:  # the child keeps its own copy of the fd
                 p = subprocess.Popen(wrap(job, node, nodes), env=job_env(job, node), stdin=subprocess.DEVNULL,
                                      stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            job["pid"] = p.pid
+            rf.write_text(json.dumps(job, indent=1))  # the pid lets a restarted runner adopt the job
             procs[rf.name] = (p, job, node, rf)
             free_total["cores"] -= job["cores"]
             free_total["mem"] -= job["mem_gib"]
@@ -187,6 +235,8 @@ def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | Non
         lines = ["name\tcores\tmem_gib\tnode\tpid\tminutes"]
         lines += [f"{j['name']}\t{j['cores']}\t{j['mem_gib']}\t{nd}\t{p.pid}\t{(time.time() - j['started']) / 60:.1f}"
                   for p, j, nd, _ in procs.values()]
+        lines += [f"{j['name']}\t{j['cores']}\t{j['mem_gib']}\t{nd}\t{pid}\t{(time.time() - j['started']) / 60:.1f}"
+                  for pid, j, nd, _ in adopted.values()]
         lines += [f"# outside the queue\t{ext_c:.0f}\t{ext_m:.0f}"]
         lines += [f"# free total\t{free_total['cores']:.0f}\t{free_total['mem']:.0f}"]
         lines += [f"# free node {n}\t{v['cores']:.0f}\t{v['mem']:.0f}" for n, v in free_node.items()]
