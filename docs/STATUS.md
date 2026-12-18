@@ -68,14 +68,14 @@ We have no sudo and do not restore it; 22's admin decides. Engine- and lake-only
 
 ## 0d. Parallel task list (main session keeps this current; every row can run beside the others)
 
-Updated 12-19 (22 container restart: every running row below is stopped until R0 is done). Budget: 22 at 75 % now and 85 %+ over the weekend (user 12-18; 234 GB of 22's 1007 GB are static
+Updated 12-19 (22 runner back after the container restart; pmhost lanes use --cpu-fold 8 so ~6 run at once). Budget: 22 at 75 % now and 85 %+ over the weekend (user 12-18; 234 GB of 22's 1007 GB are static
 hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pending, task H1).
 
 | id | goal | kind | state | blocks / needs |
 | --- | --- | --- | --- | --- |
 | S-ii | SZ order_no / biz_index = applSeqNum | pmhost 1208 | DONE: bit-identical to v0 (PM ignores both) | -- |
 | T1 | SZ recv offset: shm (224) local time vs lake localtime, SZ trades 1120/1123/1124 matched on (sid, seq), per channel | python | next | -- |
-| T2 | SZ order localtime shifted -20..+40 ms, scored vs 224 (SZ exact, med abs d) | pmhost 1208 x7 | next after runner restart | R0 |
+| T2 | SZ order localtime shifted -20..+40 ms, scored vs 224 (SZ exact, med abs d) | pmhost 1208 x7 | queued (jobq, --cpu-fold 8) | -- |
 | T3 | SH tick localtime +1 ms sensitivity (is localtime read on the SZ order path only?) | pmhost 1208 | next | R0 |
 | S-i | SZ market / own-best order price forced to 0 | pmhost 1208 | queued | -- |
 | S-sens | sensitivity vs v0 (SH unchanged in all): drop SZ mkt orders SZ med 3.9e-7; SZ order recv +1 ms med 1.2e-6 (88% of SZ rows move); SZ snap recv +1 ms med 0 | pmhost 1208 | DONE: PM reads SZ order recv time; gap 1.4e-5 ~ 10x a 1 ms shift | -- |
@@ -88,7 +88,7 @@ hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pendin
 | W1 | weekend: v0 + vH2 replays on every day with 224 alpha | pmhost batch | staged | weekend cap |
 | W2 | weekend: r6 engine dump, then 1102..1210 sampler rebuild with vH2 builders | engine batch | r6 queued behind A2 | A2 |
 | W3 | weekend: SZ winner (if any) on 1215 / 1216 | pmhost | after S-* | S-* result |
-| R0 | 12-19: 22 docker container restarted by accident, all jobs killed; survey /work, requeue in order (vH2D, S-ii, ...), restart runner; then harden (runner start script, dead-pid requeue, atomic outputs + done markers, per-day checkpoints) | ops | survey DONE: same container restarted 17:30, /work + deps intact; only a2_dump + a6_r6 killed; recovery running | -- |
+| R0 | 12-19: 22 docker container restarted by accident, all jobs killed; survey /work, requeue in order (vH2D, S-ii, ...), restart runner; then harden (runner start script, dead-pid requeue, atomic outputs + done markers, per-day checkpoints) | ops | recovery DONE: a2_dump + a6_r6 requeued (A2 keeps its 108 finished days), runner up at 72c/700G; hardening proposal pending | -- |
 | H1 | hosts: NUMA map + keeping system load off our cores, 22 and 98, written up in docs/HOST.md | read-only probes | new 12-19 | -- |
 | LAT | tickaudit latency_minute / channel / symbol tables, computed on 98, served on 22 | tickaudit | pending tickaudit | -- |
 | G-SH | SH warm-up: why SH diverges at the open and settles at ~.76 | analysis | after SZ | -- |
