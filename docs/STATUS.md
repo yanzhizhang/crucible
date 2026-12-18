@@ -86,7 +86,7 @@ hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pendin
 | W1 | weekend: v0 + vH2 replays on every day with 224 alpha | pmhost batch | staged | weekend cap |
 | W2 | weekend: r6 engine dump, then 1102..1210 sampler rebuild with vH2 builders | engine batch | r6 queued behind A2 | A2 |
 | W3 | weekend: SZ winner (if any) on 1215 / 1216 | pmhost | after S-* | S-* result |
-| R0 | 12-19: 22 docker container restarted by accident, all jobs killed; survey /work, requeue in order (vH2D, S-ii, ...), restart runner; then harden (runner start script, dead-pid requeue, atomic outputs + done markers, per-day checkpoints) | ops | FIRST, relay offline (queued) | -- |
+| R0 | 12-19: 22 docker container restarted by accident, all jobs killed; survey /work, requeue in order (vH2D, S-ii, ...), restart runner; then harden (runner start script, dead-pid requeue, atomic outputs + done markers, per-day checkpoints) | ops | FIRST; BLOCKED: relay computer-use grant for Windows App expired, user must re-grant at the Mac (VDI at certificate prompt) | -- |
 | H1 | hosts: NUMA map + keeping system load off our cores, 22 and 98, written up in docs/HOST.md | read-only probes | new 12-19 | -- |
 | LAT | tickaudit latency_minute / channel / symbol tables, computed on 98, served on 22 | tickaudit | pending tickaudit | -- |
 | G-SH | SH warm-up: why SH diverges at the open and settles at ~.76 | analysis | after SZ | -- |
