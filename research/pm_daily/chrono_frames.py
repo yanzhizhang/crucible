@@ -8,12 +8,14 @@ the same offsets so this file stands alone on 97):
 
     frame_header (16 B, packed, little-endian): magic u32 'CHRN' = 0x4E524843 | type u16 (1 signal, 4 heartbeat) |
         version u16 | body_len u32 (multiple of 8, <= 4096) | body_crc32c u32 (0 = not computed)
-    signal_v1 (64 B): ts_ns i64 | symbol char[16] NUL-padded | px f64 | vol f64 (signed: sign = side) | prediction f64 |
-        confidence f64 | reserved char[8] (sender must zero it)
+    signal_v1 (88 B, packed): md_ts_ns i64 | md_recv_ts_ns i64 | symbol char[16] NUL-padded | px f64 | vol i64 |
+        prediction f64 | confidence f64 | name char[16] NUL-padded | send_ts_ns i64 (sender wall clock).
+        PM fills md_ts_ns = alpha src_epoch, md_recv_ts_ns, symbol, prediction (= its alpha, bitwise), name; px, vol and
+        confidence are 0. send_ts_ns - md_recv_ts_ns = PM's compute latency per signal.
 
 Raises on a bad magic or an implausible body_len (a desynced stream must not decode into plausible rows). Writes one row per
 frame: conn, recv_ns (of the chunk that completed the frame), type, version, body_len, crc_field, crc_ok, and for signals
-ts_ns, symbol, px, vol, prediction, confidence, reserved_zero.
+md_ts_ns, md_recv_ts_ns, symbol, px, vol, prediction, confidence, name, send_ts_ns.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ import polars as pl
 
 MAGIC = 0x4E524843
 HDR = struct.Struct("<IHHII")
-SIG = struct.Struct("<q16sdddd8s")
+SIG = struct.Struct("<qq16sdqdd16sq")  # signal_v1, 88 B
 REC = struct.Struct("<qii")
 MAX_BODY = 4096
 T_SIGNAL, T_HEARTBEAT = 1, 4
@@ -90,9 +92,10 @@ def frames(cid: int, chunks: list[tuple[int, bytes]]) -> list[dict]:
             r = {"conn": cid, "recv_ns": ns, "type": typ, "version": ver, "body_len": blen, "crc_field": crc,
                  "crc_ok": crc == 0 or crc == crc32c(body)}
             if typ == T_SIGNAL and blen >= SIG.size:
-                ts, sym, px, vol, pred, conf, res = SIG.unpack_from(body, 0)
-                r.update(ts_ns=ts, symbol=sym.split(b"\0", 1)[0].decode("ascii", "replace"), px=px, vol=vol,
-                         prediction=pred, confidence=conf, reserved_zero=res == b"\0" * 8)
+                ts, rts, sym, px, vol, pred, conf, name, sts = SIG.unpack_from(body, 0)
+                r.update(md_ts_ns=ts, md_recv_ts_ns=rts, symbol=sym.split(b"\0", 1)[0].decode("ascii", "replace"), px=px,
+                         vol=vol, prediction=pred, confidence=conf, name=name.split(b"\0", 1)[0].decode("ascii", "replace"),
+                         send_ts_ns=sts)
             rows.append(r)
             buf = buf[HDR.size + blen:]
             at += HDR.size + blen

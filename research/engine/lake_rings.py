@@ -141,7 +141,9 @@ def main() -> None:
     ap.add_argument("--exchange-sz", default="")
     ap.add_argument("--record-circle-base", type=int, default=81380546552813537,
                     help="MD record_circle of the first slot (default = the real 1202 ring's slot 0); then + local ns deltas")
-    ap.add_argument("--sz-cancel-bs-flag", default="N", help="bs_flag on SZ cancel records (encoding still to read)")
+    ap.add_argument("--sz-cancel-bs-flag", default="N", help="bs_flag on SZ cancel records (encoding still to read; 224's DataYes "
+                    "TDF feed has ' ')")
+    ap.add_argument("--sz-fill-function-code", default="F", help="function_code on SZ fill records (224's DataYes TDF feed has '0')")
     ap.add_argument("--stream", action="store_true", help="write <out>/md.fifo and <out>/ot.fifo for pmhost instead of ring files")
     ap.add_argument("--index", default="", help="index Wind codes (code + market, a bare code is refused: 000300 is both an "
                     "SH index and an SZ code) to add as MD records, from tick/XSHE/szse_309011 (.SZ) and "
@@ -347,7 +349,7 @@ def build_ot(con, a, sh: Path, so: Path, st: Path, day: bytes) -> np.ndarray:
     t["price"] = np.where(fill, d["px"].to_numpy(), 0.0)
     t["amount"] = np.rint(t["price"] * d["qty"].to_numpy()).astype(np.uint64)
     t["bid_order"], t["ask_order"] = d["bno"].to_numpy(), d["sno"].to_numpy()
-    t["function_code"] = np.where(fill, b"F", b"C")
+    t["function_code"] = np.where(fill, a.sz_fill_function_code.encode(), b"C")
     # SZ fills carry B / S in the real ring (1202 tail: 30,097 B / 19,903 S, no N): B when the bid leg is the later order
     # (bidApplSeqNum > offerApplSeqNum), as ring_export / lake.py side them -- check the full-day counts against the ring
     aggr_b = d["bno"].to_numpy() > d["sno"].to_numpy()
