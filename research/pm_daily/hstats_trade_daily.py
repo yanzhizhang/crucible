@@ -5,8 +5,9 @@ Definitions (docs/specs/STATIC_INPUTS.md section 1 and "ZZTS q, fitted from raw 
     ZZXC q, n   per 5-minute bar (prev label, label], the continuous-session trade volume (shares) / amount (yuan)
     ZZTS q      the same bars, the amount of the trades whose aggressor is the buyer (trades_day.py's side = +1)
 
-- The bar is on the RECEIVE time (lsod) LESS a fixed builder-clock offset: ZZXC SH 24 ms / SZ 31 ms, ZZTS SH 26 ms / SZ
-  31 ms (--offsets to override). Continuous session only, by exchange time (09:30-11:30, 13:00-14:57); auctions left out.
+- The bar is on the RECEIVE time (lsod) LESS a fixed offset d (docs/specs/RECV_CUT.md). --source xtp: 22 ms on both
+  exchanges (ZZTS 20 ms), PM's rule; --source datayes (default): ZZXC SH 24 / SZ 31 ms, ZZTS SH 26 / SZ 31 ms, a proxy
+  fit (--offsets to override either). Continuous session only, by exchange time (09:30-11:30, 13:00-14:57); auctions left out.
 - --open-auction: the opening call auction's trades (exchange time 09:15-09:30) go to the 09:30 bar. Fits ZZXC
   (09:30 ratio 1.0000 at p1 / p99, q .9466 -> .9656 exact, 22 days to 1207); ZZTS 09:30 fits no auction variant (parked).
 - Lunch rule: a morning trade received up to 60 s after 11:30:00 goes to the 11:30 bar.
@@ -34,7 +35,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from zzds_daily import NS, label_str, pm_file  # noqa: E402
 
 FAMS = ("ZZXC", "ZZTS")
-OFFSETS = {"ZZXC": (0.024, 0.031), "ZZTS": (0.026, 0.031)}  # (SH, SZ) seconds subtracted from the receive time
+# Receive-time cut d per lake source, (SH, SZ) seconds subtracted from the receive time; derivation in
+# docs/specs/RECV_CUT.md. XTP: one d on both exchanges (22 ms, every fit peaks there: 224 samplerS 1 ms grid over 22 days,
+# per-day refit .018-.026, SCS daily src_epoch on 1207). DataYes: per-exchange best fits, a weaker proxy.
+OFFSETS_BY_SOURCE = {
+    "xtp": {"ZZXC": (0.022, 0.022), "ZZTS": (0.020, 0.020)},
+    "datayes": {"ZZXC": (0.024, 0.031), "ZZTS": (0.026, 0.031)},
+}
+OFFSETS = dict(OFFSETS_BY_SOURCE["datayes"])  # default unchanged; --source xtp switches
 AM0, AM1, PM0, PM1 = 34200.0, 41400.0, 46800.0, 53820.0
 LUNCH_GRACE = 60.0
 
@@ -91,10 +99,13 @@ def main() -> None:
     ap.add_argument("--trades", type=Path, required=True, help="dir of trades_day.py's trades_<D>.parquet")
     ap.add_argument("--families", default=",".join(FAMS))
     ap.add_argument("--template", action="append", default=[], help="FAM=path.nc: the table's I labels")
-    ap.add_argument("--offsets", action="append", default=[], help="FAM=SH_s,SZ_s (default ZZXC=.024,.031 ZZTS=.026,.031)")
+    ap.add_argument("--source", choices=sorted(OFFSETS_BY_SOURCE), default="datayes",
+                    help="lake the trades came from; picks the receive-time cut (docs/specs/RECV_CUT.md)")
+    ap.add_argument("--offsets", action="append", default=[], help="FAM=SH_s,SZ_s, overrides --source")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--open-auction", action="store_true", help="add the opening auction's trades to the first bar")
     a = ap.parse_args()
+    OFFSETS.update(OFFSETS_BY_SOURCE[a.source])
     for o in a.offsets:
         f, v = o.split("=", 1)
         x, y = (float(z) for z in v.split(","))

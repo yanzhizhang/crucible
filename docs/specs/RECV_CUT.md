@@ -1,0 +1,47 @@
+# The receive-time cut of PM's sampler (the "22 ms")
+
+PM's hstats sampler puts market data into its time bins by RECEIVE time, not by exchange time. In our data, the cut sits
+a fixed ~22 ms after the bin label on the XTP recorder's clock. This file records how the number was found and why we
+use it. The code constants live in research/pm_daily/hstats_trade_daily.py (OFFSETS_BY_SOURCE).
+
+## Definition
+
+For a bin with label L (wall clock, e.g. 09:31:00.000), the sampler's value is built from the events whose receive time
+t_recv satisfies t_recv - d <= L, i.e. received before L + d. Here t_recv is our recorder's local stamp (XTP lake
+local_xtp, DataYes lake local_datayes), and d is the offset below.
+
+## Evidence, in the order it was found
+
+| # | date | test | source | result |
+|---|---|---|---|---|
+| 1 | 12-18 | ZZXC q, our daily values vs PM's 224 samplerS, d grid 1 ms, row exact share, median over 22 days | XTP lake | peak at d = +22 ms on BOTH exchanges: SH .9950, SZ .9714 |
+| 2 | 12-18 | same, DataYes lake | DataYes lake | SH peak +25 ms (.9775), SZ +31 ms (.9468): a different d per exchange, lower peak |
+| 3 | 12-18 | ZZTS q, 5 ms grid | XTP / DataYes | XTP +20 ms on both (SH .8547, SZ .8668); DataYes +25 / +30 ms |
+| 4 | 12-19 | exchange time + constant instead of receive time | both | SH best .6407: PM does NOT bin on exchange time |
+| 5 | 12-19 | best d fitted per day, 22 days | XTP | .018-.026 s, mostly exactly .022; gain over the fixed .022 <= .0009 SH / .0026 SZ: one constant, no day-to-day drift |
+| 6 | 12-19 | SCS daily sampler.parquet (PM-format producer, XTP input): its src_epoch per (sid, bin) = the last XTP event received before L + d | XTP lake | peak at d = +22 ms on both: SZ .979, SH .984 (1207) |
+
+Test 6 is the strongest: SCS stores, per row, the exchange time of the event the producer used, so the fit there
+checks "which event was taken", not a derived value.
+
+## Why 22 ms, and why it is one constant
+
+- It is where every independent fit peaks: two families (ZZXC, ZZTS), two targets (224's rolled tables, SCS dailies), both
+  exchanges.
+- It is stable day to day (test 5), so it is a fixed latency, not clock drift. A drifting clock would move the best d by
+  tens of ms between days.
+- With XTP the SAME d fits SH and SZ (tests 1, 3, 6). With DataYes the best d differs per exchange (test 2). Our XTP
+  recorder and PM's sampler see the data with the same relative timing on both exchanges, so the transit cancels. The
+  DataYes recorder sits on another path.
+- SCS's book OurEpoch = floor(XTP local_xtp to ms) (12-19 C2 check), so SCS's producer runs on XTP's clock. The 22 ms is
+  then the producer's own delay between receiving an event and the bin closing, not a clock offset between hosts.
+  What the 22 ms physically is (a timer, a queue, a batch flush) is not known.
+
+## Known limits
+
+- About 2-3 % of (sid, bin) cells still miss at d = 22 ms. The misses are per stock, not per bin (about 17 of 300 stocks
+  per bin), so per-channel or per-stock delays, or per-stock queueing in the producer, are the open candidates
+  (STATUS 0d, task CH).
+- Special bins: 11:30 (lunch label), 09:31, 15:00 behave differently; see SAMPLERS.md.
+- DataYes offsets (24-31 ms per exchange) are kept in the code for DataYes-lake builds only; they fit worse and are a
+  proxy, not PM's rule.
