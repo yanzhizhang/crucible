@@ -24,6 +24,7 @@ market data, so our builders can produce the same rows. The 22-day roll to sampl
 | ZZAL | an, bn | whole-book resting amount: an = sum over all ask price levels > 0 of price x qty, bn the same on the bid side, no price band; book read at the snapshot read (Read moments); float64, price = int / 1e3 SH / 1e4 SZ, qty = int / 1e3 SH / 1e2 SZ, summed level by level from the best price outward | 1e-6: .985 SH, .893 SZ an / .888 SZ bn; exact .947 / .970 SH, .842 / .873 SZ |
 | ZZAL | da, db | open: no weighted price vs last / mid / own best fits | open |
 | ZZHL | n | n_k = mean over the day's ZZHL rows 1..k (rows start at the 09:26 label, auction minutes included) of the whole-book resting bid order count x_k, the count read at the cut (Read moments). Arithmetic, bit-exact: a = 1.0 / k; n_k = (1.0 - a) * n_(k-1) + a * x_k in float64, n_0 = 0 (rebuilt from SCS's own x_k: every row of 1207, 1208, 1218) | per-row count .995 SH / .919 SZ; n at 1e-9 .653 SH / .216 SZ (a running mean carries every earlier miss), 1e-3 .895 / .553 |
+| ZZQO | q | per 5-minute bar (prev label, label], the qty that came to rest on both sides: SH = the add record's qty, SZ = orderQty less the order's own aggressor fills; each order binned by its receive time - 22 ms on both exchanges (research/pm_daily/hstats_order_daily.py); call-period records dropped; the 09:30 label is 0 | exact .949 SH / .862 SZ, 1e-3 .97 / .93; misses are small and worst in the first bars (09:35 .70, 13:05 .78) |
 | others | | not yet tested on SCS | open |
 
 ## Book replay
@@ -47,8 +48,12 @@ The producer reads the book at two different moments:
   the snapshot handler.
 
 Rows where the ZZAL value is missed concentrate in a few SZ stocks (000988 .04, 300122 / 301165 .20 on 1207), in the
-11:xx bins (SZ .82) and at 15:00 (SZ 0). Those look like replay state for those stocks, not a different read rule:
-open.
+11:xx bins (SZ .82) and at 15:00 (SZ 0). Open. Ruled out: stale orders in our replay (000988's book matches its own
+snapshots' 10 levels except for moments: no level gap lasts more than 9 snapshots); a shift of the order streams
+against the snapshot stream (peak at 0 ms, both sides, both exchanges); another snapshot as the trigger (previous, next,
+first of a new exchange time, first of a new totalVolume); sizes rounded to 6 significant digits or float32; the price
+cage. About 7 % of SZ rows match no book state within 300 events of the read: SCS's SZ book content differs from ours
+there for a while.
 
 ## Special bins
 

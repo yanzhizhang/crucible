@@ -49,7 +49,10 @@ same-ms ties to the join and costs SH about .005).
 | ZZMS | +22 ms on both | .9789 | .9897 | q = snapshot totalVolume, n = totalValue (.9969 SZ / .9953 SH; SH .9986 as of src_epoch) |
 | ZZAL, ZZHL | +22 ms (same rows as ZZMS) | same | same | not a snapshot field: built from the order book (SAMPLERS.md) |
 
-ZZQO keeps the 25 ms proxy until its own fit on the XTP lake is done.
+| ZZQO | 22 ms on SZ receive time (10 ms .781, 40 ms .719; the exchange clock .839) | .842 | .929 | each order's rested qty binned by its receive time - 22 ms (SAMPLERS.md) |
+
+On the XTP lake ZZQO is built with hstats_order_daily.py --local-source xtp --snap-source xtp --sz-clock recv
+--sz-shift 0.022; the feitu / datayes lakes keep the 25 ms SH proxy and the SZ exchange clock.
 
 What was ruled out as the source of the residual (1207 unless noted, all at the microsecond cut):
 - a per-bin cut (best d per bin): .971 against .964 fixed (millisecond cut, both exchanges);
