@@ -21,9 +21,34 @@ market data, so our builders can produce the same rows. The 22-day roll to sampl
 |---|---|---|---|
 | ZZMS | q, n | the stock's last snapshot received before L + 22 ms: q = totalVolume (shares), n = totalValue (yuan) | .997 SZ / .995 SH exact |
 | ZZMS | bs, bm, bl | open | open |
-| ZZAL | an, bn, da, db | not a snapshot field at any scale (no snapshot column matches above 2 %; totalQty x wavgPx misses by 1e-5 .. 2e-4, also with 6-digit and float32 roundings): built from the full order book | open: book build |
-| ZZHL | n | not a snapshot field (totalBidNumber .02): built from the order book | open: book build |
+| ZZAL | an, bn | whole-book resting amount: an = sum over all ask price levels > 0 of price x qty, bn the same on the bid side, no price band; book read at the snapshot read (Read moments); float64, price = int / 1e3 SH / 1e4 SZ, qty = int / 1e3 SH / 1e2 SZ, summed level by level from the best price outward | 1e-6: .985 SH, .893 SZ an / .888 SZ bn; exact .947 / .970 SH, .842 / .873 SZ |
+| ZZAL | da, db | open: no weighted price vs last / mid / own best fits | open |
+| ZZHL | n | n_k = mean over the day's ZZHL rows 1..k (rows start at the 09:26 label, auction minutes included) of the whole-book resting bid order count, the count read at the cut (Read moments) | per-row count .995 SH / .919 SZ; n at 1e-9 .653 SH / .216 SZ (a running mean carries every earlier miss), 1e-3 .895 / .553 |
 | others | | not yet tested on SCS | open |
+
+## Book replay
+
+Book families replay the XTP order streams per stock (research/pm_daily/scs_loop/l3bk2.py) with tickaudit's SZSE / SSE
+rules (tickaudit/book/CrossCheck.cpp): an SZ own-best order rests at its own side's best price at arrival, whatever its
+Price field says; a market order has no book price until its first fill; a fill that names a held order puts it in the
+book. The price cage (102 % / 98 % of the reference, 10 ticks) changes no ZZAL / ZZHL value on HS300: the replay gives
+the same numbers with it on or off.
+
+## Read moments
+
+The producer reads the book at two different moments:
+
+- At the cut (the event of Input and clock, received before L + 22 ms): ZZHL. Evidence: SCS's per-row count
+  x_k = k n_k - (k-1) n_(k-1) is an integer, and our bid count equals it at the cut on .996 SH / .932 SZ of the rows
+  where it occurs at all; 500 ms either side of the cut it matches on fewer than half the rows.
+- At the snapshot read (all events received at or before the receive time of the stock's last snapshot received before
+  L + 22 ms): ZZAL. SCS's value equals our running sum at that point on .984 SH / .977 SZ of the rows where it occurs at
+  all, against .27 - .39 at any fixed cut from L - 3000 ms to L + 22 ms. So the book quantities of ZZAL are taken in
+  the snapshot handler.
+
+Rows where the ZZAL value is missed concentrate in a few SZ stocks (000988 .04, 300122 / 301165 .20 on 1207), in the
+11:xx bins (SZ .82) and at 15:00 (SZ 0). Those look like replay state for those stocks, not a different read rule:
+open.
 
 ## Special bins
 
