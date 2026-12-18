@@ -110,7 +110,7 @@ hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pendin
 | W3 | weekend: SZ winner (if any) on 1215 / 1216 | pmhost | after S-* | S-* result |
 | R0 | 12-19: 22 docker container restarted by accident, all jobs killed; survey /work, requeue in order (vH2D, S-ii, ...), restart runner; then harden (runner start script, dead-pid requeue, atomic outputs + done markers, per-day checkpoints) | ops | recovery DONE: a2_dump + a6_r6 requeued (A2 keeps its 108 finished days), runner up at 72c/700G; hardening: (b) dead-pid requeue + (c) done markers in progress; (a) auto-start needs one supervisord line outside /work = user's yes | -- |
 | H1 | hosts: NUMA map + keeping system load off our cores, 22 and 98, written up in docs/HOST.md | read-only probes | new 12-19 | -- |
-| LAT | tickaudit latency_minute / channel / symbol tables | tickaudit | computed on 22 (98 dropped 12-18), arrive with tickaudit's d3c9fdf deploy | -- |
+| LAT | tickaudit latency tables | tickaudit | DONE 12-19: result/latency_{channel,symbol,minute} in the 22 DataYes lake, 1008-1218, both vendors; summary in RECV_CUT.md (XTP ~12.5 ms ahead of DataYes on SZ; SH tick ~180 ms behind exchange time for both) | -- |
 | G-SH | SH warm-up: why SH diverges at the open and settles at ~.76 | analysis | after SZ | -- |
 
 ## 0b. How PM built it (the author's design, as the decode shows it)

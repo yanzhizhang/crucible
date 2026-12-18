@@ -70,6 +70,19 @@ What was ruled out as the source of the residual (1207 unless noted, all at the 
 research/engine/lake_rings.py --sz-order-shift-ms is a probe knob that moves SZ order stamps in the rings fed to PM's own
 exec; PM's exec applies its own cut, so the knob stays 0 in every grading run.
 
+## Vendor latency context (tickaudit latency tables, 12-19)
+
+tickaudit's result/latency_channel / latency_symbol / latency_minute (22 DataYes lake, 1008-1218, xtp via --also) give
+d = local receive - exchange time per channel. On 1217 (median over channels, p10 / p50 / p90 ms):
+- SZ order / trade: DataYes 22.9 / 29.0 / 39.4, XTP 12.0 / 16.5 / 20.9: XTP lands ~12.5 ms earlier on SZ, the same size
+  as SCS OurEpoch (= XTP clock) vs our DataYes stamps on SZ snapshots (-8 to -9 ms, C2).
+- SH tick: DataYes 59.5 / 188.8 / 259.7, XTP 49.6 / 181.7 / 254.3: ~180 ms behind exchange time for BOTH vendors, i.e.
+  upstream of the vendors (how SSE stamps the tick stream); the vendor gap on SH is ~7 ms.
+- Snapshot "latency" (~0.5-0.8 s) mostly measures snapshot cadence, not transport.
+So the 22 ms cut is not a network delay to the producer: it is measured from the XTP recorder's own stamp, which the
+producer shares (OurEpoch = floor(local_xtp)). The DataYes per-exchange offsets (24 / 31 ms) are this vendor gap plus
+the 22 ms.
+
 ## Known limits
 
 - Ceiling of the fixed rule: about .99 SH / .98 SZ of cells take the same event as PM's producer.
