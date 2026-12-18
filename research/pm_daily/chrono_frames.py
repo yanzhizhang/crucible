@@ -33,7 +33,7 @@ SIG = struct.Struct("<qq16sdqdd16sq")  # signal_v1, 88 B
 REC = struct.Struct("<qii")
 MAX_BODY = 4096
 T_SIGNAL, T_HEARTBEAT = 1, 4
-assert HDR.size == 16 and SIG.size == 64 and REC.size == 16
+assert HDR.size == 16 and SIG.size == 88 and REC.size == 16
 
 
 def _crc_table() -> list[int]:
