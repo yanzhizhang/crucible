@@ -74,7 +74,7 @@ hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pendin
 | id | goal | kind | state | blocks / needs |
 | --- | --- | --- | --- | --- |
 | S-ii | SZ order_no / biz_index = applSeqNum | pmhost 1208 | DONE: bit-identical to v0 (PM ignores both) | -- |
-| SCR | screening mode: replay stops at 10:00, score rows <= 10:00 vs 224, full cores; all variant runs go through it first, full day only for winners (user 12-19) | code + pmhost | FIRST, in progress | -- |
+| SCR | screening mode: lake_rings --until 100000, score rows <= 10:00 vs 224 (la/ga inner join), fold 12, 3 runs per day job | code + pmhost | LIVE 20:03: sc_1120 (R-0 / R-ts / R-ts-sz) running, 1123 / 1124 queued; full-day T2 / T4 cancelled. Timing: at fold 8 PM itself is the bottleneck (~790 % CPU, >30 min per full day), feed ~17 % | -- |
 | T1 | SZ recv: 224 shm LocalTime vs lake localtime, SZ trades 1120/1123/1124 (13.6-15.1M matched) | python | DONE: p50 within +-2 ms, no channel offset, but p1 = -2.1..-3.6 s (1 % of trades reach 224 seconds before our stamp, in bursts) | -- |
 | T1a | where the recv tail sits (1120) | python | DONE: only at bursts, both exchanges: SH 09:25 224 +2.0 s later; 09:30 open SH -1.8 s / SZ -1.7 s (224 earlier, >90 % of trades); SZ 13:00; all other minutes p50 within +-2 ms. Fits G-A: every stock diverges at its first 09:30 row | -- |
 | T4 | re-stamp replay 1120/1123/1124 (lake_rings --restamp, trades/snaps exact from shm, orders interpolated in channel seq): R-v0, R-ts, R-ts-sz vs 224 | pmhost x9 | to run in screening mode (SCR), 1120 first | SCR |
