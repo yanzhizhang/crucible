@@ -48,22 +48,25 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--lake", type=Path, default=L.LAKE)
     ap.add_argument("--local-source", default="feitu")
+    ap.add_argument("--snap-source", default="datayes", help="snapshot source the lake check needs (xtp lake: xtp)")
     ap.add_argument("--sh-shift", type=float, default=None, help="cut in s; default SH_SHIFT_BY_SOURCE[--local-source]")
     ap.add_argument("--sz-clock", choices=("exch", "recv"), default="exch")
+    ap.add_argument("--sz-shift", type=float, default=0.0, help="cut in s subtracted from the SZ receive time (--sz-clock recv)")
     ap.add_argument("--types", choices=("all", "limit"), default="all")
-    ap.add_argument("--auction", choices=("drop", "keep"), default="drop")
+    ap.add_argument("--auction", choices=("drop", "keep", "own"), default="drop",
+                    help="records before 09:30: drop, keep (into the first bar) or own (their own 09:30:00 label)")
     ap.add_argument("--mem", default="64GB")
     a = ap.parse_args()
     if a.sh_shift is None:
         a.sh_shift = SH_SHIFT_BY_SOURCE[a.local_source]
-    sh, so, st, _qs, _qz = L.check(a.date, "datayes", a.lake)
+    sh, so, st, _qs, _qz = L.check(a.date, a.snap_source, a.lake)
     con = duckdb.connect()
     con.execute(f"SET memory_limit='{a.mem}'")
     con.execute("SET threads=8")
     sids = read_sids(a.sids)
     con.register("want", pl.DataFrame({"sid": sids}))
     ls_sh, ls_so = L.recv(sh, a.local_source), L.recv(so, a.local_source)
-    sz_t = L.sod("transactTimeNs") if a.sz_clock == "exch" else L.sod(ls_so)
+    sz_t = L.sod("transactTimeNs") if a.sz_clock == "exch" else f"({L.sod(ls_so)} - {a.sz_shift!r})"
     agg = "CASE WHEN bidApplSeqNum > offerApplSeqNum THEN bidApplSeqNum ELSE offerApplSeqNum END"
     types = "AND ordType::VARCHAR <> '1'" if a.types == "limit" else ""
     q = f"""
@@ -86,15 +89,16 @@ def main() -> None:
     tm = df["tm"].to_numpy()
     if a.auction == "keep":  # the call period's resting qty goes into the first bar
         tm = np.where(tm <= 34200, 34200.5, tm)
-    k = np.searchsorted(np.asarray(ENDS, dtype=np.float64), tm, side="left")  # bar (ENDS[k-1], ENDS[k]]
-    ok = (k < len(ENDS)) & (((tm > 34200) & (tm <= 41400)) | ((tm > 46800) & (tm <= 54000)))
+    ends = ([34200] if a.auction == "own" else []) + ENDS
+    k = np.searchsorted(np.asarray(ends, dtype=np.float64), tm, side="left")  # bar (ends[k-1], ends[k]]
+    ok = (k < len(ends)) & (((tm > 34200) & (tm <= 41400)) | ((tm > 46800) & (tm <= 54000)) | ((tm <= 34200) & (a.auction == "own")))
     d = pl.DataFrame({"sid": df["sid"].to_numpy()[ok], "k": k[ok], "q": df["q"].to_numpy()[ok]})
     s = d.group_by("sid", "k").agg(pl.col("q").sum())
     # only sids that had a resting record that day: a suspended day stays absent (NaN in build_hstats, skipped by the median)
     live = np.unique(df["sid"].to_numpy())
-    grid = pl.DataFrame({"sid": np.repeat(live, len(ENDS)), "k": np.tile(np.arange(len(ENDS)), len(live))})
+    grid = pl.DataFrame({"sid": np.repeat(live, len(ends)), "k": np.tile(np.arange(len(ends)), len(live))})
     out = grid.join(s, on=["sid", "k"], how="left").with_columns(pl.col("q").fill_null(0.0))
-    out = out.with_columns(pl.col("k").map_elements(lambda i: label(ENDS[i]), return_dtype=pl.Utf8).alias("label"))
+    out = out.with_columns(pl.col("k").map_elements(lambda i: label(ends[i]), return_dtype=pl.Utf8).alias("label"))
     out = out.select(pl.col("sid").cast(pl.Int32), "label", pl.col("q").cast(pl.Float64)).sort("sid", "label")
     p = a.out / "ZZQO" / f"{a.date}.parquet"
     p.parent.mkdir(parents=True, exist_ok=True)

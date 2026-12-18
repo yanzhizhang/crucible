@@ -91,6 +91,18 @@ def _meminfo(root: Path) -> dict[str, int]:
     return out
 
 
+def _cgroup_limit(root: Path) -> int | None:
+    """The cgroup's memory limit in bytes, or None when there is none (v2 "max", v1 ~2^63)."""
+    total = _meminfo(root).get("MemTotal", 0)
+    for rel in ("sys/fs/cgroup/memory.max", "sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        s = _read(root, rel)
+        if s and s != "max" and s.isdigit():
+            v = int(s)
+            if 0 < v < (total or v + 1):
+                return v
+    return None
+
+
 def mem_limit(root: Path = Path("/")) -> int:
     """Bytes ordinary (malloc) memory may use: the cgroup limit if below the host's RAM, less the reserved hugepages.
 
@@ -99,23 +111,28 @@ def mem_limit(root: Path = Path("/")) -> int:
     """
     mi = _meminfo(root)
     total = mi.get("MemTotal", 0) - mi.get("HugePages_Total", 0) * mi.get("Hugepagesize", 0)
-    for rel in ("sys/fs/cgroup/memory.max", "sys/fs/cgroup/memory/memory.limit_in_bytes"):
-        s = _read(root, rel)
-        if s and s != "max" and s.isdigit():
-            v = int(s)
-            if 0 < v < (total or v + 1):  # v1 reports ~2^63 when unlimited
-                return v
-    return total
+    cg = _cgroup_limit(root)
+    return cg if cg is not None and cg < total else total
 
 
 def mem_available(root: Path = Path("/")) -> int:
-    """Bytes free for new work now: MemAvailable, cut to (limit - the cgroup's current use) when the cgroup has a limit."""
+    """Bytes free for new work now: MemAvailable, cut to (limit - the cgroup's non-reclaimable use) when the cgroup has a
+    limit. Only a real cgroup limit triggers the cut (hugepages alone make mem_limit < MemTotal), and the cgroup's
+    inactive file cache counts as free, as MemAvailable counts it: memory.current includes the page cache."""
     avail = _meminfo(root).get("MemAvailable", 0)
-    lim = mem_limit(root)
-    for rel in ("sys/fs/cgroup/memory.current", "sys/fs/cgroup/memory/memory.usage_in_bytes"):
+    cg = _cgroup_limit(root)
+    if cg is None:
+        return avail
+    for rel, stat, key in (("sys/fs/cgroup/memory.current", "sys/fs/cgroup/memory.stat", "inactive_file"),
+                           ("sys/fs/cgroup/memory/memory.usage_in_bytes", "sys/fs/cgroup/memory/memory.stat", "total_inactive_file")):
         s = _read(root, rel)
-        if s and s.isdigit() and lim < _meminfo(root).get("MemTotal", lim + 1):
-            return max(0, min(avail, lim - int(s)))
+        if s and s.isdigit():
+            cache = 0
+            for line in (_read(root, stat) or "").splitlines():
+                k, _, v = line.partition(" ")
+                if k == key and v.strip().isdigit():
+                    cache = int(v)
+            return max(0, min(avail, cg - (int(s) - cache)))
     return avail
 
 

@@ -69,6 +69,20 @@ def test_mem_cgroup(tmp_path: Path) -> None:
     assert H.duckdb_mem_default(root=r) == "4GB"
 
 
+def test_mem_available_hugepages_no_cgroup_limit(tmp_path: Path) -> None:
+    # 22's case: hugepages make mem_limit < MemTotal, memory.max is "max", memory.current counts the page cache
+    r = _fake_root(tmp_path, mem_max="max")
+    (r / "sys/fs/cgroup/memory.current").write_text(str(60 * GIB))
+    assert H.mem_available(r) == 40 * GIB  # MemAvailable, not limit - current
+
+
+def test_mem_available_cgroup_limit_counts_inactive_cache_free(tmp_path: Path) -> None:
+    r = _fake_root(tmp_path, mem_max=str(16 * GIB))
+    (r / "sys/fs/cgroup/memory.current").write_text(str(14 * GIB))
+    (r / "sys/fs/cgroup/memory.stat").write_text(f"anon {4 * GIB}\ninactive_file {10 * GIB}\n")
+    assert H.mem_available(r) == 12 * GIB  # 16 - (14 - 10)
+
+
 def test_fs(tmp_path: Path) -> None:
     r = _fake_root(tmp_path)
     assert H.fs_of("/mnt/nas/DataYes", r)["network"] is True
