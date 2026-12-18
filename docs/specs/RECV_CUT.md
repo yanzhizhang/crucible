@@ -41,17 +41,29 @@ checks "which event was taken", not a derived value.
 ## Per family (SCS dailies, XTP lake, 1207)
 
 Score: share of (sid, bin) rows whose src_epoch equals the exchange ms of the last XTP event (snapshot, order or trade;
-SH snapshot or tick) received before L + d.
+SH snapshot or tick) received before L + d, with the receive time at microsecond resolution (a millisecond cut leaves
+same-ms ties to the join and costs SH about .005).
 
-| family | d grid peak | SZ at peak | SH at peak | value check at d = 22 ms |
+| family | d grid peak | SZ at 22 ms | SH at 22 ms | value at that event |
 |---|---|---|---|---|
-| ZZMS | +22 ms (SZ), +21..+22 ms (SH) | .979 | .984 | q = snapshot totalVolume .9969 SZ / .9953 SH; n = totalValue same |
-| ZZAL, ZZHL, ZZXC | +22 ms (same rows) | .83-.84 at d = 0 | .81-.82 at d = 0 | open (L3 step a) |
+| ZZMS | +22 ms on both | .9789 | .9897 | q = snapshot totalVolume, n = totalValue (.9969 SZ / .9953 SH; SH .9986 as of src_epoch) |
+| ZZAL, ZZHL | +22 ms (same rows as ZZMS) | same | same | not a snapshot field: built from the order book (SAMPLERS.md) |
 
 ZZQO keeps the 25 ms proxy until its own fit on the XTP lake is done.
 
-A per-bin cut (best d chosen for each bin) reaches only .971 against .964 for the fixed 22 ms (both exchanges together),
-so the residual is not a late timer on some bins.
+What was ruled out as the source of the residual (1207 unless noted, all at the microsecond cut):
+- a per-bin cut (best d per bin): .971 against .964 fixed (millisecond cut, both exchanges);
+- a per-channel or per-(channel, sid) d, fitted on alternate days of 16 and scored on the others: best d is 22 ms on every
+  channel (SH 1001-1008, SZ 2011-2014); per-sid d scores lower out of sample;
+- a FIFO processing queue with per-kind cost (snapshot 0-200 us, tick 0-20 us, one queue or one per exchange): flat, best
+  SZ .9790 / SH .9898; a FIFO queue delays events but never reorders them;
+- snapshots on a separate path (snapshot receive time shifted -20..+20 ms): peak at 0; SZ does not move at all;
+- SZ trades shifted against orders (-5..+5 ms): peak at 0;
+- delivery in channel sequence order: our recorder already receives every channel strictly in sequence order;
+- other src definitions: the largest exchange time so far (SH .9134 / SZ .9716) and the last non-snapshot event
+  (.8538 / .9621) both lose to "last received";
+- a producer loop over stocks: within a bin the lateness of late rows does not rise with sid order, SH-before-SZ order or
+  SCS's own row order (rank correlations -.23 .. .14).
 
 ## Not cuts
 
@@ -60,9 +72,11 @@ exec; PM's exec applies its own cut, so the knob stays 0 in every grading run.
 
 ## Known limits
 
-- About 2-3 % of (sid, bin) cells still miss at d = 22 ms. The misses are per stock, not per bin (about 17 of 300 stocks
-  per bin), so per-channel or per-stock delays, or per-stock queueing in the producer, are the open candidates
-  (STATUS 0d, task CH).
+- Ceiling of the fixed rule: about .99 SH / .98 SZ of cells take the same event as PM's producer.
+- The misses are late reads: on an SZ miss, the producer's event is 30 / 90 / 565 ms (p25 / p50 / p75) later in exchange
+  time than the last event we received by L + 22 ms. Their rate is a property of the stock (per-sid miss rate correlates
+  .97 between alternate days; worst SH 600584, 600176, 601138, 600183 at .27-.35), their size is not (one best cut per sid
+  moves the share by .001). Busier stocks are late more often. Nothing in our data times them; they are left as jitter.
 - Special bins: 11:30 (lunch label), 09:31, 15:00 behave differently; see SAMPLERS.md.
 - DataYes offsets (24-31 ms per exchange) are kept in the code for DataYes-lake builds only; they fit worse and are a
   proxy, not PM's rule.
