@@ -66,6 +66,30 @@ Blocker (12-16 ~22:45): on 22 user.max_user_namespaces was set to 0 at runtime b
 sysctl.d), so `unshare -rn` fails and every PM exec replay (sandboxed) stops: A3, A4, G1, the nightly alpha / layer 1.
 We have no sudo and do not restore it; 22's admin decides. Engine- and lake-only work (A1, A2, G2) is unaffected.
 
+## 0d. Parallel task list (main session keeps this current; every row can run beside the others)
+
+Updated 12-19 ~09:30. Budget: 22 at 75 % now and 85 %+ over the weekend (user 12-18; 234 GB of 22's 1007 GB are static
+hugepages, so the usable ceiling is ~770 GB). 98: more headroom (research pending, task H1).
+
+| id | goal | kind | state | blocks / needs |
+| --- | --- | --- | --- | --- |
+| S-ii | SZ v0 gap: SZ order_no = applSeqNum (lake_rings --sz-order-no) | pmhost 1208 | next on lane B | -- |
+| S-iii | SZ biz_index = applSeqNum | pmhost 1208 | queued | -- |
+| S-i | SZ market / own-best order price forced to 0 | pmhost 1208 | queued | -- |
+| S-sens | sensitivity: drop SZ market orders / SZ order recv +1 ms / SZ snap recv +1 ms, SZ med abs d vs v0 | pmhost 1208 x3 | queued | -- |
+| S4 | v0 inputs with no 224 copy (200 of 296): SZ-relevant first | read-only | running | -- |
+| SCS | 23 /data/share/scs/: inventory, samplers (daily values?), SZ order fields, PM inputs md5 | read-only 23 | sent, relay offline | copies to 22 need user yes |
+| vH2D | vH2 with DataYes trade side (prices XTP in alpha) | pmhost 1208 | running lane A | -- |
+| CH | per-channel and per-(channel, symbol) recv offset, ZZXC / ZZTS, half-days fit / half test | harness | next | channel join in cache |
+| CHX | cross-check CH vs tickaudit per_channel latency p50 (xtp) | python | after CH | -- |
+| SINK | pmhost --signal-sink (88 B signal_v1 to sig.bin, in-process) | code | after SZ variants | -- |
+| W1 | weekend: v0 + vH2 replays on every day with 224 alpha | pmhost batch | staged | weekend cap |
+| W2 | weekend: r6 engine dump, then 1102..1210 sampler rebuild with vH2 builders | engine batch | r6 queued behind A2 | A2 |
+| W3 | weekend: SZ winner (if any) on 1215 / 1216 | pmhost | after S-* | S-* result |
+| H1 | hosts: NUMA map + keeping system load off our cores, 22 and 98, written up in docs/HOST.md | read-only probes | new 12-19 | -- |
+| LAT | tickaudit latency_minute / channel / symbol tables, computed on 98, served on 22 | tickaudit | pending tickaudit | -- |
+| G-SH | SH warm-up: why SH diverges at the open and settles at ~.76 | analysis | after SZ | -- |
+
 ## 0b. How PM built it (the author's design, as the decode shows it)
 
 This report also serves to understand HOW the author researched the system, not only how much we reproduced. The
