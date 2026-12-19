@@ -12,7 +12,8 @@ nonzero rec+0x70), Ema@0x100 (w [0x110], s [0x118]), Ema@0x130 (w [0x140], s [0x
 s [0x178]), [0x1b0] R, BYTE [0x1b8] pre-open flag.
 
 ## Start-up (loadCp)
-Unless loadCp is false, the three Emas are loaded from yesterday's .jz in slot 12's save order: zzzs.c (p - F0),
+Unless loadCp is false, the three Emas would be loaded from yesterday's .jz in slot 12's save order (224's production .jz
+holds no zzzs key, start-of-day seed and end of day, so in production they start empty every day): zzzs.c (p - F0),
 zzzs.h (H - L), zzzs.r (R), each .sum / .wgt / .t. A missing key leaves that Ema empty.
 H, L, last price, F0 and R restart each day.
 
@@ -43,5 +44,5 @@ Not saved: H [0x190], L [0x1a0], last price [0x198], F0 [0x1a8], R [0x1b0].
 ## Open
 1. Confirm rec+0x70 is the open price (by the snapshot layout last 0x60 / preclose 0x68 / open 0x70 / high 0x78 /
    low 0x80, as ZZXU's 0x78 / 0x80 = high / low).
-2. Whether the production checkpoint really holds the zzzs.c / h / r keys (an earlier look at the .jz files found no
-   key with "zzzs": the [0x1c0] skip, or another instance name).
+2. Why the production checkpoint holds no zzzs key although slot 12 saves them (the [0x1c0] skip, or another instance
+   name). Settled for the replay: none is carried.

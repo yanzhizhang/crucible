@@ -15,7 +15,8 @@ A trade pushes only after the stock's first snapshot inside the session.
 - A weight 0: out = B mean; B weight 0: out = A mean; both 0: out = 0.
 
 ## PM quirks kept
-On an ex-rights day zzba.p.sum is not rescaled with the carried state (PM_QUIRKS 27).
+On an ex-rights day zzba.p.sum and zzba.r.sum are both rescaled with the carried state; each alone is worse, the two
+together exact (EX_RIGHTS.md, PM_QUIRKS 27, runner.hpp key list).
 
 ## Open
 1. The range input and the half-life are fitted to PM's state dumps, not read: the range's offsets in slots 3 / 5 are

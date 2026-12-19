@@ -19,10 +19,11 @@ after the previous session). It has one time row (stocks x 1 row x 8 fields), so
 
 ## Slot 3 (every trade inside the session gate)
 t = trading clock(rec+0x18); t <= 0 -> return.
-- side byte rec+0x50 == 1: o = the buy order (rec+0x28; 0 -> return), looked up in the order table BEFORE the book
+- side byte rec+0x50 == 1: o = the ask order (rec+0x28, BOOK.md slot 5), i.e. the RESTING order of a buy-initiated
+  fill, not the aggressor (0 -> return; the aggressor's age is far off, engine zzop.hpp), looked up in the order table BEFORE the book
   applies this fill, so an order that the fill completes is still found (not found -> return, no update at all).
   x = rec+0x20 - o+0x18 = the order's age at the fill in exchange seconds. A.update(t, x); last_A = x - mean(A).
-- side == 0xff: the same with the sell order (rec+0x30) and B; last_B = x - mean(B).
+- side == 0xff: the same with the bid order (rec+0x30), the resting order of a sell-initiated fill, and B; last_B = x - mean(B).
 - other side: x = 0.
 - Then always (unless a return above was taken): C.update(t, x); last_C = x - mean(C).
 Means are taken after the update; mean = s / w, or x itself when w == 0.

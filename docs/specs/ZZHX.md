@@ -10,8 +10,9 @@ Config keys: type, hl, hlf, hlr, factor, blen, loadCp. Ctor bindings (key -> mem
 - factor -> [0x250] (scale of a); dumpCp / loadCp -> checkpoint flags.
 
 ## Carry
-loadCp: the U / D / RSI Emas are restored from yesterday's .jz (zzhx.uEma / zzhx.dEma / zzhx.rEma .sum / .wgt / .t;
-time = saved - 14220, PM_QUIRKS 12). Slot 12 (end of day) is the checkpoint only.
+loadCp would restore the U / D / RSI Emas from yesterday's .jz (zzhx.uEma / zzhx.dEma / zzhx.rEma .sum / .wgt / .t;
+time = saved - 14220, PM_QUIRKS 12), but 224's production .jz holds no zzhx key (start-of-day seed and end of day, 1208,
+300 stocks): in production the three Emas start empty every day. Slot 12 (end of day) is the checkpoint only.
 
 ## Slot 5 (snapshot; session windows; pre-open only if BYTE [0x264])
 1. Mid P from the best levels (as ZZSA); binned sampler B@0xf8.push(clk, P) (0x133d50), bin width DWORD [0xfc],

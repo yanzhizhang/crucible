@@ -267,7 +267,8 @@ d). Keys: hl. Terms: zzsf. Model: zzsf.c, zzsf.d.
 [-5, 5]; vr from the stock's ZZDS 30-minute 'vr' value at its first row, read once at construction. Pushed at the
 exchange-stamp clock. Keys: lsq, lvlId (N), hl, ptdata (ZZDS). Terms: zzso. Model: zzso.
 
-**ZZTS** -- in-session buy - sell notional vs yesterday's ZZTS 'q' (or raw sums in dump mode); accumulators zeroed at
+**ZZTS** -- in-session buy notional since the previous output, as (BUY - q) / q with q = yesterday's ZZTS 'q' at the
+row (BUY - SELL, BUY, SELL, TOT in dump mode); accumulators zeroed at
 every output call (PM_QUIRKS 9). Keys: dump, ptdata (ZZTS). Terms: zzts. Model: zzts.
 
 **ZZTX**, **ZZUI** (engine only, no spec) -- trade / snapshot averages. Keys: private half / step / count / window /
