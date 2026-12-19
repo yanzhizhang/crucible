@@ -40,6 +40,7 @@ Open questions stay in the page, marked open, until answered.
 
 | page | covers | state |
 |---|---|---|
+| book.md | our per-order order book: data model, per-exchange event rules, views, PM artefacts dropped | draft |
 | samplers.md | all sampler tables (ZZMS ZZAL ZZHL ZZQO ZZXC ZZTS ZZWA ZZGW ZZQI ZZUG ZZVC ZZSQ ZZDS ZZAC ZZCR) | draft |
 | factors/flow.md | order flow and aggressor families | draft |
 | factors/book.md | book shape, depth and resting-order population families | draft |
