@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import duckdb
@@ -143,6 +144,7 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
     With ``levels`` (a list), the snapshots' 10-level depth is appended to it as one array (export.LEVEL_DTYPE rows) and each
     snapshot event's f[9] is its row. ``index``: the index whose snapshots (merged szse_index, stream szse_309011) go into
     every stock's stream as kind 4 (price = last index level), if the lake has them; None = none."""
+    t0 = time.perf_counter()
     sh, so, st, qs, qz = check(date, snap_src, lake)
     con = duckdb.connect()
     # duckdb's default memory limit is 80 % of the machine's RAM, and on a 1.5 TB host one day's load grew to ~640 GB before
@@ -233,11 +235,14 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
         part(so, SZSE, 2, ls_so, "transactTimeNs", f("price", 1e4), [f("orderQty", 1e2), side_sz, "applSeqNum", "1", ot_sz], "applSeqNum::DOUBLE", "TRUE"),
         part(st, SZSE, 3, ls_st, "transactTimeNs", "0.0::DOUBLE", [f("lastQty", 1e2), "0.0", no_cx], "applSeqNum::DOUBLE", "execType = '4'"),
     ])
+    t1 = time.perf_counter()
     df = con.sql(f"SELECT sid, mkt, kind, t, s, lsod, price, f0, f1, f2, f3, f4, f5, f6, f7, f8 FROM ({sql}) ORDER BY sid, ls, {TIE_KIND}, sq, s").pl()
+    t2 = time.perf_counter()
     dep = None
     if levels is not None:
         lcols = ", ".join(f"l{i}" for i in range(nlv))
         dep = con.sql(f"SELECT {lcols} FROM ({depth(qs, SSE)} UNION ALL {depth(qz, SZSE)}) ORDER BY sid, ls, s").fetchnumpy()
+    t3 = time.perf_counter()
     con.close()
     out = np.empty(df.height, dtype=EVENT_DTYPE)
     out["sid"], out["mkt"], out["kind"] = df["sid"].to_numpy(), df["mkt"].to_numpy(), df["kind"].to_numpy()
@@ -253,6 +258,9 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
             raise SystemExit(f"depth rows {len(rows)} != snapshot events {int(snap.sum())}")
         out["f"][snap, 9] = np.arange(int(snap.sum()), dtype=np.float64)
         levels.append(rows)
+    t4 = time.perf_counter()
+    print(f"{date}: load_events stages: setup {t1 - t0:.1f}s, events query+sort+pl {t2 - t1:.1f}s, depth query {t3 - t2:.1f}s, "
+          f"numpy assembly {t4 - t3:.1f}s ({df.height} events)", file=sys.stderr, flush=True)
     return out
 
 
