@@ -6,7 +6,8 @@ Terms zzeu, zzeu2 (one output each). Config keys: bts (ring length N), lvlIdxLis
 
 ## Slot 5 (snapshot; session windows, clk > 0)
 Level selection: an int vector L = [0x180..0x188] (the cfg list; indices >= the snapshot's level count are skipped).
-With the snapshot's per-level qty arrays V1 = rec+0x50 = ASK qty and V2 = rec+0x38 = BID qty:
+With the snapshot's per-level qty arrays V1 = ASK qty and V2 = BID qty (LEVELS.md: ask qty +0x38, bid qty +0x50; the
+sides are fixed by the grade: bid first grades pearson -1.0000 on zzeu / zzeu2):
 - A = sum over i in L of V1[i], B = sum over i in L of V2[i]
 - push A into ring 1 (length N = DWORD [0x100], buffer [0x108], cursor [0x120], fill [0x124], sum A = [0x128],
   sum A^2 = [0x130])

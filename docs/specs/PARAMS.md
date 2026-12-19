@@ -135,8 +135,8 @@ zzeg: hl, loadCp; zzeg2: prevDays (checked, section 2b), blen (not read). Terms:
 
 **ZZEL** -- start-of-day constants: a = ZZDS msr, b = barra SRisk. Keys: none. Terms: zzel. Model: zzel.a, zzel.b.
 
-**ZZEU** -- side imbalance of depth over the configured levels, summed over the last N snapshots and scaled by the
-current best-level size. Keys: lvlIdxList, ring length N (engine `bts`). Terms: zzeu, zzeu2.
+**ZZEU** -- (ask - bid) / (ask + bid) imbalance of depth over the configured levels, summed over the last N snapshots,
+each side scaled by its current best-level size. Keys: lvlIdxList, ring length N (engine `bts`). Terms: zzeu, zzeu2.
 
 **ZZFB** -- snapshot total amount on a time grid vs the index (needs index input). Keys: blen (PM key name unread),
 forH (not applied). Terms: zzfb.
@@ -199,8 +199,8 @@ row (the same scale as ZZSO's band; no scale when <= 0). Only orders at least as
 for the current 5-minute bin count (row choice: PM_QUIRKS 17). Keys: lt, lvlId, low, ptdata (ZZDS). Terms: zzlf.
 Model: zzlf.
 
-**ZZLK** -- (bid - ask) order counts inside yesterday's ZZUG band [lo = day mean of 'm', hi = day mean of 's'] over the
-first lvlId levels. Keys: lvlId, ptdata (ZZUG samplerSS). Terms: three (zzlk ...).
+**ZZLK** -- (bid - ask) / (bid + ask) counts of resting orders with remaining shares > yesterday's ZZUG 'm' (a size
+threshold; 's' takes no part) over the first lvlId levels. Keys: lvlId, ptdata (ZZUG samplerSS). Terms: three (zzlk ...).
 
 **ZZMH** -- ssqrt(mean of (s x drawdown from the session high)^2 / m). Keys: hl, m, s, loadCp. Terms: zzmh. Model: zzmh.
 
@@ -215,11 +215,12 @@ Keys: lsq, lvlId, hl. Terms: zzoe. Model: zzoe.
 the trade's exchange second minus the order's, the order being read BEFORE the book applies the fill. Keys: hl. Terms:
 zzop, zzop2. Model: zzop.a, zzop2.b, zzop.i, zzop.j.
 
-**ZZOR** -- (ask - bid) counts of resting orders above / inside / below today's order-price mean +- sd. Keys: lvlId.
+**ZZOR** -- (bid - ask) / (bid + ask) counts of resting orders whose remaining SIZE is above / inside / below the
+mean +- sd of today's new-order sizes (a size band, not a price band). Keys: lvlId.
 Terms: zzor, zzor2. Model: zzor.a, zzor2.a.
 
 **ZZOW** -- EMA of a 1 / level-weighted bid vs ask depth imbalance (log1p qty or order count). Keys: hl, dir, ls.
-Terms: zzow, zzow2. Model: zzow, zzow2.
+Terms: zzow, zzow2. Model: zzow2 only (PM's featFile line 54; zzow is computed but not a model column).
 
 **ZZPE** -- five barra style exposures (STREVRSL, RESVOL, MOMENTUM, LIQUIDTY, EARNYILD), constant all day. Keys: fn.
 Terms: zzpe. Model: zzpe.a..e.
@@ -309,7 +310,7 @@ ptdata (ZZUG). Terms: zzxt .. zzxt6. Model: zzxt, zzxt2, zzxt3 (mode 0), zzxt5, 
 **ZZXU** -- SuperTrend on (H + L) / 2 with an EMA range band: a = ssqrt(EMA(range) / EMA(price)), b = active band /
 EMA(price). Keys: hl, tm, loadCp. Terms: zzxu. Model: zzxu.a, zzxu.b.
 
-**ZZYG** -- touch-queue trend over lag depth L_i: x1 = (bidUp - askUp) / (...), x2 = (askDown - bidDown) / (...), fed
+**ZZYG** -- touch-queue trend over lag depth L_i: x1 = (askUp - bidUp) / (...), x2 = (bidDown - askDown) / (...), fed
 into decayed banks per half-life. Keys: hls, btsList. Terms: zzyg, zzyg2. Model: zzyg.0.a, zzyg.1.a, zzyg2.0.b.
 
 **ZZYJ** -- resting-order age sums (all / below / inside / above the ZZUG band), (bid - ask) imbalance. Keys: hl,
