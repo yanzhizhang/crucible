@@ -85,6 +85,25 @@ tolerance and kept behind a knob): each replaces a per-row pass over every resti
   grade_loop per spec in parallel, for knobs that cannot be variants.
 - Days run in parallel inside grade_loop already.
 
+## Engine day on the lake (run_cpp --lake) -- where a chain day's time goes, and the exact speedups
+
+Measured on 22, TWE chain day 1103 (xtp, 82 M events, 300 stocks, 16 threads, box under load): export 220 s, engine
+binary 24.7 s, the rest 13 s, total 258 s. The export (``lake.load_events`` + the previous-day inputs) dominates, so the
+speedups go there. Every change keeps the engine's input bytes and outputs identical; the gate for each is
+events.bin / levels.bin / state.json md5 equal before and after on two days.
+
+| change | commit | why the result cannot change |
+|---|---|---|
+| state.json gzip level 9 -> 6 | 75ce378 | gzip is lossless: identical bytes after gunzip; only the .gz differs |
+| per-stage timing line in load_events (stderr) | be6555f | prints only |
+| recv(): row / non-null counts from the parquet footer (parquet_metadata null_count) instead of a full column scan | 2b53c13 | the same whole-file counts; falls back to the scan if a row group lacks the statistic |
+| day_hl (zzeg channel, 3 previous days, 2 full tick-file scans each), eg_open's two previous days of snapshots, and missed() cached under <lake>_derived (CRUCIBLE_LAKE_CACHE; =off disables) | 2b53c13 | the stored frame IS the query result; the key includes every input file's path, size and mtime and the sid set, so a rebuilt lake day misses the cache |
+
+Next, once the stage line shows the split: the main events query (ORDER BY sid, ls, kind, sq, s over ~82 M rows) and the
+depth query. Raising CRUCIBLE_DUCKDB_THREADS is only safe after the md5 gate on several days: rows that tie on every
+ORDER BY key (the kind-4 index price and index amount rows share stamp and NULL sq) may come out in a different order
+with more threads. The engine binary itself scales with --threads (stocks are independent; plateau ~64 threads).
+
 ## Early pipeline (dev box): decoders, quality gate, bars
 
 ### Decode one day of feitu v3 dumps (kernels/, research/decode_feitu_day.py)
