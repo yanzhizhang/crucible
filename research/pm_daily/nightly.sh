@@ -25,20 +25,15 @@ for d in h hstats; do rsync -aL $X -e "$S3" $H3:/data/share/data/prod/$d/ /work/
 # 2b) param audit (G4, 22 only) + model inventory (G5, read-only on 224 / 23)
 C=$(ls -t $D0/*/exec/cfg.json 2>/dev/null | head -1); [ -n "$C" ] && $PY $F/g4.py $C /work/crucible_data/private/runtime_consts.tsv /work/crucible/research/engine $S/raw/g4.tsv
 bash $F/g5.sh $D
-# 3) lake day (v2m, same cfg as dyr)
+# 3) wait for the lake days: tickaudit's nightly builds both lakes under /work/locks/heavy.lock (17:30 / 19:30 / 21:30 / 23:30
+#    and 07:30, xtp first); this script never builds a lake, it only waits for each lake's _ready marker
 if ! ls /mnt/TickDataRepo/DataYesSharesL2 | grep -q "^$D"; then st market "waiting data"; say "DataYes $D not on the NAS yet"; $PY /work/crucible/research/pm_daily/status_report.py; exit 0; fi
-if [ ! -e /work/tickaudit_lake/_ready/day=$D.json ]; then
-  if pgrep -f "bash ff43/dyr.sh" > /dev/null; then st market "waiting lake (dyr batch running)"; say "dyr running, lake $D deferred"; $PY /work/crucible/research/pm_daily/status_report.py; exit 0; fi
-  ( cd /work/tickaudit_main/py && /opt/anaconda3/envs/tickaudit/bin/python -m tickaudit_py pipeline --config ../cfg/local_22u.json5 --bin ../build/v2m/tickaudit/app/tickaudit --out /work/tickaudit_out --lake /work/tickaudit_lake --range $D-$D --jobs 1 --threads 16 ) > $S/log/lake_$D.log 2>&1; say "lake $D rc=$?"
-fi
-[ -e /work/tickaudit_lake/_ready/day=$D.json ] || { st market "lake build failed, see log/lake_$D.log"; $PY /work/crucible/research/pm_daily/status_report.py; exit 1; }
-st market ready
-# 3b) XTP lake day (v2m, lkx's cfg local_22x) right after the DataYes day: layer1 grades on XTP rings when it is ready
 LX=/work/tickaudit_lake_xtp
-if [ ! -e $LX/_ready/day=$D.json ]; then
-  ( cd /work/tickaudit_main/py && /opt/anaconda3/envs/tickaudit/bin/python -m tickaudit_py pipeline --config ../cfg/local_22x.json5 --bin ../build/v2m/tickaudit/app/tickaudit --out /work/tickaudit_out_xtp --lake $LX --range $D-$D --jobs 1 --threads 16 ) > $S/log/lakex_$D.log 2>&1; say "lake xtp $D rc=$?"
-fi
-[ -e $LX/_ready/day=$D.json ] && XR=1 || XR=0
+for R in /work/tickaudit_lake/_ready/day=$D.json $LX/_ready/day=$D.json; do
+  [ -e $R ] || { st market "waiting lake"; say "no $R yet (tickaudit nightly builds it)"; $PY /work/crucible/research/pm_daily/status_report.py; exit 0; }
+done
+st market ready
+XR=1
 # 4) min1 + compare with PM 1min
 O=/work/crucible_data/min1store
 [ -s $O/min1/date=$D/stock.parquet ] || ( cd /work/crucible && $PY research/pm_daily/min1_build.py --date $D --out $O --lake /work/tickaudit_lake 2>&1 | tail -1 )
