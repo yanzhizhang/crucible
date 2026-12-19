@@ -9,7 +9,9 @@
 // Usage (cwd = the exec copy, LD_LIBRARY_PATH=./lib):
 //   pmhost --md-ring <out>/md.fifo --ot-ring <out>/ot.fifo --day YYYYMMDD [--so ./libCtePolicyBTE.so] [--config ./cfg.json] [--name cte]
 //          [--mode direct|queue] [--tie md|ot] [--started] [--no-init] [--mem-gb N] [--fsize-gb N] [--nofile N]
-//          [--cpu-base B [--cpu-fold K]] [--trace-threads] [--trace-throw] [--pool-workers N]
+//          [--cpu-base B [--cpu-fold K]] [--trace-threads] [--trace-throw] [--pool-workers N] [--buf-slots N]
+// --buf-slots N: fill each record into one of N rotating buffers instead of one reused buffer (default 1 = as before);
+//   tests whether PM reads a record after its callback returned (a worker pool holding the pointer).
 // --trace-throw: every C++ throw (and std::__throw_out_of_range) is logged with its type and <lib>+offset frames, then
 //   thrown unchanged.
 // --pool-workers N: PM builds its hAlpha worker pool with a hardcoded 20 (cmp $0x14 at +0x14cc83, found with
@@ -50,6 +52,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -205,6 +208,7 @@ struct args {
     int cpu_fold = 0;
     double mem_gb = 0, fsize_gb = 0;
     long nofile = 0, ack_timeout_s = 120;
+    int buf_slots = 1;  // --buf-slots N: records are filled into N rotating buffers (1 = one reused buffer, the old feed)
 };
 
 args parse(int argc, char** argv) {
@@ -241,6 +245,7 @@ args parse(int argc, char** argv) {
             if (v != "md" && v != "ot") die("--tie must be md or ot");
             a.tie_md_first = v == "md";
         } else if (s == "--ack-timeout-s") a.ack_timeout_s = std::atol(next().c_str());
+        else if (s == "--buf-slots") a.buf_slots = std::max(1, std::atoi(next().c_str()));
         else die("unknown arg " + s);
     }
     if (a.md_ring.empty() || a.ot_ring.empty() || a.day < 19000101) die("--md-ring, --ot-ring and --day are required");
@@ -485,7 +490,12 @@ int main(int argc, char** argv) {
     say("streams: " + std::to_string(md_r.count()) + " snapshots, " + std::to_string(ot_r.count()) + " order/trade records");
     const int day = a.day;
     vcall<void>(pv, policy_slot::switch_trading_day, &day);
-    std::vector<std::uint8_t> md_buf(pmhost::md_field_bytes), ot_buf(pmhost::l2ot_field_bytes);
+    // each record PM is handed lives in its own buffer until buf_slots more records have been fed: a policy that keeps the
+    // field pointer past its callback (a worker pool reading it later) never sees the next record's bytes in it
+    std::vector<std::vector<std::uint8_t>> md_pool(a.buf_slots, std::vector<std::uint8_t>(pmhost::md_field_bytes)),
+        ot_pool(a.buf_slots, std::vector<std::uint8_t>(pmhost::l2ot_field_bytes));
+    std::size_t md_i = 0, ot_i = 0;
+    say("record buffers: " + std::to_string(a.buf_slots) + " per stream");
     std::uint64_t fed = 0, unfocused = 0;
     const auto t0 = std::chrono::steady_clock::now();
     // a record goes to PM if the policy subscribed it and (queue mode) the base's _IsFocus accepts it
@@ -523,18 +533,26 @@ int main(int argc, char** argv) {
             const std::string sym = pmhost::md_symbol(md_r.cur());
             const std::int64_t ln = pmhost::md_local_ns(md_r.cur());
             const bool go = wanted(sym.c_str());
-            if (go) pmhost::fill_md(md_r.cur(), md_buf.data());
+            std::uint8_t* buf = md_pool[md_i].data();
+            if (go) pmhost::fill_md(md_r.cur(), buf);
             md_r.advance();
-            if (go) feed(true, md_buf.data(), sym.c_str(), ln);
+            if (go) {
+                feed(true, buf, sym.c_str(), ln);
+                md_i = (md_i + 1) % md_pool.size();
+            }
         } else {
             std::uint32_t type;
             std::memcpy(&type, ot_r.cur(), 4);
             const std::string sym = pmhost::ot_symbol(ot_r.cur(), type == 13);  // 12 = order, 13 = trade (lake_rings)
             const std::int64_t ln = pmhost::ot_local_ns(ot_r.cur());
             const bool go = wanted(sym.c_str());
-            if (go) pmhost::fill_l2ot(ot_r.cur(), ot_buf.data());
+            std::uint8_t* buf = ot_pool[ot_i].data();
+            if (go) pmhost::fill_l2ot(ot_r.cur(), buf);
             ot_r.advance();
-            if (go) feed(false, ot_buf.data(), sym.c_str(), ln);
+            if (go) {
+                feed(false, buf, sym.c_str(), ln);
+                ot_i = (ot_i + 1) % ot_pool.size();
+            }
         }
     }
     md.finish();  // BTE never calls EndTradingDay; it only stops delivering
