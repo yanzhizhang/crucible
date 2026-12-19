@@ -3,6 +3,11 @@
 Every file here describes how things are now. History (round reports, dated logs, superseded readings) lives in git.
 When a fact changes, edit the sentence that states it; do not append a dated note.
 
+## Our own strategy
+| file | what it holds |
+|---|---|
+| design/README.md | What we build, layer by layer (samplers, factors, model, strategy): purpose, PM's implementation, our source-independent definition, PM artefacts, verification |
+
 ## PM alpha reproduction (the active work)
 | file | what it holds |
 |---|---|
