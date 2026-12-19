@@ -19,6 +19,7 @@ When a fact changes, edit the sentence that states it; do not append a dated not
 | specs/INPUTS.md | Every input the engine reads and its source; day-level keys and the Ema carry |
 | specs/STATIC_INPUTS.md | How each static table is made and whether we can rebuild it |
 | specs/SAMPLERS.md | How each SCS daily sampler row is built from XTP market data, per family |
+| specs/SCS_SOURCE.md | SCS market data is our own XTP -> TDF export (row-by-row mapping and evidence) |
 | specs/RECV_CUT.md | The sampler's receive-time cut (22 ms on XTP), its evidence and its ceiling |
 | specs/STARTUP_READS.md | Each term's static read, the engine next to PM |
 | specs/BOOK.md | PM's per-order order book (misc::ob) |
