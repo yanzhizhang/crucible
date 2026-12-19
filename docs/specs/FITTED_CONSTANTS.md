@@ -29,7 +29,7 @@ Decided from the spec the row's `where` cites; when the spec does not say how a 
 - ours: engine or builder constants that the spec marks as our own (engine fallbacks, our proxies, our tolerances).
 - unknown: engine-only rc keys whose PM key is unread (bts, lhl, decoded.hpp half / step / count, PARAMS.md
   "Engine-only names"), state-only rules marked open, and rows whose spec gives the value without saying how it was
-  obtained (ZZUP 300 / 600, ZZEB 100, ZZQJ 30, ZZJB thresholds, the model's scoring window).
+  obtained (ZZEB 100, ZZQJ 30, ZZJB thresholds, the model's scoring window).
 
 Note on two rows the user named as examples that are NOT here: the session-gate tails 41550 / 54150 (11:32:30 /
 15:02:30) are rodata constants (K 17a9a0 / K 17a9b0, outs.hpp:280), so they are read-binary; PM_QUIRKS 13 / 36
@@ -130,7 +130,7 @@ of days; low = state-only keys, seeded-from-PM state, values that already match 
 | E84 | factor / ZZBA / range Ema half-life | 300 | fitted | medium |
 | E85 | factor / ZZXU / ratchet rule | off-side rewrite | fitted | medium |
 | E86 | factor / ZZVX / range series O | output order | fitted | medium |
-| E87 | factor / ZZUP / output form | fast over slow | fitted | medium |
+| E87 | factor / ZZUP / output form | fast over slow | read-binary | settled |
 | E88 | factor / ZZRG / deviation scaling | (P - m)^2 / m | fitted | medium |
 | E89 | factor / ZZQF / swing list length | 6 entries, 5 outputs | fitted | medium |
 | E90 | factor / ZZQF / one-sided quote | present side as mid | fitted | medium |
@@ -1196,6 +1196,10 @@ row: factor / ZZUP / output form
 - (c) Map [0x108] / [0x138] to their half-lives.
 - (d) Trend ratio. Test via (c).
 - Who: 22.
+- Result: settled from the binary (c). TermZZUP's constructor (libCtePolicyBTE.so 0x11aec0) reads cfg term keys hls
+  into the Ema at [0x100] and hlf into the Ema at [0x130], each with a built-in default equal to the cfg value; slot 7
+  divides [0x130]'s mean by [0x100]'s. So out = mean(hlf Ema) / mean(hls Ema), fast over slow, as the engine has it.
+  The half-lives are config, not code constants (PARAM_CATALOG provenance read-config).
 
 ### E88. ZZRG deviation scaling
 row: factor / ZZRG / deviation scaling
