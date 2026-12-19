@@ -6,6 +6,11 @@ docs/specs/PARAMS.md, table definitions in docs/specs/STATIC_INPUTS.md, the stra
 Section 7 is generated on 22 every night (research/pm_daily/status_report.py) and pasted in; everything else is edited
 by hand when a fact changes.
 
+Goal (user 2026-12-19): understand PM's whole strategy and reproduce it completely. Stage 1: every layer
+(samplers, factors, features, model, alpha, strategy) at correlation ~1 with PM; stage 2: cell-for-cell equality;
+throughout: know WHY each piece exists (docs/design/) and which knobs it has (docs/specs/PARAM_CATALOG.md), so our own
+version can be simple, effective and general.
+
 Fronts, in the order the data flows: market data -> sample tables (premarket) -> .jz seed -> factors (209 model
 columns + carried state) -> model -> alpha -> strategy (orders, risk).
 
