@@ -151,8 +151,25 @@ def adopt(q: Path, d: dict[str, Path]) -> dict[str, tuple[int, dict, int | None,
     return out
 
 
+def notify(q: Path, on_end: str | None, job: dict, state: str) -> None:
+    """Record a finished job in Q/events.log and run the --on-end hook (env JOBQ_NAME / JOBQ_STATE / JOBQ_RC /
+    JOBQ_MIN / JOBQ_LOG); a failing hook is reported, never fatal."""
+    mins = (job.get("ended", time.time()) - job.get("started", time.time())) / 60
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{state}\t{job['name']}\trc={job.get('rc')}\t{mins:.1f} min\n"
+    with (q / "events.log").open("a") as f:
+        f.write(line)
+    if not on_end:
+        return
+    env = dict(os.environ, JOBQ_NAME=job["name"], JOBQ_STATE=state, JOBQ_RC=str(job.get("rc")), JOBQ_MIN=f"{mins:.1f}",
+               JOBQ_LOG=str(q / "logs" / f"{job['name']}.log"))
+    try:
+        subprocess.run(["bash", "-c", on_end], env=env, stdin=subprocess.DEVNULL, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"jobq: on-end hook failed for {job['name']}: {e}", flush=True)
+
+
 def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | None, mem_budget: float | None,
-        poll: float, starve_min: float, count_external: bool = True) -> None:
+        poll: float, starve_min: float, count_external: bool = True, on_end: str | None = None) -> None:
     """Admit pending jobs while they fit, reap finished ones; runs until killed (SIGTERM leaves running jobs alone, and the
     next runner adopts them, so the budget can be changed by restarting the runner)."""
     d = qdirs(q)
@@ -172,6 +189,7 @@ def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | Non
     signal.signal(signal.SIGTERM, on_term)
     print(f"jobq: budget {total_cores} cores / {total_mem:.0f} GiB over {len(nodes)} NUMA node(s)", flush=True)
     while not stop:
+        ended = 0
         for key, (p, job, _node, f) in list(procs.items()):
             rc = p.poll()
             if rc is None:
@@ -181,6 +199,8 @@ def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | Non
             f.unlink(missing_ok=True)
             del procs[key]
             print(f"jobq: end {job['name']} rc={rc} {(job['ended'] - job['started']) / 60:.1f} min", flush=True)
+            notify(q, on_end, job, "done" if rc == 0 else "failed")
+            ended += 1
         for key, (pid, job, _node, f) in list(adopted.items()):
             if alive(pid):
                 continue
@@ -189,6 +209,8 @@ def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | Non
             f.unlink(missing_ok=True)
             del adopted[key]
             print(f"jobq: end {job['name']} (adopted, rc unknown)", flush=True)
+            notify(q, on_end, job, "done")
+            ended += 1
         mine = [(j, nd) for _, j, nd, _ in procs.values()] + [(j, nd) for _, j, nd, _ in adopted.values()]
         used_c = sum(j["cores"] for j, _ in mine)
         used_m = sum(j["mem_gib"] for j, _ in mine)
@@ -241,7 +263,8 @@ def run(q: Path, reserve_cores: int, reserve_mem: float, cores_budget: int | Non
         lines += [f"# free total\t{free_total['cores']:.0f}\t{free_total['mem']:.0f}"]
         lines += [f"# free node {n}\t{v['cores']:.0f}\t{v['mem']:.0f}" for n, v in free_node.items()]
         (q / "status.tsv").write_text("\n".join(lines) + "\n")
-        time.sleep(poll)
+        # a job that just ended freed its cores: admission already ran above in this pass, so only a short pause
+        time.sleep(1.0 if ended else poll)
 
 
 def ls(q: Path) -> None:
@@ -275,6 +298,8 @@ def main() -> None:
     r.add_argument("--mem-budget", type=float, help="override, GiB")
     r.add_argument("--poll", type=float, default=10.0)
     r.add_argument("--starve-min", type=float, default=30.0)
+    r.add_argument("--on-end", help="shell command run after each job ends (env JOBQ_NAME, JOBQ_STATE, JOBQ_RC, "
+                   "JOBQ_MIN, JOBQ_LOG); every end is also appended to Q/events.log")
     r.add_argument("--ignore-external", action="store_true",
                    help="count only the queue's own jobs (default: also subtract load and memory used outside the queue)")
     s = sub.add_parser("ls")
@@ -290,7 +315,7 @@ def main() -> None:
         print(add(o.queue, o.name, cmd, o.cores, o.mem, o.numa, o.prio, o.nice, o.env, o.stage))
     elif o.op == "run":
         run(o.queue, o.reserve_cores, o.reserve_mem, o.cores_budget, o.mem_budget, o.poll, o.starve_min,
-            not o.ignore_external)
+            not o.ignore_external, o.on_end)
     else:
         ls(o.queue)
 
