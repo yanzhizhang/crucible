@@ -59,3 +59,10 @@ network input with `jobq add --stage SRC:DST` (rsync before the command).
 
 Budget on 22 (keep the load at or under ~90): at most 4 PM exec replays (~10 CPUs each), 2 wide engine runs at
 `--threads 24`, one per NUMA node, HS300 grade runs at 8-16 threads in what is left, 1 lake build.
+
+CPU placement on 22: our jobs use the HIGH-numbered CPUs and leave CPUs 0-7 to the system (IRQs, kernel threads,
+interactive shells). Fill from the top down:
+- pmhost: `--cpu-base` blocks of 24 from the top, 74 first, then 50, then 26 (PM pins to base .. base+21); never 2.
+- everything else (engine, tickaudit, probes): `taskset -c 8-95`, or a narrower block counted down from 95.
+- jobq: give it the cpuset 8-95.
+Both NUMA nodes interleave (even / odd), so a top-down block spans both nodes.
