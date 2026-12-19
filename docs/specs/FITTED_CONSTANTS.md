@@ -29,7 +29,9 @@ Decided from the spec the row's `where` cites; when the spec does not say how a 
 - ours: engine or builder constants that the spec marks as our own (engine fallbacks, our proxies, our tolerances).
 - unknown: engine-only rc keys whose PM key is unread (bts, lhl, decoded.hpp half / step / count, PARAMS.md
   "Engine-only names"), state-only rules marked open, and rows whose spec gives the value without saying how it was
-  obtained (ZZEB 100, ZZQJ 30, ZZJB thresholds, the model's scoring window).
+  obtained (the model's scoring window). The engine's private runtime constants equal PM's cfg.json term
+  keys one for one (cfg numeric keys all equal); term ctors read their cfg keys through one getter with a built-in default
+  (research/pm_daily/scs_loop/termctors.py lists key, default and destination per term).
 
 Note on two rows the user named as examples that are NOT here: the session-gate tails 41550 / 54150 (11:32:30 /
 15:02:30) are rodata constants (K 17a9a0 / K 17a9b0, outs.hpp:280), so they are read-binary; PM_QUIRKS 13 / 36

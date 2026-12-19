@@ -125,7 +125,7 @@ factor	ZZKO	zzko	clip	literal	clip of the pushed imbalance	[-3, 3]	families/zzko
 factor	ZZKO	zzko	window_clear	structural	cleared by the first trade after fxs, not on the clock		ZZKO.md slot 3	read-binary	structural	
 factor	ZZKO	zzko	sideless_push	structural	trades with no side code push the running x again (weight without information)		ZZKO.md step 5; flow.md ZZKO	read-binary	structural	drop in ours
 factor	ZZKO	zzko	output_sum	structural	output = decayed SUM; local receive clock		ZZKO.md slot 7	read-binary	structural	
-factor	ZZHT	zzht	bts	cfg	ring length N in snapshots (engine name; PM key unread)	private	ZZHT.md; families/outs.hpp:235	unknown	cfg	
+factor	ZZHT	zzht	bts	cfg	ring length N in snapshots (engine name; PM key unread)	private	ZZHT.md; families/outs.hpp:235	read-config	cfg	cfg term key bts; runtime_consts equals cfg
 factor	ZZHT	zzht	window_unit	structural	window measured in N snapshot intervals, not time		flow.md ZZHT	read-binary	structural	length in seconds depends on feed cadence
 factor	ZZHT	zzht	warmup	structural	output 0 until the ring is full		ZZHT.md slot 7; families/outs.hpp:55	read-binary	structural	
 factor	ZZHT	zzht	zero_guard	literal	output 0 when abs(SA + SB) <= this	1e-5	families/outs.hpp:57	read-binary	fixed	
@@ -145,7 +145,7 @@ factor	ZZEF	zzef, zzef2	normalisation	structural	x = (dB - dA)/(abs(dB) + abs(dA
 factor	ZZEF	zzef, zzef2	output_sum	structural	output = decayed SUM, one push per qualifying snapshot		ZZEF.md slot 7	read-binary	structural	cadence dependent; mean or fixed grid in ours
 factor	ZZEF	zzef, zzef2	one_side	structural	one-sided quote: remaining side acts as mid, every snapshot pushes +-1		PM_QUIRKS 28	read-binary	structural	no push in ours
 factor	ZZEF	zzef, zzef2	depth_kept	literal	levels kept per snapshot (prev buffers)	10	families/zzef.hpp:24	ours	fixed	feed depth
-factor	ZZEU	zzeu, zzeu2	bts	cfg	ring length N in snapshots (engine name; PM key unread)	private	ZZEU.md; families/outs.hpp:243	unknown	cfg	
+factor	ZZEU	zzeu, zzeu2	bts	cfg	ring length N in snapshots (engine name; PM key unread)	private	ZZEU.md; families/outs.hpp:243	read-config	cfg	cfg term key bts; runtime_consts equals cfg
 factor	ZZEU	zzeu, zzeu2	lvlIdxList	cfg	0-based level indices summed per side	private	ZZEU.md slot 5	read-config	cfg	
 factor	ZZEU	zzeu, zzeu2	best_scaling	structural	each side's ring sum divided by its CURRENT best-level size		ZZEU.md slot 7	read-binary	structural	0 when a best size is 0
 factor	ZZEU	zzeu, zzeu2	sign	structural	out = (ask - bid)/(ask + bid) (opposite sign to most book families)		ZZEU.md; book.md Settled	fitted	structural	
@@ -260,7 +260,7 @@ factor	ZZAG	zzag, zzag2	wall_ages	structural	ages in wall seconds: afternoon car
 factor	ZZAG	zzag, zzag2	variance_form	structural	var = S2 / n - mean^2 (unstable, can go negative)		ZZAG.md slot 7	read-binary	fixed	stable form in ours
 factor	ZZAG	zzag, zzag2	count_imbalance	structural	old / mid / young order COUNTS as bid-minus-ask imbalance (not qty)		ZZAG.md	read-binary	structural	
 factor	ZZIE	zzie..zzie5	lvlId	cfg	levels per side counted (<= 0 = all)	private	ZZIE.md	read-config	cfg	
-factor	ZZIE	zzie..zzie5	ptb	cfg	weight mode: 0 = each order 1, 1 = remaining qty (engine name)	private	ZZIE.md; PARAMS.md	unknown	cfg	PM key binding unread
+factor	ZZIE	zzie..zzie5	ptb	cfg	weight mode: 0 = each order 1, 1 = remaining qty (engine name)	private	ZZIE.md; PARAMS.md	read-config	cfg	PM key binding unread; cfg term key ptb (zzie2 / zzie4 / zzie5); runtime_consts equals cfg
 factor	ZZIE	zzie..zzie5	ptdata	cfg	path of the ZZQI samplerS	private	ZZIE.md	read-config	cfg	
 factor	ZZIE	zzie..zzie5	zzqi.s_m	table	ZZQI s (Lo) / m (Hi) age thresholds per bin: mean of 3 days of PM's own zzie dumps	3 days	ZZIE.md; book.md ZZIE	fitted	structural	self-referential profile
 factor	ZZIE	zzie..zzie5	clocks	structural	table seeked on EXCHANGE time, ages on LOCAL wall clock (lunch included)		ZZIE.md the two times; PM_QUIRKS 31	read-binary	structural	
@@ -412,7 +412,7 @@ factor	ZZMH	zzmh	drawdown form	structural	squared relative drawdown, mean not de
 factor	ZZXU	zzxu	hl	cfg	half-life of the price Ema and the range Ema	private	docs/specs/ZZXU.md Config; research/engine/cpp/families/zzxu_pm.hpp:19	read-config	cfg	one hl for both
 factor	ZZXU	zzxu	tm	cfg	band multiplier on Ema(range)	private	docs/specs/ZZXU.md Config	read-config	cfg	
 factor	ZZXU	zzxu	loadCp	cfg	carry both Emas, H, L, bands, last, dir	private	docs/specs/ZZXU.md Start-up	read-config	cfg	engine always loads
-factor	ZZXU	zzxu	ctor default hl / tm	literal	PM ctor defaults (K 17a9d0 / K 17af78); engine fallbacks 300 and 3	300 / 3	docs/specs/ZZXU.md Config; research/engine/cpp/families/zzxu_pm.hpp:17,20	unknown	cfg	PM's default values themselves not printed
+factor	ZZXU	zzxu	ctor default hl / tm	literal	PM ctor defaults (K 17a9d0 / K 17af78); engine fallbacks 300 and 3	300 / 3	docs/specs/ZZXU.md Config; research/engine/cpp/families/zzxu_pm.hpp:17,20	read-config	cfg	PM's default values themselves not printed; ctor 0x12bba0 reads cfg keys hl / tm (built-in defaults equal the repo values); cfg sets both
 factor	ZZXU	zzxu	rule half-lives	literal	state-rule copies for zzxu.p and zzxu.a	private (derived from cfg)	research/engine/cpp/families/zzxu.hpp:24-26	read-config	cfg	engine rule-table literal
 factor	ZZXU	zzxu	band update period	literal	band / direction updated at most once per 60 s of trading clock (Emas push every snapshot)	60	docs/specs/ZZXU.md Slot 5 (K 17af80); research/engine/cpp/families/zzxu_pm.hpp:61	read-binary	should-be-knob	gate restarts each day
 factor	ZZXU	zzxu	band centre	structural	centre m = 0.5 x (H + L) of the running extremes	0.5	docs/specs/ZZXU.md Slot 5 (K 176480)	read-binary	structural	price or price Ema as centre are alternatives
@@ -420,7 +420,7 @@ factor	ZZXU	zzxu	range definition	structural	range = H - L of running extremes c
 factor	ZZXU	zzxu	ratchet rule	structural	dir-side band ratchets, off-side band rewritten from the basic band each update	-	docs/specs/ZZXU.md Slot 5	fitted	structural	
 factor	ZZXU	zzxu	outputs	structural	a = ssqrt(Ema(range) / Ema(price)); b = active band / Ema(price)	-	docs/specs/ZZXU.md Slot 7	read-binary	structural	b as a distance (band - price) / price is the alternative
 factor	ZZXU	zzxu	candidate search grid	literal	older engine search: band_mult 3 and multipliers 1 .. 3 on 5 centres x 3 widths (state keys only)	3; 1,1.5,2,2.5,3	research/engine/cpp/families/zzxu.hpp:15-17	ours	should-be-knob	not PM's output; zzxu_pm.hpp is
-factor	ZZVX	zzvx	hl	cfg	half-life of all six Emas (two chains of three)	private	docs/specs/ZZVX.md; research/engine/cpp/families/zzvx_pm.hpp:24	unknown	cfg	which PM key sets it is unread
+factor	ZZVX	zzvx	hl	cfg	half-life of all six Emas (two chains of three)	private	docs/specs/ZZVX.md; research/engine/cpp/families/zzvx_pm.hpp:24	read-config	cfg	which PM key sets it is unread; cfg term key hl; runtime_consts equals cfg
 factor	ZZVX	zzvx	engine fallback hl	literal	half-life used when the private file lacks zzvx.hl; also the rule-table value	30	research/engine/cpp/families/zzvx_pm.hpp:25; research/engine/cpp/families/zzvx.hpp:13-18	fitted	cfg	fitted to PM's day-end file
 factor	ZZVX	zzvx	loadCp	cfg	carry the six Emas and the running extremes	private	docs/specs/ZZVX.md Start-up	read-config	cfg	engine always loads
 factor	ZZVX	zzvx	one half-life for the chain	structural	A = Ema(r), B = Ema(mean A), C = Ema(mean A / mean B) all share hl	-	docs/specs/ZZVX.md Slot 5	read-binary	structural	separate fast / slow half-lives would make the ratio meaningful
@@ -449,7 +449,7 @@ factor	ZZQF	zzqf9, zzqf10	ptdata (ZZDS)	cfg	path of the ZZDS samplerS table (fie
 factor	ZZQF	zzqf2.q	forOut	cfg	string list, role unread	private	docs/specs/ZZQF.md Terms and config	read-config	cfg	unread
 factor	ZZQF	zzqf9, zzqf10	ZZDS h	table	per-stock price level h (ZZDS samplerS, first row); threshold = 0.01 / h	-	docs/specs/ZZQF.md DenoiSGraph; research/engine/cpp/families/zzqf.hpp:196	read-binary	table	22-day median table
 factor	ZZQF	zzqf9, zzqf10	tick size in threshold	literal	threshold = 0.01 / h: one 0.01 tick relative to the price level, whatever the int says	0.01	docs/specs/ZZQF.md DenoiSGraph; research/engine/cpp/families/zzqf.hpp:199	read-binary	should-be-knob	make it N ticks (PM_QUIRKS 20)
-factor	ZZQF	zzqf9, zzqf10	threshold fallback	literal	engine threshold until h is read or when h <= 0: 0.01 / jumpval, else 0.005	0.005	research/engine/cpp/families/zzqf.hpp:181	unknown	fixed	engine fallback, PM unread (ZZQF.md Open 4)
+factor	ZZQF	zzqf9, zzqf10	threshold fallback	literal	engine threshold until h is read or when h <= 0: 0.01 / jumpval, else 0.005	0.005	research/engine/cpp/families/zzqf.hpp:181	read-binary	fixed	engine fallback, PM unread (ZZQF.md Open 4); literal loaded only in TermZZQF's ctor 0x10caf0
 factor	ZZQF	all	kernel shape	structural	Epanechnikov 0.75 (1 - u^2), u = abs(x - x0) / h; tricube "m1" exists, never configured	0.75	docs/specs/ZZQF.md DenoiSGraph; research/engine/cpp/families/zzqf.hpp:49	read-binary	structural	kernel choice
 factor	ZZQF	all	local-linear guard	literal	local linear used only with > 2 points and abs(D) >= 1e-10, else the mean	1e-10; 3 points	docs/specs/ZZQF.md DenoiSGraph; research/engine/cpp/families/zzqf.hpp:65	read-binary	fixed	guard
 factor	ZZQF	all	swing list length	literal	output list truncated to 6 entries (pending extreme + 5 swings); 5 c / d outputs	5	docs/specs/ZZQF.md Slot 7; research/engine/cpp/families/zzqf.hpp:34	fitted	should-be-knob	swing memory depth
@@ -494,9 +494,9 @@ factor	ZZBT	all	output sign of h	structural	h = log(q / P), e..g = log(P / q)	-	
 factor	ZZJB	zzjb, zzjb2	blen	cfg	bin width of the code grid (checked against the engine's slot counts)	private	docs/specs/ZZJB.md; docs/specs/PARAMS.md 2b	read-config	cfg	
 factor	ZZJB	zzjb, zzjb2	slot count	literal	engine slot counts (session / blen) as template arguments	private (derived from cfg)	research/engine/cpp/families/zzjb.hpp:43,48	read-config	cfg	derived from blen; zzjb.b == zzjb2.b
 factor	ZZJB	all	return reference	structural	b = last price / previous close - 1 (model column)	-	docs/specs/ZZJB.md Slot 7	read-binary	structural	adjusted previous close on ex-dates
-factor	ZZJB	all	return band thresholds	literal	four thresholds K 17c9a0 > K 17c9a8 > 0 > K 17c9b0 code the return into c = 0..4; values unread, engine uses -0.03	-0.03	docs/specs/ZZJB.md Slot 7; research/engine/cpp/families/zzjb.hpp:32	unknown	should-be-knob	a (code) is not a model column
+factor	ZZJB	all	return band thresholds	literal	four thresholds K 17c9a0 > K 17c9a8 > 0 > K 17c9b0 code the return into c = 0..4; values unread, engine uses -0.03	-0.03	docs/specs/ZZJB.md Slot 7; research/engine/cpp/families/zzjb.hpp:32	read-binary	should-be-knob	a (code) is not a model column; +-0.03 literals loaded in ZZJB slot 7 0xf5a60 and 0xf5770
 factor	ZZJB	all	day-end drop threshold	literal	day-end code 0 when the first price of the bin is below 0.97 x previous close, else 4	0.97	docs/specs/ZZJB.md Day-end keys; research/engine/cpp/families/zzjb.hpp:23	unknown	should-be-knob	state constant jb_drop 0.0304 also in research/engine/cpp/state.hpp:17
-factor	ZZJB	all	code packing	literal	out[0] = T[k] + 25 k + K 17ca20 x c (engine 5)	25; 5	docs/specs/ZZJB.md Slot 7 (K 17bd70)	unknown	structural	packed code, not a model column
+factor	ZZJB	all	code packing	literal	out[0] = T[k] + 25 k + K 17ca20 x c (engine 5)	25; 5	docs/specs/ZZJB.md Slot 7 (K 17bd70)	read-binary	structural	packed code, not a model column; 25 literal loaded in ZZJB slot 7 0xf5a60 (5: not traced)
 factor	ZZHJ	zzhj	zzhj.p.half	cfg	half-life of the Ema of the slot amount d (divisor); engine private constant	private	research/engine/cpp/families/decoded.hpp:140	unknown	cfg	engine-only rc key
 factor	ZZHJ	zzhj	zzhj.p.step / count	cfg	slot step and slot count of the update grid	private	research/engine/cpp/families/decoded.hpp:141-142	unknown	cfg	engine-only rc keys
 factor	ZZHJ	zzhj	reference sample grid	literal	yesterday's reference = mid at 30 s before each quarter-hour end (k x 900 + 870), last at 14:56:30; 16 used of 474 .jz slots	900; 870; 14190; 16; 474	research/engine/cpp/state.hpp:20,25; docs/specs/ZZHJ.md Day-end key	fitted	should-be-knob	a minute curve is the alternative
@@ -532,13 +532,13 @@ factor	ZZFQ	zzfq	untouched buckets	structural	only touched buckets push; an unto
 factor	ZZFQ	zzfq	touch rule	structural	limit orders, cancels (found in book) and trades touch a bucket; market / best-own orders do not	-	docs/specs/ZZFQ.md Hooks; research/engine/cpp/families/zzfq.hpp:83	fitted	structural	fitted
 factor	ZZFQ	zzfq	first bin skip	structural	in the day's first bin nothing is pushed, touches only cleared	-	docs/specs/ZZFQ.md Slot 5; research/engine/cpp/families/zzfq.hpp:99	read-binary	structural	
 factor	ZZFQ	zzfq	table seek clock	structural	ZZGW sought on the local second	-	docs/specs/PM_QUIRKS.md 31	read-binary	structural	
-factor	ZZFE	zzfe, zzfe2	bts	cfg	ring length N in snapshots (engine name; PM key unread)	private	docs/specs/ZZFE.md; research/engine/cpp/families/outs.hpp:255	unknown	cfg	
+factor	ZZFE	zzfe, zzfe2	bts	cfg	ring length N in snapshots (engine name; PM key unread)	private	docs/specs/ZZFE.md; research/engine/cpp/families/outs.hpp:255	read-config	cfg	cfg term key bts (two instances); runtime_consts equals cfg
 factor	ZZFE	all	statistic	structural	out = -(mean / sd) of the last N snapshot mid returns (negative t-stat, reversal)	-	docs/specs/ZZFE.md Slot 7	read-binary	structural	
 factor	ZZFE	all	ring unit	structural	ring counts snapshots, not time	-	docs/specs/ZZFE.md Slot 5	read-binary	structural	a time window is feed-independent
 factor	ZZFE	all	first push	structural	the stock's first snapshot pushes r = 0	-	docs/specs/ZZFE.md Slot 5; research/engine/cpp/families/outs.hpp:105	read-binary	structural	
 factor	ZZFE	all	degenerate output	literal	fewer than 2 returns or non-finite t -> -0.0	-0.0	research/engine/cpp/families/outs.hpp:121-123 (K 17aa30)	read-binary	fixed	
 factor	ZZFE	all	ring admission clock	structural	ring admits a snapshot by its exchange stamp against the session window	-	docs/specs/PM_QUIRKS.md 32	read-binary	structural	CRUCIBLE_SNAPGATE
-factor	ZZFB	zzfb, zzfb2	blen	cfg	bin width of the stock / index cumulative-amount samplers (PM key name unread)	private	docs/specs/ZZFB.md; research/engine/cpp/families/zzfb_out.hpp:48	unknown	cfg	
+factor	ZZFB	zzfb, zzfb2	blen	cfg	bin width of the stock / index cumulative-amount samplers (PM key name unread)	private	docs/specs/ZZFB.md; research/engine/cpp/families/zzfb_out.hpp:48	read-config	cfg	cfg term key blen (zzfb / zzfb2); runtime_consts equals cfg
 factor	ZZFB	zzfb, zzfb2	forH	cfg	session check on index records; read by PM, not applied by the engine	private	docs/specs/ZZFB.md Slot 6	read-config	cfg	
 factor	ZZFB	all	scale	literal	out = 800 x stock amount / (index A + index B amount)	800	docs/specs/ZZFB.md Slot 7 (K 17b8f8); research/engine/cpp/families/zzfb_out.hpp:123	read-binary	fixed	pure scale
 factor	ZZFB	all	denominator indices	structural	A = 399300.SZ (CSI 300), B = 399905.SZ (CSI 500); zzfb sums both, zzfb2 uses A only	399300; 399905	research/engine/cpp/families/zzfb_out.hpp:34	fitted	structural	market-wide turnover is the alternative
@@ -591,10 +591,10 @@ factor	ZZBD	zzbd	engine fallbacks	literal	half-lives used when the private file 
 factor	ZZBD	zzbd	first push	structural	previous log price starts at 0, so the day's first push is log(p1)	-	docs/specs/PM_QUIRKS.md 8	read-binary	structural	
 factor	ZZBD	zzbd	drSum	structural	running sum of abs(r - mean) after each push	-	research/engine/cpp/families/zzbd.hpp:41	unknown	structural	rule open
 factor	ZZBD	zzbd	trade hook end	literal	trade pushes up to trading clock 14550 (15:02:30)	14550	research/engine/cpp/families/zzbd.hpp:66	inferred	should-be-knob	
-factor	ZZEB	zzeb	zzeb.p rule half-life	literal	half-life of the mid average zzeb.p	100	research/engine/cpp/families/zzeb.hpp:12	unknown	should-be-knob	state only
+factor	ZZEB	zzeb	zzeb.p rule half-life	literal	half-life of the mid average zzeb.p	100	research/engine/cpp/families/zzeb.hpp:12	read-config	should-be-knob	state only; TermZZEB ctor 0xdf4e0 reads cfg key hl (built-in default differs); cfg sets it
 factor	ZZEB	zzeb	zzeb.p.half / zzeb.r.half	cfg	private half-lives of the decoded averages	private	research/engine/cpp/families/decoded.hpp:144-145	unknown	cfg	engine-only rc keys
 factor	ZZEB	zzeb	r input	structural	zzeb.r pushes -p log2 p, p = price / the price average's SUM	-	research/engine/cpp/families/decoded.hpp:177-180	unknown	structural	rule open
-factor	ZZQJ	zzqj	zzqj.r rule half-life	literal	half-life of the trade-clock Ema of the running VWAP	30	research/engine/cpp/families/zzqj.hpp:12	unknown	should-be-knob	state only
+factor	ZZQJ	zzqj	zzqj.r rule half-life	literal	half-life of the trade-clock Ema of the running VWAP	30	research/engine/cpp/families/zzqj.hpp:12	read-config	should-be-knob	state only; TermZZQJ ctor 0x109c60 reads cfg key hl (built-in default differs); cfg sets it
 factor	ZZQJ	zzqj	VWAP span	structural	zzqj.v / tpv from 09:30, carried, cleared by the upstream job	-	docs/design/factors/price.md ZZQJ	unknown	structural	
 factor	ZZTX	zztx	zztx.r.half	cfg	private half-life of zztx.r	private	research/engine/cpp/families/decoded.hpp:143	unknown	cfg	engine-only rc key
 factor	ZZTX	zztx	input	structural	engine reading: cumulative sell VWAP minus buy VWAP, pushed per trade	-	research/engine/cpp/families/decoded.hpp:226-236	inferred	structural	rule open
