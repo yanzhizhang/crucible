@@ -61,14 +61,17 @@ Match rates are SCS daily rows, XTP input, 1207 unless noted (SAMPLERS.md).
 - Purpose: the day's cumulative traded volume and value up to each minute; the denominator that makes ZZWA / ZZDW
   quantities relative to activity.
 - PM: the stock's last snapshot before the seal; q = totalVolume, n = totalValue. Exact .997 SZ / .995 SH.
-- Ours: cumulative volume / value at L from our engine. bs / bm / bl: open.
+- Ours: cumulative volume / value at L from our engine. bs / bm / bl: no consumer reads them (ZZWA binds only n), so
+  ours does not build them.
 
 ### ZZAL an, bn (whole-book resting notional), da, db
 - Purpose: yesterday's full-depth ask / bid notional at this minute; ZZAL's d / e compare today's full-depth notional
   with it (docs/specs/ZZAL.md).
 - PM: sum of price x qty over every resting level, read when the last snapshot arrived. Exact SH .947 / .970, SZ .842 /
   .873; about 7 % of SZ rows match no book state (open; size rounding being tested).
-- Ours: full-depth notional per side from our per-order book at L. da / db: open (no candidate fits).
+- Ours: full-depth notional per side from our per-order book at L. da / db: the consumer uses f = log(Q2/Q1) - da and
+  g = (Q2 - Q1)/(Q2 + Q1) - db with Q1 / Q2 the full-depth ask / bid QTY, so da / db are profiles of log(bid qty / ask
+  qty) and of the qty imbalance (candidate, being tested; price-weighted forms did not fit).
 
 ### ZZHL n (resting bid order count, day-so-far mean)
 - Purpose: the normal number of resting bid orders by minute; ZZDW compares today's count with it.
@@ -93,7 +96,9 @@ Match rates are SCS daily rows, XTP input, 1207 unless noted (SAMPLERS.md).
   depth by volume and free float against these.
 - PM: qa / qb whole-book qty at the seal (SH .994 / .993, SZ .897 / .894); tq cumulative qty incl. the auction (.981 /
   .988); ds = CED start-of-day freeshare (.987). 15:00 (.63) and 11:30 (.84) open.
-- Ours: the same quantities from our book and trade state at L; ds from our CED.
+- Ours: the same quantities from our book and trade state at L; ds from our CED. The rolled fields the consumer reads
+  are RATIOS (ZZWA a = askQ/Q/aq, b = bidQ/Q/bq, c = bidQ/(FS-Q)/bn, d from askQ/(FS-Q)/an): aq ~ qa/tq, bq ~ qb/tq,
+  bn ~ qb/(ds-tq), an ~ qa/(ds-tq), so the roll forms the ratio per day before combining days (being tested).
 
 ### ZZGW qab, qa, qb, nab, na, nb
 - Purpose: a smoothed per-minute traded volume / amount profile by side; ZZFQ compares its volume-at-price Ema sums with it.
