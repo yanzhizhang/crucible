@@ -5,7 +5,7 @@
 # pmhost blocks 74/50/26 = base..base+21). usage: twe_chain.sh <xtp|datayes> [from] [to]
 set -u; F=$1; FROM=${2:-20261103}; TO=${3:-20261217}; W=/work/twe/$F; PY=/opt/anaconda3/envs/crucible/bin/python
 REF=/work/pm_ref/224/prodfiles; SOD=$REF/h/HS300/sod/p1_intrading_dcp; G=/work/gt79x/ff43; CPUS=8-25,48,49,72,73
-USE=" 20261203 20261207 20261208 20261215 20261216 20261217 "; FEAT=$REF/models/lgb_fn_v1_209_cte.csv; mkdir -p $W/state $W/cmp $W/alpha
+USE=" 20261203 20261207 20261208 20261215 20261216 20261217 "; PM=/work/crucible_data/prod_models; FEAT=$PM/lgb_fn_v1_209_cte.csv; mkdir -p $W/state $W/cmp $W/alpha
 if [ $F = xtp ]; then L=/work/tickaudit_lake_xtp; SRC=xtp; else L=/work/tickaudit_lake; SRC=datayes; fi
 ALL=$(ls $SOD | sed 's/\.jz$//'); DAYS=$(echo "$ALL" | awk -v a=$FROM -v b=$TO '$1>=a && $1<=b'); cd /work/crucible
 for D in $DAYS; do
@@ -23,7 +23,7 @@ for D in $DAYS; do
   command mv -f $O/engine_$D.json.gz $W/state/
   [ -n "$N" ] && [ -s $SOD/$N.jz ] && $PY $G/twe_split.py $W/state/engine_$D.json.gz $SOD/$N.jz $W/cmp/$D > $W/cmp/$D.log 2>&1
   if [ -n "$MX" ] && [ -s $O/matrix_$D.parquet ]; then
-    M=$(ls -d $REF/models/tk5m/* 2>/dev/null | awk -v m=${D:0:6} '{n=$0; sub(".*/","",n)} n<=m {x=$0} END{print x}')
+    M=$(ls -d $PM/tk5m/2026?? 2>/dev/null | awk -v m=${D:0:6} '{n=$0; sub(".*/","",n)} n<=m {x=$0} END{print x}')
     taskset -c $CPUS $PY research/train/predict_tk5m.py --panel $O/matrix_$D.parquet --models $M --featfile $FEAT --out $W/alpha/$D.parquet > $O/predict.log 2>&1 \
       && $PY $G/twe_cmp.py $D $W/alpha/$D.parquet > $W/cmp/alpha_$D.txt 2>&1
     echo "$D models $M" >> $W/cmp/alpha_$D.txt
