@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,15 @@ struct zzal : family {
     const day_table *tal = nullptr, *tds = nullptr;
     int f_an = -1, f_bn = -1, f_da = -1, f_db = -1, f_mb = -1;
     bool imp_side = false;  // improvement zzal_one_side: a one-sided book uses the non-empty side's mean price alone
+    // CRUCIBLE_ZZAL_DUMP=1 (ZZAL an / bn, ZZMS q / n candidates): a..n = ask / bid resting amount (as pq1 / pq2), the same
+    // with the market-order sentinel levels, the same within +-10 % of the reference price, then the tape's day-cumulative
+    // qty / amount variants vol_all, amt_all, vol_o, amt_o, vol_loc, amt_loc, vol, amt; o..t = the resting QTY per side: plain,
+    // with sentinels, within the band
+    static bool al_dump() {
+        static const bool d = [] { const char* e = std::getenv("CRUCIBLE_ZZAL_DUMP"); return e && *e == '1'; }();
+        return d;
+    }
+    double pa1 = 0, pa2 = 0, pb1 = 0, pb2 = 0, qa1 = 0, qa2 = 0, qb1 = 0, qb2 = 0;  // dump only: with sentinels, within the band
     zzal() {
         imp_side = improve("zzal_one_side");
         const double hl = rc("zzal.hl");
@@ -39,17 +49,24 @@ struct zzal : family {
         const double np = (a && b) ? (tp.ask + tp.bid) * 0.5 : a ? tp.ask : b ? tp.bid : tp.last;
         if (!std::isnan(np) && np != 0) pref = np;  // kept when invalid
         q1 = q2 = pq1 = pq2 = 0;
+        pa1 = pa2 = pb1 = pb2 = qa1 = qa2 = qb1 = qb2 = 0;
+        const bool dm = al_dump();
+        const auto band = [&](double px) { return pref > 0 && px >= pref * 0.9 && px <= pref * 1.1; };
         tp.book.levels(hob::ask, -1, [&](double px, double q, int, const hob::level&) {
             if (px != 1e-6) {
                 q1 += q;
                 pq1 += px * q;
+                if (dm && band(px)) pb1 += px * q, qb1 += q;
             }
+            if (dm) pa1 += px * q, qa1 += q;
         });
         tp.book.levels(hob::bid, -1, [&](double px, double q, int, const hob::level&) {
             if (px != 1e6) {
                 q2 += q;
                 pq2 += px * q;
+                if (dm && band(px)) pb2 += px * q, qb2 += q;
             }
+            if (dm) pa2 += px * q, qa2 += q;
         });
         e1.update(t, q1);
         e2.update(t, q2);
@@ -63,10 +80,19 @@ struct zzal : family {
     }
     static std::vector<std::string> out_names() {
         if (std::isnan(rc("zzal.hl"))) return {};
+        if (al_dump()) return {"zzal.a", "zzal.b", "zzal.c", "zzal.d", "zzal.e", "zzal.f", "zzal.g",
+                            "zzal.h", "zzal.i", "zzal.j", "zzal.k", "zzal.l", "zzal.m", "zzal.n",
+                            "zzal.o", "zzal.p", "zzal.q", "zzal.r", "zzal.s", "zzal.t"};
         return {"zzal.a", "zzal.b", "zzal.c", "zzal.d", "zzal.e", "zzal.f", "zzal.g", "zzal.h"};
     }
     double* outputs(double* o, const tape& tp, double t) const {
         if (!on) return o;
+        if (al_dump()) {
+            for (double x : {pq1, pq2, pa1, pa2, pb1, pb2, tp.vol_all, tp.amt_all, tp.vol_o, tp.amt_o, tp.vol_loc, tp.amt_loc,
+                             tp.vol, tp.amt, q1, q2, qa1, qa2, qb1, qb2})
+                *o++ = x;
+            return o;
+        }
         if (!(t > 0)) {
             for (int i = 0; i < 8; ++i) *o++ = 0.0;
             return o;
