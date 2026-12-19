@@ -11,6 +11,12 @@ Two steps per piece:
    PM's numbers carry an artefact of its implementation (a receive-time constant, a rounding, a special bin), we name the
    artefact and decide: copy it while we verify against PM, drop it in our own version.
 
+## Principle
+
+Good factors, features and models are simple, effective and general (user 2026-12-19). PM's constructions are the
+starting point, not the target: every detail that is not clearly needed for the purpose is a candidate to drop, and a
+drop is judged by IC / model performance, not by the match to PM.
+
 ## The chain
 
 ```

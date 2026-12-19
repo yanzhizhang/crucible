@@ -74,12 +74,11 @@ ages are on that clock (trading-clock ages for factors that want them are a view
 3. Against PM, compatibility flags on: the SCS book families (ZZAL / ZZWA / ZZHL) cell for cell. Known residual: about
    7-10 % of SZ rows concentrated in a few names (000988, 300122, 301165 on 1207) where whole orders differ; open.
 
-## Build choice (to decide)
+## Build choice
 
-Two existing code bases implement most of this: tickaudit's book (CrossCheck.cpp, the verified exchange rules, batch
-replay) and chrono's core/book lv3_book (sht-demo, live, optional via book.lv3.enabled). The research engine and the
-live strategy should share one implementation. Options: port tickaudit's verified rules into one library that both the
-research engine and chrono link, or extend chrono's lv3_book with those rules. Open: which one, decided by the user.
+Research only (user 2026-12-19): the book lives in the research engine, built on tickaudit's verified exchange rules
+(CrossCheck.cpp), with PM's behaviours as compatibility flags for verification. chrono needs no L3 book and is not
+touched.
 
 ## Open
 
