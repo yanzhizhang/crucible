@@ -17,6 +17,7 @@ When a fact changes, edit the sentence that states it; do not append a dated not
 | TRAIN.md | The tk5m training / prediction skeleton (research/train): config keys, label registry, commands, what is still unknown |
 | PM_RUNTIME_RUN.md | How to run PM's own runtime on 97 (staging, sandbox, capture), with each rule's reason |
 | specs/ZZ*.md | One decoded spec per PM factor family (slots, state, outputs, open items) |
+| specs/PARAM_CATALOG.md + .tsv | Every PM parameter, all layers (825 rows): cfg keys, hard-coded literals, structural choices, and which are tunable |
 | specs/PARAMS.md | The cfg keys per family and what they mean (names only; values stay on 97) |
 | specs/PARAM_AUDIT_STRATEGY.md | Every run_s parameter against our plugin |
 | specs/KNOBS.md | The engine's environment knobs (CRUCIBLE_*) |
