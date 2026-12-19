@@ -114,6 +114,9 @@ python (read only by research/**.py; listed so the check passes them through).
 | CRUCIBLE_ENGINE_BUILD | python | pyengine's build directory |
 | CRUCIBLE_DUCKDB_MEM | python | duckdb memory limit |
 | CRUCIBLE_DUCKDB_THREADS | python | duckdb threads |
+| CRUCIBLE_EG_OPEN_SRC | python | snap (default) / ced / both: eg_open from two days of lake snapshots or from the CED EOD rows (lake.eg_open_ced); both = compute both, print the difference, use snap |
+| CRUCIBLE_LAKE_CACHE | python | the lake's derived per-day cache dir (default <lake>_derived; keyed by input file stat); off = none |
+| CRUCIBLE_FILL_THREADS | python | threads of lake._assemble (default 8; the same bytes as one thread) |
 | CRUCIBLE_DUCKDB_TMP | python | duckdb temp directory |
 | CRUCIBLE_DATA | python | data root |
 | CRUCIBLE_SOURCE | python | market data source |

@@ -285,7 +285,8 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
         part(st, SZSE, 3, ls_st, "transactTimeNs", "0.0::DOUBLE", [f("lastQty", 1e2), "0.0", no_cx], "applSeqNum::DOUBLE", "execType = '4'"),
     ])
     t1 = time.perf_counter()
-    df = con.sql(f"SELECT sid, mkt, kind, t, s, lsod, price, f0, f1, f2, f3, f4, f5, f6, f7, f8 FROM ({sql}) ORDER BY sid, ls, {TIE_KIND}, sq, s").pl()
+    df = con.sql(f"SELECT sid, mkt, kind, t, s, lsod, price, f0, f1, f2, f3, f4, f5, f6, f7, f8 FROM ({sql}) ORDER BY sid, ls, {TIE_KIND}, sq, s, "
+                 f"kind, mkt, t, lsod, price, f0, f1, f2, f3, f4, f5, f6, f7, f8").pl()  # the tail keys only order rows that tie on the first five (index rows of one stamp): a total order, one file per day
     t2 = time.perf_counter()
     dep = None
     if levels is not None:

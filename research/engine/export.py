@@ -37,7 +37,7 @@ BAND_DTYPE = np.dtype([("sid", "<i4"), ("pad", "<i4"), ("upper", "<f8"), ("lower
 
 def write_chan(chan: dict[int, tuple[float, float]], dst: Path) -> int:
     """chan.bin: the previous 3 trading days' snapshot high / low per stock (zzeg.c), for the engine's --chan."""
-    arr = np.array([(s, 0, h, lo) for s, (h, lo) in chan.items()], dtype=CHAN_DTYPE)
+    arr = np.array([(s, 0, h, lo) for s, (h, lo) in sorted(chan.items())], dtype=CHAN_DTYPE)  # by sid: the same file whatever the dict order
     with dst.open("wb") as f:
         f.write(b"CRUCH001" + np.uint64(len(arr)).tobytes())
         f.write(arr.tobytes())
@@ -46,7 +46,7 @@ def write_chan(chan: dict[int, tuple[float, float]], dst: Path) -> int:
 
 def write_band(prev: dict[int, dict[str, float]], dst: Path) -> int:
     """band.bin: yesterday's zzxu.upper / lower / dir per stock (the carried-band variants), for the engine's --band."""
-    rows = [(s, 0, kv["zzxu.upper"], kv["zzxu.lower"], kv["zzxu.dir"]) for s, kv in prev.items()
+    rows = [(s, 0, kv["zzxu.upper"], kv["zzxu.lower"], kv["zzxu.dir"]) for s, kv in sorted(prev.items())
             if all(kv.get(k) is not None for k in ("zzxu.upper", "zzxu.lower", "zzxu.dir"))]
     arr = np.array(rows, dtype=BAND_DTYPE)
     with dst.open("wb") as f:
@@ -80,7 +80,7 @@ def write_prev(prev: dict[int, dict[str, float]], names: list[str], dst: Path, s
         if seed_of(p) is None and not seed_all:
             continue
         base = p.partition("|")[0]
-        for sid, kv in prev.items():
+        for sid, kv in sorted(prev.items()):
             w = kv.get(f"{base}.wgt")
             if w:
                 rows.append((sid, i, kv[f"{base}.sum"], w))
