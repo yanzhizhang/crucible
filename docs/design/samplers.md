@@ -27,7 +27,8 @@ its own value at time L. Everything below follows from that.
 |---|---|
 | median of ~22 days | ZZDS (h l c o ms msr), ZZVC, ZZAC, ZZCR (the last two being refit) |
 | mean of 3 days | ZZQI, ZZUG / ZZUG samplerSS, ZZGW, ZZSQ (per fill), ZZHL |
-| open (fit to ~22-day median, not exact yet) | ZZXC, ZZTS, ZZQO, ZZAL, ZZMS, ZZWA |
+| median of 22 days, window ending at D-1 (confirmed on 25 SCS daily days, 2026-12-19) | ZZXC, ZZTS, ZZQO, ZZAL, ZZMS |
+| open | ZZWA (pearson .57-.74 for every median / mean candidate) |
 
 ## Our definition (all samplers)
 
