@@ -327,8 +327,8 @@ def main() -> None:
     if a.matrix_only:  # the state is not dumped in a grade round: no gzip of an empty file
         dst = a.out / f"matrix_{a.date}.parquet"
     else:
-        # level 3: same bytes after gunzip as the default 9, much faster, still compact
-        with (work / "state.json").open("rb") as f, gzip.open(dst, "wb", compresslevel=3) as g:
+        # level 6 (zlib default): same bytes after gunzip as 9, near its size, clearly faster
+        with (work / "state.json").open("rb") as f, gzip.open(dst, "wb", compresslevel=6) as g:
             shutil.copyfileobj(f, g)
     if a.save_events:
         import hashlib
