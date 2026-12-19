@@ -245,7 +245,8 @@ def main() -> None:
                         "--events", str(work / "events.bin"), "--levels", str(work / "levels.bin")], check=True)
         ev = None  # events.bin is already written
     elif a.lake:
-        print(f"{a.date}: lake {a.lake}, snapshots from {a.snap_source}; {L.missed(int(a.date), a.local_source, a.lake)}", flush=True)
+        # coverage of the merged tables is tickaudit's job (already in the lake): no extra full scan here (L.missed for a manual look)
+        print(f"{a.date}: lake {a.lake}, snapshots from {a.snap_source}", flush=True)
         lv: list = []
         ev = L.load_events(int(a.date), sids, stop, a.snap_source, a.local_source, a.lake, levels=lv)
         if lv:
