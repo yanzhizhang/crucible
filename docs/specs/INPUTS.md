@@ -22,6 +22,11 @@ localtime, not exchange_time or update_time. Check: PM's dumped Ema .t (28 snaps
 zzbd.*EmaT.t) equals the last in-window MD record's timestamp (trade keys: the last trade's localtime) to 1e-6; the
 exchange clocks are whole seconds and differ.
 
+Post-close snapshots: the XTP lake carries SZ and SH snapshots after the close, one per stock per minute until 15:40, with
+unchanged prices. The engine cuts at its stop; lake_rings (rings and --stream) feeds them to PM unless --until is given.
+Terms with a session window (ZZUP slot 5: tod window ending 15:02:30) ignore them; a chain that seeds a day from PM's own
+end-of-day dump should pass --until 150230 so no unwindowed term carries them.
+
 ## Day-level keys: no reset in PM's code, cleared by the upstream job
 
 Nothing in PM's code resets day-level state at a day change:
