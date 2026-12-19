@@ -20,6 +20,14 @@ tunable:
 - structural: a choice of form worth testing as an alternative (sum vs mean, per-sample vs per-time weighting, which
   reference price, which clock, which read moment).
 
+## Provenance
+
+Column `provenance` (after `where`): read-binary 408, read-config 232, fitted 112, unknown 41, inferred 20, ours 12.
+A read value is evidence; a fitted or inferred one is a hypothesis until tested: docs/specs/FITTED_CONSTANTS.md lists the
+119 non-fixed fitted / inferred constants with a sharpness test, a discriminating case, where direct evidence could be,
+and the purpose hypothesis. The 41 unknown rows (e.g. ZZUP's 300 / 600 s) first need their provenance settled by reading
+the binary.
+
 ## Counts
 
 | layer | cfg | should-be-knob | structural | fixed | table | rows |
