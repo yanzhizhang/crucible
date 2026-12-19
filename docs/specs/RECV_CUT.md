@@ -21,9 +21,13 @@ local_xtp, DataYes lake local_datayes), and d is the offset below.
 | 4 | 12-19 | exchange time + constant instead of receive time | both | SH best .6407: PM does NOT bin on exchange time |
 | 5 | 12-19 | best d fitted per day, 22 days | XTP | .018-.026 s, mostly exactly .022; gain over the fixed .022 <= .0009 SH / .0026 SZ: one constant, no day-to-day drift |
 | 6 | 12-19 | SCS daily sampler.parquet (PM-format producer, XTP input): its src_epoch per (sid, bin) = the last XTP event received before L + d | XTP lake | peak at d = +22 ms on both: SZ .979, SH .984 (1207) |
+| 7 | 12-19 | CUT2 (`scs_loop/cut2.py`): per (sid, bin) the feasible receive-cut interval that reproduces SCS's ZZXC q (cumulative trade qty) and ZZMS q (snapshot totalVolume); per-bin intersection; rules (a) constant d, (b) d per exchange, (c) seal at the arrival of the last trade stamped <= L (this stock / market), (d) coverage seal, (e) exchange time <= L | XTP / DataYes, 1207 | XTP: every one of 49 ZZXC bins and 241 ZZMS bins has a non-empty common interval, median [+21.2, +25.0) ms; (a) best +23 ms .9958 (+22 .9954), ZZMS .9969; (b) .9959; (c) .888 / .716; (d) <= .50; (e) .886 (SH .826, SZ .987), ZZMS snapshot exchange time .69 / .009. DataYes: 15 of 49 bins have an empty intersection, (a) best +27 ms .9898 |
 
 Test 6 is the strongest: SCS stores, per row, the exchange time of the event the producer used, so the fit there
-checks "which event was taken", not a derived value.
+checks "which event was taken", not a derived value. Test 7 answers whether the cut is one point: on XTP receive time all
+stocks of a bin share one cut, and no seal rule (wait for the feed, wait for coverage) or exchange-time rule comes close.
+On DataYes receive time the same cells have no common cut in 15 bins: the rule is "XTP receive time + 22 ms", and a
+DataYes build can only approximate it.
 
 ## Why 22 ms, and why it is one constant
 
