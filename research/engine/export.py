@@ -147,11 +147,13 @@ def write_levels(rows: np.ndarray, dst: Path) -> None:
     """levels.bin: "CRULV002" + count, then one LEVEL_DTYPE row per snapshot that an event's f[9] points at."""
     with dst.open("wb") as f:
         f.write(b"CRULV002" + np.uint64(len(rows)).tobytes())
-        f.write(np.ascontiguousarray(rows, dtype=np.float64).tobytes())
+        f.flush()
+        np.ascontiguousarray(rows, dtype=np.float64).tofile(f)  # the same bytes as tobytes, no extra copy
 
 
 def write_events(arr: np.ndarray, dst: Path) -> None:
     """events.bin: header + records."""
     with dst.open("wb") as f:
         f.write(b"CRUEV001" + np.uint64(len(arr)).tobytes())
-        f.write(arr.tobytes())
+        f.flush()
+        np.ascontiguousarray(arr).tofile(f)  # the same bytes as arr.tobytes(), without a second in-memory copy

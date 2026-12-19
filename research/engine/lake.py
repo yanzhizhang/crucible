@@ -293,13 +293,7 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
         dep = con.sql(f"SELECT {lcols} FROM ({depth(qs, SSE)} UNION ALL {depth(qz, SZSE)}) ORDER BY sid, ls, s").fetchnumpy()
     t3 = time.perf_counter()
     con.close()
-    out = np.empty(df.height, dtype=EVENT_DTYPE)
-    out["sid"], out["mkt"], out["kind"] = df["sid"].to_numpy(), df["mkt"].to_numpy(), df["kind"].to_numpy()
-    for c in ("t", "s", "lsod", "price"):
-        out[c] = df[c].to_numpy().astype(np.float64)
-    for k in range(9):
-        out["f"][:, k] = df[f"f{k}"].to_numpy().astype(np.float64)
-    out["f"][:, 9] = np.nan
+    out = _assemble(df)
     if levels is not None:  # the depth rows of the snapshots, in event order
         snap = (df["kind"] == 0).to_numpy()
         rows = np.column_stack([np.ma.filled(np.ma.asarray(dep[f"l{i}"], dtype=np.float64), np.nan) for i in range(nlv)])
@@ -310,6 +304,32 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
     t4 = time.perf_counter()
     print(f"{date}: load_events stages: setup {t1 - t0:.1f}s, events query+sort+pl {t2 - t1:.1f}s, depth query {t3 - t2:.1f}s, "
           f"numpy assembly {t4 - t3:.1f}s ({df.height} events)", file=sys.stderr, flush=True)
+    return out
+
+
+def _assemble(df: pl.DataFrame) -> np.ndarray:
+    """The 120-byte event records from the query's columns: the same values as column-by-column assignment, filled in
+    row blocks that stay in cache, on threads (numpy copies release the GIL). CRUCIBLE_FILL_THREADS (default 8)."""
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+
+    n = df.height
+    out = np.empty(n, dtype=EVENT_DTYPE)
+    src = {c: df[c].to_numpy() for c in ("sid", "mkt", "kind", "t", "s", "lsod", "price")}
+    fs = [df[f"f{k}"].to_numpy() for k in range(9)]
+    block = 1 << 16
+
+    def fill(a: int) -> None:
+        b = min(a + block, n)
+        o = out[a:b]
+        for c, v in src.items():
+            o[c] = v[a:b]
+        f = o["f"]
+        for k in range(9):
+            f[:, k] = fs[k][a:b]
+        f[:, 9] = np.nan
+
+    with ThreadPoolExecutor(max_workers=int(os.environ.get("CRUCIBLE_FILL_THREADS", "8"))) as ex:
+        list(ex.map(fill, range(0, n, block)))
     return out
 
 
