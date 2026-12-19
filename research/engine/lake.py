@@ -49,6 +49,55 @@ SSE, SZSE = 3553, 3554
 ABSENT = -(2**63)
 
 
+def _cache_dir(lake: Path) -> Path:
+    """Where derived per-day results of the lake are cached (CRUCIBLE_LAKE_CACHE, default <lake>_derived next to it)."""
+    return Path(os.environ.get("CRUCIBLE_LAKE_CACHE") or f"{lake}_derived")
+
+
+def _cache_key(tag: str, files: list[Path], extra: str = "") -> str:
+    """A key that changes whenever an input file is rewritten (path, size, mtime ns) or the arguments change."""
+    import hashlib  # noqa: PLC0415
+
+    h = hashlib.sha1(extra.encode())
+    for f in files:
+        st = f.stat()
+        h.update(f"{f}|{st.st_size}|{st.st_mtime_ns}".encode())
+    return f"{tag}_{h.hexdigest()[:20]}"
+
+
+def _cached_frame(lake: Path, key: str, build) -> pl.DataFrame | None:  # noqa: ANN001
+    """build() once per key; later calls read the stored parquet (the same frame, so no result changes).
+    CRUCIBLE_LAKE_CACHE=off disables it."""
+    if os.environ.get("CRUCIBLE_LAKE_CACHE") == "off":
+        return build()
+    d = _cache_dir(lake)
+    f = d / f"{key}.parquet"
+    if f.exists():
+        return pl.read_parquet(f)
+    df = build()
+    if df is None:
+        return None
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        tmp = d / f".{key}.{os.getpid()}.tmp"
+        df.write_parquet(tmp)
+        tmp.replace(f)
+    except OSError as e:
+        print(f"lake cache: not stored ({e})", file=sys.stderr)
+    return df
+
+
+def _null_count(path: Path, col: str) -> tuple[int, int]:
+    """(rows, non-null rows of col) of a parquet file from its footer statistics, no data scan; falls back to a scan
+    when a row group has no null_count statistic."""
+    q = (f"SELECT sum(row_group_num_rows), sum(stats_null_count), count(*) FILTER (WHERE stats_null_count IS NULL) "
+         f"FROM parquet_metadata('{path}') WHERE path_in_schema = '{col}'")
+    n, nulls, missing = duckdb.sql(q).fetchone()
+    if n is None or missing:
+        return duckdb.sql(f"SELECT count(*), count({col}) FROM read_parquet('{path}')").fetchone()
+    return int(n), int(n) - int(nulls)
+
+
 def sod(ns: str) -> str:
     """Local (CST) second of day of a UTC-ns column."""
     return f"(({ns} / 1e9 + 28800) % 86400)"
@@ -95,9 +144,9 @@ def recv(path: Path, local_src: str) -> str:
         raise SystemExit(f"{path} has no local_{local_src} (sources: {srcs})")
     # a source that has the column but no rows this day would silently become first_local_ns on every row: refuse it,
     # and say how many rows fall back when the coverage is partial
-    n, have = duckdb.sql(f"SELECT count(*), count(local_{local_src}) FROM read_parquet('{path}')").fetchone()
+    n, have = _null_count(path, f"local_{local_src}")  # footer statistics: the same whole-file counts, no scan
     if n and not have:
-        covered = [s for s in srcs if duckdb.sql(f"SELECT count(local_{s}) FROM read_parquet('{path}')").fetchone()[0]]
+        covered = [s for s in srcs if _null_count(path, f"local_{s}")[1]]
         raise SystemExit(f"{path}: local_{local_src} is empty on all {n:,} rows (sources with stamps: {covered})")
     if have < n:
         print(f"lake: {path.name}: {n - have:,} of {n:,} rows have no local_{local_src}, they use first_local_ns", flush=True)
@@ -268,13 +317,25 @@ def missed(date: int, local_src: str, lake: Path = LAKE) -> str:
     """How many merged rows the chosen receive source did not have (they fall back to first_local_ns)."""
     if local_src == "first":
         return "receive stamp: first_local_ns"
+    files = [merged(t, date, lake) for t in ("sse_tick", "szse_order", "szse_trade")]
+    key = _cache_key("missed", files, local_src)
+    cf = _cache_dir(lake) / f"{key}.txt"
+    if os.environ.get("CRUCIBLE_LAKE_CACHE") != "off" and cf.exists():
+        return cf.read_text()
     parts = []
     for t in ("sse_tick", "szse_order", "szse_trade"):
         p = merged(t, date, lake)
         n, m, tie = duckdb.sql(f"SELECT count(*), count(*) FILTER (WHERE local_{local_src} IS NULL), count(*) FILTER (WHERE tie_fields <> 0) "
                                f"FROM read_parquet('{p}') WHERE stream LIKE '%_stock'").fetchone()
         parts.append(f"{t} {n:,} rows, {m:,} without local_{local_src}, {tie:,} with tied fields")
-    return "; ".join(parts)
+    text = "; ".join(parts)
+    if os.environ.get("CRUCIBLE_LAKE_CACHE") != "off":
+        try:
+            cf.parent.mkdir(parents=True, exist_ok=True)
+            cf.write_text(text)
+        except OSError:
+            pass
+    return text
 
 
 def day_hl(date: str, sids: list[int], lake: Path = LAKE) -> pl.DataFrame | None:
@@ -282,6 +343,12 @@ def day_hl(date: str, sids: list[int], lake: Path = LAKE) -> pl.DataFrame | None
     sh, st = merged("sse_tick", int(date), lake), merged("szse_trade", int(date), lake)
     if not (sh.exists() and st.exists()):
         return None
+    key = _cache_key(f"dayhl_{date}", [sh, st], ",".join(map(str, sorted(sids))))
+    return _cached_frame(lake, key, lambda: _day_hl_build(sh, st, sids))
+
+
+def _day_hl_build(sh: Path, st: Path, sids: list[int]) -> pl.DataFrame:
+    """day_hl's query (uncached)."""
     con = duckdb.connect()
     con.register("want", pl.DataFrame({"sid": sids}))
     df = con.sql(f"""SELECT sid AS symbol_id, max(p) AS h, min(p) AS l FROM (
@@ -305,6 +372,13 @@ def eg_open(date: str, sids: list[int], snap_src: str, lake: Path = LAKE) -> dic
         return {}
 
     def day_snap(d: str) -> pl.DataFrame | None:
+        srcs = [snap(t, int(d), snap_src, lake) for t in ("sse_snap", "szse_snap")]
+        if not all(x.exists() for x in srcs):
+            return None
+        key = _cache_key(f"daysnap_{d}", srcs, snap_src + "|" + ",".join(map(str, sorted(sids))))
+        return _cached_frame(lake, key, lambda: day_snap_build(d))
+
+    def day_snap_build(d: str) -> pl.DataFrame | None:
         parts = []
         for t, ps, pre in (("sse_snap", 1e3, 1e3), ("szse_snap", 1e6, 1e4)):
             src = snap(t, int(d), snap_src, lake)
