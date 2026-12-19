@@ -22,6 +22,7 @@ local_xtp, DataYes lake local_datayes), and d is the offset below.
 | 5 | 12-19 | best d fitted per day, 22 days | XTP | .018-.026 s, mostly exactly .022; gain over the fixed .022 <= .0009 SH / .0026 SZ: one constant, no day-to-day drift |
 | 6 | 12-19 | SCS daily sampler.parquet (PM-format producer, XTP input): its src_epoch per (sid, bin) = the last XTP event received before L + d | XTP lake | peak at d = +22 ms on both: SZ .979, SH .984 (1207) |
 | 7 | 12-19 | CUT2 (`scs_loop/cut2.py`): per (sid, bin) the feasible receive-cut interval that reproduces SCS's ZZXC q (cumulative trade qty) and ZZMS q (snapshot totalVolume); per-bin intersection; rules (a) constant d, (b) d per exchange, (c) seal at the arrival of the last trade stamped <= L (this stock / market), (d) coverage seal, (e) exchange time <= L | XTP / DataYes, 1207 | XTP: every one of 49 ZZXC bins and 241 ZZMS bins has a non-empty common interval, median [+21.2, +25.0) ms; (a) best +23 ms .9958 (+22 .9954), ZZMS .9969; (b) .9959; (c) .888 / .716; (d) <= .50; (e) .886 (SH .826, SZ .987), ZZMS snapshot exchange time .69 / .009. DataYes: 15 of 49 bins have an empty intersection, (a) best +27 ms .9898 |
+| 8 | 12-19 | CUT3 (`scs_loop/cut3.py`): per-bin common interval; seal = first market-wide XTP event (trades of the 300 + all snapshots) received at or after L + d, d = 0..25 ms | XTP, 1207 | ZZXC (49 five-minute bins): common lo p05/50/95 +9.0 / +21.2 / +31.2 ms, hi +22.2 / +25.8 / +59.8; most bins sit in [+21, +23); a few need a later seal: 09:30 [+64.9, +65.1), 09:35 [+29.7, +29.9), 10:30 [+32.1, +32.2); 10 bins narrower than 1 ms; no drift with time of day (corr -.21). ZZMS (241 one-minute bins): lo p50 +5.1, hi p50 +26.3. Event-triggered seal: best .9948 at d = 22 (ZZXC), .9959 (ZZMS), never above the constant cut (.9958 / .9959). Late cells concentrate in 11:30 (ZZXC 28 of 65, ZZMS 178 of 295), 14:55, 13:05 and 15:00 (ZZMS) |
 
 Test 6 is the strongest: SCS stores, per row, the exchange time of the event the producer used, so the fit there
 checks "which event was taken", not a derived value. Test 7 answers whether the cut is one point: on XTP receive time all
@@ -97,6 +98,10 @@ the 22 ms.
   time than the last event we received by L + 22 ms. Their rate is a property of the stock (per-sid miss rate correlates
   .97 between alternate days; worst SH 600584, 600176, 601138, 600183 at .27-.35), their size is not (one best cut per sid
   moves the share by .001). Busier stocks are late more often. Nothing in our data times them; they are left as jitter.
-- Special bins: 11:30 (lunch label), 09:31, 15:00 behave differently; see SAMPLERS.md.
+- Special bins: 11:30 (lunch label), 09:31, 15:00 behave differently; see SAMPLERS.md. In 11:30 the late cells need a cut
+  60-80 ms (ZZXC) to 30-500 ms (ZZMS) after L: a trade or snapshot that arrives after the lunch break starts. 15:00 ZZMS
+  late cells need the closing-auction snapshot, received about 0.5 s after 15:00.
+- Some bins seal later than +22 ms for every stock at once (test 8: 09:30 +65 ms, 10:30 +32 ms, 09:35 +30 ms). The cut is
+  per bin, not per stock, and the bin-level delay is not explained by the market event stream.
 - DataYes offsets (24-31 ms per exchange) are kept in the code for DataYes-lake builds only; they fit worse and are a
   proxy, not PM's rule.
