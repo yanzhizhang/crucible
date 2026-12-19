@@ -282,7 +282,7 @@ def load_events(date: int, sids: list[int], stop: float, snap_src: str = "dataye
         part(sh, SSE, 2, ls_sh, "tickTimeNs", f("price", 1e3), [f("qty", 1e3), side_sh, no_sh, ty_sh], "bizIndex::DOUBLE", "type IN ('A', 'D')"),
         part(st, SZSE, 1, ls_st, "transactTimeNs", f("lastPx", 1e4), [f("lastQty", 1e2), side_tr, "bidApplSeqNum", "offerApplSeqNum"], "applSeqNum::DOUBLE", "execType = 'F'"),
         part(so, SZSE, 2, ls_so, "transactTimeNs", f("price", 1e4), [f("orderQty", 1e2), side_sz, "applSeqNum", "1", ot_sz], "applSeqNum::DOUBLE", "TRUE"),
-        part(st, SZSE, 3, ls_st, "transactTimeNs", "0.0::DOUBLE", [f("lastQty", 1e2), "0.0", no_cx], "applSeqNum::DOUBLE", "execType = '4'"),
+        part(st, SZSE, 3, ls_st, "transactTimeNs", "0.0::DOUBLE", [f("lastQty", 1e2), "CASE WHEN bidApplSeqNum <> 0 THEN 1.0 ELSE -1.0 END", no_cx], "applSeqNum::DOUBLE", "execType = '4'"),  # f1: the cancelled order's side, as ring_export (ZZBO / ZZHO read it)
     ])
     t1 = time.perf_counter()
     df = con.sql(f"SELECT sid, mkt, kind, t, s, lsod, price, f0, f1, f2, f3, f4, f5, f6, f7, f8 FROM ({sql}) ORDER BY sid, ls, {TIE_KIND}, sq, s, "
