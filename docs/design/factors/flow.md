@@ -297,8 +297,8 @@ PM artefacts:
 - (E).
 
 Verification: common; dump mode gives the raw sums for a direct check.
-Open: slot 8 not read. specs/PARAMS.md words it "buy - sell vs q"; specs/ZZTS.md reads (BUY - q) / q; the latter is
-what the engine matches.
+Open: slot 8 not read. Output settled (3d4df47): (BUY - q) / q, BUY = buy notional since the previous output; PARAMS.md
+fixed.
 
 ## ZZXC -- per-interval trade counts, qty and amount by aggressor
 
@@ -381,6 +381,6 @@ PM artefacts:
 - (A); the Ema clock is the local receive time's trading clock while x is in exchange seconds (B).
 
 Verification: common, plus our ZZSQ build against PM's table.
-Open: zzop2's own table is not read (the engine seeds it from zzop's). Which order's age is taken: the spec reads side
-1 as "the buy order (rec+0x28)", while ZZRB / ZZWF read rec+0x28 as the ASK order, which would make it the resting
-(passive) order on a buy-initiated trade. Not resolved in the specs.
+Open: zzop2's own table is not read (the engine seeds it from zzop's). Settled (3d4df47): rec+0x28 is the ASK order
+(BOOK.md), so a buy-initiated fill takes the RESTING ask order's age and a sell-initiated fill the resting bid's; the
+aggressor's age is far off. ZZOP measures how long liquidity rested before it was taken.

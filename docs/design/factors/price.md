@@ -109,7 +109,7 @@ IC against the next-interval return (PM_QUIRKS "What correct would mean").
 - **Ours:** time-decayed average of (session high - session low) over time-decayed average price. Inputs: session
   high / low from trades and snapshots, last price.
 - **Artefacts:** an Ema pushed by both snapshots and trades weights busy stocks differently: drop, use one time-based
-  weight. Ex-rights: zzba.p.sum and zzba.r.sum rescaled together (EX_RIGHTS; PM_QUIRKS 27 text says p.sum is not):
+  weight. Ex-rights: zzba.p.sum and zzba.r.sum rescaled together (settled 3d4df47: both, PM_QUIRKS 27 / ZZBA.md fixed):
   copy whatever closes the cells; ours rescales both.
 - **Verification:** protocol; second feed compares trade-widened vs snapshot-only high / low.
 - **Open:** the range input's offsets and the half-life are fitted from state dumps, not read; carried-state fail.
@@ -199,7 +199,8 @@ IC against the next-interval return (PM_QUIRKS "What correct would mean").
 - **Ours:** average (price - open) / average session range. Inputs: last price, open, session high / low.
 - **Artefacts:** a zero low is stored and replaced on the next snapshot (no l > 0 test): drop. Empty-start Emas: copy.
 - **Verification:** protocol; opening minutes where the range is near 0.
-- **Open:** confirm the open field; whether the checkpoint ever holds zzzs keys.
+- **Open:** confirm the open field; carry settled (3d4df47): 224's .jz holds no zzsa / zzzs / zzhx keys, so they start empty
+every day in production.
 
 ### ZZRG -- local volatility of the mid
 

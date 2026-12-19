@@ -113,8 +113,8 @@ clock. Sampler: none.
 **Verification.** Reproduction vs PM (zzeu / zzeu2 at 0 missed cells on 7 days with the exchange-stamp ring gate).
 Second feed: compare with a time-window ring.
 
-**Open.** ZZEU.md names rec+0x50 the ASK qty and rec+0x38 the BID qty; LEVELS.md has +0x38 ASK and +0x50 BID. The sign
-of the output (ask minus bid or bid minus ask) must be re-read before ours is defined.
+**Settled** (3d4df47): output = (ask - bid) / (ask + bid), each side scaled by its best-level size (LEVELS.md offsets;
+sides fixed by the grade). ZZEU.md and PARAMS.md fixed.
 
 ### ZZHK -- distance of the largest bid wall from the best ask
 
@@ -263,8 +263,8 @@ match). A monotone-trend test on the three thirds. Sampler: none.
 **Verification.** Vs PM per column. Second feed: as ZZWJ, lags in snapshots.
 
 **Open.** Since V is newest first, "up" (S1 < S2 < S3) means the queue was larger further back, i.e. it shrank; the
-naming vs meaning is to be confirmed. PARAMS.md writes x1 = (bidUp - askUp), ZZYG.md and LEVELS.md (askUp - bidUp); the
-spec is the one graded. The ctor's hls loop and the walk's start index are not re-read (ZZYG.md open 1-3).
+naming vs meaning is to be confirmed. Sign settled (3d4df47): x1 = (askUp - bidUp)/(...), x2 = (bidDown -
+askDown)/(...); PARAMS.md fixed. The ctor's hls loop and the walk's start index are not re-read (ZZYG.md open 1-3).
 
 ### ZZPZ -- touch-queue growth over two lags
 
@@ -565,9 +565,8 @@ the size of orders that came to rest).
 
 **Verification.** Vs PM (solved), then ZZUG m from our rested-size stream.
 
-**Open.** The compare is matched to output, not read; [0x110] unknown. PARAMS.md describes a band [m, s] of day means;
-ZZLK.md (graded) uses only m. The spec's side labels (A = bids) differ from LEVELS.md (A = asks); the sign is fixed by
-the grade.
+**Open.** The compare is matched to output, not read; [0x110] unknown. Settled (3d4df47): (bid - ask) / (bid + ask) counts of
+resting orders with remaining shares > yesterday's ZZUG m; m alone is the threshold, s takes no part.
 
 ### ZZOR -- resting orders above / inside / below today's order-size band
 
@@ -588,8 +587,8 @@ none.
 
 **Verification.** Vs PM; the 09:30:00 row (which orders the stats hold there) is the open case.
 
-**Open.** PARAMS.md says (ask - bid) and order PRICE band; ZZOR.md says bid - ask (fixed by the grade) and order SIZE.
-The size field offset in slot 2; whether deletes reach slot 2.
+**Settled** (3d4df47): (bid - ask) / (bid + ask) counts; the band is on order SIZE (remaining shares vs today's
+new-order mean +- sd), not price. **Open.** The size field offset in slot 2; whether deletes reach slot 2.
 
 ### ZZXT -- large resting orders against a smoothed order-size band, or the size drift itself
 

@@ -197,8 +197,8 @@ State: lane D (learn PM's training) was dropped on 12-17 by the user: factors, s
 
 ## 4. Open questions
 
-- The 209-column list: confirm the repo reconstruction against PM's featFile (e.g. PARAMS.md names both zzow and
-  zzow2 as model columns, the reconstruction holds only zzow2).
+- The 209-column list: settled for zzow (3d4df47): PM's featFile models/lgb_fn_v1_209_cte.csv has zzow2 and no
+  zzow, matching the reconstruction; the full featFile is still to be compared column by column.
 - PM's label: price (mid / last / VWAP), horizon (time or volume clock, size, per session or shared), normalization,
   clip, day end. Only a retrain arbitrates; the fixed-mid vs volume-clock VWAP split is open.
 - Per-session sampling: how the near-equal row counts are drawn (cap, ratio, by time bin); whether the cfg
