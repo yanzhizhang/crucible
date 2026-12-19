@@ -53,7 +53,9 @@ The producer reads the book at two different moments:
   the snapshot handler.
 
 Rows where the ZZAL value is missed concentrate in a few SZ stocks (000988 .04, 300122 / 301165 .20 on 1207), in the
-11:xx bins (SZ .82) and at 15:00 (SZ 0). Open. Ruled out: stale orders in our replay (000988's book matches its own
+11:xx bins (SZ .82) and at 15:00 (SZ 0). Open. Ruled out: TDF's .6g wan-share size rounding (SCS_SOURCE.md): the
+SZ ZZWA qa misses are whole orders, 98.8 % are multiples of 100 shares, median 700, p90 356000 shares, only 4 % below
+1e-5 relative (`scs_loop/szr.py`, 1207); stale orders in our replay (000988's book matches its own
 snapshots' 10 levels except for moments: no level gap lasts more than 9 snapshots); a shift of the order streams
 against the snapshot stream (peak at 0 ms, both sides, both exchanges); another snapshot as the trigger (previous, next,
 first of a new exchange time, first of a new totalVolume); sizes rounded to 6 significant digits or float32; the price
