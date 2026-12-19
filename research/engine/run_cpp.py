@@ -272,7 +272,18 @@ def main() -> None:
         n_chan = write_chan(chan, work / "chan.bin")
     n_eg = 0
     if a.lake and os.environ.get("CRUCIBLE_EG_OPEN", "1") == "1":  # zzeg's open channel the day after an ex-date (lake.eg_open; default on)
-        n_eg = write_chan(L.eg_open(str(a.date), sids, a.snap_source, a.lake), work / "egopen.bin")
+        # CRUCIBLE_EG_OPEN_SRC: snap (default, two days of lake snapshots) | ced (CED EOD rows, no lake scan) |
+        # both (compute both, report any difference, use snap) -- ced becomes the default once 'both' shows no difference
+        src = os.environ.get("CRUCIBLE_EG_OPEN_SRC", "snap")
+        eg = L.eg_open_ced(str(a.date), sids, a.sod_prod) if src in ("ced", "both") else None
+        if src == "both":
+            es = L.eg_open(str(a.date), sids, a.snap_source, a.lake)
+            diff = sorted(set(es) ^ set(eg or {})) + [s_ for s_ in set(es) & set(eg or {}) if es[s_] != eg[s_]]
+            print(f"{a.date}: EG_OPEN snap vs ced: {len(es)} / {len(eg or {})} stocks, {len(diff)} differ {diff[:10]}", flush=True)
+            eg = es
+        elif eg is None:
+            eg = L.eg_open(str(a.date), sids, a.snap_source, a.lake)
+        n_eg = write_chan(eg, work / "egopen.bin")
         print(f"{a.date}: CRUCIBLE_EG_OPEN: {n_eg} stocks the day after an ex-date", flush=True)
     t1 = time.perf_counter()
     print(f"{a.date}: {len(ev) if ev is not None else 'ring'} events, {len(sids)} stocks wanted, {len(names)} rules, {n_prev} carry seeds, {n_chan} channel rows exported ({t1 - t0:.0f}s)", flush=True)

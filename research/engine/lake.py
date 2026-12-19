@@ -407,6 +407,39 @@ def eg_open(date: str, sids: list[int], snap_src: str, lake: Path = LAKE) -> dic
     return out
 
 
+def eg_open_ced(date: str, sids: list[int], prod: Path | None) -> dict[int, tuple[float, float]] | None:
+    """eg_open from CED instead of two days of lake snapshots: yesterday's (D-1) high / low and preclose from the D-1 EOD
+    row, the day before's (D-2) close from its EOD row; the same rule (r = preclose / close, |r - 1| > 5e-4). Reads our
+    CED store when CRUCIBLE_CED_STORE is set, else PM's CEDxr4d/daily/p{k}/<D>_EOD.nc under prod. None = files missing
+    (the caller falls back to the snapshot path)."""
+    import sod as SOD  # noqa: PLC0415
+
+    def eod(k: int) -> dict[int, dict[str, float]] | None:
+        tmpl = "CEDxr4d/daily/p{k}/{D}_EOD.nc"
+        if SOD.CED_STORE:
+            return SOD.ced_table(tmpl, int(date), k)[1]
+        if prod is None:
+            return None
+        pth = prod / tmpl.format(D=date, k=k)
+        return SOD._nc_table(pth, 0) if pth.exists() else None
+
+    y, yy = eod(1), eod(2)
+    if not y or not yy:
+        return None
+    want = set(sids)
+    out = {}
+    for sid, kv in y.items():
+        if sid not in want or sid not in yy:
+            continue
+        h, lo, pc, pl_ = kv.get("high"), kv.get("low"), kv.get("preclose"), yy[sid].get("close")
+        if not (pc and pl_ and h and lo) or pc <= 0 or pl_ <= 0 or pc != pc or pl_ != pl_:
+            continue
+        r = pc / pl_
+        if abs(r - 1.0) > 5e-4:
+            out[int(sid)] = (h * r, lo * r)
+    return out
+
+
 def chan_factors(date: str, prod: Path | None, n: int = 3) -> list[dict[int, float]] | None:
     """PM's lagged adj_factor per bar of the 3-day channel: [k] multiplies the k-th day back (0 = D-1), None = no scaling.
 
