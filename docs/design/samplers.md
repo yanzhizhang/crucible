@@ -11,6 +11,10 @@ sampler is that normal level: one value per (stock, time-of-day label), measured
 for the whole of the use day. Consumers read it as `(live - profile) / profile`, `live / profile` or a log ratio, at the
 label covering the current time (docs/specs/TABLES.md for the seek rule).
 
+PM confirms this design itself: several samplers ARE the consumer factor's own internal state dumped at each label
+(ZZQI = ZZIE's order-age stats, ZZUG = ZZUC's rested-size mean / sd, ZZVC = ZZHI's level-size stats, ZZGW = ZZFQ's
+per-price-bucket Ema sums; median ratio 1.000 on 1207, exact pending the XTP rerun), then rolled over days.
+
 So the one requirement on a sampler: the profile value at label L must be measured the same way the live factor measures
 its own value at time L. Everything below follows from that.
 
